@@ -211,13 +211,14 @@ fn parse_rules(v: &[u16]) -> (u32, Vec<Rule>) {   // 罫線の数の並びから
 fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の属性 v0 から n 個ぶんを読み、各区間の線の種類 (2〜16) と色の組を並べて返す (次の区間まで読める時だけ次の値も読む)
     let gk = |u: i64, id: u32| match get(at.at(u), id) { Some(k) if (2..=16).contains(&k) => k, _ => 0 };
     let col = |u: i64, id: u32| match get(at.at(u), id) { Some(v) if v <= 0xffffff => Some(rgb(v)), _ => None };
+    let gb = |u: i64| if get(at.at(u), 8) == Some(0) { 255 } else { gk(u, 8) };   // 【追加 0.12881】下の横罫の線種 (id 8) が 0 なら線なし (255。描かない)
     let mut out = Vec::new();
     let mut i = 3usize;
     while i + 1 < n {
         let full = i + 3 < n;
         let u = v0 + i as i64;
-        let k = Kind { up: gk(u, 1), down: gk(u, 2), mid: gk(u, 3), below: gk(u, 8),
-            next_mid: if full { gk(u + 2, 3) } else { 0 }, next_below: if full { gk(u + 2, 8) } else { 0 }, b_up: if full { gk(u + 2, 1) } else { 0 }, b_down: if full { gk(u + 2, 2) } else { 0 } };
+        let k = Kind { up: gk(u, 1), down: gk(u, 2), mid: gk(u, 3), below: gb(u),
+            next_mid: if full { gk(u + 2, 3) } else { 0 }, next_below: if full { gb(u + 2) } else { 0 }, b_up: if full { gk(u + 2, 1) } else { 0 }, b_down: if full { gk(u + 2, 2) } else { 0 } };
         let c = KindC { up: col(u, 15), down: col(u, 16), mid: col(u, 17), below: col(u, 20),
             next_mid: if full { col(u + 2, 17) } else { None }, next_below: if full { col(u + 2, 20) } else { None }, b_up: if full { col(u + 2, 15) } else { None }, b_down: if full { col(u + 2, 16) } else { None } };
         out.push((k, c));
@@ -988,6 +989,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
     let mut grid = false;   // 【追加 0.12311】行取り
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
+    let mut font_alt: Option<u32> = None;   // 【追加 0.12881】先頭の印が 03 00 の形の 4006 の字の大きさ (/PageMark の字の大きさと同じ時だけ使う)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let (mut no_head, mut no_tail): (Option<Vec<u16>>, Option<Vec<u16>>) = (None, None);   // 【追加 0.12601】標準と違う禁則文字
     let mut headers: Vec<(u32, u32, f64, Option<f64>)> = Vec::new();
@@ -1012,7 +1014,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
                     }
             }
         } else if tag == 0x4000 {   // 【追加 0.12211】ここから用紙のスタイル。柱と段組は文書のものを引き継がない
-            headers.clear(); header_align.clear(); columns = None; vertical = false;
+            headers.clear(); header_align.clear(); columns = None; vertical = false; font_alt = None;
         } else if tag == 0x4001 {   // 用紙の大きさ (1001 の後ろのマスクと同じ並び。ビット 0 が 2 バイト。横向きの用紙は幅 297・高さ 210 と入っている)
             if let Some((f, _)) = group(p, 0, [2, 4, 4, 1, 1, 1, 1, 1]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
         } else if tag == 0x4002 {   // 余白・段の間 (1002 の 2 つ目のマスクと同じ並びだが、ビット 2 は 1 バイト)
@@ -1021,6 +1023,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
                 if let Some(v) = f[7] { col_gap = Some(v); }
             }
         } else if tag == 0x4006 {   // 字の大きさ・書体・字間。頭の 2 バイトの後ろは 1006 と同じ大きさ・書体、次の 3F の組の 2 つ目が字間
+            if p.len() >= 7 && p[0] == 3 && p[1] == 0 && p[2] & 1 != 0 { font_alt = be32(p, 3).filter(|&v| v > 0 && v < 10000); }
             if let Some((f, k)) = group(p, 2, [4, 2, 2, 2, 2, 1, 1, 2]) {
                 if let Some(v) = f[0] && v > 0 { font = v; }
                 if let Some(v) = f[1] { default_font = Some(v); }
@@ -1102,6 +1105,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     j.s("],\"charsPerLine\":"); j.num((half_chars as f64 / 2.0).max(4.0).min(400.0));
     j.s(",\"linesPerPage\":"); j.num((lines as f64).max(2.0).min(400.0));
     j.s(",\"fontPt\":"); j.num(font_pt);
+    if let Some(v) = font_alt { j.s(",\"fontAlt\":"); j.int(v as i64); }
     j.s(",\"columns\":"); j.int(cols as i64); j.s(",\"colGapMm\":"); j.num(gap);
     j.s(",\"colGapRawMm\":"); j.num(match col_gap3 { Some(v) => v.min(10000) as f64 / 100.0, None => 0.0 });
     j.s(",\"vertical\":"); j.b(vertical);

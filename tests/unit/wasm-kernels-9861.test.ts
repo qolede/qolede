@@ -39,6 +39,9 @@ const noSec = <T,>(v: T): T => {
     if (!x || typeof x !== 'object' || seen.has(x)) return;
     seen.add(x);
     delete (x as { secCols?: unknown }).secCols;
+    delete (x as { fontAlt?: unknown }).fontAlt;   // 【追加 0.12881】印の違う形の字の大きさ (jtd-12881.test.ts)
+    const below = (x as { lines?: { below?: unknown[][] } }).lines?.below;
+    if (Array.isArray(below)) for (const l of below) if (l[2] === 255) l[2] = 0;   // 【追加 0.12881】下の横罫の線種 0 は線なし
     if (x instanceof Map) for (const y of x.values()) walk(y);
     for (const y of Object.values(x)) walk(y);
   };
@@ -202,7 +205,7 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
   test('pageSetup', () => {
     for (let k = 0; k < N; k++) {
       const b = viewStyles();
-      same('pageSetup ' + k, () => JtdX.pageSetup(b), () => RefJtdx.JtdX.pageSetup(b));
+      same('pageSetup ' + k, () => noSec(JtdX.pageSetup(b)), () => RefJtdx.JtdX.pageSetup(b));
     }
     same('pageSetup null', () => JtdX.pageSetup(null), () => RefJtdx.JtdX.pageSetup(null));
   });

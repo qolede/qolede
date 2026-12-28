@@ -16,7 +16,7 @@ export interface JtdModel {
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 /* 組んでいる用紙 1 枚 */
-interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; }   // 【追加 0.12211】style: 用紙のスタイルの番号
+interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; marked?: boolean; }   // 【追加 0.12881】marked: 一太郎のページ割りの替わり目で始まった (または替わり目のあった) 用紙   // 【追加 0.12211】style: 用紙のスタイルの番号
 /* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
 /* 【追加 0.12801】2 点を結ぶ線の端になる行。_jtdEnds: 本文の段落・表の行に付ける [線の番号, 0 始点・1 終点] */
@@ -236,11 +236,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   if (noteText) host.appendChild(htmlEl('div', 'oc-note jtd-note', noteText));
   // 【追加 0.12211】用紙のスタイル (/PageLayoutStyle) が途中で変わる文書: これから組む用紙のスタイルを no にして、寸法を決め直す。
   // 段組・縦書きの文書では使わない (readJtd が sheets を付けない)
+  // 【追加 0.12881】先頭の印が違う形の字の大きさ (fontAlt) は、この用紙のスタイルの /PageMark の字の大きさと同じ時だけ使う
+  const altFont = <T extends JtdxPageSetup | null | undefined>(p: T, no: number): T =>
+    p && p.fontAlt && fm?.blocks.pitches?.some(x => (x[2] ?? 0) === no && Math.abs(x[0] - p.fontAlt!) <= 2) ? { ...p, fontPt: p.fontAlt / 35.2778 } as T : p;
   const useStyle = (no: number | undefined) => {
     const sheets = fm?.sheets;
     if (!sheets || no === undefined || no === styleNo) return false;
     styleNo = no;
     ps = sheets.get(no) ?? sheets.get(0) ?? ps;
+    ps = altFont(ps, no);   // 【追加 0.12881】
     [paperW, paperH] = paperOf(); [padT, padB, padL, padR] = padsOf();
     innerW = paperW - padL - padR; innerH = paperH - padT - padB; colW = secColW();
     advPx = advPxOf(); spare = secN > 1 ? 0 : spareOf(); textWMm = textWMmOf(); hCharMm = hCharMmOf(); pitchMm = pitchOf(); lineW = lineWOf(); cellPx = cellPxOf();
@@ -1357,6 +1361,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
     }
+    if (n) page.marked = true;   // 【追加 0.12881】
   };
   const fPlaceTable = (ft: ReturnType<typeof fTable>) => {   // 表を用紙に置き、はみ出せば分けて次へ送る
     let table = ft.make();
@@ -1414,6 +1419,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       svg.setAttribute('aria-hidden', 'true');
       const f2 = (v: number) => v.toFixed(2);   // 小数 2 桁の文字に
       const add = (x1: number, y1: number, x2: number, y2: number, k: number, color?: string | null) => {   // 【変更 0.1021】color: 罫線の色 (無ければ自動)
+        if (k === 255) return;   // 【追加 0.12881】線なし
         const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
         const path = (d: string, w: number) => {   // 線の path を足す
           const p = document.createElementNS(SVGNS, 'path');
@@ -1723,6 +1729,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   newPage();
   // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
   if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
+  // 【追加 0.12881】一太郎が最後の行まで割っている文書 (/PageMark) では、記録に無い用紙で、置くものが罫線と空きだけのもの
+  //   (表の行が少しはみ出してできる罫線の切れ端) は作らない。記録のある白い用紙は残す
+  if (fm?.blocks.pageMark === -1) {
+    for (let i = pages.length - 1; i > 0; i--) {
+      const pg = pages[i];
+      if (pg.marked || pg.el.textContent?.trim() || pg.el.querySelector('img:not(.jtd-bg), svg, canvas')) continue;
+      pg.el.remove();
+      pages.splice(i, 1);
+    }
+  }
   if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)

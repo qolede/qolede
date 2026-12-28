@@ -52,6 +52,7 @@ export interface JtdxPageSetup {
   // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
   headers: JtdxHeader[]; pageStart: number;
   justify?: number;   // 【追加 0.12141】折り返した行の右端をそろえるか (無ければ本文も表のセルも、1 本文だけ、0 そろえない)
+  fontAlt?: number;   // 【追加 0.12881】先頭の印が違う形の字の大きさ (1/100 mm)
   lineStep?: number;   // 【追加 0.12251】行送り (1/100 mm) = 字の大きさ + 行間。行間で決めた文書だけにある
   lineGrid?: boolean;   // 【追加 0.12311】行の高さを標準の行送りの整数倍にする (行取り)
   charPitch?: number;   // 【追加 0.12111】標準の字間 (字の幅に対する割合)。字送りを 1 行の字数から決める文書には無い
