@@ -551,6 +551,18 @@ describe('DczReader 0.1677', () => {
     const v7 = file(1); new Uint8Array(v7).set([0x37, 0x20], 7);   // 「DynaCAD16」→「DynaCAD7」
     expect(fills(v7).length).toBe(2);
   });
+  test('塗り (0x94) は前にある線の下に描き、前の図形の面よりは上', () => {
+    nextId = 1;
+    const sq: [number, number][] = [[0, 0], [50, 0], [50, 50], [0, 50]];
+    const boundary = [...head(0x91, 2 + sq.length, 5, 1, [0, 0], [10, 10]), ...sq.map(p => P(0x91, p[0], p[1]))];
+    const h = head(0x94, 3, 2, 1, [0, 0], [10, 10]); h[0][11] = 2;
+    const table = layers(['テスト']); table[0][11] = 1;
+    const face = circle([0, 0], 10); face[0][11] = 2;
+    const recs = [...face, ...line([0, 0], [100, 0]), ...h, u32(u32(u32(bytes(row(), 0, [0x94]), 4, 1), 8, 11), 12, 1)];
+    const cnt = recs.length;
+    const ents = DczReader.parse(build([...table, u32(u32(row(), 4, 2), 8, cnt), u32(u32(u32(row(), 4, 0), 8, cnt), 12, 1), ...recs, ...groupTable([boundary, line([0, 0], [5, 0])])])).entities();
+    expect(ents.map(e => e.constructor.name)).toEqual(['CadHatch', 'CadHatch', 'CadCircle', 'CadLine']);
+  });
   test('閉じた折れ線と円の面: 同じ段の欄で塗り、輪郭はいつも描く。開いた折れ線は塗らない', () => {
     const faces = (level: number) => {
       const table = layers(['テスト']);
