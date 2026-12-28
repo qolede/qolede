@@ -39,6 +39,13 @@ function oldLine(el: HTMLElement, kind: number) {
   if (shape) el.style.textDecorationStyle = shape;
   if (kind === 3 || kind === 6 || kind === 13 || kind === 15) el.style.textDecorationThickness = '3px';   // 【変更 0.12301】13 は太い波線
 }
+/* 【追加 0.12761】今の一太郎の下線の種類 (id 13 の下 4 ビット)。一太郎の PDF で確かめた形だけ: 2・13 は太い線、7 は二重線、12〜14 は波線
+ *  (14 の二重の波線は波線 1 本で描く)。ほかの種類は実線 */
+function newLine(el: HTMLElement, kind: number) {
+  if (kind === 7) el.style.textDecorationStyle = 'double';
+  else if (kind >= 12 && kind <= 14) el.style.textDecorationStyle = 'wavy';
+  if (kind === 2 || kind === 13) el.style.textDecorationThickness = '2px';
+}
 const GRID_FILL = 0.79;   // 【追加 0.12311】行取りで 1 行に入る字の大きさ (行送りに対する割合)
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
@@ -738,7 +745,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const stMm = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10.5)) * 25.4 / 72;
       const csMm = st.spacing ? st.spacing / 100 : st.spacingRel ? st.spacingRel / 1024 * stMm : 0;
       const shiftMm = st.shiftMm ? st.shiftMm / 100 : st.shiftPct ? st.shiftPct / 100 * stMm : 0;
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -754,10 +761,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.color) sp.style.color = st.color;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
-        if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); if (fm?.oldFigs) oldLine(sp, st.underline); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
+        if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else newLine(sp, st.underline & 15); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
         // 【追加 0.12121】古い一太郎の 1/4 の字: 半分の大きさにして、上付きは字の上半分へ上げる (行の高さは変えない)
         if (fm?.oldFigs && st.baseline) { const half = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10)) / 2; sp.style.fontSize = half + 'pt'; adv?.use(sp, face ? fontStack([face]) : baseFont, half, !!st.bold); if (st.baseline > 0) { sp.style.position = 'relative'; sp.style.insetBlockStart = '-0.9em'; } }
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
+        if (st.strike) {   // 【追加 0.12761】取り消し線は別の要素に引く (下線と線の形が違ってもよいように)
+          const k = htmlEl('s', 'jtd-st');
+          if (st.strike === 7) k.style.textDecorationStyle = 'double';
+          if (st.strike === 3) k.style.textDecorationThickness = '3px';
+          k.appendChild(node);
+          node = k;
+        }
         sp.appendChild(node);
         if (st.old) oldFace(sp, st.old);   // 【追加 0.12151】
         node = sp;
