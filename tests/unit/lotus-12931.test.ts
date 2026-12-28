@@ -66,11 +66,15 @@ test('ERR と NA のセル、.123 の指定の無い列の幅は 60 pt', async (
 test('.wk4 の書式の塗りの色と書体の字の色。終わりの印の後ろが崩れていても途中で切れた扱いにしない', async () => {
   const bof = rec(0, [...u16(0x1002), ...new Array(24).fill(0)]);
   const face = [0xf0, 0x0f, 9, ...u16(12 * 256), ...new Array(16).fill(0), 0x6d, 0]; face[2 + 18] = 129;
-  const style = [1, 9, 0, 0, 68, 1, 0, 0, 0, ...u16(0), ...u16(0), ...u16(0)];
-  const b = new Uint8Array([...bof, ...rec(0x1b, face), ...rec(0x1b, [0xe6, 0x0f, ...new Array(8).fill(0), ...u16(0), ...style]), ...cell(0, 0, 1),
-    ...rec(0x13, [0, 0, ...u16(0), 0xff, ...u16(1 << 6), 0x40]), ...rec(1, []), 9, 9, 0xff, 0xff, 1]);
+  const fmt = (no: number, pat: number, c3: number, c4: number) => [no, 9, 0, c3, c4, pat, 0, 0, 0, ...u16(0), ...u16(0), ...u16(0)];
+  const style = [...fmt(1, 1, 0, 68), ...fmt(2, 6, 68, 129), ...fmt(3, 1, 0, 15)];
+  const b = new Uint8Array([...bof, ...rec(0x1b, face), ...rec(0x1b, [0xe6, 0x0f, ...new Array(8).fill(0), ...u16(0), ...style]), ...cell(0, 0, 1), ...cell(0, 1, 2), ...cell(0, 2, 3),
+    ...rec(0x13, [0, 0, ...u16(0), 0xff, ...u16(1 << 6), 0x40, 0xff, ...u16(2 << 6), 0x40, 0xff, ...u16(3 << 6), 0x40]), ...rec(1, []), 9, 9, 0xff, 0xff, 1]);
   const r = readLotus(b), sh = await r.wb.sheets[0]!.load(), x = r.wb.xfs[sh.rows.get(1)!.cells.get(1)!.s]!;
   expect(x.fill).toBe('#00FF00');
   expect(x.font!.color).toBe('#FF0000');
+  const at = (c: number) => r.wb.xfs[sh.rows.get(1)!.cells.get(c)!.s]!.fill;
+  expect(at(2)).toBe('#00FF00');   // 模様 6 は位置 3 の色
+  expect(at(3)).toBeFalsy();   // 白は塗らない
   expect(r.cut).toBe(false);
 });

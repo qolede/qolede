@@ -270,8 +270,11 @@ fn col_at(b: &[u8], o: usize) -> usize { u16_at(b, o).min(255) }   // 列の番�
 /// 【追加 0.11961】セルの書式 1 つ (15 バイト) を読む
 fn look_of(s: &[u8]) -> Look {
     let (b2, b3) = (u16_at(s, 9), u16_at(s, 11));
-    // 【追加 0.12931】+5 が模様 (1 と 3 は +4 の色でベタ。ほかは塗らない)
-    let st = Style { fill: if matches!(s[5], 1 | 3) { s[4] as u16 } else { 0xFFFF }, ..NO_STYLE };
+    // 【追加 0.12931】+5 が模様 (1 と 3 は +4 の色でベタ、6 と 7 は +3 の色。ほかは塗らない)
+    let fill = match s[5] { 1 | 3 => s[4] as u16, 6 | 7 => s[3] as u16, _ => 0xFFFF };
+    // 白の塗りは出さない (目盛線が消えるため)。出すと分かったら NO_FILL を空にする
+    const NO_FILL: [u16; 2] = [0, 15];
+    let st = Style { fill: if NO_FILL.contains(&fill) { 0xFFFF } else { fill }, ..NO_STYLE };
     Look { line: [b3 >> 8 & 15, b3 >> 4 & 15, b3 & 15, b2 >> 10 & 15].map(|v| v as u8), font: if s[1] == 0 { 0xFF } else { s[1] }, under: s[2] & 0x60 != 0, st, ..PLAIN }
 }
 
