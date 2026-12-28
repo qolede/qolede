@@ -141,7 +141,7 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
 
 /// 【追加 0.12581】一太郎の図形の線種 (0 実線、1 破線 (線 1 升・間 1 升)、2 破線 (2・2)、3 一点鎖線 (17・1・1・1)、4 二点鎖線 (15・1・1・1・1・1)。花子の印と同じ番号) の stroke-dasharray の属性。
 /// PDF の線は 1.016 mm の升を並べた形 (線種 1 が約 850 辺、2 が 57、3 が 78、4 が 8)。1 升は 40.6 と線の太さ lw の大きい方 (太さ 0.8 mm までは長さが変わらず、2 mm では 1 升 2 mm)
-fn dash_of(kind: i64, lw: i64) -> String {
+pub(crate) fn dash_of(kind: i64, lw: i64) -> String {
     let seq: &[i64] = match kind { 1 => &[1, 1], 2 => &[2, 2], 3 => &[17, 1, 1, 1], 4 => &[15, 1, 1, 1, 1, 1], _ => return String::new() };
     let k = 40.6f64.max(lw as f64);
     format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))

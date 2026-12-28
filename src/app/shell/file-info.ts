@@ -414,7 +414,7 @@ export const FileInfo = {
       const c = OfficeView.infoCache.get(file);
       const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
         docx: 'Word 文書 (Office Open XML)', doc: 'Word 97-2003 文書', pptx: 'PowerPoint プレゼンテーション (Office Open XML)', ppt: 'PowerPoint 97-2003 プレゼンテーション',
-        jtd: '一太郎文書', jhd: '花子の図面', jsd: '三四郎のブック', jac: '三四郎のワークシート (古い形)', 'taro-old': '一太郎文書 (Ver.6 以前)', lotus: 'Lotus 1-2-3 ワークシート', rtf: 'リッチテキスト形式 (RTF)',
+        jtd: '一太郎文書', jhd: '花子の図面', 'hanako-old': '花子の図面 (古い形)', jsd: '三四郎のブック', jac: '三四郎のワークシート (古い形)', 'taro-old': '一太郎文書 (Ver.6 以前)', lotus: 'Lotus 1-2-3 ワークシート', rtf: 'リッチテキスト形式 (RTF)',
         ods: 'OpenDocument 表計算ドキュメント (ODS)', fods: 'OpenDocument 表計算ドキュメント (フラット XML、FODS)',
         odt: 'OpenDocument テキストドキュメント (ODT)', fodt: 'OpenDocument テキストドキュメント (フラット XML、FODT)',
         odp: 'OpenDocument プレゼンテーション (ODP)', fodp: 'OpenDocument プレゼンテーション (フラット XML、FODP)',
@@ -459,6 +459,7 @@ export const FileInfo = {
         if (c.format === 'jtd') html += FileInfo.row('表示の範囲', '本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、表の罫線と線の種類 (読み取れた文書のみ)、埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形 (位置の分かるものは用紙の上に重ねる)、枠の中の文字 (セルの結合・文字の回り込み・縦書き・ヘッダー・脚注・原本のページ割りは再現しない。原本の改行位置は、確かめられた横書きの文書だけ再現)');   // 【変更 0.389】改行位置 (0.351 から)   // 【追加 0.247】(0.249 で表と枠、0.260 で書式、0.261 で書体・行送り・罫線)
         // 【追加 0.11921】
         if (c.format === 'taro-old') html += FileInfo.row('表示の範囲', '本文の文字と、読み取れたときは用紙・余白・字数・行数だけ。書体・太字・罫線・表・画像・ルビ・改ページは出さない');
+        if (c.format === 'hanako-old') html += FileInfo.row('表示の範囲', '図形 (直線・円弧・楕円・多角形・曲線・塗り) と文字。文字の色は版 3 (.jbh) だけで、書体は出さない。画像・画層の出し入れ・複数の頁は扱わない');
         if (c.format === 'jhd') html += FileInfo.row('表示の範囲', '頁ごとの図形 (直線・円弧・楕円・多角形・曲線。線の太さ・色・線種、塗り)・文字・貼った画像。文字は色・書体・下線まで。影・半透明と、文字の囲み・網掛けは出さない。花子で隠してある画層も出さない' + ('hidden' in c && c.hidden ? ' (隠れている図形 ' + c.hidden + ' 個)' : ''));   // 【追加 0.11981】
         if (c.format === 'jsd') html += FileInfo.row('表示の範囲', 'セルの値・列の幅・行の高さ・罫線・揃え・書体・数と日付の表示形式。式は計算し直さず、保存された結果を出す。グラフ・塗り・文字の色は出さない');   // 【追加 0.11991】
         if (c.format === 'jac') html += FileInfo.row('表示の範囲', 'セルの値・列の幅・罫線・揃え・小数の桁。式は計算し直さず、保存された結果を出す。書体・グラフは出さない');   // 【追加 0.11992】
