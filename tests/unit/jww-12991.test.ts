@@ -146,3 +146,19 @@ describe('文字は終点まで広げない', () => {
     expect(t.jwwEnd).toBeCloseTo(40);
   });
 });
+
+// 線色ごとの線を 1 本ずつ置いて、線の太さを見る
+const widths = async (hdr: Parameters<typeof fullHeader>[0], colors: number[]): Promise<number[]> => {
+  const ents = colors.flatMap((color, i) => [...(i ? w(0x8001) : newClass('CDataSen')), ...line(0, i, 10, i, base({ color }))]);
+  const doc: any = await JwwReader.parse(buf([...fullHeader(hdr), ...w(colors.length), ...ents, ...w(0), 0, 0, 0, 0]));
+  return all(doc).map((e: any) => e.properties().lineWeightMm);
+};
+describe('ドット単位の図面の線の太さ', () => {
+  test('拡張線色は dpi に関係なく 値 ÷ 100 mm、基本の線色は dpi で換算', async () => {
+    for (const dpiFlag of [10, 20]) {
+      const [basic, ext] = await widths({ dpiFlag, pens: [0, 3], extPens: { 1: 18 } }, [1, 101]);
+      expect(basic).toBeCloseTo(3 * 25.4 / (dpiFlag === 10 ? 300 : 600));
+      expect(ext).toBeCloseTo(0.18);
+    }
+  });
+});

@@ -356,7 +356,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             let take = if segs >= 0 { segs as usize } else { (10 + segs).max(0) as usize };   // slice(0, segs) (負は後ろから)
             sxf.push(len[..take].to_vec());
         }
-        info.pen_ext_mm = Some(ext_w.iter().map(|&w| to_mm(w)).collect());
+        // 【変更 0.13031】拡張線色の幅の欄は、ドット単位の図面でも 値 ÷ 100 mm (既定の 18 はほぼ確か、ほかの値は推測)。dpi は基本の線色だけに当てる
+        info.pen_ext_mm = Some(ext_w.iter().map(|&w| if width100 { to_mm(w) } else if w > 0 && w as f64 <= PEN_WIDTH_MAX { w as f64 / 100.0 } else { 0.0 }).collect());
         for (n, mm) in sxf.iter().enumerate() {
             let seg: Vec<f64> = if mm.len() >= 2 { mm.clone() } else if (1..=32).contains(&sxf_p[n].unit) { pattern_mm(&sxf_p[n]).iter().map(|v| v.abs()).collect() } else { Vec::new() };
             if seg.len() >= 2 && seg.iter().any(|v| *v > 0.0) { info.line_types.insert(30 + n as u32, seg.iter().enumerate().map(|(i, &v)| if i % 2 == 1 { -v } else { v }).collect()); }
