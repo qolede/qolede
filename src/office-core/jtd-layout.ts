@@ -922,7 +922,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (!next?.up || !next.paragraphs[0]?.runs.some(r => r.text.trim())) return false;   // up: 間に横線が無い (同じセルの続き)
           return (c.right - c.left) / 2 - cols(p.runs.map(r => r.text).join('')) === 1;
         };
-        for (const p of c.paragraphs) td.appendChild(fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p)));   // 【変更 0.261】行の改行幅
+        // 【追加 0.13061】td は次の欄の左の位置まである。中央寄せの字は欄の左右の位置の中点、右寄せの字は欄の右の位置にそろえる。
+        // 折り返しの幅は変えないよう、組んだ後の位置だけをずらす
+        const gapPx = c.right > c.left ? Math.max(0, spans[ri][ci][1] - c.right) * unit : 0;
+        for (const p of c.paragraphs) {   // 【変更 0.261】行の改行幅
+          const el = fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p));
+          const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;
+          if (back > 0) el.style.translate = vert ? `0 ${(-back).toFixed(1)}px` : `${(-back).toFixed(1)}px 0`;
+          td.appendChild(el);
+        }
         // 【追加 0.11961】古い一太郎の罫線のある行は、字を行の高さの中央に置く (行の境の横線が、上下の字のちょうど間を通る)
         // 【変更 0.12121】行送り 1/2 などの、字より低い行では、字の頭を行の頭にそろえる (一太郎は字を行の頭に置き、足りない分は下へはみ出す)
         if (r.lines?.join) for (const e of td.children) (e as HTMLElement).style.insetBlockStart = 'max(0px, (1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2)';
