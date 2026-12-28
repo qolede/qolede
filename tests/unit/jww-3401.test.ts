@@ -72,6 +72,6 @@ describe('描き方', () => {
     expect(draws.map(s => s.split(':')[1].split(',')[0])).toEqual(['m', 'm', '2']);
     // 字の高さ 2.5 mm = 25 画素。上付きは 12.5 画素上げて 0.5 倍 (0.3403 から、小さな字も字の枠の下の端をそろえるので 0.14 × 25 × 0.5 だけ下げる)
     expect(log).toContain('translate:31.25,-10.75');
-    expect(log).toContain('scale:0.5,0.5');
+    expect(log).toContain('scale:1,0.5');   // 【変更 0.12951】半角の字は半角の幅のまま、高さだけ半分 (仕様書 8.2.1)
   });
 });

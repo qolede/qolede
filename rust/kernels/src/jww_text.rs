@@ -48,10 +48,9 @@ fn full(c: &[u16]) -> bool {
 
 #[derive(Clone, PartialEq)]
 enum Sv { T, Pen(u32) }   // 文字飾りの値 (T は付ける・Pen は線色の番号)
-struct Glyph { t: Vec<u16>, w: f64, adv: bool, s: f64, y: f64, st: Option<Vec<(&'static str, Sv)>> }   // 置く字 1 つ (文字・幅・次へ進むか・大きさの倍率・上下のずれ・飾り)
+struct Glyph { t: Vec<u16>, w: f64, adv: bool, s: f64, y: f64, sx: f64, x: Option<f64>, st: Option<Vec<(&'static str, Sv)>> }   // 置く字 1 つ (文字・幅・次へ進むか・高さの倍率・上下のずれ・横の倍率・前の字の左端からの位置・飾り)
 
-const SMALL: f64 = 0.5;     // 上付き・下付き・中付き
-const OVERLAY: f64 = 0.6;   // ^o ^w
+const SMALL: f64 = 0.5;     // 上付き・下付き・中付きと ^o ^w の大きさ (仕様書 8.2.1・8.2.2)
 
 fn set(cur: &mut Vec<(&'static str, Sv)>, k: &'static str, v: Sv) {   // 属性の一覧 cur の k を v にする (あれば置き換え、無ければ足す)
     match cur.iter_mut().find(|e| e.0 == k) { Some(e) => e.1 = v, None => cur.push((k, v)) }
@@ -61,13 +60,13 @@ fn has_special(t: &[u16]) -> bool {
     for i in 0..t.len().saturating_sub(1) {
         if t[i] != 0x5E { continue; }
         let c = t[i + 1];
-        if c < 0x80 && b"udcownbB*^123456789!/_-#\\&%".contains(&(c as u8)) || c == 0xA5 { return true; }
+        if c < 0x80 && b"udcownbBO*^123456789!/_-#\\&%".contains(&(c as u8)) || c == 0xA5 { return true; }
         if c == 0x24 && i + 2 < t.len() && (0x31..=0x39).contains(&t[i + 2]) { return true; }
     }
     false
 }
-/// jwwSpecialLayout: 特殊文字を含むなら (描く文字, 字の並び)
-fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>)> {
+/// jwwSpecialLayout: 特殊文字を含むなら (描く文字, 字の並び, 末尾の ^N で詰める数)
+fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>, Option<u32>)> {
     if !has_special(text) { return None; }
     let ch = chars(text);
     let mut glyphs: Vec<Glyph> = Vec::new();
@@ -81,13 +80,30 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>)> {
         if g.adv { *last_adv = true; }
         glyphs.push(g);
     };
+    let mut shrink: Option<u32> = None;
+    let mut prev_w = 0.0;   // 直前の送る字の升目の幅
+    let blank = |c: &[u16]| one(c, 0x20) || one(c, 0x3000) || one(c, 0x5E);
     let mut i = 0usize;
     while i < ch.len() {
         let c = ch[i];
         let code = if one(c, 0x5E) { ch.get(i + 1).copied() } else { None };
         let is = |u: u16| code.is_some_and(|x| one(x, u));
-        if is(0x2A) || is(0x5E) { on = is(0x5E); i += 2; changed = true; continue; }
-        if on && code.is_some_and(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])) && i + 2 == ch.len() { i += 2; changed = true; continue; }
+        if is(0x2A) { on = false; i += 2; changed = true; continue; }
+        // 【変更 0.12951】^^ は解釈を止めている間だけの「再開」の印。解釈中の ^^ は書いたまま描く (仕様書 8.2)
+        if is(0x5E) {
+            if !on { on = true; changed = true; }
+            else { for k in 0..2 { push(Glyph { t: ch[i + k].to_vec(), w: 0.5, adv: true, s: 1.0, y: 0.0, sx: 1.0, x: None, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv); } prev_w = 0.5; }
+            i += 2; continue;
+        }
+        // 末尾の ^1〜^9 (均等縮小、仕様書 8.2.3)。半角に数えて 5 字未満なら指定にならない
+        if on && code.is_some_and(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])) && i + 2 == ch.len() {
+            let n = (glyphs.iter().filter(|g| g.adv).fold(0.0, |a, g| a + g.w) * 2.0) as u32;
+            if n >= 5 {
+                let k = (code.unwrap()[0] - 0x30) as u32;
+                if k + 4 <= n { shrink = Some(k); }
+                i += 2; changed = true; continue;
+            }
+        }
         if on && is(0x24) && ch.get(i + 2).is_some_and(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])) {
             set(&mut cur, "pen", Sv::Pen((ch[i + 2][0] - 0x30) as u32)); i += 3; changed = true; continue;
         }
@@ -106,35 +122,42 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>)> {
             i += 2; changed = true; continue;
         }
         let next = ch.get(i + 2).copied();
-        let kind = code.and_then(|x| if x.len() == 1 && b"udcownbB".iter().any(|&b| b as u16 == x[0]) { Some(x[0]) } else { None });
-        if !on || next.is_none() || kind.is_none() {
-            push(Glyph { t: c.to_vec(), w: cells(c), adv: true, s: 1.0, y: 0.0, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv);
+        let kind = code.and_then(|x| if x.len() == 1 && b"udcownbBO".iter().any(|&b| b as u16 == x[0]) { Some(x[0]) } else { None });
+        // 重ねる指定は前に字が要り、直後が空白か ^ なら指定にならない (仕様書 8.2)
+        let small = matches!(kind, Some(0x75 | 0x64 | 0x63));
+        if !on || next.is_none_or(blank) || kind.is_none() || (!small && !last_adv) {
+            let w = cells(c);
+            push(Glyph { t: c.to_vec(), w, adv: true, s: 1.0, y: 0.0, sx: 1.0, x: None, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv);
+            prev_w = w;
             i += 1;
             continue;
         }
         changed = true;
         let (k, next) = (kind.unwrap(), next.unwrap());
-        let overlay = |t: Vec<u16>, s: f64, last_adv: bool| {
-            let w = chars(&t).iter().fold(0.0, |a, c| a + cells(c));
-            if last_adv { Glyph { t, w, adv: false, s, y: (1.0 - s) / 2.0, st: None } } else { Glyph { t, w: w * s, adv: true, s, y: (1.0 - s) / 2.0, st: None } }
-        };
-        if k == 0x75 || k == 0x64 || k == 0x63 {
+        if small {
+            // 高さは半分。半角の字は半角の幅のまま、全角の字は半角の幅に縮める。送りは半角 1 字分 (仕様書 8.2.1)
             let y = if k == 0x75 { 1.0 - SMALL } else if k == 0x64 { 0.0 } else { (1.0 - SMALL) / 2.0 };
-            push(Glyph { t: next.to_vec(), w: cells(next), adv: true, s: SMALL, y, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv);
+            let sx = if cells(next) < 1.0 { 1.0 } else { SMALL };
+            push(Glyph { t: next.to_vec(), w: 0.5, adv: true, s: SMALL, y, sx, x: None, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv);
+            prev_w = 0.5;
             i += 3;
-        } else if k == 0x77 {
-            let pair: Vec<u16> = ch[i + 2..(i + 4).min(ch.len())].concat();
-            let n = chars(&pair).len();
-            let g = overlay(pair, OVERLAY, last_adv);
-            push(g, &cur, &mut glyphs, &mut plain, &mut last_adv);
-            i += 2 + n;
-        } else {
-            let g = overlay(next.to_vec(), if k == 0x6F { OVERLAY } else { 1.0 }, last_adv);
-            push(g, &cur, &mut glyphs, &mut plain, &mut last_adv);
-            i += 3;
+            continue;
         }
+        // 重ねる字: 前の字の左端から x × 前の字の幅の所 (仕様書 8.2.2、特殊文字の倍率 k = 1)
+        let t: Vec<u16> = if k == 0x77 { ch[i + 2..(i + 4).min(ch.len())].concat() } else { next.to_vec() };
+        let n = chars(&t).len();
+        let w = chars(&t).iter().fold(0.0, |a, c| a + cells(c));
+        let (f, s) = match k {
+            0x6F => (if cells(next) < 1.0 { 0.375 } else { 0.25 }, SMALL),
+            0x77 => (0.25, SMALL),
+            0x62 => (0.4, 1.0),
+            0x42 => (0.25, 1.0),
+            _ => (0.0, 1.0),
+        };
+        push(Glyph { t, w, adv: false, s, y: if s < 1.0 { 0.25 } else { 0.0 }, sx: s, x: Some(f * prev_w), st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv);
+        i += 2 + n;
     }
-    if changed { Some((plain, glyphs)) } else { None }
+    if changed { Some((plain, glyphs, shrink)) } else { None }
 }
 
 fn json_str(out: &mut Vec<u16>, t: &[u16]) {   // UTF-16 の文字列を JSON の文字列として足す
@@ -158,6 +181,8 @@ fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(
         raw(&mut o, "{\"t\":");
         json_str(&mut o, &g.t);
         raw(&mut o, &format!(",\"w\":{},\"adv\":{},\"s\":{},\"y\":{}", js_num_str(g.w), g.adv, js_num_str(g.s), js_num_str(g.y)));
+        if g.sx != g.s { raw(&mut o, &format!(",\"sx\":{}", js_num_str(g.sx))); }
+        if let Some(x) = g.x { raw(&mut o, &format!(",\"x\":{}", js_num_str(x))); }
         if let Some(st) = &g.st {
             raw(&mut o, ",\"st\":{");
             let mut pen = None;
@@ -185,9 +210,11 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
     print: &dyn Fn(u32) -> String, screen: &dyn Fn(u32) -> Option<String>, push_text: &mut dyn FnMut(&[u16]) -> (f64, f64)) -> u32 {
     let mut n = 0u32;
     let mut txt: Vec<u16> = text.to_vec();
+    let mut shrink: Option<u32> = None;
     // applySpecial (横書きだけ。「^@」で始まる画像などの指示は除く)
     if !vert && special_on && !(text.len() >= 2 && text[0] == 0x5E && text[1] == 0x40)
-        && let Some((plain, glyphs)) = special(text) {
+        && let Some((plain, glyphs, k)) = special(text) {
+            shrink = k;
             let (p, l) = push_text(&plain);
             ops.extend_from_slice(&[SET_TXT, p, l]);
             let j = glyphs_json(&glyphs, print, screen);
@@ -198,9 +225,30 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
         }
     // applyTextPitch
     let mut wf = if size_x > 0.0 && size_x / h > 0.1 && size_x / h < 10.0 { size_x / h } else { 1.0 };
+    let s = chars(&txt);
+    let mut spacing = spacing;
+    let mut end = end;
+    // 【追加 0.12951】末尾の ^N の均等縮小 (仕様書 8.2.3): (n − N) 字分の長さ L に詰め、送りが字の幅より小さくなれば字の幅も縮める
+    if let Some(k) = shrink && size_x > 0.0 {
+        let halves = |c: &[u16]| if cells(c) < 1.0 { 1.0 } else { 2.0 };
+        let total = s.iter().fold(0.0, |a, c| a + halves(c));
+        let last = s.last().map_or(1.0, |c| halves(c));
+        if total > last && total > k as f64 {
+            let gap = spacing;
+            let len = if end > 0.0 { end } else { (size_x + gap) / 2.0 * (total - k as f64) - if last == 1.0 { gap / 2.0 } else { gap } };
+            let adv = (len - size_x * last / 2.0) / (total - last) * 2.0;
+            if len > 0.0 {
+                end = len;
+                if adv < size_x { wf *= 2.0 * len / total / size_x; spacing = 0.0; } else { spacing = adv - size_x; }
+            }
+        }
+    } else if !vert && spacing < 0.0 && size_x + spacing > 0.0 && s.len() >= 2 {
+        // 【追加 0.12951】文字間隔が負で送りが字の幅より小さいときは、字の幅を縮める (仕様書 8.2.4)
+        wf *= (size_x + spacing) / size_x;
+        if !(end > 0.0) { end = s.iter().fold(0.0, |a, c| a + if full(c) { 1.0 } else { 0.5 }) * (size_x + spacing); }
+    }
     ops.extend_from_slice(&[SET_WF, wf]);
     n += 1;
-    let s = chars(&txt);
     let (mut fit_w, mut fit_sp): (Option<f64>, Option<f64>) = (None, None);
     'pitch: {
         if s.len() < 2 && !(spacing > 0.0) { break 'pitch; }

@@ -1586,7 +1586,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const b = CadRenderer.entityBounds(ent);
       if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
     }
-    const a = this.toScreen(v[0].point.x, v[0].point.y), o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
+    const a = this.toScreen(v[0].point.x, v[0].point.y);
+    let o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
+    // 【追加 0.12951】JWW のトリミングしない画像は、高さを画像の縦横比にする (左下 a はそのまま)
+    const wide = Math.hypot(c[0] - o[0], c[1] - o[1]), tall = Math.hypot(o[0] - a[0], o[1] - a[1]);
+    if (img.fitAspect && wide > 0 && tall > 0 && img.cv.width > 0) {
+      const q = wide * img.cv.height / img.cv.width / tall;
+      const top = [a[0] + (o[0] - a[0]) * q, a[1] + (o[1] - a[1]) * q];
+      c = [c[0] + top[0] - o[0], c[1] + top[1] - o[1]] as typeof c;
+      o = top as typeof o;
+    }
     // 紙の白黒印刷では黒、それ以外は図面の線の色
     const color = ctx.mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);   // 【変更 0.1564】as any を外した
     ctx.save();
@@ -2301,41 +2310,61 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
     return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
   }
-  /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ) */
-  _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number } | null {
+  /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ)。
+     【変更 0.12951】振幅とピッチは用紙の mm (印刷の値。mm が true)。分からない図面だけ画面の値 (画素) */
+  _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number; mm?: boolean } | null {
     const rl = this.doc && this.doc._jww && this.doc._jww.randomLines;
     if (!rl || !(ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle)) return null;
     const a = ent._props?.penAttr;
     if (!(a >= 11 && a <= 15)) return null;
     const v = rl[a - 11];
-    return v && v.wide > 0 ? v : null;
+    if (!v) return null;
+    if (v.ampMm! > 0 && v.stepMm! > 0) return { pattern: v.pattern, wide: v.ampMm!, pitch: v.stepMm!, mm: true };
+    return v.wide > 0 ? v : null;
   }
   /*
-   * 【追加 0.1233】画面の折れ線を、ピッチ (画素) ごとに横へ振幅 (画素) だけずらした波線にする。上下は形 (32 ビット) の順に 1 が上・0 が下。
-   * Jw_cad の波の形そのものは公開されていないので近い形。点が多すぎる (とても長い線を大きく拡大した) ときは元のまま
+   * 【変更 0.12951】画面の折れ線を Jw_cad のランダム線にする (仕様書 5.2・5.3)。進む向きの軸 (x・y の変化が大きいほう) で
+   * ピッチ × (1.41 − 0.4 × 傾き) ごとに、形 (32 ビット) を上のビットから 1 つずつ使い、もう一方の軸を 0 なら下・右、1 なら上・左へ振幅だけずらす。
+   * 始点と終点はずらさない。unit は mm の値を画素にする倍率。振れが 0.25 画素に足りないときと点が多すぎるときは元のまま
    */
-  static randomWave(pts: number[][], rl: { pattern: number; wide: number; pitch: number }): number[][] {
+  static randomWave(pts: number[][], rl: { pattern: number; wide: number; pitch: number; mm?: boolean }, unit = 1): number[][] {
+    const z = rl.mm ? unit : 1;
+    const amp = rl.wide * z, base = rl.pitch * z;
+    if (!(amp >= 0.25) || !(base > 0)) return pts;
     let total = 0;
     for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    const pitch = Math.max(1, rl.pitch);
-    if (!(total > pitch) || total / pitch > 20000) return pts;
+    if (total / Math.max(2, base) > 20000) return pts;
     const out: number[][] = [pts[0]];
-    let k = 0, next = pitch, run = 0;
+    let k = 0, need = 1;   // need: 次の折れ点までの残り (間隔を 1 とする)
     for (let i = 1; i < pts.length; i++) {
       const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if (len <= 0) continue;
-      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
-      while (next < run + len && next < total - pitch / 2) {
-        const t = (next - run) / len, up = ((rl.pattern >>> (k % 32)) & 1) === 1 ? 1 : -1;
-        out.push([x0 + (x1 - x0) * t + nx * rl.wide * up, y0 + (y1 - y0) * t + ny * rl.wide * up]);
-        k++; next += pitch;
+      const dx = x1 - x0, dy = y1 - y0, ax = Math.abs(dx), ay = Math.abs(dy);
+      const major = Math.max(ax, ay);
+      if (!(major > 0)) continue;
+      const u = major / Math.max(2, base * (1.41 - 0.4 * (Math.min(ax, ay) / major)));
+      let pos = 0;
+      while (pos + need < u - 1e-9) {
+        pos += need; need = 1;
+        const t = pos / u, off = ((rl.pattern >>> (31 - (k % 32))) & 1) === 1 ? -amp : amp;
+        out.push(ax >= ay ? [x0 + dx * t, y0 + dy * t + off] : [x0 + dx * t + off, y0 + dy * t]);
+        k++;
       }
-      run += len;
+      need -= u - pos;
     }
+    if (out.length === 1) return pts;
     out.push(pts[pts.length - 1]);
     return out;
   }
+  /* 【追加 0.12951】Jw_cad の点線・鎖線の直線: 進む向きの軸の長さに模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率。
+     scale は図面の座標を画素にする倍率、unit は模様の 1 (mm) の画素 */
+  static jwwDashFactor(pattern: number[], dx: number, dy: number, scale: number, unit: number): number {
+    let sum = 0, max = 0;
+    for (const d of pattern) { const a = Math.abs(d); sum += a; if (a > max) max = a; }
+    const one = sum * unit, major = Math.max(Math.abs(dx), Math.abs(dy)) * scale, len = Math.sqrt(dx * dx + dy * dy) * scale;
+    if (!(max * unit >= 1) || !(major > 0) || !Number.isFinite(len)) return 1;
+    return len / (Math.max(1, Math.floor(major / one + 1e-9)) * one);
+  }
+  static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12951】伸び縮みさせる線種 (2〜8・16〜19)
   // 全角 (字の幅が 2) の文字か
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
@@ -2443,7 +2472,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     let dashKey = '';
     // 【追加 0.2161】線種ごとに、最後に換算した尺度と結果を覚えておく。0.2141 までは破線の図形ごとに配列を 2 つ作り、
     //   比べるための文字 (join) も毎回作っていた。尺度 (表示の倍率 × 用紙の縮め × 図形の線種の尺度) が同じなら結果も同じ
-    const lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
+    let lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
+    // 【追加 0.12951】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
+    const stretched = !!(dashPattern && jw && jw.dashStretch && ent instanceof CadLine && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
+    if (stretched) {
+      const e = ent as CadLine, s = e.start(), t = e.end();
+      lts0 *= CadRenderer.jwwDashFactor(dashPattern!, t.x - s.x, t.y - s.y, this.view.scale, effectiveScale * lts0);
+    }
     const memo = dashPattern ? this._dashMemo.get(dashPattern) : undefined;
     if (dashPattern && memo && memo.scale === effectiveScale && memo.lts === lts0) { finalDashPattern = memo.arr; dashKey = memo.key; }
     else if (dashPattern) {
@@ -2455,7 +2490,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 「点がまばらに散る」はずの線種が「密な点描」のように見えていた。
       // compositionScaleも掛けてエンティティ本体と同じ縮尺に揃えた上で、
       // パターン全体の比率を保ったまま最低限見える大きさへ一括拡大する。
-      const lts = ent.properties().ltScale || 1;   // 【追加 0.952】図形の線種の尺度 (DXF の 48)。全体の $LTSCALE は読むときに掛けてある
+      const lts = lts0;   // 【追加 0.952】図形の線種の尺度 (DXF の 48)。全体の $LTSCALE は読むときに掛けてある
       const scaled = dashPattern.map((d: number) => Math.abs(d) * effectiveScale * lts);
       // 【変更 0.857】最大値は 1 つずつ比べて取る。Math.max(...scaled) は要素が約 12 万個を超えると引数が多すぎて RangeError になり、
       // その線種の図形で描画が止まって図面が出なかった (0.418 のレビューの U18。読み取り側でも個数を切る)
@@ -2507,7 +2542,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         dashSegLenPx = Math.abs(r) * sweep * this.view.scale;
       }
       const EPS_PX = 1.5; // 画面上でこの距離未満なら「同じ点」とみなす
-      const connects = this._dashLastPoint && this._dashLastLineType === ltName &&
+      const connects = !stretched && this._dashLastPoint && this._dashLastLineType === ltName &&
         Math.hypot(dashSegStart.x - this._dashLastPoint.x, dashSegStart.y - this._dashLastPoint.y) * this.view.scale < EPS_PX;
       const totalLen = finalDashPattern.reduce((a, b) => a + b, 0);
       ctx.lineDashOffset = (connects && totalLen > 0) ? (this._dashPhaseOffset % totalLen) : 0;
@@ -2529,7 +2564,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const rl = this._jwwRandom(ent);
     // 【変更 0.1673】種類ごとの描き方は _paint… (16 個) に分けた。ここまでで線の太さ・線種・色を決め、ここからは振り分けだけ。
     //   0.1672 までは 686 行の 1 つの関数だった (描く手順は同じ。見本の図面で canvas への命令の並びが同じことを確かめた)
-    if (rl) this._paintJwwRandom(ent, rl);
+    if (rl) this._paintJwwRandom(ent, rl, effectiveScale);
     else if (ent instanceof CadLine) this._paintLine(ent, dashSegEnd, dashSegLenPx, ltName);
     else if (ent instanceof CadCircle) this._paintCircle(ent);
     else if (ent instanceof CadArc) this._paintArc(ent, dashSegEnd, dashSegLenPx, ltName);
@@ -2548,7 +2583,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   /* 【変更 0.1673】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
-  _paintJwwRandom(ent: CadEntity, rl: NonNullable<ReturnType<CadRenderer['_jwwRandom']>>) {
+  _paintJwwRandom(ent: CadEntity, rl: NonNullable<ReturnType<CadRenderer['_jwwRandom']>>, unit = 1) {
     const ctx = this.ctx;
     const pts: number[][] = [];
     let closed = false;
@@ -2566,7 +2601,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const n = Math.min(720, Math.max(8, Math.ceil(Math.abs(sw) * r * this.view.scale / 2)));
       for (let i = 0; i <= n; i++) { const t = a0 + sw * i / n; pts.push(this.toScreen(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); }
     }
-    const w = CadRenderer.randomWave(pts, rl);
+    const w = CadRenderer.randomWave(pts, rl, unit);
     ctx.save();
     ctx.setLineDash([]);
     ctx.beginPath();
@@ -3006,7 +3041,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       let cursor = (ha === 1 || ha === 4) ? -sum * k / 2 : (ha === 2 ? -sum * k : 0);
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
-      let prevCenter = cursor, n = 0;
+      let prevLeft = cursor, prevCenter = cursor, n = 0;
       const baseFont = ctx.font;
       const screen = JwwColor.current === 'screen' && !(this as unknown as { _printing?: boolean })._printing;
       for (const g of gs) {
@@ -3014,11 +3049,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         if (g.adv) {
           const cell = g.w * fontSize * k;
           cx = cursor + cell / 2;
+          prevLeft = cursor;
           prevCenter = cx;
           from = cursor;
           cursor += cell + (++n < adv.length ? (g.w < 1 ? sp / 2 : sp) * k : 0);
           to = cursor;
-        } else cx = prevCenter;
+        } else cx = g.x === undefined ? prevCenter : prevLeft + (g.x + g.w * g.s / 2) * fontSize * k;   // 【変更 0.12951】前の字の左端から
         const st = g.st;
         if (!g.t.trim() && !(st && (st.u || st.x))) continue;
         ctx.save();
@@ -3043,7 +3079,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         }
         ctx.translate(cx, -g.y * fontSize + (ent.jwwCell ? CadRenderer.JWW_CELL_DESCENT * fontSize * (1 - g.s) : 0));   // 【変更 0.3403】小さな字も字の枠の下の端を g.y に
         if (st?.i && !ent.oblique) ctx.transform(1, 0, -Math.tan(15 * Math.PI / 180), 1, 0, 0);   // JWW の斜体と同じ 15°
-        if (g.s !== 1) ctx.scale(g.s, g.s);
+        const gx = g.sx ?? g.s;
+        if (g.s !== 1 || gx !== 1) ctx.scale(gx, g.s);
         if (g.t.trim()) fillT(g.t, 0, 0);
         ctx.restore();
       }
