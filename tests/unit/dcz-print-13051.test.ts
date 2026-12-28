@@ -28,7 +28,7 @@ describe('DynaCAD の面と塗りの印刷 (本体へ渡した後)', () => {
     r.render(got);
     for (const mono of [true, false]) {
       const svg = CadPrint.buildSvg(r, { paper: 'A3', orient: 'auto', range: 'all', mono, lw: 'asis', footer: false } as any).svg;
-      expect([...svg.matchAll(/<path fill="[^"]*"[^>]*?fill-opacity="([^"]*)"/g)].map(m => m[1])).toEqual([mono ? '0.23' : '0.35']);
+      expect([...svg.matchAll(/<path fill="[^"]*"[^>]*?fill-opacity="([^"]*)"/g)].map(m => m[1])).toEqual(mono ? ['0.23'] : []);   // カラーは画面と同じ濃さ (不透明)
       expect(svg).toContain(mono ? '<path fill="#000000"' : '<path fill="#c80000"');
     }
   });

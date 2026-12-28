@@ -3408,8 +3408,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
   /* 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
-  /* 【追加 0.13051】DynaCAD の面と大きな塗りの印刷。下の線と字が隠れないように透けさせる。
-     白黒は黒を薄く (元の色が暗いほど濃く 0.08〜0.28)、カラーは元の色を 0.35。どちらも塗りの段の濃さを掛ける */
+  /* 【追加 0.13051】DynaCAD の面と大きな塗りの印刷。白黒は下の線と字が隠れないように黒を薄く透けさせる (元の色が暗いほど濃く 0.08〜0.28 に段の濃さを掛ける)。
+     【変更 0.13201】カラーは画面と同じ濃さ (0.13051 は 0.35 に段を掛けて透けさせた) */
   _fillPrintTint(ent: CadHatch, path: Path2D, mono: boolean) {
     const ec = colorFacts(ent.properties().color);
     const f = ec.byLayer ? colorFacts(this.doc?.layer(ent.properties().layerName)?.color) : ec;
@@ -3418,8 +3418,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const y = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     const ctx = this.ctx;
     ctx.save();
-    ctx.globalAlpha = (ent.printTint as number) * (mono ? 0.08 + 0.2 * (1 - y) : 0.35);
-    ctx.fillStyle = mono ? '#000000' : hex;
+    const level = ent.printTint as number;
+    if (mono) {
+      ctx.globalAlpha = level * (0.08 + 0.2 * (1 - y));
+      ctx.fillStyle = '#000000';
+    } else if (n === 0xffffff) {   // 白は白い紙で見えない。下の線と字を消さないように透けたままにする
+      ctx.globalAlpha = level * 0.35;
+      ctx.fillStyle = hex;
+    } else {   // 【変更 0.13201】カラーは画面と同じ濃さ (段の分だけ白い紙の色と混ぜ、不透明に塗る)
+      ctx.fillStyle = '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(255 + (v - 255) * level).toString(16).padStart(2, '0')).join('');
+    }
     ctx.fill(path, 'evenodd');
     ctx.restore();
   }
