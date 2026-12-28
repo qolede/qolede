@@ -71,7 +71,19 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare isDragging: boolean;
   declare lastX: number;
   declare lastY: number;
-  declare theme: string;
+  declare _theme: string;
+  static printing = false;   // 【追加 0.13051】用紙への印刷の間 (図面の用紙の色と表のままの色を使わない)
+  /* 【追加 0.13051】図面に用紙の色があるとき (DynaCAD) はその色。印刷は白い紙なので使わない */
+  _paper(): string | null { const d = this.doc as { _dcz?: { background?: string } } | null | undefined; return d?._dcz?.background && !(this as unknown as { _printing?: boolean })._printing ? d._dcz.background : null; }
+  /* 図面の地の明るさに合う背景の名前。用紙の色の無い図面は利用者の選んだ背景 */
+  get theme(): string {
+    const p = this._paper();
+    if (!p) return this._theme;
+    const n = parseInt(p.slice(1), 16);
+    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.4 ? 'white' : 'black';
+  }
+  set theme(v: string) { this._theme = v; }
+  bgColor() { return this._paper() || CadRenderer.themeBg(this.theme); }   // 地の色
   declare _drawQueued: boolean;   // 【追加 0.904】描き直しを予約済みか (_queueDraw)
   declare scaleLineWeight: boolean;
   declare fitScale: number;
@@ -1025,7 +1037,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 前の絵をずらして見せる
     const dpr = window.devicePixelRatio || 1;
     vis.setTransform(1, 0, 0, 1, 0, 0);
-    vis.fillStyle = CadRenderer.themeBg(this.theme);
+    vis.fillStyle = this.bgColor();
     vis.fillRect(0, 0, this.canvas.width, this.canvas.height);
     if (this._snap && this._snapPts) {
       const [P0, P1, P2] = this._snapPts, [Q0, Q1, Q2] = this._devMatrix(dpr);
@@ -1234,7 +1246,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【変更 0.115】サムネイルもテーマ(白/黒)に追随させる。
     // v0.89 以来サムネイルだけ白地固定だったため、黒や灰のテーマでは
     // 一覧のタイル(テーマ追随)の中に白い正方形が並ぶ状態だった。
-    const bg = CadRenderer.themeBg(this.theme);
+    const bg = this.bgColor();
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(0, 0, w, h);
     // 用紙サイズが判っている場合は用紙外形を薄く描いて図面範囲を示す
@@ -1848,7 +1860,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = colorFacts(entityColor);
     const f = ec.byLayer && layerColor ? colorFacts(layerColor) : ec;
-    if (f.asIs && theme === 'white') return f.hex;   // 【追加 0.13051】DynaCAD の色は暗くしない (白と黒は ACI 7 で来る)
+    if (f.asIs && theme === 'black' && !CadRenderer.printing) return f.hex;   // 【追加 0.13051】黒い用紙の図面の色はそのまま (白と黒は ACI 7 で来る)
     return CadRenderer.resolveDisplayColor(f.hex, theme);
   }
   // -------------------------------------------------------------------------------------------------
@@ -2778,7 +2790,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ent.boundary.forEach((p, i) => { const s = this.toScreen(p.x, p.y); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
     ctx.closePath();
     ctx.save();
-    ctx.fillStyle = CadRenderer.themeBg(this.theme);
+    ctx.fillStyle = this.bgColor();
     ctx.fill();
     ctx.restore();
     if (ent.frame) ctx.stroke();
@@ -2906,7 +2918,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const fillT = (t: string, x: number, y: number) => {   // 文字を描く (背景を塗る指定があれば、先に下を塗る)
       if (tbg && t) {
         ctx.save();
-        const bgc = CadRenderer.themeBg(this.theme);
+        const bgc = this.bgColor();
         if (tbg.mode === 3) {
           const m = ctx.measureText(t), pad = tbg.pad * effectiveScale;
           ctx.fillStyle = bgc;

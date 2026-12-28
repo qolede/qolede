@@ -405,6 +405,10 @@ export const CadPrint = {
   },
   // SVG の文字列を作る。o: { paper, orient, range, mono, lw, footer, title }
   buildSvg(src: CadRenderer, o: CadPrintOpts) {
+    CadRenderer.printing = true;   // 【追加 0.13051】白い紙には、今までどおり明るい色を濃くして刷る
+    try { return CadPrint.svgOf(src, o); } finally { CadRenderer.printing = false; }
+  },
+  svgOf(src: CadRenderer, o: CadPrintOpts) {
     const p = CadPrint.plan(src, o);
     const U = CadPrint.U;
     const ctx = new SvgPrintContext({ mono: o.mono });
