@@ -528,6 +528,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // (ezpzfile-jtd 0.5.4。一太郎ビューアは「す。（車」を 1 字分短く組む)。CSS の .jtd-yk (字間を 0.5 字減らす)。
   // Chrome の詰め (text-spacing-trim) は書体に詰めの情報 (halt・chws) があるときだけ効き、MS 明朝では効かないので、CSS で切って自前でそろえる
   const trimMarks = (el: HTMLElement) => {
+    if (ps?.noYk) return;   // 【追加 0.12921】詰めない指定の文書
     const CLOSE = '、。，．）」』】〕〉》', OPEN = '（「『【〔〈《';
     const chars: { t: Text; i: number; c: string }[] = [];
     const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -747,7 +748,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
     for (const r of runs) {
       if (r.leader !== undefined) { if (tocNum) dest = tocNum; continue; }
-      if (r.lineBreak) { if (useLineMark) { dest.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
+      if (r.lineBreak) {
+        if (useLineMark || r.hard) { dest.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; }
+        if (r.hard && r === runs[runs.length - 1]) dest.appendChild(document.createTextNode('\u200b'));   // 【追加 0.12921】改行で終わる段落は空の行が 1 つ増える
+        continue; }
       if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); dest.appendChild(a);
         const fr = inlineOf(r.anchor);
         if (fr && ps) {   // 【追加 0.12421】字のように並ぶ枠: 枠の大きさの字と同じに場所を取る (行の高さは枠の高さ + 行間、基準線は下から高さの 0.12)
@@ -1522,7 +1526,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const c = q.text[i], half = /[ -~｡-ﾟ]/.test(c), wn = half && !/[ ()[\]{}｡-ﾟ]/.test(c) ? (/\d/.test(c) ? wd : wf) : '';
         L.push({ r, i, c, em, sq: 0, west: !!wn, w: c === '\t' ? -1 : (wn ? westEm(c, fontStack([wn, ...docFaces()])) * em : em * k * (half ? 0.5 : 1)) * (st.scaleX || 100) / 100 + (wn && L.length && GAPS.test(L[L.length - 1].c) && /[0-9A-Za-z]/.test(c) ? em / 4 : 0) });
         const p = L[L.length - 2], z = L[L.length - 1];
-        if (p && p.w > 0 && SQ_CLOSE.includes(p.c) && (SQ_CLOSE + SQ_OPEN).includes(c)) p.w -= p.em / 2;
+        if (!ps.noYk && p && p.w > 0 && SQ_CLOSE.includes(p.c) && (SQ_CLOSE + SQ_OPEN).includes(c)) p.w -= p.em / 2;
         if (p && !half && GAPS.test(c) && /[0-9A-Za-z]/.test(p.c) && p.west) z.w += z.em / 4;
       }
     }
@@ -1591,11 +1595,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const first = !parts.length;
       return { ...b, runs, pageBreakBefore: first ? b.pageBreakBefore : false, page: first ? b.page : turn, ...(b.sp ? { sp: [first ? b.sp[0] : 0, last ? b.sp[1] : 0] as [number, number] } : {}), rule: first ? b.rule : null, indent: first || !ind ? ind : { ...ind, firstLeft: ind.left, firstRight: ind.right }, ...(!last && wrapFeed !== undefined ? { feed: wrapFeed } : {}) };
     };
-    for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur, false)); cur = []; turn = r.page; } else cur.push(r); }
+    const hardEnds = new Set<number>();   // 【追加 0.12921】段落の中の改行で終わる行 (両端揃えにしない)
+    for (const r of b.runs) { if (r.lineBreak) { if (r.hard) hardEnds.add(parts.length); parts.push(mk(cur, false)); cur = []; turn = r.page; } else cur.push(r); }
     parts.push(mk(cur, true));
     // 【追加 0.6901】最後の行でない行 (一太郎が折り返した行) は両端揃えにする。一太郎ビューアの PDF では、左揃えの段落の折り返した行の
     // 終わりが本文の右端 (右の字下げ) にそろっていた (H23検査結果: 42〜43 字の行が 190.0 mm で終わり、Qolédé は 186.7〜187.8 mm)
-    for (let k = 0; k < parts.length - 1; k++) wrapLines.add(parts[k]);
+    for (let k = 0; k < parts.length - 1; k++) if (!hardEnds.has(k)) wrapLines.add(parts[k]);
     if (ours.has(b)) for (const q of parts) ours.add(q);
     return parts;
   };
@@ -1810,7 +1815,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const small = Math.min(a[2] * a[3], b[2] * b[3]);
     if (w > 0 && hh > 0 && w * hh > 0.2 * small && w * hh < 0.95 * small) clash++;
   }
-  const boxesBack = clash >= 3;
+  // 【変更 0.12921】一太郎が最後の行まで用紙を割っている文書 (/PageMark) は、目印の用紙が分かるので、重なっていても置く
+  const boxesBack = clash >= 3 && fm?.blocks.pageMark !== -1;
   if (boxesBack) for (const p of placedBoxes) { p.el.remove(); if (p.sp) p.sp.remove(); framed.delete(p.tb); for (const [v, el] of p.figs) { el.remove(); framed.delete(v); } }
   // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
   const squash = (t: string) => t.replace(/\s/g, '');
