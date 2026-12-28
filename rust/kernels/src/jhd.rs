@@ -220,12 +220,15 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let defs: Vec<i64> = (0..parts_n).map(|i| bi.bei(0x296 + 22 * i).unwrap_or(-1)).collect();
     let head_end = if known { bi.bei(0x0E).filter(|&v| v <= vec.len() as i64).unwrap_or(0) } else { 0 };
     let images = pictures(&bv, &recs, lim.figures);
+    // 頁の終わりの値は FDMVector の頭から数える。定義の終わりから数えた値なら (最大の値がちょうど定義の後ろの長さ)、定義の終わりを足す
+    let last_end = if known { (0..BACKS + PAGES).filter_map(|k| bi.bei(0x14 + 6 * k)).max().unwrap_or(0) } else { 0 };
+    let base = if head_end > 0 && last_end == vec.len() as i64 - head_end { head_end } else { 0 };
     e += 22 * parts_n;
     while recs.get(ri).is_some_and(|r| r.at < head_end) { ri += 1; }
     let last = if known { (BACKS..BACKS + PAGES).rev().find(|&k| bi.be16(0x12 + 6 * k).unwrap_or(0) > 0).unwrap_or(BACKS) } else { BACKS };
     for k in 0..=last {
         let count = if known { bi.be16(0x12 + 6 * k).unwrap_or(0) } else { 0 };
-        let stop = if k == last { i64::MAX } else if known { bi.bei(0x14 + 6 * k).unwrap_or(start).max(start) } else { start };   // この頁の図形の終わり
+        let stop = if k == last { i64::MAX } else if known { bi.bei(0x14 + 6 * k).map_or(start, |v| v + base).max(start) } else { start };   // この頁の図形の終わり
         let vis = shown(&page, &pane, k).0;
         let see = |layer: u8| !(1..=16).contains(&layer) || vis >> (layer - 1) & 1 == 1;
         let mut pages = String::new();
