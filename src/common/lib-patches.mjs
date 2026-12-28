@@ -64,6 +64,21 @@ export const CELL_OVERFLOW = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13191】時刻の「分」と秒の丸めを Excel に合わせる。m・mm は、前の日時の記号が h か、後の日時の記号が s なら分 (間の字は数えない)。
+// 元は h"時"mm"分" の mm が月になる (13:36 が「13時03分」)。秒の小数を出さない書式は秒に四捨五入する (元は切り捨て)
+export const TIME_FORMAT = {
+  id: 'ooxml-time-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  find: '(下の edits の 3 か所)', replace: '(下の edits)',
+  edits: [
+    { find: String.raw`let n=t.slice(M).replace(/\[[^\]]*\]/g,"");if(F||/^:s/i.test(n))`,
+      replace: String.raw`let n=t.slice(M),qd=q=>q.replace(/"[^"]*"?|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]|am\/pm|a\/p/gi,"");if(e<3&&(/h[^ymdhsgera]*$/i.test(qd(t.slice(0,M-e)))||/^[^ymdhsgera]*s/i.test(qd(n))))` },
+    { find: 'f=10**(3-(u||3)),', replace: 'f=10**(3-u),' },
+    { find: 'h=c(u&&(!d||o(m,r))?m:e,r)', replace: 'h=c(!d||o(m,r)?m:e,r)' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
 export const GEOKERNEL_EXPORT = {
   id: 'webifc-geokernel-export', lib: WEBIFC,
@@ -77,6 +92,7 @@ export const RUNTIME_PATCHES = [
   MATH_ENGINE_URL,
   BUILTIN_NUMFMT,
   CELL_OVERFLOW,
+  TIME_FORMAT,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -278,4 +294,20 @@ export function applyCellOverflow(src, name) {
   const n = src.split(CELL_OVERFLOW.find).length - 1;
   if (n !== CELL_OVERFLOW.expected) throw new Error('列に入らない数を ### にする所が ' + n + ' か所あります (部品 ' + name + ')。');
   return src.replace(CELL_OVERFLOW.find, () => CELL_OVERFLOW.replace);
+}
+
+/**
+ * 【追加 0.13191】時刻の「分」と秒の丸めを直す。対象の部品 (TIME_FORMAT.part) で、各所が 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyTimeFormat(src, name) {
+  if (name !== TIME_FORMAT.part) return src;
+  for (const e of TIME_FORMAT.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== TIME_FORMAT.expected) throw new Error('時刻の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
 }
