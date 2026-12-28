@@ -262,8 +262,16 @@ import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
 import { jwkF32, jwkI32, makeJwc, makeJwk } from './jwc-make';
 describe('wasm-kernels-9941 JWC・JWK', () => {
   const sameJwc = async (u8: Uint8Array, tag: string) => {
-    const a = await run(() => JwcReader.parse(u8.slice().buffer, 'x.jwc'));
-    const b = await run(() => JwcRef.parse(u8.slice().buffer, 'x.jwc'));
+    // 【変更 0.12951】JWC の文字の置き方 (始点・長さ) は変えたので比べない (jwc-12951.test.ts で確かめる)
+    const noPlace = async (p: Promise<object>) => {
+      const doc = await p as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }> };
+      for (const e of [...(doc._entities ?? []), ...(doc._paperLayouts ?? []).flatMap(l => l.entitiesArr)]) {
+        if (e.constructor.name.endsWith('CadText')) Object.assign(e, { pos: null, alignPt: null, fitW: null });
+      }
+      return doc;
+    };
+    const a = await run(() => noPlace(JwcReader.parse(u8.slice().buffer, 'x.jwc')));
+    const b = await run(() => noPlace(JwcRef.parse(u8.slice().buffer, 'x.jwc')));
     if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
     expect(a, tag).toBe(b);
     return a;
