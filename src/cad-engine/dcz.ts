@@ -552,6 +552,13 @@ interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 /* 【追加 0.10942】dcz_emit の数えの種類 (dcz_emit.rs の C と同じ順) */
 const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
+/* 楕円 (中心、長軸の端への向き、短軸の比) を 96 角形にする (面の輪) */
+function ellipseLoop(c: Point2D, m: Point2D, ratio: number): Point2D[] {
+  return Array.from({ length: 96 }, (_, k) => {
+    const a = k * Math.PI / 48, u = Math.cos(a), v = Math.sin(a) * ratio;
+    return new Point2D(c.x + m.x * u - m.y * v, c.y + m.y * u + m.x * v);
+  });
+}
 const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
 /* 【追加 0.13051】行の範囲 front の図形を最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
@@ -581,6 +588,29 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
     return vs;
   };
   let pr = null as unknown as EntityProperties;
+  let face = 0;   // 【追加 DCZ-S】次の輪郭の面の段 (0 = 面なし)
+  const tableColor = (p: EntityProperties) => {   // 版 7 の塗りの色 (暗くしない)
+    const c = p.color.isByLayer() ? layers[p.layerName].color : p.color;
+    if (c.aciIndex !== CadColor.RGB) return p.color;
+    const out = new CadColor(CadColor.RGB, c.r, c.g, c.b);
+    out.asIs = true;
+    return out;
+  };
+  /* 輪郭の下に面を置く。2〜5 は濃さ、6・7 は用紙の色で隠す */
+  const addFace = (vs: Point2D[]) => {
+    const fp = EntityProperties.of(pr.handle, pr.layerName, pr.color, '', EntityProperties.LW_BY_LAYER);
+    if (face === 6 || face === 7) ents.push(new CadWipeout(vs, false, fp));
+    else {
+      const level = DCZ_FILL_LEVELS.get(face)!;
+      if (level < 1) fp.alpha = level;
+      if (!paper) fp.color = tableColor(fp);
+      const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
+      h.opaque = true;
+      ents.push(h);
+    }
+    if (!paper) levelFill = true;
+    face = 0;
+  };
   let first: Point2D | null = null, center: Point2D | null = null;   // 直前の折れ線の 1 点目・円の中心
   for (let i = 0, step = 0; i < ops.length;) {
     if ((++step & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * i / ops.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -589,18 +619,21 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         const ly = ops[i + 2], pen = ops[i + 3], lt = ops[i + 4];
         pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen ? color(pen) : CadColor.byLayer(), lt === 255 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
         if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
+        face = 0;
         i += 5; break;
       }
+      case 16: face = ops[i + 1]; i += 2; break;
       case 2: ents.push(new CadLine(pt(i + 1), pt(i + 3), pr)); i += 5; break;
       case 3: {   // PLINE
         const n = ops[i + 2], vs = vertices(i + 4, n, ops[i + 3], first);
         first = vs[0].point;
+        if (face && ops[i + 1] === 1) addFace(vs.map(v => v.point));
         ents.push(new CadPolyline(vs, ops[i + 1] === 1, pr));
         i += 4 + 2 * n; break;
       }
-      case 4: center = pt(i + 1); ents.push(new CadCircle(center, ops[i + 3], pr)); i += 4; break;
+      case 4: center = pt(i + 1); if (face) addFace(ellipseLoop(center, new Point2D(ops[i + 3], 0), 1)); ents.push(new CadCircle(center, ops[i + 3], pr)); i += 4; break;
       case 5: ents.push(new CadArc(pt(i + 1), ops[i + 3], ops[i + 4], ops[i + 5], pr)); i += 6; break;
-      case 6: ents.push(new CadEllipse(pt(i + 1), pt(i + 3), ops[i + 5], ops[i + 6], ops[i + 7], pr)); i += 8; break;
+      case 6: if (face) addFace(ellipseLoop(pt(i + 1), pt(i + 3), ops[i + 5])); ents.push(new CadEllipse(pt(i + 1), pt(i + 3), ops[i + 5], ops[i + 6], ops[i + 7], pr)); i += 8; break;
       case 7: {   // RASTER。【追加 0.1361】描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
         // 【追加 0.1362】0x96 = 貼り付けた OLE の物 (Excel の表など) の枠。番号は OLE の物の番号で、見た目の WMF を描く
         const t = ops[i + 2], idx = ops[i + 3];
@@ -630,22 +663,18 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
           // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は薄く、文字・線の下に (DynaCAD も下に塗る)
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
           // 【追加 0.13051】透けの段: 2 = 不透明、3 = 75 %、4 = 50 %、5 = 25 %、ほかは塗らない。面積で分けず記録の順に描く。
-          //   段を決めるレイヤが分からない (−1) ときと、版 7・9 (画面で未確認) の見えない段は、今までどおり面積で決める
+          //   段を決めるレイヤが分からない (−1) ときは、今までどおり面積で決める
           const code = ops[o + 1], level = DCZ_FILL_LEVELS.get(code);
           //   段 6・7 は用紙の色で不透明に塗り、下の図形を隠す
           if (code === 6 || code === 7) { ents.push(new CadWipeout(vs, false, pr)); if (!paper) levelFill = true; i = o + 2; break; }
-          if (level === undefined && code >= 0 && meta.version !== '7' && meta.version !== '9') { unseen++; i = o + 2; break; }
+          if (level === undefined && code >= 0) { unseen++; i = o + 2; break; }
           if (level === undefined) {
             h.opaque = ops[o] === 1;
             (h.opaque ? ents : under).push(h);
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
-            if (!paper) {   // 版 7: 塗りは表の色のままにして、記録の順に描く
-              const c = pr.color.isByLayer() ? layers[pr.layerName].color : pr.color;
-              if (c.aciIndex === CadColor.RGB) { pr.color = new CadColor(CadColor.RGB, c.r, c.g, c.b); pr.color.asIs = true; }
-              levelFill = true;
-            }
+            if (!paper) { pr.color = tableColor(pr); levelFill = true; }   // 版 7: 塗りは表の色のままにして、記録の順に描く
             ents.push(h);
           }
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));

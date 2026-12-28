@@ -1248,6 +1248,25 @@ function dczEmitter(c: {
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
+  const fillCode = (h0: number) => {   // 【追加 DCZ-S】塗り・面の段。0 ならレイヤの段、決められなければ −1
+    let code = B(h0, 11);
+    if (!code) {
+      const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
+      code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1;
+    }
+    return code;
+  };
+  const tableColor = (p: EntityProperties) => {
+    const c = p.color.isByLayer() ? layers[p.layerName].color : p.color;
+    if (c.aciIndex !== CadColor.RGB) return p.color;
+    const out = new CadColor(CadColor.RGB, c.r, c.g, c.b);
+    out.asIs = true;
+    return out;
+  };
+  const ellipseLoop = (c: Point2D, m: Point2D, ratio: number) => Array.from({ length: 96 }, (_, k) => {
+    const a = k * Math.PI / 48, u = Math.cos(a), v = Math.sin(a) * ratio;
+    return new Point2D(c.x + m.x * u - m.y * v, c.y + m.y * u + m.x * v);
+  });
   const levelFill = { on: false, unseen: 0 };   // 【追加 0.13051】
   const pasted: CadEntity[] = [];   // 【追加 0.13051】貼り付けた物の枠は一番下に描く
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
@@ -1256,6 +1275,22 @@ function dczEmitter(c: {
     const id = 'R' + h0;
     const pr = props(h0, id);
     if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
+    // 【追加 DCZ-S】面の段 (rust/kernels の dcz_emit の FACE と dcz.ts の addFace と同じ)
+    const face = [0x83, 0x88, 0x8a, 0x8c].includes(t) ? fillCode(h0) : 0;
+    const addFace = (vs: Point2D[]) => {
+      if (!(face >= 2 && face <= 7)) return;
+      const fp = EntityProperties.of(pr.handle, pr.layerName, pr.color, '', EntityProperties.LW_BY_LAYER);
+      if (face >= 6) ents.push(new CadWipeout(vs, false, fp));
+      else {
+        const level = [1, 0.75, 0.5, 0.25][face - 2];
+        if (level < 1) fp.alpha = level;
+        if (meta.version === '7') fp.color = tableColor(fp);
+        const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
+        h.opaque = true;
+        ents.push(h);
+      }
+      if (meta.version === '7') levelFill.on = true;
+    };
     switch (t) {
       case 0x81: {
         const a = pt(h0), b = pt(h0 + 1);
@@ -1268,12 +1303,14 @@ function dczEmitter(c: {
         const vs: Point2D[] = [];
         for (let k = 2; k < last; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
         if (vs.length < 2) throw new Error('折れ線の頂点が足りない');
+        if (t !== 0x82) addFace(vs);
         push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), t !== 0x82, pr)); count('折れ線'); return true;
       }
       case 0x8a: {
         const c = pt(h0 + 2), rr = X(h0 + 3);
         // 【変更 0.1771】半径が無限大の壊れた記録で、範囲が NaN の円を作っていた (rr > 0 は Infinity も通す)
         if (!c || !(rr > 0 && ok(rr)) || n < 4) throw new Error('円の中心・半径が読めない');
+        addFace(ellipseLoop(P(c, xf), new Point2D(rr * sx, 0), 1));
         push(new CadCircle(P(c, xf), rr * sx, pr)); count('円'); return true;
       }
       case 0x8b: {
@@ -1304,6 +1341,7 @@ function dczEmitter(c: {
         if (n < 5 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
         if (Y(h0 + 3) !== 0) return false;
         const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
+        addFace(ellipseLoop(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180)));
         push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), 0, Math.PI * 2, pr)); count('楕円'); return true;
       }
       case 0x8d: {
@@ -1408,25 +1446,17 @@ function dczEmitter(c: {
           let area = 0;
           for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
           // 【追加 0.13051】透けの段 (rust/kernels の dcz_emit の fill_level と dcz.ts の case 9 と同じ)
-          let code = B(h0, 11);
-          if (!code) {
-            const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
-            code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1;
-          }
+          const code = fillCode(h0);
           const level = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]).get(code);
           if (code === 6 || code === 7) { push(new CadWipeout(vs, false, pr)); if (meta.version === '7') levelFill.on = true; }
-          else if (level === undefined && code >= 0 && meta.version !== '7' && meta.version !== '9') { --budget; levelFill.unseen++; }
+          else if (level === undefined && code >= 0) { --budget; levelFill.unseen++; }
           else if (level === undefined) {
             h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
             if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
-            if (meta.version === '7') {
-              const c = pr.color.isByLayer() ? layers[pr.layerName].color : pr.color;
-              if (c.aciIndex === CadColor.RGB) { pr.color = new CadColor(CadColor.RGB, c.r, c.g, c.b); pr.color.asIs = true; }
-              levelFill.on = true;
-            }
+            if (meta.version === '7') { pr.color = tableColor(pr); levelFill.on = true; }
             push(h);
           }
           count('塗りつぶし'); return true;
