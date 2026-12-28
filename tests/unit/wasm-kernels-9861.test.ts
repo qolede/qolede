@@ -43,6 +43,8 @@ const noSec = <T,>(v: T): T => {
     seen.add(x);
     delete (x as { secCols?: unknown }).secCols;
     delete (x as { noYk?: unknown }).noYk;   // 【追加 0.12921】約物の詰めの指定 (jtd-12921.test.ts)
+    delete (x as { mirror?: unknown }).mirror;   // 【追加 0.13221】見開きの指定 (jtd-13211.test.ts)
+    delete (x as { tailKeep?: unknown }).tailKeep;   // 【追加 0.13221】末尾の白い用紙を残す指定 (jtd-13211.test.ts)
     delete (x as { fontAlt?: unknown }).fontAlt;   // 【追加 0.12881】印の違う形の字の大きさ (jtd-12881.test.ts)
     const below = (x as { lines?: { below?: unknown[][] } }).lines?.below;
     if (Array.isArray(below)) for (const l of below) if (l[2] === 255) l[2] = 0;   // 【追加 0.12881】下の横罫の線種 0 は線なし
