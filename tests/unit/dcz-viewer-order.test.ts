@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 DCZ-V】DynaCAD の図面の描き方を DynaCAD Viewer に合わせる (版 9 以降。版 7 は今までどおり)。
+// 【追加 0.13051】DynaCAD の図面の描き方を DynaCAD Viewer に合わせる (版 9 以降。版 7 は今までどおり)。
 //   描く順はファイルの順、明るい色は白い地でも暗くしない、版 21 の置く記録の無い部分図 (表題欄) を描く。見本はここで作る
 import { describe, expect, test } from 'vitest';
 import { CadColor } from '../../src/cad-engine/index';

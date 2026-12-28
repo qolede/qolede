@@ -298,7 +298,7 @@ fn tiff_len(s: &[u8], st: usize) -> Option<usize> {
     }
     if pages == 0 || end > n as u64 { None } else { Some(end as usize) }
 }
-/// 【追加 DCZ-V】st から始まる JPEG の終わり (EOI の次)。区分の印と長さを順にたどる (Exif の中の小さい JPEG の FF D9 は区分ごと飛ぶ)。
+/// 【追加 0.13051】st から始まる JPEG の終わり (EOI の次)。区分の印と長さを順にたどる (Exif の中の小さい JPEG の FF D9 は区分ごと飛ぶ)。
 /// 形がたどれなければ None
 fn jpeg_end(s: &[u8], st: usize) -> Option<usize> {
     let n = s.len();
@@ -323,7 +323,7 @@ fn jpeg_end(s: &[u8], st: usize) -> Option<usize> {
         }
     }
 }
-/// 【追加 DCZ-V】st の JPEG に MPF (複数画像の形式) の索引があるとき、索引の画像の終わりのうち最も後ろ。カメラの写真は本画像の後ろに控えの画像が続き、
+/// 【追加 0.13051】st の JPEG に MPF (複数画像の形式) の索引があるとき、索引の画像の終わりのうち最も後ろ。カメラの写真は本画像の後ろに控えの画像が続き、
 /// 一式で 1 枚と数える。索引は APP2 "MPF\0" の中の TIFF の形で、タグ 0xB002 の 1 件 16 バイト (属性・大きさ・位置・従属 2 つ)。位置は II/MM の頭から、0 は本画像
 fn mpf_end(s: &[u8], st: usize) -> Option<usize> {
     let n = s.len();
@@ -379,7 +379,7 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
         }
         let Some(st) = st else { break };
         if let Some(l) = tif { found.push([st as u64, 2, st as u64, l as u64, 0, 0]); i = st + l; continue; }
-        // 【変更 DCZ-V】画像が間を空けずに続く図面があるので、区分をたどって終わりを決める。たどれないときだけ、今までの見分け (FF D9 の後に 0 が続く所)
+        // 【変更 0.13051】画像が間を空けずに続く図面があるので、区分をたどって終わりを決める。たどれないときだけ、今までの見分け (FF D9 の後に 0 が続く所)
         let walked = jpeg_end(s, st);
         let mut e = walked.unwrap_or(n);
         let mut k = if walked.is_some() { n } else { st + 3 };
