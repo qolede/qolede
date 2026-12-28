@@ -204,6 +204,21 @@ fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(
     o
 }
 
+/// 【追加 0.12951】文字の大きさと間隔から決まる描く長さ (全角 = 幅 + 間隔、半角はその半分。最後の字の後ろの間隔は除く。縦字は幅の代わりに高さ)。
+/// 画像などの指示 (^@) と末尾の均等縮小 (^N) は None
+pub(crate) fn drawn_length(text: &[u16], size_x: f64, h: f64, spacing: f64, vert: bool, special_on: bool) -> Option<f64> {
+    if text.len() >= 2 && text[0] == 0x5E && text[1] == 0x40 { return None; }
+    let sp = if !vert && special_on { special(text) } else { None };
+    let advances: Vec<f64> = match &sp {
+        Some((_, _, Some(_))) => return None,
+        Some((_, glyphs, None)) => glyphs.iter().filter(|g| g.adv).map(|g| g.w).collect(),
+        None => chars(text).iter().map(|c| if full(c) { 1.0 } else { 0.5 }).collect(),
+    };
+    let cell = if vert { h } else { size_x };
+    let last = advances.len().checked_sub(1)?;
+    Some(advances.iter().enumerate().map(|(i, &m)| m * (cell + if i < last { spacing } else { 0.0 })).sum())
+}
+
 /// 文字の形 (均等割付でない文字)。text は描く文字、size_x は幅 (絶対値)、h は高さ、end は始点から終点までの長さ。
 /// ops に代入の並び (欄の番号と値) を足し、数を返す。文字の列は push_text で置き場に置いて (位置, 長さ) を得る
 pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spacing: f64, end: f64, rot: f64, vert: bool, special_on: bool,
