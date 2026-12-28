@@ -294,11 +294,13 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   // 【追加 0.12751】取り消し線 (id 13 のビット 8〜11、旗の 0x40)
   const st = g(13);
   if (st !== null && st !== 0xffff && flags & 0x40 && (st >>> 8) & 15) (s as JtdxCharStyle & { strike?: number }).strike = (st >>> 8) & 15;
+  const ulc = g(16);   // 【追加 0.12791】下線の色 (rust/kernels の jtdx.rs と同じ)
+  if (ulc !== null && s.underline !== undefined && ulc !== 0xffffffff && ulc !== 0) (s as JtdxCharStyle & { ulColor?: string }).ulColor = colorrefHex(ulc);
   return s;
 }
 const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
   a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font &&   // 【変更 0.261】書体も
-  a.scaleX === b.scaleX && a.scaleY === b.scaleY && (a as { cst?: number }).cst === (b as { cst?: number }).cst && ['spacing', 'spacingRel', 'shiftPct', 'shiftMm', 'strike'].every(k => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);   // 【変更 0.12681】字間・上下の位置も   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
+  a.scaleX === b.scaleX && a.scaleY === b.scaleY && (a as { cst?: number }).cst === (b as { cst?: number }).cst && ['spacing', 'spacingRel', 'shiftPct', 'shiftMm', 'strike', 'ulColor'].every(k => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);   // 【変更 0.12681】字間・上下の位置も   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
 // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
 //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
 const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
