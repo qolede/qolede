@@ -1029,7 +1029,8 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
         } else if tag == 0x4001 {   // 用紙の大きさ (1001 の後ろのマスクと同じ並び。ビット 0 が 2 バイト。横向きの用紙は幅 297・高さ 210 と入っている)
             if let Some((f, _)) = group(p, 0, [2, 4, 4, 1, 1, 1, 1, 1]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
         } else if tag == 0x4002 {   // 余白・段の間 (1002 の 2 つ目のマスクと同じ並びだが、ビット 2 は 1 バイト)
-            if let Some((f, _)) = group(p, 0, [1, 1, 1, 2, 2, 2, 2, 2]) {
+            // 【変更 0.13041】ビット 0 の値は 2 バイト (1 バイトで読むと、後ろの余白が 1 バイトずつずれる)
+            if let Some((f, _)) = group(p, 0, [2, 1, 1, 2, 2, 2, 2, 2]) {
                 for k in 0..4 { if let Some(v) = f[3 + k] { margins[k] = v; } }
                 if let Some(v) = f[7] { col_gap = Some(v); }
             }
