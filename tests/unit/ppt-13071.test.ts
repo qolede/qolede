@@ -48,6 +48,18 @@ test('式の表は、要素が 0 個なら広げ、中身があれば触らな�
   expect((await run(make(g(1)), false)).has(wide)).toBe(false);
 });
 
+test('塗りのある形に閉じる命令を足す。元から 8 バイトの形は、枠線に余計な線が出ないときだけ', async () => {
+  const pts = (end: number) => [...u16(3), ...u16(3), ...u16(8), ...u32(0), ...u32(0), ...u32(100), ...u32(0), ...u32(end), ...u32(end)];
+  const closed = [...u16(4), ...u16(4), ...u16(2), ...u16(0x4000), ...u16(0x0002), ...u16(0x6001), ...u16(0x8000)];
+  const go = async (v: number[], ps: P[] = []) => (await run(make(shape(0, [[0x145, v.length, v], [0x146, segs.length, segs], ...ps])), false)).has(closed);
+  expect(await go(pts(0))).toBe(true);
+  expect(await go(pts(50))).toBe(false);
+  expect(await go(pts(50), [[0x1FF, 0x00080000]])).toBe(true);
+  expect(await go(pts(0), [[0x1BF, 0x00100000]])).toBe(false);
+  // 4 バイトの形は、始点と終点が同じでも塗りがあれば足す
+  expect(await go([...u16(3), ...u16(3), ...u16(0xFFF0), ...u16(0), ...u16(0), ...u16(100), ...u16(0), ...u16(0), ...u16(0)])).toBe(true);
+});
+
 test('断られた後の渡し直し: metroBlob を外し、折れ線のコネクタと 4 バイトの自由な形のある用紙はコネクタを自由な形にする', async () => {
   const shapes = [...shape(33, [[0x147, 5400]]), ...shape(0, [[0x145, 12, verts], [0x146, segs.length, segs], [0x3A9, blob.length, blob]])];
   const r = await run(make(shapes), true);
