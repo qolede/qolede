@@ -16,7 +16,7 @@ export interface JtdModel {
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 /* 組んでいる用紙 1 枚 */
-interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; }   // 【追加 0.12211】style: 用紙のスタイルの番号
+interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; }   // 【追加 0.12211】style: 用紙のスタイルの番号
 /* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
 /* 【追加 0.12801】2 点を結ぶ線の端になる行。_jtdEnds: 本文の段落・表の行に付ける [線の番号, 0 始点・1 終点] */
@@ -123,10 +123,19 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   }
   // 【追加 0.12251】上下 2 段 (A3 縦の新旧対照表など)。1002 の段の値 2 は、横書きの文書では左右 3 段ではなく
   // 上下 2 段だった (一太郎の PDF。見本 2,000 件のうち 5 件で、すべて。/PageMark で 1 枚に 3 段以上あるときだけ左右 3 段にする)
-  const segs = !vert && ps && ps.columns > 1 ? fm?.blocks.pageSegs : undefined;
+  // 【追加 0.12851】横書きで、本文の段組の始まりと終わりの記録 (0020) で区切った区間を段組にする。段数の記録があっても一太郎が 1 段にする
+  // 文書があるので、/PageMark が段の記録を持つ文書 (続く 2 段目以降が段の数に収まるもの) に限る
+  const secCols = !vert && ps && ps.columns <= 1 && fm?.blocks.pageMark === -1 ? fm.blocks.secCols : undefined;
+  let segRun = 0, segMax = 0;
+  for (const v of fm?.blocks.pageSegs || []) { segRun = v ? segRun + 1 : 0; segMax = Math.max(segMax, segRun); }
+  const hSec = !!secCols && segMax > 0 && secCols.every(s => s[1] === 1 || segMax < s[1]);
+  let secN = 1;   // 今の区間の段の数
+  const segs = hSec || (!vert && ps && ps.columns > 1) ? fm?.blocks.pageSegs : undefined;
   const stack = !vert && ps?.columns === 3 && !segs?.some((v, k) => v && segs[k + 1]);
   const nCols = ps && ps.columns > 1 && !vert && !stack ? ps.columns : 1;
   const colGapPx = ps && nCols > 1 ? ps.colGapMm * MM : 0;
+  const secGapPx = () => (ps ? (ps.colGapRawMm || ps.fontPt * 25.4 / 72 * 2) * MM : 0);   // 段の間の記録が無ければ 2 字分
+  const secColW = () => (secN > 1 ? (innerW - secGapPx() * (secN - 1)) / secN : innerW);
   let colW = (innerW - colGapPx * (nCols - 1)) / nCols;
   const textWMmOf = () => (!ps ? 0 : vert ? ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]
     : (ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] - (nCols > 1 ? ps.colGapMm * (nCols - 1) : 0)) / nCols);   // 1 行の長さ (mm)
@@ -158,7 +167,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let pitchMm = pitchOf();
   const lineWOf = () => vert ? textWMm * MM : colW;   // 【追加 0.6902】1 行の長さ (px)。縦書きは本文の高さ
   let lineW = lineWOf();
-  const cellPxOf = () => advPx || (ps ? lineW / ps.charsPerLine : 0);   // 【変更 0.273】段の幅。【変更 0.12141】標準の字間があれば字送りそのもの
+  const cellPxOf = () => advPx || (ps ? (secN > 1 ? innerW : lineW) / ps.charsPerLine : 0);   // 【変更 0.273】段の幅。【変更 0.12141】標準の字間があれば字送りそのもの
   let cellPx = cellPxOf();
   const gridUnit = (units: number) => { const c = boxTable ? boxTable.cell : cellPx, w = (boxTable ? boxTable.line : lineW) + c * 2; return units * c / 4 > w ? w / units : c / 4; };   // 表の格子 1 つの幅 (行からはみ出すなら縮める)
   // 【追加 0.12201】標準と違う大きさ (pt) の字の行の高さの差 (mm)。一太郎の行の高さは、その行のいちばん大きい字 + 行間
@@ -233,8 +242,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     styleNo = no;
     ps = sheets.get(no) ?? sheets.get(0) ?? ps;
     [paperW, paperH] = paperOf(); [padT, padB, padL, padR] = padsOf();
-    innerW = paperW - padL - padR; innerH = paperH - padT - padB; colW = innerW;
-    advPx = advPxOf(); spare = spareOf(); textWMm = textWMmOf(); hCharMm = hCharMmOf(); pitchMm = pitchOf(); lineW = lineWOf(); cellPx = cellPxOf();
+    innerW = paperW - padL - padR; innerH = paperH - padT - padB; colW = secColW();
+    advPx = advPxOf(); spare = secN > 1 ? 0 : spareOf(); textWMm = textWMmOf(); hCharMm = hCharMmOf(); pitchMm = pitchOf(); lineW = lineWOf(); cellPx = cellPxOf();
     docFont = docFontOf(); docWest = westOf(ps?.westFont); docDigit = westOf(ps?.digitFont); baseFont = baseFontOf(); maxH = maxHOf(); tabPitch = tabPitchOf(); tabCols = tabColsOf();
     return true;
   };
@@ -300,6 +309,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     host.appendChild(pg);
     page = { el: pg, body: cols ? cols[0] : body, cols, ci: 0, h0: pg.offsetHeight, n: 0, style: styleNo };
     pages.push(page);
+    if (secN > 1) openSection();
+  };
+  // 【追加 0.12851】今の用紙の本文の続きに、段の幅の箱を横に並べる
+  const openSection = () => {
+    const wrap = htmlEl('div', 'jtd-cols');
+    wrap.style.gap = secGapPx().toFixed(1) + 'px';
+    const cols: HTMLElement[] = [];
+    for (let k = 0; k < secN; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = secColW().toFixed(1) + 'px'; wrap.appendChild(c); cols.push(c); }
+    page.base = page.body;
+    page.body.appendChild(wrap);
+    page.cols = cols; page.ci = 0; page.body = cols[0];
+  };
+  const setSection = (n: number) => {   // 区間の段の数を n にする (1 は本文の幅に戻す)
+    if (n === secN) return;
+    if (page.base) { page.body = page.base; page.base = undefined; page.cols = null; page.ci = 0; page.n = page.body.childElementCount; }
+    secN = n; keep = [];
+    colW = secColW(); lineW = lineWOf(); spare = secN > 1 ? 0 : spareOf();
+    if (secN > 1) openSection();
   };
   // 【追加 0.273】次の段へ。最後の段なら次の用紙
   const nextColumn = () => {
@@ -684,8 +711,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     };
     // 【追加 0.282】段落の末尾の空白 (半角・全角) は描かない。行末の空白を次の行へ送る (break-spaces) と、末尾の空白だけの行が
     // 足されてしまう (ある工事は 696 段落のうち 109 段落が空白で終わり、1 枚増えた)。一太郎は末尾の空白で行を足さない
+    // 【追加 0.12851】右寄せの段落の最後の行は、末尾の全角の空白も幅に数える (一太郎の PDF では、空白の数だけ字が右の端から左に出る)。
+    // 末尾の並びに半角の空白が混じるものと、空白だけの行は、これまでどおり描かない
+    const all = p.runs.map(r => (r.anchor === undefined ? r.text || '' : '')).join('');
+    const keepTail = p.align === 'right' && !wrapLines.has(p) && /[^ 　]　+$/.test(all);
     const runs = p.runs.slice();
-    for (let k = runs.length - 1; k >= 0; k--) {
+    for (let k = keepTail ? -1 : runs.length - 1; k >= 0; k--) {
       const r = runs[k];
       if (r.anchor !== undefined) continue;
       if (r.ruby || typeof r.text !== 'string') break;
@@ -1630,6 +1661,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (let bi = 0; bi < blocks.length; bi++) {
       const b = blocks[bi];
       if (stale && stale()) return false;
+      if (hSec) for (const [at, n] of secCols!) if (at === bi) setSection(n);
       if (emptyAnchorPara(b) && noOwnLine(blocks, b, bi)) { breakBefore(b); if (b.type === 'paragraph') turnPage(b.page); continue; }
       if (b.type === 'table') {
         // 【追加 0.280】表の直前の明示改ページ (コードレビュー_0279 の Codex R3。段落と同じ条件)
@@ -1674,6 +1706,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
       if (++n % 40 === 0) await yieldToMain();
     }
+    setSection(1);
     return true;
   };
   const flow = async (blocks: JtdBlock[]) => {   // 本文を順に流し込む

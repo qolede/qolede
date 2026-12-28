@@ -44,7 +44,7 @@ export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: 
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /* buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number, number?][]; colsMark?: number; pageStyles?: number[]; pageSegs?: number[] };   // 【追加 0.12251】pageSegs: 段組の文書の段の替わり目ごとに、同じ用紙の次の段なら 1、次の用紙なら 0   // 【追加 0.12211】pageStyles: 用紙ごとのスタイルの番号 (0 は文書の設定)   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number, number?][]; colsMark?: number; secCols?: [number, number][]; pageStyles?: number[]; pageSegs?: number[] };   // 【追加 0.12251】pageSegs: 段組の文書の段の替わり目ごとに、同じ用紙の次の段なら 1、次の用紙なら 0   // 【追加 0.12211】pageStyles: 用紙ごとのスタイルの番号 (0 は文書の設定)   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /* 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
@@ -76,7 +76,7 @@ export interface JtdxBackground { color: string | null; pic: { mime: string; dat
 // ---- Rust (jtdx.rs) の JSON を物にする
 /* 組み立ての JSON: p 段落・r 表の行・t 表の並び、b ブロック (段落は番号 × 2、表は番号 × 2 + 1)、tab タブの間隔、lm LineMark、cols 段数の印 */
 interface Graph { p: (Omit<JtdxPara, 'rule'> & { rule?: number | null })[]; r: (Omit<JtdxRow, 'cells'> & { cells: (Omit<JtdxCell, 'paragraphs'> & { paragraphs: number[] })[] })[];
-  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number, number?][]; cols?: number; pgs?: number[]; sgs?: number[]; }
+  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number, number?][]; cols?: number; sc?: [number, number][]; pgs?: number[]; sgs?: number[]; }
 // 段落の rule (罫線の行) と行のセルの paragraphs (段落) は同じ物を指し合うので、番号から物につなぎ直す。表の幅の null は NaN (値の無い 8F の行)
 function blocksOf(g: Graph | null): JtdxBlocks {
   if (!g) return [] as unknown as JtdxBlocks;
@@ -92,6 +92,7 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   if (g.pit) out.pitches = g.pit;
   if (g.pgs) out.pageStyles = g.pgs;
   if (g.sgs) out.pageSegs = g.sgs;
+  if (g.sc) out.secCols = g.sc;   // 【追加 0.12851】段組の区間の始まりと終わり [ブロックの番号, 段の数]
   return out;
 }
 /* 【追加 0.12801】2 点を結ぶ線 1 本: [始点のブロック, 行 (段落は -1), 終点のブロック, 行, 始点の高さ, 終点の高さ, 始点の横, 終点の横, 向き, 線の種類, 色]。

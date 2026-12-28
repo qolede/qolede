@@ -32,6 +32,20 @@ function same(tag: string, a: () => unknown, b: () => unknown) {
 // 【追加 0.12691】下の 1 バイトが 0 の下線の値は下線にしないようにしたので、それのある結果は前の TypeScript と比べない (jtd-underline-12691.test.ts で確かめる)
 const noLine = (f: () => unknown) => { try { return canon(f()).some(l => { const m = /\.underline = (\d+)$/.exec(l); return !!m && (Number(m[1]) & 0xff) === 0; }); } catch { return false; } };
 
+// 【追加 0.12851】段組の区間の始まりと終わり (secCols) は前の TypeScript に無いので、外して比べる (jtd-hcols-12851.test.ts で確かめる)
+const noSec = <T,>(v: T): T => {
+  const seen = new Set<unknown>();
+  const walk = (x: unknown) => {
+    if (!x || typeof x !== 'object' || seen.has(x)) return;
+    seen.add(x);
+    delete (x as { secCols?: unknown }).secCols;
+    if (x instanceof Map) for (const y of x.values()) walk(y);
+    for (const y of Object.values(x)) walk(y);
+  };
+  walk(v);
+  return v;
+};
+
 // ---- 本文 (TextV.01 の字の並びと書式) ----
 const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
 /** レコード 001C 種類 長さ 中身… 長さ ? 種類 001F (ときどき末尾の印を壊す) */
@@ -158,10 +172,10 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
       const subs = Array.from({ length: 1 + rnd(3) }, textV);
       const d = rnd(5) ? ssmg([subs[0].d]) : new Uint8Array(subs[0].d);
       const lm = lineMark(subs[0].n);
-      if (!noLine(() => RefJtdx.JtdX.parseBlocks(d, lm))) same('parseBlocks ' + k, () => JtdX.parseBlocks(d, lm), () => RefJtdx.JtdX.parseBlocks(d, lm));
+      if (!noLine(() => RefJtdx.JtdX.parseBlocks(d, lm))) same('parseBlocks ' + k, () => noSec(JtdX.parseBlocks(d, lm)), () => RefJtdx.JtdX.parseBlocks(d, lm));
       const hs = ssmg(subs.map(s => s.d));
-      if (!noLine(() => RefJtdx.JtdX.headerTexts(hs))) same('headerTexts ' + k, () => JtdX.headerTexts(hs), () => RefJtdx.JtdX.headerTexts(hs));
-      if (!noLine(() => RefJtdx.JtdX.footnotes(hs))) same('footnotes ' + k, () => JtdX.footnotes(hs), () => RefJtdx.JtdX.footnotes(hs));
+      if (!noLine(() => RefJtdx.JtdX.headerTexts(hs))) same('headerTexts ' + k, () => noSec(JtdX.headerTexts(hs)), () => RefJtdx.JtdX.headerTexts(hs));
+      if (!noLine(() => RefJtdx.JtdX.footnotes(hs))) same('footnotes ' + k, () => noSec(JtdX.footnotes(hs)), () => RefJtdx.JtdX.footnotes(hs));
     }
   });
 
@@ -261,7 +275,7 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
     for (let k = 0; k < Math.max(1, N >> 1); k++) {
       const t = rnd(12) ? ssmg(Array.from({ length: rnd(5) }, () => rnd(8) ? textV().d : bytes(rnd(20)))) : null;
       const s = rnd(5) ? boxBytes() : null, f = rnd(4) ? frameBytes() : null;
-      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => JtdX.textBoxes(t, s, f), () => RefJtdx.JtdX.textBoxes(t, s, f));
+      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
     }
   });
 
