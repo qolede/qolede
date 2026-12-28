@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
-import { readHanako, textEl } from '../../src/office-core/jhd';
+import { hanakoBitmap, readHanako, textEl } from '../../src/office-core/jhd';
 
 const b16 = (...v: number[]) => v.flatMap(x => [(x >> 8) & 255, x & 255]);
 const b32 = (...v: number[]) => v.flatMap(x => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);
@@ -205,6 +205,24 @@ describe('花子の図面', () => {
     // 自分を置く定義は 1 回だけ
     const loop = read([[put(0, 0, 0)]], { defs: [erased(def([line(0xFF, 0, 1, 1, 1), put(0, 0, 0)]))] });
     expect(loop.pages[0].filter(p => typeof p !== 'string' && 'g' in p)).toHaveLength(1);
+  });
+  test('貼った絵: FDMBitmap の中の位置は、前の絵の長さを足した所', () => {
+    const pic = (len: number): Item => ({ type: 15, bytes: [1, 0, 0x0F, 0x60, ...b16(42), ...b32(10, 20, 110, 70), 0, 0, 0, 0, 0, 0, 0, 0, ...b32(len), 0, 0, 0, 0, 0, 0, 0, 0] });
+    const r = read([[pic(100), group([pic(50)]), pic(7)]]);
+    expect(r.pages[0].filter(p => typeof p !== 'string' && 'b' in p)).toEqual([[0, 100], [100, 50], [150, 7]].map(([b, n]) => ({ b, n, x: 10, y: 20, w: 100, h: 50 })));
+  });
+  test('貼った絵の中身: 8 ビットの色の表と、長さで詰めた形', () => {
+    const head = (packed: number, at: number) => [...b16(1, packed), ...new Array(12).fill(0), ...b16(2, 2, 2, 8), ...b32(60, at), ...new Array(28).fill(0)];
+    const table = [255, 0, 0, 0, 0, 255, ...new Array(762).fill(0)];
+    const flat = [...head(0, 828), ...table, 0, 1, 1, 0];
+    const packed = [...head(1, 0), ...new Array(44).fill(0), ...table, 1, 0, 1, 1, 0, 0, 0, 2, 1, 0, 0, 0];
+    for (const d of [flat, packed]) {
+      const bmp = hanakoBitmap(new Uint8Array(d))!;
+      // BMP は下の行から、青・緑・赤の順
+      expect([...bmp.slice(54, 60)]).toEqual([255, 0, 0, 0, 0, 255]);
+      expect([...bmp.slice(62, 68)]).toEqual([0, 0, 255, 255, 0, 0]);
+    }
+    expect(hanakoBitmap(new Uint8Array(60))).toBeNull();
   });
   test('頁の分け方と、消した図形・貼り付けた物・重なりの順', () => {
     const r = read([[line(1, 0, 0, 10, 0), T('甲'), line(1, 0, 5, 10, 5)], [line(0xFF, 7, 7, 8, 8), pasted(3, 1, 2, 31, 42), T('乙')]]);
