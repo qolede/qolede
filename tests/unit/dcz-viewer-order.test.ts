@@ -35,10 +35,11 @@ describe('版 21 の置く記録の無い部分図', () => {
 
 describe('色と塗り', () => {
   const asIs = (hex: string) => { const c = CadColor.fromHex(hex); c.asIs = true; return c; };
-  test('黒い用紙の図面の色はそのまま。印刷とほかの図面の色は今までどおり', () => {
+  test('用紙の色の分かる図面の色はそのまま。印刷とほかの図面の色は今までどおり', () => {
     expect(CadRenderer.resolveColor(CadColor.fromHex('#cccccc'), null, 'white')).not.toBe('#cccccc');
     expect(CadRenderer.resolveColor(asIs('#000040'), null, 'black')).toBe('#000040');
-    expect(CadRenderer.resolveColor(asIs('#cccccc'), null, 'white')).toBe(CadRenderer.resolveColor(CadColor.fromHex('#cccccc'), null, 'white'));
+    expect(CadRenderer.resolveColor(asIs('#cccccc'), null, 'white')).toBe('#cccccc');
+    expect(CadRenderer.resolveColor(CadColor.byLayer(), asIs('#ffffcc'), 'white')).toBe('#ffffcc');
     CadRenderer.printing = true;
     try { expect(CadRenderer.resolveColor(asIs('#000040'), null, 'black')).toBe(CadRenderer.resolveColor(CadColor.fromHex('#000040'), null, 'black')); } finally { CadRenderer.printing = false; }
     expect(CadColor.of(structuredClone(asIs('#cccccc'))).asIs).toBe(true);
