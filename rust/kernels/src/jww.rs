@@ -216,6 +216,7 @@ struct Hdr {
     text_bg: Option<(i32, f64)>,
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
+    dash_print: f64,
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
@@ -317,9 +318,9 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
     // 【追加 0.12991】点線・鎖線の 1 ビットとランダム線の振幅・ピッチの長さ (仕様書 5.3)。1/100 mm 単位は値 ÷ 32 mm、ドット単位は値 × 25.4 ÷ dpi。
     //   dpi が分からないドット単位の図面は、点線は ÷ 32 のまま、ランダム線は画面の値を画素で使う (0.12941 までと同じ)
     info.unit_mm = if width100 { 1.0 / 32.0 } else if dpi > 0.0 { 25.4 / dpi } else { 0.0 };
-    if !width100 && dpi > 0.0 {
-        for (n, v) in info.line_types.iter_mut() { if (2..=9).contains(n) || (16..=19).contains(n) { for x in v.iter_mut() { *x *= 25.4 * 32.0 / dpi; } } }
-    }
+    // 【変更 0.12991】画面の点線・鎖線の 1 ビットは、どの単位の図面も プリンタのピッチ ÷ 32 mm の長さのままにする (ドット単位の図面で粗い破線にならないように)。
+    //   印刷だけ ピッチ × 25.4 ÷ dpi にする (dash_print は画面の長さに掛ける倍率。仕様書 5.3)
+    info.dash_print = if !width100 && dpi > 0.0 { 25.4 * 32.0 / dpi } else { 1.0 };
     let to_mm = |w: i32| -> f64 {
         let w = w as f64;
         if w > 0.0 && w <= PEN_WIDTH_MAX { if width100 { w / width_div } else if dpi != 0.0 { w * 25.4 / dpi } else { 0.0 } } else { 0.0 }
@@ -940,6 +941,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
             }
             meta.raw("]");
         }
+        if hdr.dash_print > 0.0 && hdr.dash_print != 1.0 { meta.k("dashPrint").num(hdr.dash_print); }
         if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
         meta.k("lineTypes").raw("{");
         for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }

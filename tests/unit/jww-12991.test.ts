@@ -20,10 +20,12 @@ describe('線種と色', () => {
     const [l] = await one('CDataSen', line(0, 0, 10, 0, base({ color: 102 })));
     expect(l.properties().color.toHex().toLowerCase()).toBe('#ff0000');
   });
-  test('ドット単位の図面の点線の 1 ビットは ピッチ × 25.4 ÷ dpi', async () => {
-    const mk = async (maxDraw: number) => (await JwwReader.parse(buf([...fullHeader({ maxDraw, dpiFlag: 13, lineTypes: { 2: [0xff00ff00, 16, 1, 10] } }), ...w(0), ...w(0), 0, 0, 0, 0]))).lineTypes().JWW_DOT1;
+  test('ドット単位の図面の点線は、画面では ピッチ ÷ 32、印刷では ピッチ × 25.4 ÷ dpi', async () => {
+    const mk = async (maxDraw: number): Promise<any> => JwwReader.parse(buf([...fullHeader({ maxDraw, dpiFlag: 13, lineTypes: { 2: [0xff00ff00, 16, 1, 10] } }), ...w(0), ...w(0), 0, 0, 0, 0]));
     const fine = await mk(-101), dots = await mk(100);
-    expect(dots[0] / fine[0]).toBeCloseTo(25.4 * 32 / 300);
+    expect(dots.lineTypes().JWW_DOT1[0]).toBeCloseTo(fine.lineTypes().JWW_DOT1[0]);
+    expect(dots._jww.dashPrint).toBeCloseTo(25.4 * 32 / 300);
+    expect(fine._jww.dashPrint).toBeUndefined();
   });
 });
 
