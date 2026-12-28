@@ -53,9 +53,12 @@ function text(units: number[], rows: Row[], looks: number[][], o: { layer?: numb
 const chars = (s: string) => [13, ...[...s].map(c => c.charCodeAt(0)), 13, 13];
 
 /** 図面。pages は頁ごと、backs は背景の頁 */
-function drawing(pages: Item[][], o: { backs?: Item[][]; masks?: [number, number][]; pane?: [number, number] } = {}) {
+function drawing(pages: Item[][], o: { backs?: Item[][]; masks?: [number, number][]; pane?: [number, number]; defs?: Item[] } = {}) {
   const index: number[] = new Array(0x296).fill(0), vec: number[] = [], txt: number[] = [], items: number[] = [];
   const all: Item[][] = [...Array.from({ length: 8 }, (_, i) => o.backs?.[i] ?? []), ...pages];
+  // 部品の定義は先頭に置く (索引の +0x0C が数、+0x0E が定義の終わり)
+  for (const it of o.defs ?? []) { items.push(...b32(vec.length), it.type, 0, ...b32(0, 0, 0, 0)); vec.push(...it.bytes); }
+  [...b16(o.defs?.length ?? 0), ...b32(vec.length)].forEach((v, i) => { index[0x0C + i] = v; });
   all.forEach((list, k) => {
     for (const it of list) {
       const to = it.type === 22 ? txt : vec;
@@ -189,6 +192,19 @@ describe('花子の図面', () => {
       const r = read([[text(chars('ABCD'), [{ x: 0, y: 0, w: 100, h: 50, to: 3 }, { x: 0, y: 60, w: 100, h: 50, to: 6 }], [[7, 50, 0, 128, 0]], { spare })]]);
       expect(JSON.stringify(r.pages[0][0])).toContain('[["AB",50,"#008000",0]]');
     }
+  });
+  test('部品: 定義はそのまま描かず、置く記録のたびに、ずらし・倍率・回転をかけて描く。輪になった参照では止まる', () => {
+    const put = (n: number, dx: number, dy: number, s = 1024, a = 0): Item => ({ type: 12, bytes: [1, 0, 0x0C, 0x60, ...b16(42), 0, 0, ...b16(n), ...b32(dx, dy), ...b16(s, s, a, 0), ...b32(0, 0, 0, 0)] });
+    const def = (kids: Item[]): Item => ({ ...group(kids), type: 11 });
+    const erased = (it: Item) => { it.bytes[0] = 0xFF; return it; };
+    const r = read([[put(0, 100, 200), put(0, 300, 0, 2048, 90 * 64), put(9, 0, 0), T('乙')]], { defs: [erased(def([line(0xFF, 0, 1, 1, 1), T('甲', { layer: 0xFF })]))] });
+    const marks = r.pages[0].filter(p => typeof p !== 'string' && 'g' in p).map(p => (p as { g: string }).g);
+    expect(marks).toEqual(['translate(-16284 -16184) rotate(0) scale(1 1) translate(16384 16384)', 'translate(-16084 -16384) rotate(90) scale(2 2) translate(16384 16384)']);
+    expect(textsOf(r)).toEqual(['甲', '甲', '乙']);
+    expect(svgOf(r).match(/<line|<path/g)).toHaveLength(2);
+    // 自分を置く定義は 1 回だけ
+    const loop = read([[put(0, 0, 0)]], { defs: [erased(def([line(0xFF, 0, 1, 1, 1), put(0, 0, 0)]))] });
+    expect(loop.pages[0].filter(p => typeof p !== 'string' && 'g' in p)).toHaveLength(1);
   });
   test('頁の分け方と、消した図形・貼り付けた物・重なりの順', () => {
     const r = read([[line(1, 0, 0, 10, 0), T('甲'), line(1, 0, 5, 10, 5)], [line(0xFF, 7, 7, 8, 8), pasted(3, 1, 2, 31, 42), T('乙')]]);

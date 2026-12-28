@@ -24,7 +24,10 @@ type Line = [number, number, number, number, [string, number, string | 0, number
 export interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; l: Line[]; }
 /* 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
 interface Pasted { p: number; x: number; y: number; w: number; h: number; }
-interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
+/* 部品を置く所の始まり (g: SVG の transform) と終わり (e)。間の小片は、その変換の下に置く */
+interface Placed { g: string; }
+interface Ended { e: 1; }
+interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted | Placed | Ended)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
 
 /* 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
 export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
@@ -125,15 +128,23 @@ let serial = 0;   // 模様の名前が、同時に開いているほかの図�
 /* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
 function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null) {
   const key = 'jhd' + ++serial + '-';
+  const open: SVGElement[] = [svg];   // いま足している先 (部品を置く所は入れ子になる)
   for (const it of items) {
-    if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
+    const to = open[open.length - 1]!;
+    if (typeof it !== 'string' && 'g' in it) {
+      const g = svgEl('g', { transform: it.g });
+      to.appendChild(g);
+      open.push(g);
+    } else if (typeof it !== 'string' && 'e' in it) {
+      if (open.length > 1) open.pop();
+    } else if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
       const s = it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key);
       const g = new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + s + '</g>', 'image/svg+xml').documentElement;
-      if (g.localName === 'g') svg.appendChild(document.importNode(g, true));
-    } else if ('t' in it) svg.appendChild(textEl(it, fonts));
+      if (g.localName === 'g') to.appendChild(document.importNode(g, true));
+    } else if ('t' in it) to.appendChild(textEl(it, fonts));
     else {
       const url = picture(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
-      svg.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
+      to.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
     }
   }
 }

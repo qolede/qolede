@@ -4,7 +4,8 @@
 //   ■ 入れ物は OLE の複合文書。FDMVector 図形、FDMText 文字、FDMIndex 頁ごとの並び、DocumentInfo/PrintStyle 用紙と余白
 //   ■ 座標は i32 (BE)、1/40 mm。(-16384, -16384) が、用紙の左上から余白ぶん内側の点
 //   ■ PrintStyle: +0x76 横置き、+0x7C・+0x80 用紙の短辺・長辺 (u32 LE、1/100 mm)、+0x100 から余白 上・下・左・右 (u32 BE、1/100 mm)
-//   ■ FDMIndex: +0x12 から 8 枚の背景の頁、+0x42 から 99 頁ぶんの [u16 図形の数][u32 その頁の FDMVector の終わり] (BE)、+0x296 から図形ごとに 22 バイト
+//   ■ FDMIndex: +0x0C 部品の定義の数、+0x0E FDMVector の定義の終わり (定義の項目が先頭に並び、頁の項目はその後ろ)。
+//     +0x12 から 8 枚の背景の頁、+0x42 から 99 頁ぶんの [u16 図形の数][u32 その頁の FDMVector の終わり] (BE)、+0x296 から図形ごとに 22 バイト
 //     [u32 位置][u8 種類][u8][外形 i32 × 4 (左・右・上・下)]。種類 22 が文字で、位置は FDMText の中。ほかは FDMVector の順と同じ
 //   ■ 記録の先頭のバイトが画層の番号 (1〜16)、0xFF は消した図形。DocumentInfo/Page の +4 から、背景 8 枚・99 頁の順に 20 バイトずつ
 //     [u16 今の画層][u16 見せる画層のビット][u16 直せる画層のビット][u16 見せる背景の頁のビット]… (BE)。FigureWindow/Pane の +0x1C から、
@@ -213,6 +214,12 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let (mut ri, mut e, mut start, mut cut, mut parts, mut hid, mut size) = (0usize, 0x296i64, 0i64, false, 0usize, 0usize, 0usize);
     let mut area: Option<[i64; 4]> = None;   // 【追加 0.12002】最初の、図形のある頁の外形 (左・上・右・下)
     let known = ix.len() >= 0x296;
+    // 索引の先頭は部品の定義 (+0x0C がその数、+0x0E が FDMVector の定義の終わり)。頁の図形の項目と記録は、その後ろから
+    let parts_n = if known { bi.be16(0x0C).unwrap_or(0).min((ix.len() as i64 - 0x296) / 22) } else { 0 };
+    let defs: Vec<i64> = (0..parts_n).map(|i| bi.bei(0x296 + 22 * i).unwrap_or(-1)).collect();
+    let head_end = if known { bi.bei(0x0E).filter(|&v| v <= vec.len() as i64).unwrap_or(0) } else { 0 };
+    e += 22 * parts_n;
+    while recs.get(ri).is_some_and(|r| r.at < head_end) { ri += 1; }
     let last = if known { (BACKS..BACKS + PAGES).rev().find(|&k| bi.be16(0x12 + 6 * k).unwrap_or(0) > 0).unwrap_or(BACKS) } else { BACKS };
     for k in 0..=last {
         let count = if known { bi.be16(0x12 + 6 * k).unwrap_or(0) } else { 0 };
@@ -227,7 +234,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
         let shape = |r: &Rec, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, hid: &mut usize, room: &mut i64, put: &mut dyn FnMut(&str, &mut String)| {
             if r.skip { return; }
             if !see(vec[r.at as usize]) { *hid += 1; return; }
-            piece(&bv, r.at, 0, out, fonts, pages, put, room);
+            piece(&bv, r.at, 0, out, fonts, pages, put, room, &mut Parts11 { defs: &defs, open: Vec::new() });
         };
         let mut same = true;   // FDMIndex の種類の並びが FDMVector と合っている間は、その順に描く
         let mut texts: Vec<i64> = Vec::new();
@@ -290,10 +297,20 @@ fn flush(out: &mut Out, pages: &mut String, put: &mut dyn FnMut(&str, &mut Strin
     out.s.clear();
     put(&j, pages);
 }
+/// 部品の定義の並びと、いま描いている部品の番号 (輪になった参照で止まらないように)
+struct Parts11<'a> { defs: &'a [i64], open: Vec<usize> }
+/// 部品を置く記録 (0x600c、長さ 42) を SVG の transform にする: (部品の番号, transform)。座標の原点 (-16384, -16384) の周りに倍率と回転をかけ、ずらす
+fn placement(b: &B, o: i64) -> Option<(usize, String)> {
+    if b.be16(o + 4)? != 42 { return None; }
+    let (part, dx, dy) = (b.be16(o + 8)?, b.bei(o + 10)?, b.bei(o + 14)?);
+    let (sx, sy, turn) = (b.be16(o + 18)?, b.be16(o + 20)?, b.be16(o + 22)?);
+    Some((usize::try_from(part).ok()?, format!("translate({} {}) rotate({}) scale({} {}) translate({} {})",
+        ORIGIN + dx, ORIGIN + dy, turn as f64 / 64.0, sx as f64 / 1024.0, sy as f64 / 1024.0, -ORIGIN, -ORIGIN)))
+}
 /// FDMVector の位置 o の記録 1 つを、部品にして足す。まとめた図形 (0x600b) は中の記録を順に見る。中の文字は FDMText でなく、
 /// 組の中に FDMText と同じ形で入っている (先頭の印 0xFF は、組の中では消した印ではない)
 #[allow(clippy::too_many_arguments)]
-fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, put: &mut dyn FnMut(&str, &mut String), room: &mut i64) {
+fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, put: &mut dyn FnMut(&str, &mut String), room: &mut i64, parts: &mut Parts11) {
     if depth > out.lim.depth || out.full() || pages.len() > 8 * out.lim.chars { return; }
     match b.le16(o + 2) {
         Some(0x600B) => {
@@ -301,8 +318,25 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
             let (Some(ln), Some(n)) = (b.be16(o + 4), b.be16(o + 6)) else { return };
             for k in 0..n & 0x7FFF {
                 let Some(c) = b.be16(o + 52 + 2 * k) else { break };
-                if c > 0 && c + 8 <= ln { piece(b, o + c, depth + 1, out, fonts, pages, put, room); }
+                if c > 0 && c + 8 <= ln { piece(b, o + c, depth + 1, out, fonts, pages, put, room, parts); }
             }
+        }
+        // 部品を置く記録: 指す定義 (まとめた図形) を、ずらし・倍率・回転をかけて描く
+        Some(0x600C) => {
+            out.cmds += 1;
+            let Some((n, turn)) = placement(b, o) else { return };
+            let Some(&at) = parts.defs.get(n) else { return };
+            if parts.open.contains(&n) || b.le16(at + 2) != Some(0x600B) { return; }
+            flush(out, pages, put);
+            let mut head = String::from("{\"g\":");
+            json_str(&mut head, &turn);
+            head.push('}');
+            put(&head, pages);
+            parts.open.push(n);
+            piece(b, at, depth + 1, out, fonts, pages, put, room, parts);
+            parts.open.pop();
+            flush(out, pages, put);
+            put("{\"e\":1}", pages);
         }
         Some(0x6016) => {
             out.cmds += 1;
