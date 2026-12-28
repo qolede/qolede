@@ -54,6 +54,16 @@ export const BUILTIN_NUMFMT = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13091】数と日付が列の幅を超えて桁が切れるときは ### にする (左の桁が切れて別の数に見えないように。Excel と同じ)。
+// 縮小して全体を表示・折り返し・回転・選択範囲内で中央は対象外。標準の形式は桁を減らしても収まらないときだけ。余白が足りないだけ (字は見える) では ### にしない
+export const CELL_OVERFLOW = {
+  id: 'ooxml-cell-overflow', lib: OOXML, part: 'renderer-Dv4voDcZ.js',
+  find: 'function mo(e,t,n,r,i,a,o=t=>e.measureText(t).width,s){if(r.shrinkToFit||r.textRotation||r.wrapText)return n;let c=i-a-po;return Qe(t,n,e=>o(e)<=c,s)}',
+  replace: 'function mo(e,t,n,r,i,a,o=t=>e.measureText(t).width,s){if(r.shrinkToFit||r.textRotation||r.wrapText)return n;let c=i-a-po;let q=Qe(t,n,e=>o(e)<=c,s);return t.value.type!=="number"||q.fill||!q.text||r.alignH==="centerContinuous"||o(q.text.trimStart())<=i-a-2?q:{...q,fill:!0}}',
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
 export const GEOKERNEL_EXPORT = {
   id: 'webifc-geokernel-export', lib: WEBIFC,
@@ -66,6 +76,7 @@ export const RUNTIME_PATCHES = [
   LINK_GUARD,
   MATH_ENGINE_URL,
   BUILTIN_NUMFMT,
+  CELL_OVERFLOW,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -254,4 +265,17 @@ export function applyBuiltinNumFmt(src, name) {
   const n = src.split(BUILTIN_NUMFMT.find).length - 1;
   if (n !== BUILTIN_NUMFMT.expected) throw new Error('内蔵の表示形式を足す所が ' + n + ' か所あります (部品 ' + name + ')。');
   return src.replace(BUILTIN_NUMFMT.find, () => BUILTIN_NUMFMT.replace);
+}
+
+/**
+ * 【追加 0.13091】列に入らない数・日付を ### にする。対象の部品 (CELL_OVERFLOW.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyCellOverflow(src, name) {
+  if (name !== CELL_OVERFLOW.part) return src;
+  const n = src.split(CELL_OVERFLOW.find).length - 1;
+  if (n !== CELL_OVERFLOW.expected) throw new Error('列に入らない数を ### にする所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return src.replace(CELL_OVERFLOW.find, () => CELL_OVERFLOW.replace);
 }
