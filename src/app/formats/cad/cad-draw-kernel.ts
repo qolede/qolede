@@ -480,7 +480,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
     finally { if (K === k) { k.free8(pp, params.byteLength); k.free8(pv, Math.max(8, vis.length)); } }
   }
   if (h < 0) return false;
-  const bg = r.constructor.themeBg(r.theme);
+  const bg = r.bgColor();
   try {
     for (;;) {
       if (K !== k || gen !== kgen) return true;   // 部品が替わった (この絵は描きかけのまま)

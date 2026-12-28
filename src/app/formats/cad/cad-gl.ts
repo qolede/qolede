@@ -413,7 +413,7 @@ export function* glDraw(r: any, cache: Cache, compositionScale: number): Generat
   const lwScale = (r.scaleLineWeight ? effectiveScale : (r.fitScale * compositionScale)) / unitMm;
   const cap = Math.max(2, Math.min(6, (r.canvas.width || 900) * 0.004));
   const pxPerMm = pol.pxPerMm && !r.scaleLineWeight ? pol.pxPerMm : 0;
-  const bg = rgba(r.constructor.themeBg(r.theme));
+  const bg = rgba(r.bgColor());
   const u = new Float32Array([scale, g.ox * scale + r.view.tx, -g.oy * scale + r.view.ty, Math.hypot(m[0], m[1]),
     m[0], m[1], m[2], m[3], m[4], m[5], W, H, pxPerMm, pol.pxBaseMm || 0, pol.show ? 1 : 0, cap, lwScale, effectiveScale,
     bg[0] / 255, bg[1] / 255, bg[2] / 255]);

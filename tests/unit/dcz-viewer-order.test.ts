@@ -35,11 +35,12 @@ describe('版 21 の置く記録の無い部分図', () => {
 
 describe('色と塗り', () => {
   const asIs = (hex: string) => { const c = CadColor.fromHex(hex); c.asIs = true; return c; };
-  test('DynaCAD の色は白い地でも暗くしない (ほかの図面の色と黒い地は今までどおり)', () => {
-    expect(CadRenderer.resolveColor(asIs('#cccccc'), null, 'white')).toBe('#cccccc');
-    expect(CadRenderer.resolveColor(CadColor.byLayer(), asIs('#ffffcc'), 'white')).toBe('#ffffcc');
+  test('黒い用紙の図面の色はそのまま。印刷とほかの図面の色は今までどおり', () => {
     expect(CadRenderer.resolveColor(CadColor.fromHex('#cccccc'), null, 'white')).not.toBe('#cccccc');
-    expect(CadRenderer.resolveColor(asIs('#000040'), null, 'black')).toBe(CadRenderer.resolveColor(CadColor.fromHex('#000040'), null, 'black'));
+    expect(CadRenderer.resolveColor(asIs('#000040'), null, 'black')).toBe('#000040');
+    expect(CadRenderer.resolveColor(asIs('#cccccc'), null, 'white')).toBe(CadRenderer.resolveColor(CadColor.fromHex('#cccccc'), null, 'white'));
+    CadRenderer.printing = true;
+    try { expect(CadRenderer.resolveColor(asIs('#000040'), null, 'black')).toBe(CadRenderer.resolveColor(CadColor.fromHex('#000040'), null, 'black')); } finally { CadRenderer.printing = false; }
     expect(CadColor.of(structuredClone(asIs('#cccccc'))).asIs).toBe(true);
   });
 });
@@ -105,5 +106,17 @@ describe('2 つの部分図 "Viewport-…" の順', () => {
   test('版 7 と、ほかの名前の部分図は順を変えない', () => {
     expect(dczLayout(two(['Viewport-2', 'Viewport-1']), '7').layout.front).toBeNull();
     expect(dczLayout(two(['A', 'B']), '16').layout.front).toBeNull();
+  });
+});
+
+describe('用紙の色', () => {
+  const make = (background: string) => { const r = Object.create(CadRenderer.prototype) as CadRenderer; r.theme = 'black'; r.doc = { _dcz: { background } } as unknown as CadRenderer['doc']; return r; };
+  test('図面の色を地にし、明るさで背景の名前を決める。印刷と、色の無い図面は利用者の背景', () => {
+    expect([make('#ffffee').bgColor(), make('#ffffee').theme]).toEqual(['#ffffee', 'white']);
+    expect([make('#000000').bgColor(), make('#000000').theme]).toEqual(['#000000', 'black']);
+    expect(make('#808080').theme).toBe('white');
+    expect([make('').theme, make('').bgColor()]).toEqual(['black', CadRenderer.themeBg('black')]);
+    const p = make('#000000'); (p as unknown as { _printing: boolean })._printing = true; p.theme = 'white';
+    expect([p.theme, p.bgColor()]).toEqual(['white', '#ffffff']);
   });
 });

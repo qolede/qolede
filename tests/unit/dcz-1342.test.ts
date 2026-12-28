@@ -177,7 +177,7 @@ test('DczReader: 色の表 (77 BB BB 00 の後の 256 色) でペンの色を決
   expect(rgb(ls[0])).toEqual([0, 0, 255]);       // ペン 5 = 青 (0.1675 までは古い表の 5 番目)
   expect(rgb(ls[1])).toEqual([255, 255, 0]);     // ペン 2 = 黄 (古い表の赤より色の表が先)
   expect(rgb(ls[2])).toEqual([255, 136, 0]);     // ペン 18 (0.1675 までは 16 で割った余りの 2 番目)
-  expect(ls[3].properties().color.aciIndex).toBe(7); // 白・黒は背景に合わせる色 7
+  expect(rgb(ls[3])).toEqual([255, 255, 255]);   // 用紙の色が分かる時は白も表のまま
   expect(doc._dcz?.background).toBe('#ffffee');
   expect(DczReader.palette(new Uint8Array(build(rows)), 1 << 20)).toBeNull();
 });
@@ -926,4 +926,17 @@ test('版 9 以降はファイルの順に描く (版 7 は今までどおり)',
   b.set([0x37, 0x20], 7);   // 「DynaCAD16」を「DynaCAD7 」にする
   const v7 = DczReader.parse(b.buffer);
   expect(v7._drawOrder).toBeFalsy();
+});
+
+test('DczReader: 用紙の色と RGB が同じペンだけ、用紙の明るさで白か黒にする (近い色はそのまま)', () => {
+  nextId = 1;
+  const palette = (bg: number[]) => {
+    const pal = Array.from({ length: 256 }, () => [9, 9, 9]);
+    pal[1] = bg; pal[2] = [0, 0, 0]; pal[3] = [255, 255, 255]; pal[4] = [bg[0], bg[1], bg[2] === 255 ? 254 : bg[2] + 1];   // ペン 2〜5
+    const rows = [...layers(['テスト']), ...[1, 2, 3, 4].flatMap(p => line([0, p], [9, p], p + 1))];
+    return DczReader.parse(build(rows, { palette: pal, bg })).entities().map(e => { const c = e.properties().color; return "#" + [c.r, c.g, c.b].map(v => v.toString(16).padStart(2, "0")).join(""); });
+  };
+  expect(palette([128, 0, 0])).toEqual(['#ffffff', '#000000', '#ffffff', '#800001']);
+  expect(palette([129, 0, 0])).toEqual(['#000000', '#000000', '#ffffff', '#810001']);
+  expect(palette([255, 255, 255])).toEqual(['#000000', '#000000', '#000000', '#fffffe']);
 });
