@@ -34,6 +34,7 @@ export const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 【�
 
 // Excel 97〜2003 (BIFF8) と 5.0/95 (BIFF5) のブック (xls) を読む。書体・書式・共有文字列・シートの位置を集め、
 // シートごとに readXlsSheet で読む
+const FILL_MIX: Record<number, number> = { 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 };   // 網掛けの模様の番号 → 前景の濃さ
 export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変更 0.8512】password: 利用者が入れたパスワード
   // 【変更 0.1083】Excel 5.0 / 95 (BIFF5) のブックも読む。流れの名前は "Book" (BIFF8 でも "Book" のものがある)。0.1082 までは断っていた
   let wbBytes = cfb.stream('Workbook') || cfb.stream('Book');
@@ -77,7 +78,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   // 文字 (種類 0 = UTF-16、1 = BIFF5 のコードページのバイト)
   const decs = new Map<number, TextDecoder>();
   const decOf = (cp: number) => decs.get(cp) || decs.set(cp, codepageDecoder(cp)).get(cp)!;   // コードページの読み方 (覚えておく)
-  let i = 10;
+  let i = 11;
   const str = () => { const kind = v[i], o = v[i + 1], n = v[i + 2], cp = v[i + 3]; i += 4; const b = blob.subarray(o, o + n); return kind === 0 ? UTF16.decode(b) : decOf(cp).decode(b); };   // 並びの次の文字
   const num = () => v[i++];   // 並びの次の数
   const U_NAME = [null, 'single', 'double'] as const, VA_NAME = [null, 'superscript', 'subscript'] as const;
@@ -98,6 +99,8 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     if (nRun) { fr = []; for (let k = 0; k < nRun; k++) fr.push([num(), num()]); }
     sst.push({ text, fr });
   }
+  const extColors: number[][] = [];
+  for (let n = v[10]; n > 0; n--) { extColors.push(Array.from(v.subarray(i, i + 3))); i += 3; }
   const dec5 = b5 ? decOf(v[3]) : null;   // 【変更 0.9833】BIFF5 のシートの文字のコードページ
   // color は色の番号をパレットの色に (64 以上・0x7FFF は自動で null)。fontAt は書体の番号から書体 (番号 4 は欠番なので 1 つ詰める)
   const color = (icv: number) => (icv >= 64 || icv === 0x7FFF) ? null : (palette[icv] || null);
@@ -111,7 +114,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     if (fls === 1) fill = fore || null;
     // 【変更 0.953】網掛けの濃さを模様の番号から決める (2 = 50 %、3 = 75 %、4 = 25 %、17 = 12.5 %、18 = 6.25 %。xlsx と同じ)。
     // 0.952 まではどれも 50 % で、薄い網掛けが濃い灰色になって字が読みにくかった (0.952 のレビュー F-5)
-    else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', ({ 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 } as Record<number, number>)[fls] || 0.5);
+    else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', FILL_MIX[fls] || 0.5);
     return {
       font: fontObjAt(font),
       fill,
@@ -121,6 +124,29 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     };
   });
   if (!xfs.length) xfs.push(defaultXf());
+  // 【追加 0.12951】本当の色 (XFExt)。色の番号だけの近い色を置き換える。場所 4 塗りの前景、5 背景、7〜10 上・下・左・右の罫線、13 文字
+  const real = new Map<number, Map<number, string | null>>();
+  for (const e of extColors) {
+    const [ixfe, place, c] = e;
+    let m = real.get(ixfe!);
+    if (!m) real.set(ixfe!, m = new Map());
+    m.set(place!, c! < 0 ? color(-c! - 1) : '#' + c!.toString(16).padStart(6, '0').toUpperCase());
+  }
+  for (const [ixfe, m] of real) {
+    const x = xfs[ixfe], raw = xfNums[ixfe];
+    if (!x || !raw) continue;
+    const fls = raw[16]!;
+    if (fls > 0 && (m.has(4) || m.has(5))) {
+      const fore = m.has(4) ? m.get(4)! : color(raw[17]!), back = m.has(5) ? m.get(5)! : color(raw[18]!);
+      x.fill = fls === 1 ? fore : mixHex(back || '#FFFFFF', fore || '#000000', FILL_MIX[fls] || 0.5);
+    }
+    for (const [place, side] of [[7, 't'], [8, 'b'], [9, 'l'], [10, 'r']] as const) {
+      const c = m.get(place), s = x.border?.[side];
+      if (c && s) x.border![side] = { style: s.style, color: c };
+    }
+    const c = m.get(13);
+    if (c && x.font) x.font = { ...x.font, color: c };
+  }
   const df = fontAt(0);
   const sheets = bounds.map(b => ({
     name: b.name, state: b.state, kind: b.kind,

@@ -733,12 +733,14 @@ export class SheetView {
     else if (cell.t === 'e') txt = String(cell.v);
     else if (typeof cell.v === 'number') {
       if (cell.v === 0 && !sh.showZeros) return;
-      const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: Math.floor(wPx / this.mdw) });
+      // 【追加 0.12951】.xls の標準の表示形式は、列が広くても 11 文字まで (Excel と同じ)
+      const chars = Math.floor(wPx / this.mdw);
+      const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: this.wb.format === 'xls' && fmt === 'General' ? Math.min(chars, 11) : chars });
       txt = o.text;
       color = o.color;
       if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.11991】
-      // 【追加 0.12641】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)
-      else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
+      // 【追加 0.12641】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)。【追加 0.12951】.xls も Excel と同じに
+      else if ((this.wb.format === 'lotus' || this.wb.format === 'xls') && fmt !== 'General' && txt) {
         const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
         if ((textWidthPx(txt, font) ?? 0) > wPx - 4) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
       }
