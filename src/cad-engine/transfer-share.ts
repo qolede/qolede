@@ -16,9 +16,9 @@ function colorKey(c: unknown): string | null {
   if (!c || typeof c !== 'object') return null;
   const o = c as Plain;
   let n = 0;
-  for (const k in o) { if (k !== 'aciIndex' && k !== 'r' && k !== 'g' && k !== 'b') return null; n++; }
+  for (const k in o) { if (k === 'asIs') continue; if (k !== 'aciIndex' && k !== 'r' && k !== 'g' && k !== 'b') return null; n++; }
   if (n !== 4) return null;
-  return o.aciIndex + ',' + o.r + ',' + o.g + ',' + o.b;
+  return o.aciIndex + ',' + o.r + ',' + o.g + ',' + o.b + (o.asIs ? ',p' : '');
 }
 
 export const TransferShare = {
