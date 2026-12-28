@@ -87,6 +87,19 @@ impl<'a> Cfb<'a> {
         if (out.len() as u64) > limit { out.truncate(limit as usize); }
         out
     }
+    /// 【追加 0.13011】流れの中の位置 → ファイルの中の位置の表 (区画ごとの始まり)。小さな流れ・無い流れは None
+    pub fn sector_map(&self, name: &str) -> Option<(usize, Vec<usize>)> {
+        let e = self.entries.iter().filter(|e| e.kind == 2 && e.name.eq_ignore_ascii_case(name)).max_by_key(|e| e.size)?;
+        if e.size < self.mini_cutoff as u64 { return None; }
+        let (mut at, mut s) = (Vec::new(), e.start);
+        while s < END && (s as usize) < self.fat.len() && at.len() <= self.fat.len() && (at.len() as u64) * (self.ssz as u64) < e.size {
+            let p = (s as usize + 1) * self.ssz;
+            if p >= self.d.len() { break; }
+            at.push(p);
+            s = self.fat[s as usize];
+        }
+        Some((self.ssz, at))
+    }
     /// 名前 (大小文字を問わない) の流れ。複数あれば大きい方
     pub fn stream(&self, name: &str) -> Option<Vec<u8>> {
         let e = self.entries.iter().filter(|e| e.kind == 2 && e.name.eq_ignore_ascii_case(name)).max_by_key(|e| e.size)?;

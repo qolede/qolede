@@ -177,6 +177,58 @@ pub unsafe extern "C" fn doc_pics(ptr: *const u8, len: usize, spans: *const f64,
     0
 }}
 
+/// 【追加 0.13011】図の性質 (OfficeArt の FOPT) の切り取り・明るさ・コントラスト・白黒を探す (入れ物の中にも入る。深さ 8 まで)
+fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7]) {
+    while s + 8 <= e && depth < 8 {
+        let vi = u16le(d, s);
+        let ty = u16le(d, s + 2);
+        let body = s + 8;
+        let bend = e.min(body + rec_len(d, s));
+        if vi & 0xF == 0xF { art_fx(d, body, bend, depth + 1, fx); }
+        else if ty == 0xF00B {
+            let (mut q, mut i) = (body, 0);
+            while i < vi >> 4 && q + 6 <= bend {
+                let id = u16le(d, q) & 0x3FFF;
+                let v = u32le(d, q + 2);
+                match id {
+                    0x100..=0x103 => fx[(id - 0x100) as usize] = v as i32 as f64 / 65536.0,
+                    0x108 => fx[4] = v as f64 / 65536.0,
+                    0x109 => fx[5] = v as i32 as f64 / 32768.0,
+                    // 下位が値、上位 16 ビットが「その値を使う」旗 (4 = 灰色の濃淡、2 = 白と黒)
+                    0x13F => fx[6] = if v & 0x0002_0000 != 0 && v & 2 != 0 { 2.0 } else if v & 0x0004_0000 != 0 && v & 4 != 0 { 1.0 } else { 0.0 },
+                    _ => {}
+                }
+                i += 1;
+                q += 6;
+            }
+        }
+        s = bend;
+    }
+}
+
+/// 本文の図ごとの [切り取り 上・下・左・右 (割合)、コントラスト (1 が変えない)、明るさ (0 が変えない)、0 色・1 灰色・2 白黒] を OUT_F64 に置く。
+/// spans は doc_pics と同じ (Word 97 からの PICF だけ)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_pic_fx(ptr: *const u8, len: usize, spans: *const f64, n: usize) -> u32 { unsafe {
+    let d = bytes(ptr, len);
+    let spans = if n == 0 { &[][..] } else { std::slice::from_raw_parts(spans, n * 2) };
+    let mut out = Vec::with_capacity(n * 7);
+    for sp in spans.as_chunks::<2>().0 {
+        let s = (sp[0] as usize).min(len);
+        let d = &d[s..(s + sp[1] as usize).min(len)];
+        let mut fx = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        if d.len() >= 68 {
+            let cbh = u16le(d, 4) as usize;
+            let mut p = cbh;
+            if u16le(d, 6) == 0x66 && p < d.len() { p += 1 + d[p] as usize; }
+            art_fx(d, p, d.len().min(u32le(d, 0) as usize), 0, &mut fx);
+        }
+        out.extend_from_slice(&fx);
+    }
+    *(&raw mut crate::OUT_F64) = out;
+    0
+}}
+
 /// DIB に BMP の頭を付ける (RTF の図)。RESULT に置く
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dib_to_bmp(ptr: *const u8, len: usize) -> u32 { unsafe {
