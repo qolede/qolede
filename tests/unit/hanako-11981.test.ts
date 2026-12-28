@@ -10,7 +10,7 @@ const b16 = (...v: number[]) => v.flatMap(x => [(x >> 8) & 255, x & 255]);
 const b32 = (...v: number[]) => v.flatMap(x => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);
 const l32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
 const O = -16384;
-interface Item { type: number; bytes: number[]; }
+interface Item { type: number; bytes: number[]; loose?: boolean; }
 
 /** 図形の記録: [画層][0][種類 LE][長さ][印] と中身 */
 const rec = (type: number, layer: number, flag: number, body: number[]): Item => ({ type, bytes: [layer, 0, type, 0x60, ...b16(8 + body.length, flag), ...body] });
@@ -59,10 +59,10 @@ function drawing(pages: Item[][], o: { backs?: Item[][]; masks?: [number, number
   all.forEach((list, k) => {
     for (const it of list) {
       const to = it.type === 22 ? txt : vec;
-      items.push(...b32(to.length), it.type, 0, ...b32(0, 0, 0, 0));
+      if (!it.loose) items.push(...b32(to.length), it.type, 0, ...b32(0, 0, 0, 0));
       for (const v of it.bytes) to.push(v);
     }
-    [...b16(list.length), ...b32(vec.length)].forEach((v, i) => { index[0x12 + 6 * k + i] = v; });
+    [...b16(list.filter(it => !it.loose).length), ...b32(vec.length)].forEach((v, i) => { index[0x12 + 6 * k + i] = v; });
   });
   const style = new Array(0x110).fill(0);
   style[0x76] = 1;
@@ -168,7 +168,7 @@ describe('花子の図面', () => {
     expect(box(0).querySelector('path')).toBeNull();
     expect(box(0).querySelectorAll('tspan')[1]!.getAttribute('style')).toContain('underline double');
   });
-  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は地の色', () => {
+  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は 1 色めの点', () => {
     const area = (pat: number, mark = 8) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), mark, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
     expect(area(0)).toContain('fill="#ff0000"');
     expect(area(1)).toContain('fill="none"');
@@ -181,8 +181,8 @@ describe('花子の図面', () => {
     expect(area(7, 9)).not.toContain('<rect');
     expect(area(9)).not.toContain('<rect');
     expect(area(96)).toContain('fill="#000000"');
-    expect(area(41)).toContain('fill="#ffffff" stroke');
-    expect(area(256)).toContain('x2="1" y2="1"');
+    for (const n of [41, 55, 60, 70, 87, 512]) expect(area(n)).toContain('r="4.5" fill="#ff0000"');
+    expect(area(256)).toContain('x2="0" y2="1"');
   });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
@@ -190,8 +190,12 @@ describe('花子の図面', () => {
       expect(JSON.stringify(r.pages[0][0])).toContain('[["AB",50,"#008000",0]]');
     }
   });
+  test('0xFF の印の図形は、索引が指していれば描き、指していなければ描かない', () => {
+    const s = svgOf(read([[{ ...line(0xFF, 7, 7, 8, 8), loose: true }, line(0xFF, 1, 1, 2, 2), line(1, 3, 3, 4, 4)]]));
+    expect(s.match(/<line|<path/g)).toHaveLength(2);
+  });
   test('頁の分け方と、消した図形・貼り付けた物・重なりの順', () => {
-    const r = read([[line(1, 0, 0, 10, 0), T('甲'), line(1, 0, 5, 10, 5)], [line(0xFF, 7, 7, 8, 8), pasted(3, 1, 2, 31, 42), T('乙')]]);
+    const r = read([[line(1, 0, 0, 10, 0), T('甲'), line(1, 0, 5, 10, 5)], [{ ...line(0xFF, 7, 7, 8, 8), loose: true }, pasted(3, 1, 2, 31, 42), T('乙')]]);
     expect(r.pages.map(p => p.map(q => typeof q === 'string' ? 's' : 't' in q ? 't' : 'p').join(''))).toEqual(['sts', 'pt']);
     expect(r.pages[1][0]).toEqual({ p: 3, x: 1, y: 2, w: 30, h: 40 });
     expect([textsOf(r, 0), textsOf(r, 1)]).toEqual([['甲'], ['乙']]);

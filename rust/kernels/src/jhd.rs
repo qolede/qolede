@@ -18,6 +18,7 @@
 //   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], area (【追加 0.12002】最初の、図形のある頁の外形。左・上・右・下。無ければ省く),
 //     cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
 //     { t: 1, … } = 文字の枠、{ p: 番号, … } = 貼り付けた物 (EmbedItems/Embedding 番号) の枠
+use std::collections::HashSet;
 use std::fmt::Write;
 use crate::jtd_fig::{figure_rec, json_str, lim_of, lims, Lim, Out, B};
 use crate::{bytes, set_result};
@@ -42,15 +43,23 @@ fn paper(p: &[u8]) -> [i64; 4] {
 }
 
 struct Rec { at: i64, ty: u8, skip: bool }
+/// FDMIndex の図形の並び (背景と頁の全部) が指している、FDMVector の記録の (位置, 種類)
+fn pointed(bi: &B, len: i64) -> HashSet<(i64, u8)> {
+    let total: i64 = (0..BACKS + PAGES).map(|k| bi.be16(0x12 + 6 * k).unwrap_or(0)).sum();
+    let total = total.min((len - 0x296).max(0) / 22);
+    (0..total).filter_map(|i| { let o = 0x296 + 22 * i; let (at, t) = (bi.bei(o)?, bi.be16(o + 4)? >> 8); (t != 22).then_some((at, t as u8)) }).collect()
+}
 /// FDMVector の記録を頭から並べる。絵 (0x600d) は長さの語が 0 で、次の語が長さ
-fn chain(b: &B, len: i64, cap: usize) -> Vec<Rec> {
+fn chain(b: &B, len: i64, cap: usize, used: &HashSet<(i64, u8)>) -> Vec<Rec> {
     let mut v = Vec::new();
     let mut o = 0;
     while o + 8 <= len && v.len() < cap {
         let (Some(ty), Some(mut ln)) = (b.le16(o + 2), b.be16(o + 4)) else { break };
         if ty == 0x600D && ln == 0 { ln = b.be16(o + 6).unwrap_or(0); }
         if ln < 8 || o + ln > len { break; }
-        v.push(Rec { at: o, ty: (ty & 0xFF) as u8, skip: b.0[o as usize] == 0xFF });   // 印 0xFF は消した図形 (文書の頭に 1 つ残ることがある)
+        // 印 0xFF は消した図形 (文書の頭に 1 つ残ることがある)。ただし FDMIndex が位置と種類を指しているものは表示する
+        let ty = (ty & 0xFF) as u8;
+        v.push(Rec { at: o, ty, skip: b.0[o as usize] == 0xFF && !used.contains(&(o, ty)) });
         o += ln;
     }
     v
@@ -204,7 +213,7 @@ struct Parts<'a> { ix: &'a [u8], vec: &'a [u8], tx: &'a [u8], style: &'a [u8], p
 fn doc(s: &Parts, lim: Lim) -> String {
     let (ix, vec, tx) = (s.ix, s.vec, s.tx);
     let (bi, bv, bt, page, pane) = (B(ix), B(vec), B(tx), B(s.page), B(s.pane));
-    let recs = chain(&bv, vec.len() as i64, lim.figures);
+    let recs = chain(&bv, vec.len() as i64, lim.figures, &pointed(&bi, ix.len() as i64));
     let mut fonts: Vec<String> = Vec::new();
     // 文字の記録を読む量の合計の上限。ふつうの図面は 1 つの記録を 1 度だけ読む (索引と組が同じ記録を何度も指す壊れたファイルで、固まらず、メモリーを使い切らないように)
     let mut room = 4 * (tx.len() + vec.len()) as i64 + (1 << 20);
@@ -240,6 +249,8 @@ fn doc(s: &Parts, lim: Lim) -> String {
                     area = Some([a[0].min(l), a[1].min(t), a[2].max(r), a[3].max(b)]);
                 }
             if *t != 22 {
+                // 消した図形は描かないので、索引の 1 つを使わせずに飛ばす
+                while recs.get(ri).is_some_and(|r| r.skip && r.at < stop) { ri += 1; }
                 match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut room, &mut put); ri += 1; } _ => same = false }
                 continue;
             }
