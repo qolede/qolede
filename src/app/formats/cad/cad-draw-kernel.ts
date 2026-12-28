@@ -189,7 +189,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
             pat = i;
             lts = pr.ltScale || 1;
-            if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts;   // 【追加 0.12951】負は「直線は伸び縮みさせる」
+            if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts;   // 【追加 0.12991】負は「直線は伸び縮みさせる」
           }
           const name = pr.lineTypeName;
           let li = ltIds.get(name);
@@ -225,7 +225,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         } else if (k === K_RANDOM) {
           // 【追加 0.11311】形 (0 線・1 円弧・2 円)、形 (32 ビット)・振幅・ピッチ (画素)、形ごとの値 6 つ (_paintJwwRandom と randomWave は Rust)
           const rl0 = r._jwwRandom(ent)!;
-          const rl = rl0.mm ? { pattern: rl0.pattern, wide: -rl0.wide, pitch: -rl0.pitch } : rl0;   // 【追加 0.12951】負は用紙の mm
+          const rl = rl0.mm ? { pattern: rl0.pattern, wide: -rl0.wide, pitch: -rl0.pitch } : rl0;   // 【追加 0.12991】負は用紙の mm
           if (ent instanceof CadLine) { const a = ent.start(), b = ent.end(); data.push(0, rl.pattern, rl.wide, rl.pitch, a.x, a.y, b.x, b.y, 0, 0); }
           else { const e = ent as CadArc | CadCircle, c = e.center(); data.push(ent instanceof CadArc ? 1 : 2, rl.pattern, rl.wide, rl.pitch, c.x, c.y, e.radius(), ent instanceof CadArc ? ent.startAngle() : 0, ent instanceof CadArc ? ent.endAngle() : 0, ent instanceof CadArc && ent.isCw ? 1 : 0); }
         } else if (k === K_XLINE) {

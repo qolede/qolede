@@ -1,4 +1,4 @@
-// 【追加 0.12951】JWC の文字は本来の大きさのまま、始点と終点の中央に置く
+// 【追加 0.12991】JWC の文字は本来の大きさのまま、始点と終点の中央に置く
 import { describe, expect, test } from 'vitest';
 import { JwcReader } from '../../src/cad-engine/jwc';
 import { CadText } from '../../src/cad-engine/model';

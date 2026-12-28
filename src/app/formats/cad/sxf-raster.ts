@@ -198,7 +198,7 @@ export const SxfRasterView = {
           const pr = jwwTrimPixelRect(r.crop, d.cv.width, d.cv.height);
           if (!pr) { d.cv.width = 0; fails.push({ file: name, reason: 'トリミングした範囲が画像の外です' }); continue; }
           const cv = document.createElement('canvas');
-          const z = Math.min(1, 8192 / Math.max(pr.cw, pr.ch));   // 【追加 0.12951】指定がでたらめに大きくても大きな画面を作らない
+          const z = Math.min(1, 8192 / Math.max(pr.cw, pr.ch));   // 【追加 0.12991】指定がでたらめに大きくても大きな画面を作らない
           cv.width = Math.max(1, Math.round(pr.cw * z)); cv.height = Math.max(1, Math.round(pr.ch * z));
           cv.getContext('2d')?.drawImage(d.cv, pr.x, pr.y, pr.w, pr.h, 0, 0, pr.w * z, pr.h * z);
           d.cv.width = 0;

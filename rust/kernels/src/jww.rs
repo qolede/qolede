@@ -202,7 +202,7 @@ fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 25
 struct Hdr {
     screen: Option<Vec<String>>,   // colors.screen (色の表が読めたとき)
     ext: Option<Vec<String>>,      // colors.ext
-    ext_print: Option<Vec<String>>,   // 【追加 0.12951】SXF の色の印刷の表 (読めない色は "")
+    ext_print: Option<Vec<String>>,   // 【追加 0.12991】SXF の色の印刷の表 (読めない色は "")
     width100: bool,
     width_div: f64,
     layer_names: Vec<Vec<u16>>,
@@ -216,7 +216,7 @@ struct Hdr {
     text_bg: Option<(i32, f64)>,
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
-    unit_mm: f64,   // 【追加 0.12951】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
+    unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
     print: Option<(bool, bool, bool, Vec<String>)>,   // カラー印刷・グレー出力・表示のみレイヤを出力しない・プリンタ出力色 (読めない色は "")
@@ -314,7 +314,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         ext = if good { Some(e) } else { None };
         info.ext = ext.clone();
     }
-    // 【追加 0.12951】点線・鎖線の 1 ビットとランダム線の振幅・ピッチの長さ (仕様書 5.3)。1/100 mm 単位は値 ÷ 32 mm、ドット単位は値 × 25.4 ÷ dpi。
+    // 【追加 0.12991】点線・鎖線の 1 ビットとランダム線の振幅・ピッチの長さ (仕様書 5.3)。1/100 mm 単位は値 ÷ 32 mm、ドット単位は値 × 25.4 ÷ dpi。
     //   dpi が分からないドット単位の図面は、点線は ÷ 32 のまま、ランダム線は画面の値を画素で使う (0.12941 までと同じ)
     info.unit_mm = if width100 { 1.0 / 32.0 } else if dpi > 0.0 { 25.4 / dpi } else { 0.0 };
     if !width100 && dpi > 0.0 {
@@ -396,7 +396,7 @@ fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }  
 fn even_spread(t: &[u16]) -> Option<usize> {
     let mut n = t.len();
     while n > 0 && t[n - 1] == 0x30FB { n -= 1; }
-    if n == t.len() && n > 0 && t[n - 1] == 0xFF65 { n -= 1; }   // 【追加 0.12951】末尾の半角の中点 1 つ (仕様書 8.4)
+    if n == t.len() && n > 0 && t[n - 1] == 0xFF65 { n -= 1; }   // 【追加 0.12991】末尾の半角の中点 1 つ (仕様書 8.4)
     if n == t.len() || n == 0 || t[..n].iter().all(|&c| c == 0x20 || c == 0x3000) { return None; }
     Some(n)
 }
@@ -481,12 +481,12 @@ impl<'a> Doc<'a> {
             if let Some(hp) = hp && hp > 0.0 { lw = hp; }
             if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
         }
-        // 【追加 0.12951】線種の 0x40 の位は線の種類でなく属性の旗 (仕様書 2)。部分図を置くレコードだけは旗ごと持つ (レイヤの扱いに使う)。
+        // 【追加 0.12991】線種の 0x40 の位は線の種類でなく属性の旗 (仕様書 2)。部分図を置くレコードだけは旗ごと持つ (レイヤの扱いに使う)。
         //   100 (点コードの点)・101 以上 (円のソリッド) は線種の番号なので除かない
         let lt_no = if !self.keep_flag && (0x41..=0x63).contains(&line_style) { line_style & !0x40 } else { line_style };
         let lt = self.line_type_name(lt_no);
         let mut screen: Option<String> = None;
-        // 【変更 0.12951】線色 101〜116 は SXF の決まった色 (ファイルの表は使わない)。117 からは表の色: 印刷は印刷の表、画面は画面の表 (仕様書 6A)
+        // 【変更 0.12991】線色 101〜116 は SXF の決まった色 (ファイルの表は使わない)。117 からは表の色: 印刷は印刷の表、画面は画面の表 (仕様書 6A)
         let color: String = if color_num >= 100 && (1..=16).contains(&pen) {
             SXF_COLORS[pen as usize - 1].to_string()
         } else if color_num >= 100 && pen >= 17 {
@@ -717,7 +717,7 @@ impl<'a> Doc<'a> {
     }
     /// circleSolid: 円のソリッドを塗りの多角形にする (線種 101 全円・扇形・弓形・外側円弧、105・106 円環)。ほかは外形の線
     fn circle_solid(&mut self, p: u32, style: u32, cx: f64, cy: f64, r: f64, ecc: f64, rot: f64, sa: f64, arc: f64, kind: f64) {
-        // 【変更 0.12951】形の指定は幅で見る (仕様書 4: 10 以上は全円、4 より大きく 6 未満は弓形)
+        // 【変更 0.12991】形の指定は幅で見る (仕様書 4: 10 以上は全円、4 より大きく 6 未満は弓形)
         let full = (style == 101 && kind >= 10.0) || arc.abs() >= 2.0 * PI - 1e-9;
         if !(r > 0.0) || !(ecc > 0.0) || (style != 101 && style != 105 && style != 106) {
             return self.enko(p, cx, cy, r, sa, arc, rot, ecc, if style >= 110 { kind >= 10.0 || full } else { full });
@@ -999,7 +999,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
                 d.r.pos = at;
             }
         }
-        // 【追加 0.12951】版 4.20 より前の図形 0 個の図面: 図形の記録が 1 つも無く、終わりが FF FF と 0 の 6 バイト (件数 0・部分図 0 個。Jw_cad は空の図面として開く)
+        // 【追加 0.12991】版 4.20 より前の図形 0 個の図面: 図形の記録が 1 つも無く、終わりが FF FF と 0 の 6 バイト (件数 0・部分図 0 個。Jw_cad は空の図面として開く)
         if entity_count < 0 && entity_start < 0 && version < 420 && b.ends_with(&[0xFF, 0xFF, 0, 0, 0, 0, 0, 0]) {
             entity_count = 0;
             d.r.pos = len - 4;

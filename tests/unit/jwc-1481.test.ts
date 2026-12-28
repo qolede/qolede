@@ -130,7 +130,7 @@ describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', ()
     const u8 = makeJwc({ texts: [{ s: [100, 100], e: [100, 100], preset: 1, layer: 0, bytes: [0x41] }, { s: [120, 100], e: [120, 100], preset: 0, layer: 0, bytes: [0x42] }] });
     const doc: any = await JwcReader.parse(u8.buffer);
     const t = doc._paperLayouts[0].entitiesArr.filter((e: any) => e instanceof CadText);
-    expect(t.map((e: any) => e.text())).toEqual(['A']);   // 【変更 0.12951】文字種 0 (B) は描かない (仕様書 JWC 4.3)
+    expect(t.map((e: any) => e.text())).toEqual(['A']);   // 【変更 0.12991】文字種 0 (B) は描かない (仕様書 JWC 4.3)
     for (const e of t) { expect(e.rot).toBe(0); expect(e.h).toBeGreaterThan(0); expect(Number.isFinite(e.fitW ?? 0)).toBe(true); }
   });
 });

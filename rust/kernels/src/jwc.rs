@@ -267,7 +267,7 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         let x2 = b.f32(at + 8, "text.end")?; let y2 = b.f32(at + 12, "text.end")?;
         let preset = b.u8at(at + 20, "text.preset")? as usize;
         if preset > 10 { return Err(unsupported(at + 20, "text.preset", "知らない文字の大きさの番号")); }
-        if preset == 0 { continue; }   // 【追加 0.12951】文字種 0 は描かない (仕様書 4.3)
+        if preset == 0 { continue; }   // 【追加 0.12991】文字種 0 は描かない (仕様書 4.3)
         if h.presets[preset][0] >= 90 { continue; }   // 【追加 0.12861】描かない番号
         color(h.presets[preset][0], PRESETS_AT + preset * 2)?;
         let rel = linear(b.u32(at + 16, "text.string_reference")?).wrapping_sub(h.ref_base) as usize;
