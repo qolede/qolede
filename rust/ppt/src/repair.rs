@@ -1,7 +1,5 @@
 // 【追加 0.12991】表示用ライブラリに渡す前の手直し。ファイルの大きさと記録の並びは変えず、値だけをその場で書き換える。
-//   ・自由な形の頂点の配列 (pVertices、0x0145) が 1 点 4 バイト (cbElem = 0xFFF0) で、属性の長さが配列の見出し 6 バイトを
-//     含まないとき、長さに 6 を足す ([MS-ODRAW] 2.3.6)。そのままだと後ろの属性がずれ、ライブラリは文書全体を断る。
-//   ・輪郭の命令の配列 (pSegmentInfo、0x0146) の、塗りや線の扱いだけを指定する命令 (0xAA00・0xAB00・0xAC00) を
+//   ・輪郭の命令の配列 (pSegmentInfo、0x0146) の、塗りや線の扱いだけを指定する命令 (0xAA00〜0xAD00) を
 //     「頂点 0 個の直線」(0x0000) にする。そのままだと、ライブラリは自由な形を外側の四角で描く。
 //   暗号化された文書は触らない。
 use crate::cfb::Cfb;
@@ -56,15 +54,14 @@ fn props(s: &[u8], r: &Rec, out: &mut Vec<(usize, Vec<u8>)>) {
         let id = op & 0x3FFF;
         if (id == 0x0145 || id == 0x0146) && data + 6 <= r.end {
             let (elems, size) = (u16le(s, data) as usize, u16le(s, data + 4));
-            if id == 0x0145 && size == 0xFFF0 && elems > 0 && len == elems * 4 && data + 6 + len <= r.end {
-                len += 6;
-                out.push((at + 2, (len as u32).to_le_bytes().to_vec()));
-            }
+            // 頂点の配列 (0x0145) の長さが見出し 6 バイトを含まない書き方は、後ろの値の位置を数えるときだけ 6 を足す (値は書き換えない。
+            // 書き換えるとライブラリは開けるが、形が外側の四角になる)
+            if id == 0x0145 && size == 0xFFF0 && elems > 0 && len == elems * 4 && data + 6 + len <= r.end { len += 6; }
             if id == 0x0146 && size == 2 {
                 for k in 0..elems {
                     let q = data + 6 + k * 2;
                     if q + 2 > r.end || q + 2 > data + len { break; }
-                    if matches!(u16le(s, q), 0xAA00 | 0xAB00 | 0xAC00) { out.push((q, vec![0, 0])); }
+                    if matches!(u16le(s, q), 0xAA00 | 0xAB00 | 0xAC00 | 0xAD00) { out.push((q, vec![0, 0])); }
                 }
             }
         }

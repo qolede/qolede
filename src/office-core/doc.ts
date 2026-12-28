@@ -878,8 +878,8 @@ export function docPicFx(img: HTMLImageElement, w: number, h: number, f: Float64
   const filter: string[] = [];
   if (mode) filter.push('grayscale(1)');
   if (mode === 2) filter.push('contrast(1000)');
-  if (c !== 1 || br) {   // 明るさを足してから、中間の灰色からの差に c を掛ける: y = c * x + c * (br - 0.5) + 0.5
-    const k = 2 * (c * (br - 0.5) + 0.5) + c;
+  if (c !== 1 || br) {   // Word の式 (x は 0〜1): y = (x - 0.5 * (1 - br)) * c + 0.5 * (1 + br)
+    const k = 1 + br * (1 + c);
     filter.push(k > 0 ? `contrast(${+(c / k).toFixed(4)}) brightness(${+k.toFixed(4)})` : 'brightness(0)');
   }
   if (filter.length) img.style.filter = filter.join(' ');
