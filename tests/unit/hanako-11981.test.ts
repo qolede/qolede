@@ -162,6 +162,13 @@ describe('花子の図面', () => {
     expect(one({ faces: [[1, 1]], main: 1, fonts: [[0, '仮明朝'], [1, '仮ゴシック']] })).toBe('仮ゴシック');
     expect(one({ faces: [[4, 9]], fonts: [[3, '仮明朝']] })).toBe('仮明朝');
   });
+  test('下線の線種は下の 4 ビットだけ (0x90・0xB0 は下線なし)', () => {
+    for (const [v, lined] of [[0x90, false], [0xB0, false], [0x91, true]] as const) {
+      const r = read([[text(chars('AB'), [{ x: 0, y: 0, w: 100, h: 50, to: 4 }], [[5, 50, 0, 0, 0, v]])]]);
+      const box = r.pages[0].find(p => typeof p !== 'string' && 't' in p) as Parameters<typeof textEl>[0];
+      expect(textEl(box, r.fonts).outerHTML.includes('underline')).toBe(lined);
+    }
+  });
   test('0.12171 縦組みの下線は、下線の付いた字の右に線を引く。横組みは text-decoration', () => {
     const box = (v: number) => textEl({ t: 1, x: 100, y: 200, w: 400, h: 600, r: 0, v, l: [[10, 50, 300, 100, [['甲', 100, 0, 0], ['乙丙', 100, '#ff0000', 0, 7]]]] }, ['仮明朝']);
     // 列は右から 50〜150。字は 210 から 100 ずつで、下線は 2 字めから 3 字めの終わりまで
