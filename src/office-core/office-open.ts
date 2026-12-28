@@ -201,6 +201,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     if (LOTUS_NAME.test(file.name || '')) throw new OfficeError('Lotus 1-2-3 のワークシートの形をしていません (壊れているか、まだ対応していない版です)。');
     if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) {
       let cfb = readCfb(buf);
+      // 圧縮した花子の図面 (.jhdc・.jhtc) も同じ入れ物。
       // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc)。/JSCompDocument を展開した中身 (普通の一太郎文書) を読む。
       // 文書の概要情報 (作成者など) は外側にあるので、外側のものを使う
       // 【変更 0.414】外側に概要情報が無いとき (readSummaryInfo は空の {} を返す) は、中のものを使う。0.406 は {} でも外側を使っていた
@@ -214,7 +215,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         // 【変更 0.3411】根に本文が無くても、シートに本文があれば読む (圧縮していない文書と同じ。0.460)。0.3410 までは根の本文だけを見て
         // 断っていた (一太郎文書関係のコードレビュー 0.2905 の L-1)
         const c = cfb;
-        if (!c.has('DocumentText') && !c.sub('ObjectSheets', 'DocSheet').some(n => /^DOCS_[0-9A-F]{4}$/i.test(n) && !!c.at('ObjectSheets', 'DocSheet', n, 'DocumentText')))
+        // 中身が花子の図面 (.jhdc・.jhtc) なら、本文は無くてよい (下で花子の表示へ回す)
+        if (!isHanako(c) && !c.has('DocumentText') && !c.sub('ObjectSheets', 'DocSheet').some(n => /^DOCS_[0-9A-F]{4}$/i.test(n) && !!c.at('ObjectSheets', 'DocSheet', n, 'DocumentText')))
           throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
       }
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');

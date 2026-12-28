@@ -247,5 +247,8 @@ test('形式の見分けと案内', () => {
   expect(FileTypeConfig.office.exts).toContain('jhd');
   expect(Icons.kindOf('図面.JHD')).toBe('slide');
   expect(foreignFormatMessage('図面.JHD')).toBeNull();
-  expect(foreignFormatMessage('図面.jhdc')).toMatch(/花子/);
+  expect(foreignFormatMessage('図面.jhdc')).toBeNull();
+  for (const n of ['図面.jsh', '図面.dra']) expect(foreignFormatMessage(n)).toContain('この版は表示できません');
+  expect(FileTypeConfig.office.exts).toEqual(expect.arrayContaining(['jhdc', 'jhtc']));
+  expect(FormatId.sniff(ole, 'jhdc')).toEqual({ key: 'jhd' });
 });
