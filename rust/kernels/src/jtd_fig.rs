@@ -132,7 +132,8 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
         if !v.len().is_multiple_of(2) { v.push((false, 0)); }   // 並びの終わりと始めがどちらも線なら、つながって見えるようにする
         v.iter().map(|x| x.1).collect()
     } else {
-        match f >> 8 & 15 { 1 => vec![72, 36], 2 => vec![20, 20], 3 => vec![120, 28, 20, 28], 4 => vec![120, 24, 20, 24, 20, 24], _ => return Some(String::new()) }
+        // 線種 1〜4 は、一太郎の図形と同じ升目の並び (1 升は 1.016 mm と線の太さの大きい方)
+        return Some(dash_of(f >> 8 & 15, lw));
     };
     let k = 1.0f64.max(lw as f64 / 16.0);
     Some(format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 0)).collect::<Vec<_>>().join(" ")))
@@ -231,7 +232,7 @@ fn mix(a: &str, b: &str, pct: u32) -> Option<String> {
 }
 
 /// q (輪郭の種類の語) からの輪郭を SVG の path にする。[塗る形, 線を引く形 (引かない辺があるとき)]
-fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<String>)> {
+fn outline(b: &B, q: i64, end: i64, out: &mut Out, hana_line: bool) -> Option<(String, Option<String>)> {
     let (t0, l) = (b.le16(q)?, b.be16(q + 2)?);
     let t = t0 & 0xfcff;
     let lim = (q + l).min(end).min(b.len());
@@ -256,18 +257,22 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<Str
     if v0 + 8 * nv > lim { return lines(d); }
     let v = |i: i64| (b.bei(v0 + 8 * i).unwrap_or(0), b.bei(v0 + 4 + 8 * i).unwrap_or(0));
     let fb = v0 + 8 * nv;
-    let has_flags = fb + (n - 1) <= lim;
+    // 花子の線の曲線は、+6 の 0x8000 が立つと終わりの 6 バイトが線の並びなので、区間の印の有無はその 6 バイトを除いて見る
+    let tail = if hana_line && b.be16(q + 4).unwrap_or(0) & 0x8000 != 0 { 6 } else { 0 };
+    let has_flags = fb + (n - 1) <= lim - tail;
     let mut e = d.clone();
     let mut gaps = false;
     for i in 0..n - 1 {
         let (p, r, a, c) = (pt(i), pt(i + 1), v(2 * i), v(2 * i + 1));
         let f = if has_flags { b.at(fb + i) } else { 0x31 };
         // 【変更 0.12841】一太郎の図形は、区間の印に 0x30 が無くても向きの値があれば曲線 (PDF で曲線と分かる 28 区間。直線は無し)。花子は前のまま
-        let seg = if (!out.hana || f & 0x30 != 0) && (a.0 != 0 || a.1 != 0 || c.0 != 0 || c.1 != 0) {
+        // 花子の線の曲線は、区間の印によらず、向きの値があれば曲線で線を引く (印 0x00・0x02 は PDF と比べて分かった。ほかの値は同じとみなす。
+        // 塗る形の輪郭は確かめていないので前のまま)
+        let seg = if (!out.hana || f & 0x30 != 0 || hana_line) && (a.0 != 0 || a.1 != 0 || c.0 != 0 || c.1 != 0) {
             format!("C{} {} {} {} {} {}", p.0 + a.0, p.1 + a.1, r.0 + c.0, r.1 + c.1, r.0, r.1)
         } else { format!("L{} {}", r.0, r.1) };
         d.push_str(&seg);
-        if f & 0x02 != 0 { let _ = write!(e, "M{} {}", r.0, r.1); gaps = true; } else { e.push_str(&seg); }
+        if f & 0x02 != 0 && !hana_line { let _ = write!(e, "M{} {}", r.0, r.1); gaps = true; } else { e.push_str(&seg); }
     }
     Some((d, if gaps { Some(e) } else { None }))
 }
@@ -316,7 +321,12 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         let mut r = body + 38;
         while r < o + first && offs.len() < 64 { let Some(x) = b.be16(r) else { break }; offs.push(x); r += 2; }
         let mut fill = fill0.clone();
-        if pat == 5 {
+        if out.hana {   // 花子の模様は、番号の表が別 (hana_fill.rs)
+            out.ids += 1;
+            let (defs, paint) = crate::hana_fill::fill(pat as i64, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground));
+            out.s.push_str(&defs);
+            fill = paint;
+        } else if pat == 5 {
             out.ids += 1;
             let id = out.ids;
             let _ = write!(out.s, "<defs><pattern id=\"p{id}\" width=\"48\" height=\"48\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"48\" height=\"48\" fill=\"{fill0}\"/><rect width=\"24\" height=\"48\" fill=\"{line0}\"/></pattern></defs>");
@@ -324,20 +334,13 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         } else if pat == 256 {
             out.ids += 1;
             let id = out.ids;
-            let grad = if out.hana { None } else { gradient(b, o, end, &offs, id, &fill0, &line0) };   // 【追加 0.12671】
+            let grad = gradient(b, o, end, &offs, id, &fill0, &line0);   // 【追加 0.12671】
             match grad {
                 Some(g) => out.s.push_str(&g),
                 None => { let _ = write!(out.s, "<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{fill0}\"/><stop offset=\"1\" stop-color=\"{line0}\"/></linearGradient></defs>"); }
             }
             fill = format!("url(#g{id})");
-        } else if out.hana && pat == 1 {   // 【追加 0.12171】模様 1 は塗らない (0.12151 までは点で描いていた)。控えの塗りの番号は「模様 + 16」で、16 べた・17 地の色・24 と 25 斜線
-            fill = "none".to_string();
-        } else if out.hana && matches!(pat, 6 | 8 | 9 | 10 | 13 | 16 | 27) {   // 【追加 0.12171】一太郎ビューアの表示で形の分かった模様
-            out.ids += 1;
-            let id = out.ids;
-            let _ = write!(out.s, "<defs>{}</defs>", crate::taro_fig::tile(pat as usize, &format!("p{id}"), &fill0));
-            fill = format!("url(#p{id})");
-        } else if !out.hana && pat == 1 {
+        } else if pat == 1 {
             // 【追加 0.12581】一太郎の図形の模様 1 は、点が無く地だけ (PDF のある 406 個)。地の色は +40 (線の色と読んでいた欄)。+16 の下の 1 ビットが 0 なら地を塗り、
             // 1 なら透ける (写真や本文が形の中に見える)。0.12561 までは、塗りの色の点を地なしで並べていた
             fill = if ground { line0.clone() } else { "none".to_string() };
@@ -345,11 +348,11 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             out.ids += 1;
             let id = out.ids;
             // 【変更 0.12581】一太郎の図形の模様は、地 (+40 の色。透ける印が無いとき) の上に塗りの色で描く。2・6 は右上がりの斜線 (間隔 0.48 mm、色の割合 69%・44%)、
-            // 15 は横線 (間隔 1.37 mm、13%)、ほか (22・24・26・27 など) は点。PDF の見え方から決めた (22・26・27 は例が少ない)。花子は前のまま
-            let base = if !out.hana && ground { format!("<rect width=\"100%\" height=\"100%\" fill=\"{line0}\"/>") } else { String::new() };
+            // 15 は横線 (間隔 1.37 mm、13%)、ほか (22・24・26・27 など) は点。PDF の見え方から決めた (22・26・27 は例が少ない)
+            let base = if ground { format!("<rect width=\"100%\" height=\"100%\" fill=\"{line0}\"/>") } else { String::new() };
             let _ = match pat {
-                2 | 6 if !out.hana => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"19\" height=\"19\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">{base}<rect width=\"{}\" height=\"19\" fill=\"{fill0}\"/></pattern></defs>", if pat == 2 { 13 } else { 8 }),
-                15 if !out.hana => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"55\" height=\"55\" patternUnits=\"userSpaceOnUse\">{base}<rect width=\"55\" height=\"7\" fill=\"{fill0}\"/></pattern></defs>"),
+                2 | 6 => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"19\" height=\"19\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">{base}<rect width=\"{}\" height=\"19\" fill=\"{fill0}\"/></pattern></defs>", if pat == 2 { 13 } else { 8 }),
+                15 => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"55\" height=\"55\" patternUnits=\"userSpaceOnUse\">{base}<rect width=\"55\" height=\"7\" fill=\"{fill0}\"/></pattern></defs>"),
                 _ => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"24\" height=\"24\" patternUnits=\"userSpaceOnUse\">{base}<circle cx=\"6\" cy=\"6\" r=\"4.5\" fill=\"{fill0}\"/><circle cx=\"18\" cy=\"18\" r=\"4.5\" fill=\"{fill0}\"/></pattern></defs>"),
             };
             fill = format!("url(#p{id})");
@@ -363,7 +366,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             // (PDF のある 112 個で、太さ 8 以上の 42 個はすべて線あり、太さ 0 の 70 個はすべて線なし)。ほかの模様の形は前のまま (太さ 0 は形の太さで引く)
             let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && (pat != 256 || w1.is_some_and(|w| w > 0)) { b.bgr(r0 + 10) } else { "none".to_string() };
             let lw = HAIR.max(match w1 { Some(w) if w > 0 && w <= 400 => w, _ => lw0 });
-            let Some(ol) = outline(b, r0 + 2, end, out) else { continue };
+            let Some(ol) = outline(b, r0 + 2, end, out, false) else { continue };
             // 【追加 0.11981】花子の線種
             let (line, dash) = if out.hana {
                 let (f, rl) = (f.unwrap_or(0), b.be16(r0 + 4).unwrap_or(0));
@@ -401,7 +404,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     };
     if t == 0x6004 || t == 0x6006 || t == 0x6009 {
         if no_line && !out.hana { return; }
-        if let Some(ol) = outline(b, o + 2, end, out) {
+        if let Some(ol) = outline(b, o + 2, end, out, out.hana && t == 0x6009) {
             let d = ol.1.unwrap_or(ol.0);
             let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"{dash}/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
         }
