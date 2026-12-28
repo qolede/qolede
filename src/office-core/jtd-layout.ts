@@ -1370,11 +1370,19 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
   };
   // 【追加 0.12201】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
+  // 【追加 0.13101】組み終えた所より後ろの切り替えで作る用紙は、前の用紙に本文が無ければ増やさない (柱だけの白い用紙を出さない)
+  let lateFresh = false;
+  const lateTurn = () => { const pm = fm?.blocks.pageMark; return pm !== undefined && pm >= 0 && turned > pm && (fm?.blocks.pageStyles?.length ?? 0) > pm + 1; };
+  const blankPage = () => !page.cols && !page.body.textContent?.replace(/[\s\u200b]/g, '') && !page.body.querySelector('img,svg,canvas,table');
+  const remakePage = () => { pages.pop()?.el.remove(); newPage(); keep = []; };
   const turnPage = (n: number | undefined) => {
     for (let k = 0; k < (n || 0); k++) {
       turned++;
       const changed = useStyle(fm?.blocks.pageStyles?.[turned]);   // 【追加 0.12211】
-      if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
+      const late = lateTurn();
+      lateFresh = late;
+      if (late && !k && blankPage()) remakePage();
+      else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
       else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
     }
@@ -1623,7 +1631,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const breakBefore = (b: JtdxBlock) => {
     if (!b.pageBreakBefore) return;
     if (segs && page.cols && isKnown()) return;   // 【追加 0.12251】段の替わり目は /PageMark で送る
-    if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
+    if (!page.cols) {
+      if (lateFresh && blankPage()) remakePage();   // 【追加 0.13101】切り替えの直後の改ページで、白い用紙を残さない
+      else if (page.n || page.ci) { lateFresh = false; newPage(); keep = []; }
+      return;
+    }
     for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
   };
   // 【変更 0.12061】組まないのは、目印のすぐ後ろに改行が無く、次の行の書式かセルの記録が続く段落だけにする (目印は次の行の中にある)。後ろが改行なら、
