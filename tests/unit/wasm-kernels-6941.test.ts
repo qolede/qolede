@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { DczReader, dczRepair } from '../../src/cad-engine/dcz';
 import { dczPaperScore, dilate, rasterize, thumbMask, type ThumbSeg } from '../../src/cad-engine/dcz-paper';
 import { dczPaper, dczThumbnail } from '../../src/cad-engine/dcz-thumb';
@@ -21,9 +21,12 @@ import * as RefPaper from './ref/dcz-paper-ts';
 import * as RefThumb from './ref/dcz-thumb-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
-let seed = Number(process.env.KERNELS_SEED || 6611) >>> 0;
+// 【変更 0.13221】乱数は種だけで決まるようにした (Math.random を使わない)。試験ごとに種から始め直し、不合格の文に種を出す
+const SEED = Number(process.env.KERNELS_SEED || 6611) >>> 0;
+let seed = SEED;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
 const pick = <T>(a: T[]): T => a[rnd(a.length)];
+const frac = () => rnd(0x40000000) / 0x40000000;
 const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ---- 図面の指紋 (数は -0・NaN・Infinity も区別して文字にする) ----
@@ -69,7 +72,7 @@ const sameParse = (u8: Uint8Array, tag: string) => {
   if (odd || ownLayers !== refLayers) { oddDocs++; return a; }
   compared++;
   if (a !== b && process.env.KERNELS_DUMP) { fs.writeFileSync(process.env.KERNELS_DUMP, u8); fs.writeFileSync(process.env.KERNELS_DUMP + '.txt', a + '\n' + b + '\n'); }
-  expect(a, tag).toBe(b);
+  expect(a, `KERNELS_SEED=${SEED} ${tag}`).toBe(b);
   return a;
 };
 
@@ -82,7 +85,7 @@ const f64 = (r: Row, o: number, v: number) => { new DataView(r.buffer).setFloat6
 const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '画': [0x89, 0xe6], '像': [0x91, 0x9c], '測': [0x91, 0xaa] };
 const sj = (s: string) => { const out: number[] = []; for (const ch of s) out.push(...(SJ[ch] || [ch.charCodeAt(0) & 0x7f])); return out; };
 let sane = false;   // 【追加 0.10942】まともな数だけの図面 (部品を裏返して置く・楕円・塗りの大きさなど、図形になる記録を多く)
-const coord = () => (sane ? pick([0, 0, 1 + rnd(50), -(1 + rnd(50)), rnd(200) - 100 + Math.random(), 0.5 + Math.random()]) : [0, 1, -1, 12.5, 300, -841.5, 1e6, 2e7, 1e-9, NaN, Infinity, 1e300][rnd(12)] * (rnd(4) ? Math.random() : 1));
+const coord = () => (sane ? pick([0, 0, 1 + rnd(50), -(1 + rnd(50)), rnd(200) - 100 + frac(), 0.5 + frac()]) : [0, 1, -1, 12.5, 300, -841.5, 1e6, 2e7, 1e-9, NaN, Infinity, 1e300][rnd(12)] * (rnd(4) ? frac() : 1));
 const TYPES: [number, number[]][] = [[0x81, [2, 3]], [0x82, [0]], [0x83, [0]], [0x85, [6, 7]], [0x8a, [4]], [0x8b, [7, 9]], [0x8c, [5]], [0x8d, [8]], [0x88, [6]], [0x89, [9]], [0x8e, [0]],
   [0x95, [5]], [0x96, [6]], [0x97, [6]], [0x10, [7]], [0x20, [3]], [0x21, [3]], [0x22, [3]], [0x90, [0]], [0x94, [7, 8]], [0x86, [5]], [0x98, [0]], [0x93, [0]], [0x91, [0]], [0xa5, [0]], [0x9b, [3, 4, 5]]];
 /** 記録 1 つ (見出しの行と中身の行) */
@@ -272,6 +275,7 @@ function randomFile(): Uint8Array {
 }
 
 describe('DynaCAD の読み取り (rust/kernels の dcz_doc)', () => {
+  beforeEach(() => { seed = SEED; });
   test(`図面全体 ${N} 回`, () => {
     const kinds = new Map<string, number>();
     for (let i = 0; i < N; i++) {
@@ -298,8 +302,8 @@ describe('DynaCAD の読み取り (rust/kernels の dcz_doc)', () => {
       }
       const a = d.slice(), b = d.slice();
       const ra = dczRepair(a), rb = Ref.dczRepair(b);
-      expect(ra, 'i=' + i).toEqual(rb);
-      expect(sha(a), 'i=' + i).toBe(sha(b));
+      expect(ra, `KERNELS_SEED=${SEED} i=${i}`).toEqual(rb);
+      expect(sha(a), `KERNELS_SEED=${SEED} i=${i}`).toBe(sha(b));
     }
   }, 1800000);
 
@@ -307,7 +311,7 @@ describe('DynaCAD の読み取り (rust/kernels の dcz_doc)', () => {
     for (let i = 0; i < N; i++) {
       const u8 = rnd(2) ? randomFile() : Uint8Array.from({ length: rnd(4000) }, () => pick([0, 0xff, 1, 3, 0x77, 0xbb, rnd(256)]));
       const end = pick([u8.length, rnd(u8.length + 100), 1 << 20, 0x500]), from = pick([0, rnd(u8.length + 10), u8.length]);
-      const tag = 'i=' + i;
+      const tag = `KERNELS_SEED=${SEED} i=${i}`;
       expect(DczReader.candidates(u8), tag).toEqual(Ref.DczReader.candidates(u8));
       expect(res(() => DczReader.palette(u8, end)), tag).toBe(res(() => Ref.DczReader.palette(u8, end)));
       expect(res(() => DczReader.pens(u8, end)), tag).toBe(res(() => Ref.DczReader.pens(u8, end)));
@@ -331,7 +335,7 @@ describe('DynaCAD の読み取り (rust/kernels の dcz_doc)', () => {
       const thumb = { width: W, height: H, rgba };
       const S: ThumbSeg[] = Array.from({ length: rnd(40) }, () => [coord() * 100, coord() * 100, coord() * 100, coord() * 100] as ThumbSeg);
       const win = new Bounds2D(coord() * 50, coord() * 50, coord() * 500, coord() * 500);
-      const tag = 'i=' + i;
+      const tag = `KERNELS_SEED=${SEED} i=${i}`;
       expect(sha(thumbMask(thumb)), tag).toBe(sha(RefPaper.thumbMask(thumb)));
       expect(sha(rasterize(S, W, H, win)), tag).toBe(sha(RefPaper.rasterize(S, W, H, win)));
       const m = Uint8Array.from({ length: W * H }, () => rnd(5) === 0 ? 1 : 0);
