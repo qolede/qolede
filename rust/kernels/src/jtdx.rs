@@ -143,9 +143,9 @@ fn cell_shade(m: Option<&Vec<(u32, u32)>>) -> Option<String> {
 
 // ---- 3. 本文の分解の物 (jtdx.ts の型と同じ)
 #[derive(Clone)]
-struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32>, page: u32 }   // 書式の同じ文字の並び 1 つ (ふりがな・図の目印・改行・均等割り付け・注・縦中横・タブの点線も)
+struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, hard: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32>, page: u32 }   // 書式の同じ文字の並び 1 つ (ふりがな・図の目印・改行・均等割り付け・注・縦中横・タブの点線も)
 impl Run {
-    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None, page: 0 } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
+    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, hard: false, fit: None, note: false, tcy: false, leader: None, page: 0 } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
 }
 #[derive(Clone)]
 struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字下げ (mm か字の数か・左右・1 行目の左右)
@@ -211,14 +211,16 @@ fn parse_rules(v: &[u16]) -> (u32, Vec<Rule>) {   // 罫線の数の並びから
 fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の属性 v0 から n 個ぶんを読み、各区間の線の種類 (2〜16) と色の組を並べて返す (次の区間まで読める時だけ次の値も読む)
     let gk = |u: i64, id: u32| match get(at.at(u), id) { Some(k) if (2..=16).contains(&k) => k, _ => 0 };
     let col = |u: i64, id: u32| match get(at.at(u), id) { Some(v) if v <= 0xffffff => Some(rgb(v)), _ => None };
-    let gb = |u: i64| if get(at.at(u), 8) == Some(0) { 255 } else { gk(u, 8) };   // 【追加 0.12881】下の横罫の線種 (id 8) が 0 なら線なし (255。描かない)
+    // 【追加 0.12921】下の横罫は字の書式の id 7 が 1 なら線なし。縦罫は id 4 が 1 なら線なし (id 4・5 がともに 1 の形を含む)
+    let gv = |u: i64, id: u32| if get(at.at(u), 4) == Some(1) { 255 } else { gk(u, id) };
+    let gb = |u: i64| if get(at.at(u), 7) == Some(1) || get(at.at(u), 8) == Some(0) { 255 } else { gk(u, 8) };   // 【追加 0.12881】下の横罫の線種 (id 8) が 0 なら線なし (255。描かない)
     let mut out = Vec::new();
     let mut i = 3usize;
     while i + 1 < n {
         let full = i + 3 < n;
         let u = v0 + i as i64;
-        let k = Kind { up: gk(u, 1), down: gk(u, 2), mid: gk(u, 3), below: gb(u),
-            next_mid: if full { gk(u + 2, 3) } else { 0 }, next_below: if full { gb(u + 2) } else { 0 }, b_up: if full { gk(u + 2, 1) } else { 0 }, b_down: if full { gk(u + 2, 2) } else { 0 } };
+        let k = Kind { up: gv(u, 1), down: gv(u, 2), mid: gk(u, 3), below: gb(u),
+            next_mid: if full { gk(u + 2, 3) } else { 0 }, next_below: if full { gb(u + 2) } else { 0 }, b_up: if full { gv(u + 2, 1) } else { 0 }, b_down: if full { gv(u + 2, 2) } else { 0 } };
         let c = KindC { up: col(u, 15), down: col(u, 16), mid: col(u, 17), below: col(u, 20),
             next_mid: if full { col(u + 2, 17) } else { None }, next_below: if full { col(u + 2, 20) } else { None }, b_up: if full { col(u + 2, 15) } else { None }, b_down: if full { col(u + 2, 16) } else { None } };
         out.push((k, c));
@@ -353,6 +355,8 @@ impl<'a> B<'a> {
         if !self.break_pending { return; }
         self.break_pending = false;
         let turn = std::mem::take(&mut self.turn);
+        // 【追加 0.12921】段落の中の改行 (0x0010) のすぐ後ろの LineMark の行の始まりは、同じ改行なので重ねない
+        if let Some(last) = self.para.runs.last_mut() && last.hard { last.page += turn; return; }
         let mut r = Run::plain(Vec::new(), Look::default(), false);
         r.line_break = true; r.page = turn;
         self.para.runs.push(r);
@@ -629,6 +633,11 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 if !has_cell { b.para.br_pt = None; }   // 捨てた段落の値を次の段落に残さない
                 if mark { b.para_align = None; b.para_fmt = None; b.para_pst = None; b.para_sp = None; b.para_grid = None; }
                 if b.row.is_none() && !next_has_header { b.reset_line_state(); }
+            } else if code == 0x10 {
+                // 【追加 0.12921】本文や枠の字の並びに単独で出る 0x0010 は、段落を変えずに行を改める
+                let mut r = Run::plain(Vec::new(), Look::default(), false);
+                r.line_break = true; r.hard = true;
+                b.para.runs.push(r);
             } else if code == 0x0e {
                 if let Some(r) = b.row { let pt = b.style_at(t[1] as i64).size_pt; b.g.rows[r].br_pt = pt; }   // 【追加 0.12201】
                 b.close_row();
@@ -679,6 +688,7 @@ fn w_run(j: &mut J, r: &Run) {   // Run (字の並びとその書式) を JSON �
     j.s(",\"inline\":"); j.b(r.inline);
     if let Some(a) = r.anchor { j.s(",\"anchor\":"); j.int(a as i64); }
     if r.line_break { j.s(",\"lineBreak\":true"); }
+    if r.hard { j.s(",\"hard\":true"); }
     if let Some(f) = r.fit { j.s(",\"fit\":"); j.int(f as i64); }
     if r.note { j.s(",\"note\":true"); }
     if r.tcy { j.s(",\"tcy\":true"); }
@@ -988,6 +998,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
     let mut grid = false;   // 【追加 0.12311】行取り
+    let mut yk_off = false;   // 【追加 0.12921】続いた約物を半角に詰めない文書
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
     let mut font_alt: Option<u32> = None;   // 【追加 0.12881】先頭の印が 03 00 の形の 4006 の字の大きさ (/PageMark の字の大きさと同じ時だけ使う)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
@@ -1034,6 +1045,8 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
         } else if tag == 0x1007 {
             // 【追加 0.12311】2 つ目の印のビット 1 の値のビット 0 = 行取り
             if let Some((_, n)) = group(p, 0, [0, 0, 1, 0, 0, 0, 0, 2]) && let Some((f, _)) = group(p, n, [1, 1, 1, 0, 0, 0, 0, 1]) { grid = f[1].is_some_and(|v| v & 1 != 0); }
+            // 【追加 0.12921】1 つ目の印のビット 2 の値のビット 1 が 0 の文書は、続いた約物を詰めない
+            if let Some((f, _)) = group(p, 0, [0, 0, 1, 0, 0, 0, 0, 2]) && let Some(v) = f[2] { yk_off = v & 2 == 0; }
         } else if tag == 0x100b || tag == 0x400a {
             by_count = p.first().is_some_and(|m| m & 1 != 0) && p.get(1) == Some(&1);   // 【変更 0.12211】印は初めの値の 1 だけ (字数が既定の 40 字で省かれた文書にも付く)
             if let Some((f, next)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) {
@@ -1136,6 +1149,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int(font as i64 + v as i64); }
     if grid && by_count && step { j.s(",\"lineGrid\":true"); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
+    if yk_off { j.s(",\"noYk\":true"); }
     if let Some(v) = &no_head { j.s(",\"noHead\":"); j.u16s(v); }
     if let Some(v) = &no_tail { j.s(",\"noTail\":"); j.u16s(v); }
     j.s("}");

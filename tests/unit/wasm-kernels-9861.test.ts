@@ -32,6 +32,9 @@ function same(tag: string, a: () => unknown, b: () => unknown) {
 // 【追加 0.12691】下の 1 バイトが 0 の下線の値は下線にしないようにしたので、それのある結果は前の TypeScript と比べない (jtd-underline-12691.test.ts で確かめる)
 const noLine = (f: () => unknown) => { try { return canon(f()).some(l => { const m = /\.underline = (\d+)$/.exec(l); return !!m && (Number(m[1]) & 0xff) === 0; }); } catch { return false; } };
 
+// 【追加 0.12921】段落の中の改行 (0x0010) と、字の書式の id 4 が 1 の縦罫を引かない結果は前の TypeScript と比べない (jtd-12921.test.ts で確かめる)
+const newWay = (f: () => unknown) => { try { return canon(f()).some(l => /\.hard = boolean:true$|\.lines\.verticals(\.|\[)\d+\]?(\.|\[)[34]\]? = 255$/.test(l)); } catch { return false; } };
+
 // 【追加 0.12851】段組の区間の始まりと終わり (secCols) は前の TypeScript に無いので、外して比べる (jtd-hcols-12851.test.ts で確かめる)
 const noSec = <T,>(v: T): T => {
   const seen = new Set<unknown>();
@@ -39,6 +42,7 @@ const noSec = <T,>(v: T): T => {
     if (!x || typeof x !== 'object' || seen.has(x)) return;
     seen.add(x);
     delete (x as { secCols?: unknown }).secCols;
+    delete (x as { noYk?: unknown }).noYk;   // 【追加 0.12921】約物の詰めの指定 (jtd-12921.test.ts)
     delete (x as { fontAlt?: unknown }).fontAlt;   // 【追加 0.12881】印の違う形の字の大きさ (jtd-12881.test.ts)
     const below = (x as { lines?: { below?: unknown[][] } }).lines?.below;
     if (Array.isArray(below)) for (const l of below) if (l[2] === 255) l[2] = 0;   // 【追加 0.12881】下の横罫の線種 0 は線なし
@@ -175,10 +179,10 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
       const subs = Array.from({ length: 1 + rnd(3) }, textV);
       const d = rnd(5) ? ssmg([subs[0].d]) : new Uint8Array(subs[0].d);
       const lm = lineMark(subs[0].n);
-      if (!noLine(() => RefJtdx.JtdX.parseBlocks(d, lm))) same('parseBlocks ' + k, () => noSec(JtdX.parseBlocks(d, lm)), () => RefJtdx.JtdX.parseBlocks(d, lm));
+      if (!noLine(() => RefJtdx.JtdX.parseBlocks(d, lm)) && !newWay(() => JtdX.parseBlocks(d, lm))) same('parseBlocks ' + k, () => noSec(JtdX.parseBlocks(d, lm)), () => RefJtdx.JtdX.parseBlocks(d, lm));
       const hs = ssmg(subs.map(s => s.d));
-      if (!noLine(() => RefJtdx.JtdX.headerTexts(hs))) same('headerTexts ' + k, () => noSec(JtdX.headerTexts(hs)), () => RefJtdx.JtdX.headerTexts(hs));
-      if (!noLine(() => RefJtdx.JtdX.footnotes(hs))) same('footnotes ' + k, () => noSec(JtdX.footnotes(hs)), () => RefJtdx.JtdX.footnotes(hs));
+      if (!noLine(() => RefJtdx.JtdX.headerTexts(hs)) && !newWay(() => JtdX.headerTexts(hs))) same('headerTexts ' + k, () => noSec(JtdX.headerTexts(hs)), () => RefJtdx.JtdX.headerTexts(hs));
+      if (!noLine(() => RefJtdx.JtdX.footnotes(hs)) && !newWay(() => JtdX.footnotes(hs))) same('footnotes ' + k, () => noSec(JtdX.footnotes(hs)), () => RefJtdx.JtdX.footnotes(hs));
     }
   });
 
@@ -278,7 +282,7 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
     for (let k = 0; k < Math.max(1, N >> 1); k++) {
       const t = rnd(12) ? ssmg(Array.from({ length: rnd(5) }, () => rnd(8) ? textV().d : bytes(rnd(20)))) : null;
       const s = rnd(5) ? boxBytes() : null, f = rnd(4) ? frameBytes() : null;
-      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
+      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f)) && !newWay(() => JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
     }
   });
 
