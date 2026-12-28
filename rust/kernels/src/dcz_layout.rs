@@ -136,6 +136,18 @@ fn read_part_table(rs: &Rows, part_rows: &[u32]) -> (Vec<Def>, usize, Option<Vec
     (defs, defs_end, if angled { Some(by_no) } else { None }, if angled { Some(rows_all) } else { None })
 }
 
+/// 【追加 0.12891】レイヤの名前の並びの 1 組の長さ (件数を割り切り、並びが一致する一番短い長さ。末尾の 1 件が区分の表の頭のこともあるので、
+/// 件数と件数 − 1 の順に見る)。どれも無ければ全部
+fn group_len(names: &[&str]) -> usize {
+    let n = names.len();
+    for c in [n, n.saturating_sub(1)] {
+        for p in 1..c {
+            if c % p == 0 && (0..c).all(|i| names[i] == names[i % p]) { return p; }
+        }
+    }
+    n
+}
+
 /// dczMarkSubViews: 版 7 の部分図の中身に印 (sub)
 fn mark_sub_views(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], v7: bool, layers: u32) -> Result<u32, OutOfRange> {
     if !v7 { return Ok(0); }   // 【変更 0.10911】部品のファイル (.pzd) は中身をその場に描くので呼ぶ側で 0 (dcz_layout)
@@ -305,20 +317,21 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
     // ---- レイヤ (3 行で 1 つ。最初の組) ----
     let mut j = Json::new();
     j.raw("{\"layers\":[");
-    let mut first_name: Option<String> = None;
-    let mut nl = 0;
+    // 【変更 0.12891】一覧は同じ名前の並びが何組かくり返す。組の長さは、名前の並び全体がくり返す一番短い長さで決める (名前は組の中で重なってよい。
+    //   0.12881 までは 1 番目と同じ名前が出た所で切っていて、その後ろの番号の図形が黒くなった)。区分の表が指す番号の分は必ず読む
+    let mut all: Vec<(String, f64, f64, bool)> = Vec::new();
     let mut r = 0usize;
     while r + 1 < rs.n && r < 3 * layers as usize {
         if rs.u(r, 0) != 0 || rs.u(r, 4) != 3 { break; }
         let s = rs.str(r + 1, 8, 1);
-        let name = js_trim(&s);
-        if nl > 0 && !name.is_empty() && Some(name) == first_name.as_deref() { break; }
-        let name = if name.is_empty() { format!("ﾚｲﾔ{}", nl + 1) } else { name.to_string() };
-        if nl == 0 { first_name = Some(name.clone()); }
-        j.sep().raw("[").str(&name).raw(",").num(rs.b(r as u64, 8).unwrap() as f64).raw(",").num(rs.b(r as u64, 10).unwrap() as f64)
-            .raw(if rs.b(r as u64, 15).unwrap() & 0x80 != 0 { ",1]" } else { ",0]" });
-        nl += 1;
+        all.push((js_trim(&s).to_string(), rs.b(r as u64, 8).unwrap() as f64, rs.b(r as u64, 10).unwrap() as f64, rs.b(r as u64, 15).unwrap() & 0x80 != 0));
         r += 3;
+    }
+    let names: Vec<&str> = all.iter().map(|a| a.0.as_str()).collect();
+    let nl = group_len(&names).max(crate::dcz_doc::sec_max().min(all.len()));
+    for (i, (name, pen, lt, shown)) in all.iter().take(nl).enumerate() {
+        let name = if name.is_empty() { format!("ﾚｲﾔ{}", i + 1) } else { name.clone() };
+        j.sep().raw("[").str(&name).raw(",").num(*pen).raw(",").num(*lt).raw(if *shown { ",1]" } else { ",0]" });
     }
     j.raw("]");
     // ---- 部品の表・部分図・部品の中身 ----

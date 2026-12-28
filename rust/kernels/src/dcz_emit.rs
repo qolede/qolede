@@ -374,7 +374,10 @@ impl Em<'_> {
                 let text = js_trim(&crlf(&self.str(t_row, 8, rows_n as f64))).to_string();
                 let mut h = if 13 < n { self.y(h0 + 13)? } else { 0.0 };
                 if !(h > 0.1 && h < 100.0) { h = 3.0; }
-                if !text.is_empty() {
+                // 【追加 0.12891】本文を持たない記録は、本文の代わりの行 (u32 4、u32 6、?? 00 04 00) が来る。本文に使えない字 (32 未満) のある記録も描かない
+                let none = rows_n == 4 && self.u(t_row, 8)? == 6 && (self.u(t_row, 12)? as u64 & 0xffff_ff00) == 0x0004_0000;
+                let bad = text.chars().any(|c| (c as u32) < 32 && c != '\n' && c != '\t');
+                if !text.is_empty() && !none && !bad {
                     let right = vs.len() >= 2 && vs[vs.len() - 1].x < vs[vs.len() - 2].x;
                     let first = text.split('\n').next().unwrap().to_string();
                     let align = if !right { 0.0 } else if xf.is_none() { 1.0 } else { 2.0 };

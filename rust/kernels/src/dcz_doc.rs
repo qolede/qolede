@@ -265,7 +265,40 @@ fn is_ole_class_name(s: &[u8], end: i64) -> bool {   // end の手前が OLE の
     false
 }
 fn alnum_at(s: &[u8], i: i64) -> bool { let c = at(s, i); c >= 0 && alnum(c as u8) }   // 位置 i が英数字か (範囲の外は偽)
-/// 【DczReader.images】本体の後ろの JPEG と WMF。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF、始まり、長さ、幅、高さ)、位置の順に max 件まで
+/// 【追加 0.12891】st から始まる TIFF (II 2A 00) の長さ (IFD の値と画素の置き場の終わり)。TIFF の形でなければ None
+fn tiff_len(s: &[u8], st: usize) -> Option<usize> {
+    let t = &s[st..];
+    let n = t.len();
+    let u16at = |o: usize| -> Option<u64> { Some(u16::from_le_bytes(t.get(o..o + 2)?.try_into().ok()?) as u64) };
+    let u32at = |o: usize| -> Option<u64> { Some(u32::from_le_bytes(t.get(o..o + 4)?.try_into().ok()?) as u64) };
+    let size = [0u64, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+    let mut ifd = u32at(4)? as usize;
+    let mut end = 8u64;
+    let mut pages = 0;
+    while ifd >= 8 && pages < 64 {
+        let cnt = u16at(ifd)? as usize;
+        if cnt == 0 || cnt > 512 { return None; }
+        end = end.max((ifd + 2 + cnt * 12 + 4) as u64);
+        let (mut off, mut len): (Vec<u64>, Vec<u64>) = (Vec::new(), Vec::new());
+        for k in 0..cnt {
+            let e = ifd + 2 + k * 12;
+            let (tag, ty, c) = (u16at(e)?, u16at(e + 2)? as usize, u32at(e + 4)?);
+            let w = *size.get(ty)?;
+            let bytes = w.checked_mul(c)?;
+            if bytes > n as u64 { return None; }
+            let at = if bytes > 4 { let p = u32at(e + 8)?; end = end.max(p + bytes); p as usize } else { e + 8 };
+            if matches!(tag, 273 | 279 | 324 | 325) {
+                let v = (0..c as usize).map(|i| if ty == 3 { u16at(at + i * 2) } else { u32at(at + i * 4) }).collect::<Option<Vec<u64>>>()?;
+                if tag == 273 || tag == 324 { off = v; } else { len = v; }
+            }
+        }
+        for (o, l) in off.iter().zip(&len) { end = end.max(o + l); }
+        ifd = u32at(ifd + 2 + cnt * 12)? as usize;
+        pages += 1;
+    }
+    if pages == 0 || end > n as u64 { None } else { Some(end as usize) }
+}
+/// 【DczReader.images】本体の後ろの JPEG・WMF・TIFF (0.12891)。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF・2 = TIFF、始まり、長さ、幅、高さ)、位置の順に max 件まで
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
@@ -275,9 +308,16 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
     let mut i = from;
     while found.len() < max {
         let mut st = None;
+        let mut tif = None;
         let mut k = i;
-        while k + 3 <= n { if s[k] == 0xff && s[k + 1] == 0xd8 && s[k + 2] == 0xff { st = Some(k); break; } k += 1; }
+        while k + 3 <= n {
+            if s[k] == 0xff && s[k + 1] == 0xd8 && s[k + 2] == 0xff { st = Some(k); break; }
+            // 【追加 0.12891】TIFF は JPEG・WMF と同じ番号の列に入る (JPEG の中の Exif は、JPEG を先に飛ばすので数えない)
+            if k + 8 <= n && s[k..k + 4] == [0x49, 0x49, 0x2a, 0] && let Some(l) = tiff_len(s, k) { st = Some(k); tif = Some(l); break; }
+            k += 1;
+        }
         let Some(st) = st else { break };
+        if let Some(l) = tif { found.push([st as u64, 2, st as u64, l as u64, 0, 0]); i = st + l; continue; }
         let mut e = n;
         let mut k = st + 3;
         while k + 2 <= n {
@@ -683,6 +723,8 @@ pub unsafe extern "C" fn dcz_tables(layers: u32, rec_rows: u32) -> u32 { unsafe 
     TAB = out;
     0
 }}
+/// 【追加 0.12891】レイヤの区分の表が指す一番大きいレイヤの番号 (dcz_tables の後。無ければ 0)
+pub(crate) fn sec_max() -> usize { unsafe { (*(&raw const SEC)).iter().copied().max().unwrap_or(0).max(0) as usize } }
 #[unsafe(no_mangle)]
 pub extern "C" fn dcz_sec_ptr() -> *const i32 { unsafe { (*(&raw const SEC)).as_ptr() } }   // 行ごとのレイヤの番号 (dcz_tables の後)
 

@@ -163,7 +163,7 @@ export const DczReader = {
     // 【変更 0.6941】読むのは rust/kernels (dcz_declared)。版が表に無いときに本体を戻して終わりの位置を見る所は、戻さずに読み進めるだけにした (結果は同じ)
     return onBytes(u8, (k, p, n) => k.dcz_declared(p, n, cand, DCZ_SIZE_BACK[version] || 0, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES) >>> 0);
   },
-  /* 【追加 0.1361】本体の後ろ (表示の設定の後) に入っている画像 (JPEG)。番号の順 (1 から) に返す。
+  /* 【追加 0.1361】本体の後ろ (表示の設定の後) に入っている画像 (JPEG・WMF・TIFF)。番号の順 (1 から) に返す。
    *  見本 03・04 は 1 枚で、EOI (FF D9) の後は 0 が並んでファイルが終わる。2 枚以上の区切りは見本が無く、
    *  EOI の後に 0 が 4 バイト以上続く所 (またはファイルの終わり) を 1 枚の終わりと見る (推測) */
   images(u8: Uint8Array, from: number): Uint8Array[] {
@@ -477,10 +477,10 @@ function lineTypesAt(u8: Uint8Array, e0: number, end: number): { names: Record<n
   }
   return { names, patterns };
 }
-/* dcz_images の結果 (1 件 5 つ: 種類 0 = JPEG・1 = WMF、始まり、長さ、幅、高さ) から画像のバイト列 */
+/* dcz_images の結果 (1 件 5 つ: 種類 0 = JPEG・1 = WMF・2 = TIFF、始まり、長さ、幅、高さ) から画像のバイト列 */
 function imagesAt(u8: Uint8Array, r: number[]): Uint8Array[] {
   const out: Uint8Array[] = [];
-  for (let i = 0; i + 5 <= r.length; i += 5) out.push(r[i] === 0 ? u8.slice(r[i + 1], r[i + 1] + r[i + 2]) : DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
+  for (let i = 0; i + 5 <= r.length; i += 5) out.push(r[i] !== 1 ? u8.slice(r[i + 1], r[i + 1] + r[i + 2]) : DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
   return out;
 }
 /* dcz_ole_images の結果 (1 件 5 つ: 番号、始まり、長さ、幅、高さ) から番号 → METAFILE の頭を付けた WMF */
