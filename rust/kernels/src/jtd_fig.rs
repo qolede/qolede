@@ -358,6 +358,9 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             };
             fill = format!("url(#p{id})");
         }
+        // 花子で輪郭が 2 つ以上ある塗りは、全部を 1 つの path にして塗る (輪郭ごとに塗ると穴がふさがる)。線は輪郭ごとの指定のまま、塗りの後に引く
+        let joined = out.hana && offs.len() > 1;
+        let (mut area, mut edges) = (String::new(), String::new());
         for off in offs {
             if off + 10 > ln { break; }
             let r0 = o + off;
@@ -377,10 +380,22 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
                 let d = dash_of(f.unwrap_or(0) >> 8 & 15, w1.filter(|&w| w > 0 && w <= 400).unwrap_or(lw0));
                 (line, d)
             };
+            if joined {
+                area.push_str(&ol.0);
+                if line != "none" {
+                    let d = ol.1.as_ref().unwrap_or(&ol.0);
+                    let _ = write!(edges, "<path d=\"{d}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"{dash}/>");
+                }
+                continue;
+            }
             match ol.1 {
                 None => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\" fill-rule=\"evenodd\"{dash}/>", ol.0); }
                 Some(e) => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" fill-rule=\"evenodd\"/><path d=\"{e}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"{dash}/>", ol.0); }
             }
+        }
+        if joined {
+            if !area.is_empty() && fill != "none" { let _ = write!(out.s, "<path d=\"{area}\" fill=\"{fill}\" fill-rule=\"evenodd\"/>"); }
+            out.s.push_str(&edges);
         }
         return;
     }

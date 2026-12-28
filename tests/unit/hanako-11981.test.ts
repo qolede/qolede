@@ -187,6 +187,14 @@ describe('花子の図面', () => {
     // 指定の無い色の変わる塗りは、上から下へ
     expect(area(256)).toContain('x2="0" y2="1"');
   });
+  test('輪郭が 2 つ以上ある塗りは、1 つの path にして塗る (穴がふさがらない)', () => {
+    const one = arc(0, 0, 100, 0, 0).bytes, two = arc(0, 0, 40, 0, 0).bytes;
+    const s = svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(48 + one.length + two.length, 0), 0, 0, 0, 0, ...l32(0), 8, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(48, 48 + one.length), ...one, ...two] }]]));
+    const filled = [...s.matchAll(/<path d="([^"]*)" fill="#ff0000" fill-rule="evenodd"\/>/g)];
+    expect(filled).toHaveLength(1);
+    expect(filled[0]![1]!.match(/M/g)).toHaveLength(2);
+    expect(s.match(/fill="none" stroke="#000000"/g)).toHaveLength(2);
+  });
   test('色の変わる塗り: 直線・楕円・四角と、途中の色', () => {
     const area = (shape: number, mid: number[] = []) => {
       const e = arc(0, 0, 100, 0, 0).bytes, len = mid.length ? 34 + mid.length : 32;
