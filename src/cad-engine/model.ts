@@ -232,7 +232,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   declare r: number;
   declare g: number;
   declare b: number;
-  declare asIs?: boolean;   // 【追加 DCZ-V】白い地でも明るい色を暗くせず、この色のまま描く (DynaCAD。版 7 は今までどおり)
+  declare asIs?: boolean;   // 【追加 0.13051】白い地でも明るい色を暗くせず、この色のまま描く (DynaCAD。版 7 は今までどおり)
   static BY_LAYER = 256;
   static BY_BLOCK = 0;
   static RGB = -1;
@@ -275,7 +275,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
     if (typeof v === 'string') return CadColor.fromHex(v);
     if (typeof v === 'object' && typeof v.r === 'number') {
       const c = new CadColor(v.aciIndex === undefined ? CadColor.RGB : v.aciIndex, v.r, v.g, v.b);
-      if ((v as { asIs?: boolean }).asIs) c.asIs = true;   // 【追加 DCZ-V】
+      if ((v as { asIs?: boolean }).asIs) c.asIs = true;   // 【追加 0.13051】
       return c;
     }
     return CadColor.byLayer();
@@ -1488,7 +1488,7 @@ export class CadText extends CadEntity {
 // 属性ファイル (SAF) に書く $$ATRF$$図形識別番号。後者の file は SAF を読むまで null。
 export interface SxfRaster {
   figId: string; name: string; file: string | null;
-  paper?: boolean;   // 【追加 DCZ-V】2 値の画像の白を透かさず、紙の白のまま描く (DynaCAD)
+  paper?: boolean;   // 【追加 0.13051】2 値の画像の白を透かさず、紙の白のまま描く (DynaCAD)
   dir?: string;   // 【追加 0.4162】DXF・DWG の画像の相対の道の下のフォルダー (「img/」。図面のフォルダーから探す)
   // 【追加 0.1031】JWW の画像 (^@BM)。embedded = 図面に同梱 (%temp%)、data = 同梱の中身 (無ければ同梱の一覧に無い)、packed = 圧縮してある (.gz)
   embedded?: boolean; data?: Uint8Array; packed?: boolean;

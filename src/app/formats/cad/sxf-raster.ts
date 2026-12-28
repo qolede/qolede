@@ -119,7 +119,7 @@ export const SxfRasterView = {
       im.src = r.url;
       await im.decode();
       const cv = fitCanvas(im, im.naturalWidth, im.naturalHeight, px);
-      const mono = !paper && !!(r.info && r.info.bitsPerSample === 1);   // 【変更 DCZ-V】paper = 白は白のまま
+      const mono = !paper && !!(r.info && r.info.bitsPerSample === 1);   // 【変更 0.13051】paper = 白は白のまま
       if (mono) {
         const g = cv.getContext('2d');
         if (!g) throw new Error('canvas が使えません');
