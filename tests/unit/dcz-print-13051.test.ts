@@ -19,7 +19,7 @@ describe('DynaCAD の面と塗りの印刷 (本体へ渡した後)', () => {
   test.each([false, true])('詰めて渡す: %s', pack => {
     const p = EntityProperties.of('r1', '0', CadColor.fromHex('#000000'), '', EntityProperties.LW_BY_LAYER);
     const h = new CadHatch([[new Point2D(0, 0), new Point2D(100, 0), new Point2D(100, 100)]], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p);
-    h.opaque = true; h.printTint = 1;
+    h.opaque = true; h.printTint = 1; h.printColor = '#c80000';
     const doc = new CadDocument(new CadHeader({}), { '0': new CadLayer('0', CadColor.byIndex(7), true, true, '', -1) }, {}, [h], [], {});
     (doc as any)._dcz = { background: '#ffffff' };
     if (pack) TransferPack.apply(doc);
@@ -28,7 +28,8 @@ describe('DynaCAD の面と塗りの印刷 (本体へ渡した後)', () => {
     r.render(got);
     for (const mono of [true, false]) {
       const svg = CadPrint.buildSvg(r, { paper: 'A3', orient: 'auto', range: 'all', mono, lw: 'asis', footer: false } as any).svg;
-      expect([...svg.matchAll(/<path fill="[^"]*"[^>]*?fill-opacity="([^"]*)"/g)].map(m => m[1])).toEqual([mono ? '0.28' : '0.35']);
+      expect([...svg.matchAll(/<path fill="[^"]*"[^>]*?fill-opacity="([^"]*)"/g)].map(m => m[1])).toEqual([mono ? '0.23' : '0.35']);
+      expect(svg).toContain(mono ? '<path fill="#000000"' : '<path fill="#c80000"');
     }
   });
 });
