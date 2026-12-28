@@ -735,7 +735,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 末尾の並びに半角の空白が混じるものと、空白だけの行は、これまでどおり描かない
     const all = p.runs.map(r => (r.anchor === undefined ? r.text || '' : '')).join('');
     // 【追加 0.13211】表の欄の右寄せ・中央寄せは、末尾の半角の空白も幅に数える (一太郎の PDF では、空白のぶん字が左に出る。半角の空白は幅を決めた箱 .jtd-sp になる)
-    const keepTail = !wrapLines.has(p) && ((p.align === 'right' && /[^ 　]　+$/.test(all)) || ((p.align === 'right' || p.align === 'center') && p.boxed !== undefined && /[^ 　] +$/.test(all)));
+    const keepTail = !wrapLines.has(p) && ((p.align === 'right' && /[^ 　]　+$/.test(all)) || ((p.align === 'right' || p.align === 'center') && (p.boxed !== undefined || !!p.inCell) && /[^ 　] +$/.test(all)));
     const runs = p.runs.slice();
     for (let k = keepTail ? -1 : runs.length - 1; k >= 0; k--) {
       const r = runs[k];
@@ -943,7 +943,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 折り返しの幅は変えないよう、組んだ後の位置だけをずらす
         const gapPx = c.right > c.left ? Math.max(0, spans[ri][ci][1] - c.right * scale[ri]) * unit : 0;
         for (const p of c.paragraphs) {   // 【変更 0.261】行の改行幅
-          const el = fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p));
+          const el = fParaEl({ ...p, inCell: true, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p));
           const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;
           if (back > 0) el.style.translate = vert ? `0 ${(-back).toFixed(1)}px` : `${(-back).toFixed(1)}px 0`;
           td.appendChild(el);
