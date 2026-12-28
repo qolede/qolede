@@ -161,7 +161,7 @@ struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_belo
 struct KindC { up: Option<String>, down: Option<String>, mid: Option<String>, below: Option<String>, next_mid: Option<String>, next_below: Option<String>, b_up: Option<String>, b_down: Option<String> }   // Kind と同じ所の罫線の色 (None は黒)
 struct Lines { verticals: Vec<(i64, bool, bool, u32, u32, Option<String>, Option<String>)>, below: Vec<(i64, i64, u32, Option<String>)>, middle: Vec<(i64, i64, u32, Option<String>)> }   // 表の罫線を線でまとめたもの (縦・下・中)
 struct Cell { left: u32, right: u32, paragraphs: Vec<usize>, shade: Option<String>, align: Option<&'static str>, up: bool, rows: Option<u32> }   // 表のセル 1 つ (左右の位置・段落・塗り・揃え・上のセルの続きか・またぐ行の数)
-struct Row { at: i64, cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32>, page: u32, br_pt: Option<f64> }   // 表の行 1 つ (br_pt は行の終わりの印の字の大きさ、セル・左端・罫線・幅・行送り)
+struct Row { at: i64, cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32>, page: u32, br_pt: Option<f64>, grid: u32 }   // 表の行 1 つ (grid は行の書式 0x02 の 1 行の字数。無ければ 0。br_pt は行の終わりの印の字の大きさ、セル・左端・罫線・幅・行送り)
 struct Table { width: f64, rows: Vec<usize>, pbb: bool, page_breaks: Option<u32> }   // 表 1 つ (幅・行・前で改ページするか)
 #[derive(Clone, Copy)]
 enum Blk { P(usize), T(usize) }   // 本文の並びの 1 つ (P 段落の番号・T 表の番号)
@@ -560,13 +560,13 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 *wv = match spec { Some(v) if !wv.is_nan() => wv.max(v as f64), _ => f64::NAN };
                 let ruled = rules.iter().any(|r| r.style >= 0x10 && r.style & 3 != 0);
                 let lines = row_lines(x0, &rules, kinds.as_ref());
-                b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None });
+                b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None, grid: grid.1 });
                 b.row = Some(b.g.rows.len() - 1);
             } else if b.row.is_none() && b.table.is_some() { b.close_table(); }
             b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid;
         } else if is_rec && cls == 0x0030 {
             b.flush_para(false);
-            let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
+            let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None, grid: 0 }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
             let ca = payload.get(3).copied();
             let shade = cell_shade(b.at.at(start));
             b.g.rows[r].cells.push(Cell { left: payload.get(1).copied().unwrap_or(0) as u32, right: payload.get(2).copied().unwrap_or(0) as u32, paragraphs: Vec::new(), shade,
@@ -736,7 +736,9 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
             if let Some(n) = c.rows { j.s(",\"rows\":"); j.int(n as i64); }
             j.s("}");
         }
-        j.s("],\"x0\":"); j.int(r.x0 as i64); j.s(",\"rules\":[");
+        j.s("]");
+        if r.grid > 0 { j.s(",\"grid\":"); j.int(r.grid as i64); }   // 【追加 0.13151】
+        j.s(",\"x0\":"); j.int(r.x0 as i64); j.s(",\"rules\":[");
         for (k, x) in r.rules.iter().enumerate() {
             if k > 0 { j.s(","); }
             j.s("{\"style\":"); j.int(x.style as i64); j.s(",\"a\":"); j.int(x.a as i64); j.s(",\"b\":"); j.int(x.b as i64); j.s(",\"dist\":"); j.int(x.dist as i64); j.s("}");

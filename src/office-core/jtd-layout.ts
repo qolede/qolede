@@ -867,13 +867,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const l = c.left, rr = i + 1 < r.cells.length ? r.cells[i + 1].left : Math.max(c.right, l + 1);
       return [l, Math.max(rr, l + 1)];
     }));
+    // 【追加 0.13151】行の書式 0x02 (1 行の字数 n) のある行は、格子 1 つが本文の幅 ÷ (2 × n)。表が本文の幅を超えても縮めない
+    const ownUnit = (r: JtdxRow) => (ps && !vert && !boxPt && r.grid && pageCols <= 1 ? innerW / (2 * r.grid) : 0);
+    let right = 0;
+    for (const r of t.rows) if (!ownUnit(r)) right = maxOf(r.cells.map(c => c.right), right || t.width || 0);
+    const unit = gridUnit(Math.max(right || t.width || 0, 1));   // 【追加 0.261】
+    const scale = t.rows.map(r => { const u = ownUnit(r); return u ? u / unit : 1; });
+    spans.forEach((row, ri) => { if (scale[ri] !== 1) spans[ri] = row.map(([l, r]) => [Math.round(l * scale[ri] * 100) / 100, Math.round(r * scale[ri] * 100) / 100] as [number, number]); });
     const edges: number[] = [...new Set(spans.flat(2))].sort((a, b) => a - b);
     const col = (x: number) => { let lo = 0, hi = edges.length; while (lo < hi) { const m = (lo + hi) >> 1; if (edges[m] < x) lo = m + 1; else hi = m; } return lo; };   // 位置が何列目の境目か
     const first = edges[0] || 0, total = Math.max(1, (edges[edges.length - 1] || 1) - first), ncols = Math.max(0, edges.length - 1);
     // 【変更 0.3541】Math.max(...) に広げない。セルが約 13 万を超えると呼び出しの上限で例外になった (0.418 のレビューの O7)
-    let right = t.width || 0;
-    for (const r of t.rows) right = maxOf(r.cells.map(c => c.right), right);
-    const unit = gridUnit(Math.max(right, 1));   // 【追加 0.261】
     const make = () => {   // 表の枠を作る
       const tb = htmlEl('table', 'jtd-ftbl'), cg = htmlEl('colgroup');
       // 【追加 0.261】格子のとおりの幅と左の位置。【変更 0.6902】縦書きでは高さと上の位置 (行の向きの大きさ)
@@ -902,7 +906,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.tight && minMm < (boxTable ? boxTable.pitch : pitchMm)) tr.classList.add('jtd-tight');
       else if (rh === null && tight && !r.cells.some(c => c.paragraphs.some(pp => pp.runs.some(ru => ru.text)))) { minMm = tight; tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
       tr.style[vert ? 'width' : 'height'] = minMm.toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは行の幅
-      if (r.lines) { tr.classList.add('jtd-ruled'); tr._jtdRow = r; tr._jtdUnit = unit; }
+      if (r.lines) { tr.classList.add('jtd-ruled'); tr._jtdRow = r; tr._jtdUnit = unit * scale[ri]; }
       let at = 0;
       r.cells.forEach((c, ci) => {
         const a = col(spans[ri][ci][0]), b = col(spans[ri][ci][1]);
@@ -924,7 +928,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         };
         // 【追加 0.13061】td は次の欄の左の位置まである。中央寄せの字は欄の左右の位置の中点、右寄せの字は欄の右の位置にそろえる。
         // 折り返しの幅は変えないよう、組んだ後の位置だけをずらす
-        const gapPx = c.right > c.left ? Math.max(0, spans[ri][ci][1] - c.right) * unit : 0;
+        const gapPx = c.right > c.left ? Math.max(0, spans[ri][ci][1] - c.right * scale[ri]) * unit : 0;
         for (const p of c.paragraphs) {   // 【変更 0.261】行の改行幅
           const el = fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p));
           const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;

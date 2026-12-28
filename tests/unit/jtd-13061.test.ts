@@ -31,6 +31,21 @@ const shifts = async (align: string) => {
   return out;
 };
 
+describe('行の書式の 1 行の字数がある表の行', () => {
+  test('格子を本文の幅 ÷ (2 × 字数) にする', async () => {
+    const units = [...rec(0x10, [0, 0x8f, 11, 40, 0, 0, 0x1b, 10, 0, 1, 0x1b, 10, 0, 1, 0x02, 3, 0, 40, 0]), ...rec(0x30, [0, 0, 40, 0]), 0x3042, 0x0a, 0x0e];
+    const blocks: any[] = JtdX.parseBlocks(doc(units))!;
+    expect(blocks.find(b => b.type === 'table').rows[0].grid).toBe(40);
+    const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await renderJtd(model, host, null, null, '');
+    const w = parseFloat(host.querySelector<HTMLElement>('table.jtd-ftbl')!.style.width);
+    host.remove();
+    expect(w).toBeCloseTo((210 - 60) * 96 / 25.4 / 2, 0);   // 40 目盛り = 本文の幅の半分
+  });
+});
+
 describe('表の欄の中央寄せ・右寄せ', () => {
   test('次の欄との隙間の分だけ戻す。左寄せと最後の欄は動かさない', async () => {
     const center = await shifts('center'), right = await shifts('right');
@@ -70,4 +85,5 @@ describe('組み終えた所より後ろの用紙のスタイル', () => {
     const base = await pages([...head, ...change, ...tail]);
     for (const mid of [[...change, 0x0a, 0x0c], [0x0c, 0x0a, ...change], [...change, 0x0c], [0x0c, ...change]]) expect([mid.join(), await pages([...head, ...mid, ...tail])]).toEqual([mid.join(), base]);
   });
+
 });
