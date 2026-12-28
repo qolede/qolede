@@ -19,6 +19,7 @@
 //   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], area (【追加 0.12002】最初の、図形のある頁の外形。左・上・右・下。無ければ省く),
 //     cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
 //     { t: 1, … } = 文字の枠、{ p: 番号, … } = 貼り付けた物 (EmbedItems/Embedding 番号) の枠
+use std::collections::HashMap;
 use std::fmt::Write;
 use crate::jtd_fig::{figure_rec, json_str, lim_of, lims, Lim, Out, B};
 use crate::{bytes, set_result};
@@ -218,6 +219,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let parts_n = if known { bi.be16(0x0C).unwrap_or(0).min((ix.len() as i64 - 0x296) / 22) } else { 0 };
     let defs: Vec<i64> = (0..parts_n).map(|i| bi.bei(0x296 + 22 * i).unwrap_or(-1)).collect();
     let head_end = if known { bi.bei(0x0E).filter(|&v| v <= vec.len() as i64).unwrap_or(0) } else { 0 };
+    let images = pictures(&bv, &recs, lim.figures);
     e += 22 * parts_n;
     while recs.get(ri).is_some_and(|r| r.at < head_end) { ri += 1; }
     let last = if known { (BACKS..BACKS + PAGES).rev().find(|&k| bi.be16(0x12 + 6 * k).unwrap_or(0) > 0).unwrap_or(BACKS) } else { BACKS };
@@ -234,7 +236,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
         let shape = |r: &Rec, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, hid: &mut usize, room: &mut i64, put: &mut dyn FnMut(&str, &mut String)| {
             if r.skip { return; }
             if !see(vec[r.at as usize]) { *hid += 1; return; }
-            piece(&bv, r.at, 0, out, fonts, pages, put, room, &mut Parts11 { defs: &defs, open: Vec::new() });
+            piece(&bv, r.at, 0, out, fonts, pages, put, room, &mut Parts11 { defs: &defs, open: Vec::new(), pictures: &images });
         };
         let mut same = true;   // FDMIndex の種類の並びが FDMVector と合っている間は、その順に描く
         let mut texts: Vec<i64> = Vec::new();
@@ -298,7 +300,28 @@ fn flush(out: &mut Out, pages: &mut String, put: &mut dyn FnMut(&str, &mut Strin
     put(&j, pages);
 }
 /// 部品の定義の並びと、いま描いている部品の番号 (輪になった参照で止まらないように)
-struct Parts11<'a> { defs: &'a [i64], open: Vec<usize> }
+struct Parts11<'a> { defs: &'a [i64], open: Vec<usize>, pictures: &'a HashMap<i64, (i64, i64)> }
+/// 絵の記録 (0x600f) の位置から、FDMBitmap の中の (始まり, 長さ)。絵は記録の並びの順にすき間なく入っている (組の中の記録も並びに数える)
+fn pictures(b: &B, recs: &[Rec], cap: usize) -> HashMap<i64, (i64, i64)> {
+    fn walk(b: &B, o: i64, depth: i64, next: &mut i64, seen: &mut usize, cap: usize, map: &mut HashMap<i64, (i64, i64)>) {
+        *seen += 1;
+        if depth > 16 || *seen > cap { return; }
+        match b.le16(o + 2) {
+            Some(0x600F) => if let Some(len) = b.bei(o + 30).filter(|&v| v >= 0) { map.insert(o, (*next, len)); *next += len; },
+            Some(0x600B) => {
+                let (Some(ln), Some(n)) = (b.be16(o + 4), b.be16(o + 6)) else { return };
+                for k in 0..n & 0x7FFF {
+                    let Some(c) = b.be16(o + 52 + 2 * k) else { break };
+                    if c > 0 && c + 8 <= ln { walk(b, o + c, depth + 1, next, seen, cap, map); }
+                }
+            }
+            _ => {}
+        }
+    }
+    let (mut map, mut next, mut seen) = (HashMap::new(), 0, 0);
+    for r in recs { walk(b, r.at, 0, &mut next, &mut seen, cap, &mut map); }
+    map
+}
 /// 部品を置く記録 (0x600c、長さ 42) を SVG の transform にする: (部品の番号, transform)。座標の原点 (-16384, -16384) の周りに倍率と回転をかけ、ずらす
 fn placement(b: &B, o: i64) -> Option<(usize, String)> {
     if b.be16(o + 4)? != 42 { return None; }
@@ -337,6 +360,14 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
             parts.open.pop();
             flush(out, pages, put);
             put("{\"e\":1}", pages);
+        }
+        // 四角いっぱいに引き伸ばして置く絵。中身は FDMBitmap にあり、画面の側で絵にする
+        Some(0x600F) => {
+            out.cmds += 1;
+            flush(out, pages, put);
+            if let (Some(x), Some(y), Some(x1), Some(y1), Some(&(at, len))) = (b.bei(o + 6), b.bei(o + 10), b.bei(o + 14), b.bei(o + 18), parts.pictures.get(&o)) {
+                put(&format!("{{\"b\":{at},\"n\":{len},\"x\":{x},\"y\":{y},\"w\":{},\"h\":{}}}", x1 - x, y1 - y), pages);
+            }
         }
         Some(0x6016) => {
             out.cmds += 1;

@@ -27,7 +27,9 @@ interface Pasted { p: number; x: number; y: number; w: number; h: number; }
 /* 部品を置く所の始まり (g: SVG の transform) と終わり (e)。間の小片は、その変換の下に置く */
 interface Placed { g: string; }
 interface Ended { e: 1; }
-interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted | Placed | Ended)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
+/* 貼った絵 (b・n: FDMBitmap の中の始まりと長さ) */
+interface Bitmap { b: number; n: number; x: number; y: number; w: number; h: number; }
+interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted | Placed | Ended | Bitmap)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
 
 /* 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
 export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
@@ -95,6 +97,48 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
   return g;
 }
 
+const BITMAP_PIXELS = 16_000_000;   // 貼った絵 1 枚の画素の数の上限
+/* FDMBitmap の絵 1 枚を BMP にする。8 ビット (色の表つき) と 24 ビット (赤・緑・青)、点の並びのままか長さで詰めた形。読めなければ null (試験も使う) */
+export function hanakoBitmap(p: Uint8Array): Uint8Array<ArrayBuffer> | null {
+  if (p.length < 60) return null;
+  const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
+  const packed = v.getUint16(2), w = v.getUint16(16), h = v.getUint16(18), stride = v.getUint16(20), bpp = v.getUint16(22);
+  const k = bpp / 8;
+  if (packed > 1 || (bpp !== 8 && bpp !== 24) || !w || !h || w * h > BITMAP_PIXELS) return null;
+  const table = bpp === 8 ? (packed ? 104 : v.getUint32(24)) : 0;
+  if (bpp === 8 && table + 768 > p.length) return null;
+  let dots: Uint8Array, line: number;   // 上の行からの点の並びと、1 行のバイト数
+  if (packed) {
+    dots = new Uint8Array(w * h * k);
+    line = w * k;
+    let at = bpp === 8 ? 872 : 104, x = 0, y = 0;
+    const put = (from: number) => { if (x < w && y < h) dots.set(p.subarray(from, from + k), y * line + x * k); x++; };
+    while (y < h && at + 2 <= p.length) {
+      const n = p[at++]!;
+      if (n) { if (at + k > p.length) break; for (let i = 0; i < n; i++) put(at); at += k; continue; }
+      const m = p[at++]!;
+      if (!m) { x = 0; y++; at += k === 1 ? 0 : 2; continue; }   // 行の終わり (24 ビットは 4 バイトの 0)
+      for (let i = 0; i < m && at + k <= p.length; i++, at += k) put(at);
+    }
+  } else {
+    const at = v.getUint32(28);
+    line = stride;
+    if (stride < w * k || at + stride * h > p.length) return null;
+    dots = p.subarray(at, at + stride * h);
+  }
+  const row = (w * 3 + 3) & ~3, out = new Uint8Array(54 + row * h), o = new DataView(out.buffer);
+  out.set([0x42, 0x4d]);
+  o.setUint32(2, out.length, true); o.setUint32(10, 54, true); o.setUint32(14, 40, true);
+  o.setInt32(18, w, true); o.setInt32(22, h, true); o.setUint16(26, 1, true); o.setUint16(28, 24, true); o.setUint32(34, row * h, true);
+  for (let y = 0; y < h; y++) {
+    const d = 54 + (h - 1 - y) * row;   // BMP は下の行から
+    for (let x = 0; x < w; x++) {
+      const q = y * line + x * k, c = bpp === 8 ? table + dots[q]! * 3 : q, from = bpp === 8 ? p : dots;
+      out[d + x * 3] = from[c + 2]!; out[d + x * 3 + 1] = from[c + 1]!; out[d + x * 3 + 2] = from[c]!;
+    }
+  }
+  return out;
+}
 /* 外の画像ファイルとつないだ絵は、絵の前にあるはずの表 (24 バイトずつ) が絵の後ろにある。表の数を 0 にした写しを返す (絵は同じ所から読める) */
 function tailTable(b: Uint8Array): Uint8Array {
   const c = b.slice();
@@ -125,8 +169,20 @@ function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
   return u;
 }
 let serial = 0;   // 模様の名前が、同時に開いているほかの図面と重ならないように
+/* 貼った絵の URL を返す関数 (同じ絵は 1 度だけ作る)。url: BMP を URL にする */
+function bitmaps(data: Part, url: (bmp: Uint8Array<ArrayBuffer>) => string | null) {
+  const made = new Map<string, string | null>();
+  return (at: number, len: number) => {
+    const key = at + ':' + len;
+    if (!made.has(key)) {
+      const bmp = data && at + len <= data.length ? hanakoBitmap(data.subarray(at, at + len)) : null;
+      made.set(key, bmp && url(bmp));
+    }
+    return made.get(key) ?? null;
+  };
+}
 /* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
-function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null) {
+function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null) {
   const key = 'jhd' + ++serial + '-';
   const open: SVGElement[] = [svg];   // いま足している先 (部品を置く所は入れ子になる)
   for (const it of items) {
@@ -143,7 +199,7 @@ function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: strin
       if (g.localName === 'g') to.appendChild(document.importNode(g, true));
     } else if ('t' in it) to.appendChild(textEl(it, fonts));
     else {
-      const url = picture(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
+      const url = 'b' in it ? bitmap(it.b, it.n) : picture(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
       to.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
     }
   }
@@ -171,7 +227,7 @@ export function hanakoFigure(cfb: Cfb, base: string[]): JtdVector | null {
       pictures.set(n, im && 'data:' + im[0] + ';base64,' + bytesToBase64(im[1]));
     }
     return pictures.get(n) ?? null;
-  });
+  }, bitmaps(at('FDMBitmap'), bmp => { used += bmp.length; return used > OFFICE_MEDIA_TOTAL_BYTES ? null : 'data:image/bmp;base64,' + bytesToBase64(bmp); }));
   const texts = items.flatMap(it => (typeof it !== 'string' && 't' in it ? it.l.map(x => x[4].map(q => q[0]).join('')) : []));
   return { format: 'hanako', width: w * px, height: h * px, svg: new XMLSerializer().serializeToString(svg), texts, unsupportedRecords: [], approximate: false };
 }
@@ -193,11 +249,17 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
       pictures.set(n, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, n, urls));
     }
     return pictures.get(n) ?? null;
-  });
+  }, bitmaps(cfb.has('FDMBitmap') ? cfb.stream('FDMBitmap') : null, bmp => {
+    used += bmp.length;
+    if (urls.closed || used > OFFICE_MEDIA_TOTAL_BYTES) return null;
+    const u = URL.createObjectURL(new Blob([bmp], { type: 'image/bmp' }));
+    urls.push(u);
+    return u;
+  }));
 }
 
 /* 読んだ図面を、頁を縦に並べる文書の表示にする。picture: 貼り付けた物の番号から絵の URL */
-function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], destroy: () => void, picture: (n: number) => string | null) {
+function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], destroy: () => void, picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null = () => null) {
   return {
     kind: 'word' as const, format, info: { ...props, application: props.application || '花子' }, pages: r.pages.length, note: notes.join(' ') || undefined, hidden: r.hid, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // 頁を描く
@@ -210,7 +272,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
         pg.setAttribute('aria-label', 'ページ ' + (i + 1));
         const svg = svgEl('svg', { width: w, height: h, viewBox: [r.x, r.y, r.w * 40, r.h * 40].join(' ') });
         svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
-        drawItems(svg, items, r.fonts, picture);
+        drawItems(svg, items, r.fonts, picture, bitmap);
         pg.appendChild(svg);
         host.appendChild(pg);
         out.push({ el: pg });
