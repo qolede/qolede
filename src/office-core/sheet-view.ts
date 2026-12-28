@@ -101,6 +101,10 @@ function lowerIdx(a: number[], v: number): number {
 // 【追加 0.12971】.xls の標準の表示形式は、列が広くても 11 文字まで (Excel と同じ)。負の数の「−」は数えないので 12 文字まで
 export const xlsGeneralWidth = (v: number, chars: number) => (v < 0 ? 12 : Math.min(chars, 11));
 
+// 【追加 0.13031】「###」にしうる数のセルか。折り返し・縮小・「選択範囲内で中央」は対象外
+export const xlsMayHash = (v: number, fmt: string, al: { h?: string | null; wrap?: boolean; shrink?: boolean }) =>
+  fmt !== '@' && !al.wrap && !al.shrink && !['centerContinuous', 'justify', 'distributed', 'fill'].includes(al.h || '') && (fmt !== 'General' || Number.isInteger(v));
+
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;
@@ -745,6 +749,11 @@ export class SheetView {
       else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
         const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
         if ((textWidthPx(txt, font) ?? 0) > wPx - 4) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
+      }
+      // 【追加 0.13031】.xls: 列の幅から字の幅を引いた余りが 5 px 未満の数は ### (Excel と同じ)。標準の表示形式の小数は先に桁を減らすので整数だけ
+      if (this.wb.format === 'xls' && txt && xlsMayHash(cell.v, fmt, al)) {
+        const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
+        if (wPx - (textWidthPx(txt, font) ?? 0) < 5) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
       }
     } else txt = String(cell.v);
     let ha = al.h || 'general';
