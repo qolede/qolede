@@ -254,6 +254,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 for c in b[p + 4..end].as_chunks::<8>().0 { let h = u16_at(c, 2); if (32..=13_000).contains(&h) { s.heights.push((u16_at(c, 0), h)); } }   // FFFF は自動
             }
             0x02 if len == 16 => return 2,
+            // 【追加 0.12771】リリース 3 以降のシートの標準の列の幅: [シート u8][? 3 バイト][幅 u8] (日本語版の .wk4 は 10)
+            0x06 if len == 5 && b[p + 4] > 0 => bk.sheet(b[p] as usize).defw = b[p + 4] as usize,
             0x07 if len >= 4 => {
                 let s = bk.sheet(b[p] as usize);
                 for c in b[d..end].as_chunks::<2>().0 { s.cols.push((c[0] as usize, c[1] as usize)); }
