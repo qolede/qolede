@@ -7,7 +7,7 @@ use std::fmt::Write;
 pub(crate) enum Ground {
     /// 花子 9 以降 (.jhd)。地を塗ると分かっているのは 4・5・7 だけ。中の値は、記録の +16 の下の 1 ビットが 0 か
     Drawing(bool),
-    /// 古い版 (.jbh)。2 色め (+32) が地の色かは分かっていないので、模様の地は塗らない (2 色めは、色の変わる塗りと知らない番号だけ)
+    /// 古い版 (.jbh)。2 色め (+32) が地の色かは分かっていないので、模様の地は塗らない (2 色めは、色の変わる塗りだけ)
     Old,
 }
 
@@ -17,8 +17,8 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
         0 => return (String::new(), c1.to_string()),
         1 => return (String::new(), "none".to_string()),
         96 | 128 | 192 | 255 => return (String::new(), "#000000".to_string()),
-        // 色の変わる塗り。向きを決める欄は分かっていないので、見本で見えた左上から右下へ
-        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>"), format!("url(#g{id})")),
+        // 色の変わる塗り。向きを決める欄は分かっていない。.jhd は上から下へ、古い版は見本で見えた左上から右下へ
+        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"{}\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>", if matches!(ground, Ground::Old) { 1 } else { 0 }), format!("url(#g{id})")),
         _ => {}
     }
     let name = format!("p{id}");
@@ -65,7 +65,8 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
         50 => (32, 70, line("M16 0V32", 6)),
         56 => (24, 0, line("M0 12C4 6 8 6 12 12C16 18 20 18 24 12", 3)),
         64 => (48, 45, line("M24 0V48M0 24H48", 12)),
-        _ => return (String::new(), c2.to_string()),   // 知らない番号は地の色で塗る
+        // 知らない番号は、色 1 の点の模様 (地の色で塗ると、白い地では図形が見えなくなる)
+        _ => (24, 0, "<circle cx=\"6\" cy=\"6\" r=\"4.5\" fill=\"C\"/><circle cx=\"18\" cy=\"18\" r=\"4.5\" fill=\"C\"/>".replace('C', c1)),
     };
     let mut defs = format!("<defs><pattern id=\"{name}\" width=\"{step}\" height=\"{step}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate({turn})\">");
     if under { let _ = write!(defs, "<rect width=\"{step}\" height=\"{step}\" fill=\"{c2}\"/>"); }

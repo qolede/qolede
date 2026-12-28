@@ -15,10 +15,9 @@ fn u32_at(b: &[u8], o: usize) -> Option<i64> { b.get(o..o + 4).map(|s| u32::from
 /// 位置 o の色 (赤・緑・青・00 の順)。読めなければ黒
 fn color(b: &[u8], o: usize) -> String { b.get(o..o + 3).map_or_else(|| "#000000".to_string(), |s| format!("#{:02x}{:02x}{:02x}", s[0], s[1], s[2])) }
 
-/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 は線なしとみなす。線種 5 以上は間隔が分かっていないので実線。
+/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 が立っていても線は引く。線種 5 以上は間隔が分かっていないので実線。
 /// other は、記録の太さが 0 のときの太さ (塗りの形の +16)
 fn pen(r: &[u8], other: i64) -> String {
-    if u16_at(r, 6).unwrap_or(0) & 0x8000 != 0 { return " stroke=\"none\"".to_string(); }
     let w = u16_at(r, 8).filter(|w| (1..=400).contains(w)).unwrap_or(other).clamp(HAIR, 400);
     let dash = dash_of(u16_at(r, 6).unwrap_or(0) & 0xFF, 0);
     format!(" stroke=\"{}\" stroke-width=\"{w}\" stroke-linejoin=\"round\" stroke-linecap=\"{}\"{dash}", color(r, 10), if dash.is_empty() { "round" } else { "butt" })

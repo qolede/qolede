@@ -168,7 +168,7 @@ describe('花子の図面', () => {
     expect(box(0).querySelector('path')).toBeNull();
     expect(box(0).querySelectorAll('tspan')[1]!.getAttribute('style')).toContain('underline double');
   });
-  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は地の色', () => {
+  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は 1 色めの点', () => {
     const area = (pat: number, mark = 8) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), mark, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
     expect(area(0)).toContain('fill="#ff0000"');
     expect(area(1)).toContain('fill="none"');
@@ -181,8 +181,8 @@ describe('花子の図面', () => {
     expect(area(7, 9)).not.toContain('<rect');
     expect(area(9)).not.toContain('<rect');
     expect(area(96)).toContain('fill="#000000"');
-    expect(area(41)).toContain('fill="#ffffff" stroke');
-    expect(area(256)).toContain('x2="1" y2="1"');
+    for (const n of [41, 55, 60, 70, 87, 512]) expect(area(n)).toContain('r="4.5" fill="#ff0000"');
+    expect(area(256)).toContain('x2="0" y2="1"');
   });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
