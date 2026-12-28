@@ -1660,7 +1660,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     pages.forEach((pg, i) => {
       useStyle(pg.style);   // 【変更 0.12211】柱も用紙のスタイルごと
       const hs = (ps?.headers || []).filter(hd => hd.blocks && hd.blocks.length);
-      const has = (k: number) => hs.some(hd => hd.place === k);   // 置き場所 k のものがあるか
+      const has = (k: number) => (ps?.headers || []).some(hd => hd.place === k);   // 置き場所 k のものがあるか (0.12741: 中身の無い反対のページ用も数える)
       const odd = i % 2 === 0, n = start + i;
       for (const hd of hs) {
         if ((hd.place === 3 && has(2) && odd) || (hd.place === 2 && has(3) && !odd) || (hd.place === 7 && has(6) && odd) || (hd.place === 6 && has(7) && !odd)) continue;
@@ -1670,14 +1670,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const top = hd.place === 2 || hd.place === 3;
         const d = htmlEl('div', 'jtd-pageno jtd-header');
         d.style.left = padL + 'px'; d.style.right = padR + 'px';
-        if (top) d.style.top = hd.distMm + 'mm'; else d.style.bottom = hd.distMm + 'mm';
+        if (top) d.style.top = hd.distMm + 'mm';
+        else if (ps && hd.belowMm != null) d.style.top = (ps.paperMm[1] - ps.marginsMm[1] + hd.belowMm) + 'mm';   // 【追加 0.12741】本文の下端からの距離
+        else d.style.bottom = hd.distMm + 'mm';
         // 上の柱は最後の空の段落、下の柱は最初の空の段落を落とす (文字の端を距離に合わせるため)
         let list = paras;
         while (list.length > 1 && !list[top ? list.length - 1 : 0].runs.some(r => r.text.trim())) list = top ? list.slice(0, -1) : list.slice(1);
         // 【確認 0.3411】半角の「?」はどれもページ番号に替える。一太郎文書ファイル解析フォルダの 1,542 文書の /Header で、半角の「?」は
         // どれもページ番号の置き場所 (「- ? -」1,158 か所、「?」だけ 309 か所、「?/*」20 か所など) で、文字としての「?」は無かった (コードレビュー 0.2905 の L-5)
         for (const p of list) {
-          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: p.runs.map(r => (r.text.includes('?') ? { ...r, text: r.text.split('?').join(String(n)) } : r)) } as JtdxPara;
+          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: p.runs.map(r => (r.text.includes('?') || r.text.includes('\uFDD0') ? { ...r, text: r.text.split('?').join(String(n)).split('\uFDD0').join(n < 1 ? '' : String(n)) } : r)) } as JtdxPara;   // 【変更 0.12741】U+FDD0 は %P の欄 (番号が無いページは番号だけを出さない)
           const el = fParaEl(q);
           el.style.lineHeight = '1';
           el.style.margin = '0';
