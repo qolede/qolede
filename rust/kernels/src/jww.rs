@@ -489,6 +489,8 @@ impl<'a> Doc<'a> {
         if let Some(h) = &self.hdr {
             let hp = if color_num >= 100 { h.pen_ext_mm.as_ref().and_then(|v| v.get((color_num - 100) as usize)).copied() } else { h.pen_mm.as_ref().and_then(|v| v.get(color_num as usize)).copied() };
             if let Some(hp) = hp && hp > 0.0 { lw = hp; }
+            // 【追加 0.13031】円周ソリッド (111) の任意色 (色番号 10) の線幅は線色 1 の幅 (仕様書では推測)
+            if line_style == 111 && color_num == 10 && let Some(w) = h.pen_mm.as_ref().and_then(|v| v.get(1)).copied() && w > 0.0 { lw = w; }
             if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
         }
         // 【追加 0.12991】線種の 0x40 の位は線の種類でなく属性の旗 (仕様書 2)。部分図を置くレコードだけは旗ごと持つ (レイヤの扱いに使う)。

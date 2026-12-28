@@ -12,7 +12,7 @@ export function jwcChanged(u8: Uint8Array): boolean {
   if (s0 !== s1) return true;
   const pool = o1 - o0 > 0 ? o1 - o0 : 0;
   const n = [0, 1, 2, 3].map(i => Number(f[i]) || 0);
-  const pen = (v: number | undefined) => (v ?? 0) >= 90;
+  const pen = (v: number | undefined) => !((v ?? 0) >= 1 && (v ?? 0) <= 6);   // 【変更 0.13031】0・7 以上は線色 9 で読む
   const each = (at: number, size: number, count: number, hit: (a: number) => boolean) => {
     for (let i = 0; i < count && at + i * size < u8.length; i++) if (hit(at + i * size)) return true;
     return false;

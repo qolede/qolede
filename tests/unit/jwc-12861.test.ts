@@ -24,11 +24,11 @@ describe('JWC (0.12861)', () => {
     const doc = await read(makeJwc({ lines: [line(1, 1)] }));
     expect(doc._lineTypes.JWC_SCALE).toBeUndefined();
   });
-  test('ペン 90 以上は描かず知らせも出さない', async () => {
-    const doc = await read(makeJwc({ lines: [line(1, 90), line(1, 255), line(1, 1)], points: [[5, 6, 0, 100]] }));
+  test('ペン 0・7 以上は線色 9 (補助線色) で読む (0.13031、Windows 版と同じ)', async () => {
+    const doc = await read(makeJwc({ lines: [line(1, 0), line(1, 90), line(1, 255), line(1, 7), line(1, 1)], points: [[5, 6, 0, 100]] }));
     const all = ents(doc);
-    expect(all.filter(e => e instanceof CadLine).length).toBe(1);
-    expect(all.some(e => e instanceof CadPoint)).toBe(false);
+    expect(all.filter(e => e instanceof CadLine).map(e => e._props.penNumber)).toEqual([9, 9, 9, 9, 1]);
+    expect(all.filter(e => e instanceof CadPoint).length).toBe(1);
     expect(ParseWarn.snapshot().count).toBe(0);
   });
   test('用紙の番号 5・6・7 と 10 m', async () => {

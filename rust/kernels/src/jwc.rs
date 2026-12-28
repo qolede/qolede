@@ -92,7 +92,6 @@ fn linear(v: u32) -> u32 { (v >> 16) * 16 + (v & 0xFFFF) }
 pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
     lines_at: usize, arcs_at: usize, texts_at: usize, pool_at: usize, pool_len: usize, points_at: usize, names_at: usize, ref_base: u32,
-    presets: [[u32; 4]; 11],
 }
 
 fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<()> {   // レイヤの状態 (編集できる・見える・2 ビット目) を 3 つ足す。index は 0〜15 がグループ、16 から先が 16 × グループ + レイヤ
@@ -207,39 +206,44 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
         let y = b.f32(1204 + i * 4, "header.temporary_points.y")?;
         out.extend_from_slice(&[i as f64, x, y, (packed >> 4) as f64, (packed & 15) as f64]);
     }
-    Ok(Header { u16_scales, header_size, counts: c, paper, extent, write, lines_at, arcs_at, texts_at, pool_at, pool_len, points_at, names_at, ref_base, presets })
+    Ok(Header { u16_scales, header_size, counts: c, paper, extent, write, lines_at, arcs_at, texts_at, pool_at, pool_len, points_at, names_at, ref_base })
 }
 
 fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }   // 角度を 0 以上 360 未満にする
 
 /// 【追加 0.6211】線色 (at の 1 バイト) が 1〜9 の外なら、飛ばした印 [5, 位置, 色] を書いて true。
 /// 【変更 0.12861】90 以上は「描かない」番号なので、印を書かずに黙って飛ばす
-fn skip_bad_color(b: &B, at: usize, out: &mut Vec<f64>) -> R<bool> {
+/// 【変更 0.13031】Windows 版の Jw_cad に合わせ、ペン番号 0・7 以上も線色 9 (補助線色) で読む。ただし座標や線種が壊れている記録は、
+/// 前のとおり飛ばした印を書く (ok = 中身が読める)
+fn skip_bad_color(b: &B, at: usize, ok: bool, out: &mut Vec<f64>) -> R<bool> {
     let v = b.u8at(at, "entity.pen_color")?;
-    if v >= 90 { return Ok(true); }
-    if (1..=9).contains(&v) { return Ok(false); }
-    out.extend_from_slice(&[5.0, at as f64, v as f64]);
+    if (1..=6).contains(&v) || ok { return Ok(false); }
+    if v < 90 { out.extend_from_slice(&[5.0, at as f64, v as f64]); }
     Ok(true)
+}
+fn pen(v: u8) -> u8 { if (1..=6).contains(&v) { v } else { 9 } }
+fn style_ok(s: u8) -> bool { (s & 0x0F) <= 9 || s == 10 || (11..=15).contains(&s) }
+/// at から n 個の単精度の座標が、どれも有限で大きすぎない
+fn coords_ok(u8: &[u8], at: usize, n: usize) -> bool {
+    (0..n).all(|i| u8.get(at + 4 * i..at + 4 * i + 4).is_some_and(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]).abs() < 1.0e7))
 }
 
 pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
     let b = B { u8 };
     let _ = (h.u16_scales, h.header_size, h.paper, h.extent, h.write, h.names_at);
-    let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {v}"))) } else { Ok(()) } };   // 線色は 1〜9 だけ
     let stroke = |at: usize, out: &mut Vec<f64>| -> R<()> {   // 線の属性 6 バイト: 線種・線色・グループ << 4 | レイヤ・(空き)・フラグ 2 バイト
         b.need(at, 6, "entity.attributes")?;
         let style = u8[at];
-        if (style & 0x0F) > 9 && style != 10 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {style}"))); }   // 【変更 0.12861】10 は補助線
-        color(u8[at + 1] as u32, at + 1)?;
+        if !style_ok(style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {style}"))); }   // 【変更 0.12861】10 は補助線
         let flags = b.u16(at + 4, "entity.flags")?;
-        out.extend_from_slice(&[style as f64, u8[at + 1] as f64, (u8[at + 2] >> 4) as f64, (u8[at + 2] & 15) as f64, flags as f64]);
+        out.extend_from_slice(&[style as f64, pen(u8[at + 1]) as f64, (u8[at + 2] >> 4) as f64, (u8[at + 2] & 15) as f64, flags as f64]);
         Ok(())
     };
     let angle = |at: usize| -> R<f64> { Ok((b.u32(at, "arc.angle")? as i32) as f64 / 65536.0) };   // 円弧の角度は 16.16 の固定小数点 (符号つき、度)
     for i in 0..h.counts[0] {
         let at = h.lines_at + i * 22;
         // 【追加 0.6211】線色が 1〜9 の外の記録は、座標もでたらめな壊れた記録 (作者の見本の 2 つで確かめた)。図面全体は止めず、その記録だけ飛ばす
-        if skip_bad_color(&b, at + 17, out)? { continue; }
+        if skip_bad_color(&b, at + 17, coords_ok(u8, at, 4) && u8.get(at + 16).is_some_and(|&s| style_ok(s)), out)? { continue; }
         let x1 = b.f32(at, "line.start")?; let y1 = b.f32(at + 4, "line.start")?;
         let x2 = b.f32(at + 8, "line.end")?; let y2 = b.f32(at + 12, "line.end")?;
         out.extend_from_slice(&[1.0, x1, y1, x2, y2]);
@@ -247,7 +251,7 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
     }
     for i in 0..h.counts[1] {
         let at = h.arcs_at + i * 32;
-        if skip_bad_color(&b, at + 27, out)? { continue; }   // 【追加 0.6211】
+        if skip_bad_color(&b, at + 27, coords_ok(u8, at, 3) && u8.get(at + 26).is_some_and(|&s| style_ok(s)) && u8.get(at + 12..at + 14).is_some_and(|f| f != [0, 0]), out)? { continue; }   // 【追加 0.6211】
         let cx = b.f32(at, "arc.center")?; let cy = b.f32(at + 4, "arc.center")?;
         let r = b.f32(at + 8, "arc.radius")?;
         if r == 0.0 { continue; }   // 【追加 0.12901】半径 0 の記録は描く形が無いので飛ばして、図面は開く
@@ -268,8 +272,6 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         let preset = b.u8at(at + 20, "text.preset")? as usize;
         if preset > 10 { return Err(unsupported(at + 20, "text.preset", "知らない文字の大きさの番号")); }
         if preset == 0 { continue; }   // 【追加 0.12991】文字種 0 は描かない (仕様書 4.3)
-        if h.presets[preset][0] >= 90 { continue; }   // 【追加 0.12861】描かない番号
-        color(h.presets[preset][0], PRESETS_AT + preset * 2)?;
         let rel = linear(b.u32(at + 16, "text.string_reference")?).wrapping_sub(h.ref_base) as usize;
         let s_at = h.pool_at + rel;
         let lim = (s_at + (h.pool_len - rel).min(text_bytes + 1)).min(u8.len());
@@ -283,12 +285,11 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
     }
     for i in 0..h.counts[3] {
         let at = h.points_at + i * 12;
-        if skip_bad_color(&b, at + 9, out)? { continue; }   // 【追加 0.6211】
+        if skip_bad_color(&b, at + 9, coords_ok(u8, at, 2), out)? { continue; }   // 【追加 0.6211】
         let x = b.f32(at, "point.position")?; let y = b.f32(at + 4, "point.position")?;
         b.need(at + 8, 4, "point.attributes")?;
-        color(u8[at + 9] as u32, at + 9)?;
         let flags = b.u16(at + 10, "point.flags")?;
-        out.extend_from_slice(&[4.0, x, y, (u8[at + 8] >> 4) as f64, (u8[at + 8] & 15) as f64, u8[at + 9] as f64, flags as f64]);
+        out.extend_from_slice(&[4.0, x, y, (u8[at + 8] >> 4) as f64, (u8[at + 8] & 15) as f64, pen(u8[at + 9]) as f64, flags as f64]);
     }
     Ok(())
 }
