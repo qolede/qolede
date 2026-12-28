@@ -27,7 +27,7 @@ enum Shape {
     Arc { g: u32, l: u32, color: u32, style: u32, cx: f64, cy: f64, r: f64, fl: f64, start: f64, sweep: f64, tilt: f64, full: bool },
     Point { g: u32, l: u32, color: u32, x: f64, y: f64 },
     Temp,
-    Text { g: u32, l: u32, color: u32, x1: f64, y1: f64, x2: f64, y2: f64, size_x: f64, size_y: f64, spacing: f64, angle: f64, content: Vec<u16>, vert: bool },
+    Text { g: u32, l: u32, color: u32, x1: f64, y1: f64, x2: f64, y2: f64, size_x: f64, size_y: f64, spacing: f64, angle: f64, content: Vec<u16>, vert: bool, center: bool },
 }
 impl Shape { fn group(&self) -> Option<u32> { match self { Shape::Line { g, .. } | Shape::Arc { g, .. } | Shape::Point { g, .. } | Shape::Text { g, .. } => Some(*g), Shape::Temp => None } } }
 
@@ -180,7 +180,7 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
                     size_x = (if ok { p[1] } else { 20.0 }) / 10.0; size_y = (if ok { p[2] } else { 20.0 }) / 10.0; spacing = p[3] / 10.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: p[0] as u32, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle) });   // 【追加 0.12871】下向きだけ
+                out.push(Shape::Text { g: *g, l: *l, color: p[0] as u32, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle), center: true });   // 【追加 0.12871】下向きだけ
             }
         }
     }
@@ -308,7 +308,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
                     size_x = w; size_y = w; spacing = 0.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: if p[0] != 0.0 { p[0] as u32 } else { 1 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: false });
+                out.push(Shape::Text { g: *g, l: *l, color: if p[0] != 0.0 { p[0] as u32 } else { 1 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: false, center: false });
             }
             _ => {}
         }
@@ -327,7 +327,7 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                 let p = o.prop(*g, *l, *color, *style, true);
                 o.enko(p, *cx, *cy, *r, start * d, sweep * d, tilt * d, *fl, *full);
             }
-            Shape::Text { g, l, color, x1, y1, x2, y2, size_x, size_y, spacing, angle, content, vert } => {
+            Shape::Text { g, l, color, x1, y1, x2, y2, size_x, size_y, spacing, angle, content, vert, center } => {
                 let lines = split_lines(content);
                 let rad = angle * PI / 180.0;
                 let pitch = size_y * 1.5;
@@ -336,11 +336,18 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                     if line.is_empty() { continue; }
                     let p = o.prop(*g, *l, *color, 1, false);
                     let fi = i as f64;
-                    let x = x1 + crate::acis::sin(rad) * pitch * fi;
-                    let y = y1 - crate::acis::cos(rad) * pitch * fi;
-                    let end = if single { crate::acis::hypot2(x2 - x1, y2 - y1) } else { 0.0 };
+                    let mut x = x1 + crate::acis::sin(rad) * pitch * fi;
+                    let mut y = y1 - crate::acis::cos(rad) * pitch * fi;
+                    let mut end = if single { crate::acis::hypot2(x2 - x1, y2 - y1) } else { 0.0 };
                     // 【追加 0.12871】縦字は字を立てて上から下へ。送りは横書きと同じ (全角 1・半角 0.5) なので終点には合わせない
                     let vert = *vert && single;
+                    // 【追加 0.12951】DOS 版の図面 (JWC) の文字は、本来の大きさのまま、その長さの中央を始点と終点の中央に合わせる (Jw_cad の画面で確かめた)
+                    if *center && let Some(len) = crate::jww_text::drawn_length(line, *size_x, *size_y, *spacing, vert, single) && len > 0.0 {
+                        let shift = (crate::acis::hypot2(x2 - x1, y2 - y1) - len) / 2.0;
+                        x += crate::acis::cos(rad) * shift;
+                        y += crate::acis::sin(rad) * shift;
+                        end = len;
+                    }
                     o.text(p, x, y, *size_y, *angle, line, *size_x, *spacing, if vert { 0.0 } else { end }, single, vert);
                 }
             }
