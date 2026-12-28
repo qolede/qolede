@@ -351,6 +351,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         let pi = pat as usize;
         let mut lts0 = e[8];
         // 【追加 0.12991】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
+        let jww_screen = lts0 < 0.0 && r.thin_ok;   // 画面では、いちばん短い区間も 1 画素にする
         if lts0 < 0.0 {
             lts0 = -lts0;
             if k == K_LINE { lts0 *= jww_dash_factor(&s.dashes[pi], g[2] - g[0], g[3] - g[1], r.scale, eff * lts0); }
@@ -362,7 +363,10 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             let scaled: Vec<f64> = src.iter().map(|d| d.abs() * eff * lts).collect();
             let mut max_seg = 0.0f64;
             for &d in &scaled { if d > max_seg { max_seg = d; } }
-            let arr: Vec<f64> = if max_seg > 0.0 && max_seg < 1.0 { scaled.iter().map(|d| d * (1.0 / max_seg)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
+            let mut min_seg = max_seg;
+            for &d in &scaled { if d > 0.0 && d < min_seg { min_seg = d; } }
+            let base = if jww_screen { min_seg } else { max_seg };
+            let arr: Vec<f64> = if base > 0.0 && base < 1.0 { scaled.iter().map(|d| d * (1.0 / base)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
             unsafe { MEMO_VER += 1; m.ver = MEMO_VER; }
             m.scale = eff; m.lts = lts0; m.arr = arr; m.valid = true;
         }

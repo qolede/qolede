@@ -23,6 +23,7 @@ interface JwwHdrJson {
   order?: { first: number; solidOrder: number; textLast: boolean };
   textBg?: { mode: number; pad: number };
   randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>;
+  dashPrint?: number;
   d25mm?: boolean;
   lineTypes: Record<number, number[]>;
 }
@@ -186,6 +187,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
+    if (hdr.dashPrint) doc._jww.dashPrint = hdr.dashPrint;   // 【追加 0.12991】印刷の点線の長さの倍率
     // 【追加 0.3402】表示のみレイヤと印刷の設定 (描く側の cad-renderer の jwwVisibility が使う)
     const screenGray = hdr.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
     if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };

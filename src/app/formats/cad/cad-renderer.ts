@@ -2480,6 +2480,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     let lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
     // 【追加 0.12991】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
     const stretched = !!(dashPattern && jw && jw.dashStretch && ent instanceof CadLine && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
+    // 【追加 0.12991】Jw_cad の点線・鎖線: 印刷はドット単位の図面の長さに直し、画面は 1 ドットを 1 画素より小さくしない
+    const jwwDash = !!(dashPattern && jw && jw.dashStretch && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
+    const printing = !!(this as unknown as { _printing?: boolean })._printing;
+    if (jwwDash && printing) lts0 *= jw!.dashPrint || 1;
     if (stretched) {
       const e = ent as CadLine, s = e.start(), t = e.end();
       lts0 *= CadRenderer.jwwDashFactor(dashPattern!, t.x - s.x, t.y - s.y, this.view.scale, effectiveScale * lts0);
@@ -2502,8 +2506,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       let maxSeg = 0;
       for (const d of scaled) if (d > maxSeg) maxSeg = d;
       const MIN_VISIBLE = 1.0;
-      finalDashPattern = (maxSeg > 0 && maxSeg < MIN_VISIBLE) ?
-        scaled.map((d: number) => d * (MIN_VISIBLE / maxSeg)) :
+      let minSeg = maxSeg;
+      for (const d of scaled) if (d > 0 && d < minSeg) minSeg = d;
+      const base = jwwDash && !printing ? minSeg : maxSeg;   // 【変更 0.12991】Jw_cad の画面は、いちばん短い区間も 1 画素にする
+      finalDashPattern = (base > 0 && base < MIN_VISIBLE) ?
+        scaled.map((d: number) => d * (MIN_VISIBLE / base)) :
         scaled.map((d: number) => Math.max(0.3, d));
       dashKey = finalDashPattern.join(',');
       this._dashMemo.set(dashPattern, { scale: effectiveScale, lts: lts0, arr: finalDashPattern, key: dashKey });
