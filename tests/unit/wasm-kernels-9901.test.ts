@@ -78,7 +78,7 @@ const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u
   ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5,0,255,255,255'), ascii('^@BM%TEMP%sub\\A.BMP.gz, 5 ,3'), ascii('^@BM%temp%b.png,1e1,0x10,0,0,2'), ascii('^@BMc:\\img\\p.jpg,10,0'), ascii('^@BM,1,1'), ascii('^@XX,1,2'),
   ascii('^@BM%temp%,3,4'), ascii('^@BMd/,3,4,0,0,1'), ascii('^@BM%temp%a.bmp,Infinity,2'), ascii('^@BM%temp%a.bmp,2,2,-0,0,1'), [0x5e, 0x40, 0x42, 0x4d, 0x83, 0x65, 0x2c, 0x31, 0x2c, 0x32, 0x81, 0x45, 0x81, 0x45],
   ascii('S=%SS'), ascii('&F'), ascii('&fs'), ascii('&f'), ascii('%mm'), ascii('_mm'), ascii('=ma'), ascii('$m'), ascii('%s'), ascii('%S'), ascii('=J3'), ascii('&j'), ascii('m%'), ascii('x_')]);
-function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 9])) {   // 【変更 0.12991】101 以上の色は jww-12951.test.ts
+function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 9])) {   // 【変更 0.12991】101 以上の色は jww-12991.test.ts
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
   if (rnd(8) === 0) b.splice(b.length - 2, 2, ...w(pick([0x20, 0x8000, 0x8020])));   // 縦字・2.5D の印
@@ -104,7 +104,7 @@ function entity(v: number, k: number): number[] {
     case 3: return ten(v);
     case 4: return [...cbase(v, pick([1, 2, 5, 100, 101, 105, 0]) | 0x40), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)   // 【変更 0.12871】参照のレイヤを優先する作りは jww-12871.test.ts で確かめる
     case 5: {
-      const color = pick([1, 10, 10, 100]); const style = pick([1, 101, 105, 106, 106, 101, 105]);   /* 【変更 0.12991】111 の全円の決め方は jww-12951.test.ts */ const b = [...cbase(v, style, color)];
+      const color = pick([1, 10, 10, 100]); const style = pick([1, 101, 105, 106, 106, 101, 105]);   /* 【変更 0.12991】111 の全円の決め方は jww-12991.test.ts */ const b = [...cbase(v, style, color)];
       // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる
       const circ = style > 100 ?   // 【変更 0.12991】形の指定は幅で見るので、前と同じになる値だけにする
          [num(), num(), pick([10, 5, 0, -1, num()]), pick([1, 0.5, 2, 0, num()]), pick([0, 0.3, -1.2, num()]), pick([0, 1, -2, num()]), pick([2 * Math.PI, -Math.PI / 2, 1, 7, 0, NaN, num()]), pick([100, 5, 0, -1, 3, 1])] : null;
@@ -262,7 +262,7 @@ import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
 import { jwkF32, jwkI32, makeJwc, makeJwk } from './jwc-make';
 describe('wasm-kernels-9941 JWC・JWK', () => {
   const sameJwc = async (u8: Uint8Array, tag: string) => {
-    // 【変更 0.12991】JWC の文字の置き方 (始点・長さ) は変えたので比べない (jwc-12951.test.ts で確かめる)
+    // 【変更 0.12991】JWC の文字の置き方 (始点・長さ) は変えたので比べない (jwc-12991.test.ts で確かめる)
     const noPlace = async (p: Promise<object>) => {
       const doc = await p as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }> };
       for (const e of [...(doc._entities ?? []), ...(doc._paperLayouts ?? []).flatMap(l => l.entitiesArr)]) {
