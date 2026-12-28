@@ -262,7 +262,8 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<Str
     for i in 0..n - 1 {
         let (p, r, a, c) = (pt(i), pt(i + 1), v(2 * i), v(2 * i + 1));
         let f = if has_flags { b.at(fb + i) } else { 0x31 };
-        let seg = if f & 0x30 != 0 && (a.0 != 0 || a.1 != 0 || c.0 != 0 || c.1 != 0) {
+        // 【変更 0.12841】一太郎の図形は、区間の印に 0x30 が無くても向きの値があれば曲線 (PDF で曲線と分かる 28 区間。直線は無し)。花子は前のまま
+        let seg = if (!out.hana || f & 0x30 != 0) && (a.0 != 0 || a.1 != 0 || c.0 != 0 || c.1 != 0) {
             format!("C{} {} {} {} {} {}", p.0 + a.0, p.1 + a.1, r.0 + c.0, r.1 + c.1, r.0, r.1)
         } else { format!("L{} {}", r.0, r.1) };
         d.push_str(&seg);
@@ -463,8 +464,6 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
             let pt = |i: i64| [b.bei(q + 16 + 8 * i).unwrap_or(0) as f64, b.bei(q + 20 + 8 * i).unwrap_or(0) as f64];
             let v = |i: i64| [b.bei(v0 + 8 * i).unwrap_or(0) as f64, b.bei(v0 + 4 + 8 * i).unwrap_or(0) as f64];
             for i in 0..n - 1 {
-                let f = if fb + n - 1 <= end { b.at(fb + i) } else { 0x31 };
-                if f & 0x30 == 0 { continue; }
                 let (p0, p3, a, c) = (pt(i), pt(i + 1), v(2 * i), v(2 * i + 1));
                 let p1 = [p0[0] + a[0], p0[1] + a[1]];
                 let p2 = [p3[0] + c[0], p3[1] + c[1]];
