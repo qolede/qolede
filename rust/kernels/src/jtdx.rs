@@ -1163,6 +1163,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     if let Some(v) = ls { j.s(",\"charPitch\":"); j.num(v); }
     if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int(font as i64 + v as i64); }
     if grid && by_count && step { j.s(",\"lineGrid\":true"); }
+    if by_count { j.s(",\"byCount\":true"); }   // 【追加 0.13151】字送りを 1 行の字数で決める
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     if yk_off { j.s(",\"noYk\":true"); }
     if let Some(v) = &no_head { j.s(",\"noHead\":"); j.u16s(v); }

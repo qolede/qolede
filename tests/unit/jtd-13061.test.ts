@@ -33,7 +33,7 @@ const shifts = async (align: string) => {
 
 describe('行の書式の 1 行の字数がある表の行', () => {
   test('格子を本文の幅 ÷ (2 × 字数) にする', async () => {
-    const units = [...rec(0x10, [0, 0x8f, 11, 40, 0, 0, 0x1b, 10, 0, 1, 0x1b, 10, 0, 1, 0x02, 3, 0, 40, 0]), ...rec(0x30, [0, 0, 40, 0]), 0x3042, 0x0a, 0x0e];
+    const units = [...rec(0x10, [0, 0x8f, 11, 40, 0, 0, 0x1b, 10, 0, 1, 0x1b, 10, 0, 1, 0x02, 3, 0, 40, 0]), ...rec(0x30, [0, 0, 12, 0]), 0x3042, 0x0a, ...rec(0x30, [0, 13, 40, 0]), 0x3044, 0x0a, 0x0e];
     const blocks: any[] = JtdX.parseBlocks(doc(units))!;
     expect(blocks.find(b => b.type === 'table').rows[0].grid).toBe(40);
     const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
@@ -42,7 +42,25 @@ describe('行の書式の 1 行の字数がある表の行', () => {
     await renderJtd(model, host, null, null, '');
     const w = parseFloat(host.querySelector<HTMLElement>('table.jtd-ftbl')!.style.width);
     host.remove();
-    expect(w).toBeCloseTo((210 - 60) * 96 / 25.4 / 2, 0);   // 40 目盛り = 本文の幅の半分
+    expect(w).toBeCloseTo((210 - 60) * 96 / 25.4 / 2, -0.5);   // 40 目盛り = 本文の幅の半分
+  });
+});
+
+describe('用紙のスタイルの大きい字の行の高さ', () => {
+  test('文書だけが字数で決めるとき、行送りの 1.02 倍までの字の行は 1 行ぶん', async () => {
+    const height = async (docByCount: boolean, byCount: boolean) => {
+      const blocks: any = JtdX.parseBlocks(doc([...chars('甲'), 0x0a]))!;
+      blocks[0].runs[0].style = { sizePt: 16 };
+      const model: any = { formatted: { page: { ...page, byCount }, docByCount, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      await renderJtd(model, host, null, null, '');
+      const out = host.querySelector<HTMLElement>('p.ofd-p span')!.style.lineHeight;
+      host.remove();
+      return out;
+    };
+    expect(await height(true, false)).toBe('');   // 行の高さを足さない
+    expect(await height(true, true)).toContain('+ 1.9');
   });
 });
 

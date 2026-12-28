@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[]; docByCount?: boolean } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -178,7 +178,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     return id === undefined ? undefined : inlineFrames.get(id);
   };
   const gridLines = (pt: number) => pt <= (ps?.fontPt ?? 0) + 0.01 ? 1 : Math.max(1, Math.ceil(pt * 25.4 / 72 / pitchMm / GRID_FILL - 1e-6));
-  const extraMm = (pt: number) => (!ps || !(pt > 0) || fm?.oldFigs ? 0 : ps.lineGrid && !vert ? (gridLines(pt) - 1) * pitchMm : (pt - ps.fontPt) * 25.4 / 72);
+  // 【追加 0.13151】文書は字送りを字数で決め、今の用紙のスタイルはそうでないとき、行送りの 1.02 倍までの大きい字の行は、高さを行送り 1 行ぶんにする
+  const oneLine = (pt: number) => !!ps && !vert && !!fm?.docByCount && !ps.byCount && pt > ps.fontPt && pt * 25.4 / 72 <= pitchMm * 1.02;
+  const extraMm = (pt: number) => (!ps || !(pt > 0) || fm?.oldFigs || oneLine(pt) ? 0 : ps.lineGrid && !vert ? (gridLines(pt) - 1) * pitchMm : (pt - ps.fontPt) * 25.4 / 72);
   const runsPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (ps && (r.text || r.anchor !== undefined) ? Math.max(m, (r.style?.sizePt || ps.fontPt) * (r.style?.scaleY || 100) / 100) : m), 0);   // 並びのいちばん大きい字 (pt。字が無ければ 0)
   const markPt = (p: JtdxPara) => (p.brPt === undefined || !ps ? 0 : p.brPt || p.look?.sizePt || ps.fontPt);   // 字のある段落の、改行の印の大きさ (pt。最後の行でなければ 0)
   const feedMm = (f: JtdxFeed | null | undefined, pt = 0) => {   // 行送りの指定を mm に (無ければ null)。【変更 0.12201】2/3 などの割合は、その行の高さ (字の大きさ pt) に掛ける
@@ -270,7 +272,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let turning = false;
   const knownTurns = () => Math.max(fm?.blocks.pageMark ?? 0, 0);
   const lateDoc = () => (fm?.blocks.pageMark ?? 0) >= 0 && (fm?.blocks.pageStyles?.length ?? 0) > knownTurns() + 1;
-  const inLatePart = () => lateDoc() && (turned > knownTurns() || (turned === knownTurns() && !turning && turned > 0));
+  const inLatePart = () => lateDoc() && (turned > knownTurns() || (turned === knownTurns() && !turning && pages.length > 0));
   // 新しい用紙を 1 枚作って並びに足す (書式付きなら文書の用紙の大きさと余白)
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
@@ -819,7 +821,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 行送り 5.60 mm・標準 10.5 pt の文書の 20 pt の行は 8.96 mm、15 pt の行は 7.19 mm (= 行送り + 大きさの差) だった。
         // 0.10861 までは字の大きさ (1em) を上限にしていたので、大きな字の行が一太郎より 1 mm ほど低く、後ろの行が上へずれていた。
         // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
-        if (st.sizePt && ps && lh === null && !ownPt && st.sizePt > ps.fontPt + 0.01) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
+        if (st.sizePt && ps && lh === null && !ownPt && st.sizePt > ps.fontPt + 0.01 && !oneLine(st.sizePt)) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)

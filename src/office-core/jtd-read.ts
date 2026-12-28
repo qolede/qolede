@@ -87,6 +87,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   const formatted: any = r.formatted ? JtdX.formattedOf(r.formatted as never, link?.bg) : null;   // 【追加 0.260】書式付きの本文 { blocks, page, … } (読めないときは null)
   if (formatted && bytes && link?.lines) formatted.lines = JtdX.lines(bytes, link.lines);   // 【追加 0.12801】表の斜線などの、2 点を結ぶ線
   // 【追加 0.12211】用紙のスタイル。用紙がどれも同じスタイルなら、それを文書の用紙の設定にし、途中で変わるなら表 (sheets) を付ける
+  if (formatted?.page) formatted.docByCount = !!formatted.page.byCount;   // 【追加 0.13151】用紙のスタイルに替える前の、文書の指定
   if (formatted?.page && formatted.blocks?.pageStyles && link?.pageStyle) {
     const nos: number[] = formatted.blocks.pageStyles, table = JtdX.pageStyles(viewStyles, link.pageStyle, link.pageStyleHeader);
     const one = table.get(nos[0]);
