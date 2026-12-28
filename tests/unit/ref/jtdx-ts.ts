@@ -275,7 +275,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
     const v = bl & 0x8000 ? (bl & 0xffff) - 0x10000 : bl & 0xffff;
     if (v) s.baseline = v;
   }
-  if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = ((flags >>> 24) & 3) === 2 ? 'over' : 'under';
+  if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = 'over';   /* 【変更 0.12801】3 も字の上の点 (rust/kernels の jtdx.rs と同じ) */
   // 【追加 0.401】id 4 = 横の倍率 (%)、id 5 = 縦の倍率 (%)。0 は倍率の指定を外したもの (100 % と同じに扱う)。
   // 「全角の字を半分の幅で書く」は横 50・縦 100 (文書Gの「（平成１２年１２月現在）」は 04 01 32 05 01 64)。
   // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/round45

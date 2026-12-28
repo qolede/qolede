@@ -7,7 +7,7 @@ import { jtdRead, jtdSheets, type JtdFigStore } from './jtd-kernels';   // 【�
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /* 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: JtdFigStore[]; bg?: Uint8Array | null; note?: Uint8Array | null; pageStyle?: Uint8Array | null; pageStyleHeader?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: JtdFigStore[]; bg?: Uint8Array | null; note?: Uint8Array | null; lines?: Uint8Array | null; pageStyle?: Uint8Array | null; pageStyleHeader?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
 // 【追加 0.12002】hana: 埋め込みの番号ごとに、その中の花子の元データから図を描く関数 (花子の図でなければ null を返す)
 // 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]
 /* 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
@@ -85,6 +85,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   if ('error' in r) throw new OfficeError(r.error);
   const { tokens, blocks, boxes } = r;
   const formatted: any = r.formatted ? JtdX.formattedOf(r.formatted as never, link?.bg) : null;   // 【追加 0.260】書式付きの本文 { blocks, page, … } (読めないときは null)
+  if (formatted && bytes && link?.lines) formatted.lines = JtdX.lines(bytes, link.lines);   // 【追加 0.12801】表の斜線などの、2 点を結ぶ線
   // 【追加 0.12211】用紙のスタイル。用紙がどれも同じスタイルなら、それを文書の用紙の設定にし、途中で変わるなら表 (sheets) を付ける
   if (formatted?.page && formatted.blocks?.pageStyles && link?.pageStyle) {
     const nos: number[] = formatted.blocks.pageStyles, table = JtdX.pageStyles(viewStyles, link.pageStyle, link.pageStyleHeader);

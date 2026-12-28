@@ -96,7 +96,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
     if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
-    if flags & ATTR_ON != 0 && ((flags >> 24) & 3) >= 2 { s.emphasis = Some(((flags >> 24) & 3) == 2); }
+    if flags & ATTR_ON != 0 && ((flags >> 24) & 3) >= 2 { s.emphasis = Some(true); }   // 【変更 0.12801】3 も字の上の点 (一太郎の PDF の 37 か所)。2 は見本に無い
     let (sx, sy) = (g(4), g(5));
     if let Some(v) = sx && v > 0 && v != 100 && v <= 400 { s.sx = Some(v); }
     if let Some(v) = sy && v > 0 && v != 100 && v <= 400 { s.sy = Some(v); }
@@ -152,8 +152,8 @@ struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字�
 #[derive(Clone)]
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
-struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32), grid: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0)、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
-fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0), grid: (0, 0) } }   // 既定の段落 (左そろえ・字下げなし) を作る
+struct Para { at: i64, align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32), grid: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0)、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
+fn new_para() -> Para { Para { at: 0, align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0), grid: (0, 0) } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]
 struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }   // 表の字 1 つの、上・下・中・下側などの罫線の種類の番号
@@ -161,7 +161,7 @@ struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_belo
 struct KindC { up: Option<String>, down: Option<String>, mid: Option<String>, below: Option<String>, next_mid: Option<String>, next_below: Option<String>, b_up: Option<String>, b_down: Option<String> }   // Kind と同じ所の罫線の色 (None は黒)
 struct Lines { verticals: Vec<(i64, bool, bool, u32, u32, Option<String>, Option<String>)>, below: Vec<(i64, i64, u32, Option<String>)>, middle: Vec<(i64, i64, u32, Option<String>)> }   // 表の罫線を線でまとめたもの (縦・下・中)
 struct Cell { left: u32, right: u32, paragraphs: Vec<usize>, shade: Option<String>, align: Option<&'static str>, up: bool, rows: Option<u32> }   // 表のセル 1 つ (左右の位置・段落・塗り・揃え・上のセルの続きか・またぐ行の数)
-struct Row { cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32>, page: u32, br_pt: Option<f64> }   // 表の行 1 つ (br_pt は行の終わりの印の字の大きさ、セル・左端・罫線・幅・行送り)
+struct Row { at: i64, cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32>, page: u32, br_pt: Option<f64> }   // 表の行 1 つ (br_pt は行の終わりの印の字の大きさ、セル・左端・罫線・幅・行送り)
 struct Table { width: f64, rows: Vec<usize>, pbb: bool, page_breaks: Option<u32> }   // 表 1 つ (幅・行・前で改ページするか)
 #[derive(Clone, Copy)]
 enum Blk { P(usize), T(usize) }   // 本文の並びの 1 つ (P 段落の番号・T 表の番号)
@@ -326,7 +326,7 @@ struct B<'a> {
     at: At<'a>, g: Graph, para: Para,
     align: &'static str, indent: Option<Indent>, feed: Option<Feed>, para_align: Option<&'static str>, para_fmt: Option<(Option<Indent>, Option<Feed>)>,
     table: Option<usize>, row: Option<usize>, page_break: u32,
-    breaks: Option<&'a LineMark>, bi: usize, pi: usize, turn: u32, sect: bool, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>, sp: (u32, u32), para_sp: Option<(u32, u32)>, grid: (u32, u32), para_grid: Option<(u32, u32)>,   // 【追加 0.12501】grid: 行の字の大きさ (TLV 01、1/100 mm) と 1 行の字数 (TLV 02、半角)
+    breaks: Option<&'a LineMark>, bi: usize, pi: usize, turn: u32, sect: bool, line_start: i64, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>, sp: (u32, u32), para_sp: Option<(u32, u32)>, grid: (u32, u32), para_grid: Option<(u32, u32)>,   // 【追加 0.12501】grid: 行の字の大きさ (TLV 01、1/100 mm) と 1 行の字数 (TLV 02、半角)
    
     look_of: Option<(*const Vec<(u32, u32)>, Look)>,   // 直前に見た書式とその見た目 (同じ書式の字が続くので、引き直さない)
 }
@@ -453,6 +453,7 @@ impl<'a> B<'a> {
         self.break_pending = false;
         if !force && self.para.runs.is_empty() { return; }
         let mut p = std::mem::replace(&mut self.para, new_para());
+        p.at = self.line_start;
         if p.runs.is_empty() { p.page += std::mem::take(&mut self.turn); }   // 空の行
         if let Some(lm) = self.breaks && self.last_unit >= lm.end { p.free = true; }
         p.align = self.para_align.take().unwrap_or(self.align);
@@ -488,7 +489,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     let tokens = tokens_of(units);
     let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
-        breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, look_of: None };
+        breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, look_of: None, line_start: 0 };
     let mut anchors = 0u32;
     let mut tab_mm: Option<f64> = None;
     let mut fit: Option<u32> = None;
@@ -554,13 +555,13 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 *wv = match spec { Some(v) if !wv.is_nan() => wv.max(v as f64), _ => f64::NAN };
                 let ruled = rules.iter().any(|r| r.style >= 0x10 && r.style & 3 != 0);
                 let lines = row_lines(x0, &rules, kinds.as_ref());
-                b.g.rows.push(Row { cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None });
+                b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None });
                 b.row = Some(b.g.rows.len() - 1);
             } else if b.row.is_none() && b.table.is_some() { b.close_table(); }
             b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid;
         } else if is_rec && cls == 0x0030 {
             b.flush_para(false);
-            let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
+            let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
             let ca = payload.get(3).copied();
             let shade = cell_shade(b.at.at(start));
             b.g.rows[r].cells.push(Cell { left: payload.get(1).copied().unwrap_or(0) as u32, right: payload.get(2).copied().unwrap_or(0) as u32, paragraphs: Vec::new(), shade,
@@ -611,6 +612,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             }
         } else if kind == 3 {
             let code = t[2];
+            let after = t[1] as i64 + 1;
             if code == 0x0a {   // 【変更 0.12201】改ページのすぐ後ろの改行も 1 行と数える (0.12191 までは捨てていた。/LineMark でも PDF でも 1 行を取る)
                 // 【追加 0.12201】段組の印 (0x0020) だけの段落は、行の高さを取らない (/LineMark の旗 8 の行。PDF で確かめた)
                 let mark = std::mem::take(&mut b.sect) && b.row.is_none() && b.para.runs.is_empty();
@@ -636,6 +638,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 b.close_row();
                 b.close_table();
             }
+            if matches!(code, 0x0a | 0x0c | 0x0e) { b.line_start = after; }
         }
     }
     b.flush_para(false);
@@ -782,6 +785,62 @@ fn text_sub(data: &[u8]) -> Option<(Vec<u16>, Styles)> {
     let units = to_units(&data[12..12 + n * 2]);
     let st = Styles::of(&data[12 + n * 2..], n as u64);
     Some((units, st))
+}
+
+/// 【追加 0.12801】/DocumentTextPositionTables の、2 点を結ぶ線 (表の斜線など)。TCntV.01 の後ろに u16 有無・u32 件数・u16、続けて記録。
+/// 記録 = 始点と終点の本文中の位置 (u32 × 2)、高さ (u8 × 2。1 行の中央、2 行の上端)、横の位置 (u16 × 2。罫線の格子の単位)、型 (u8。1・2)、
+/// 型 1 は 7 バイト・型 2 は 8 バイト (1 バイト目 = 向き)、線の種類 (u16。0 は線なし)、色 (u32)、1 バイト
+fn position_lines(d: &[u8]) -> Vec<(i64, i64, u8, u8, u32, u32, u8, u32, u32)> {
+    let mut out = Vec::new();
+    let Some(i) = d.windows(8).position(|w| w == b"TCntV.01") else { return out; };
+    let mut p = i + 8;
+    if be16(d, p).unwrap_or(0) == 0 { return out; }
+    let n = be32(d, p + 2).unwrap_or(0).min(4000);
+    p += 8;
+    for _ in 0..n {
+        let (Some(a), Some(b), Some(c1), Some(c2), Some(&[h1, h2]), Some(&t)) = (be32(d, p), be32(d, p + 4), be16(d, p + 10), be16(d, p + 12), d.get(p + 8..p + 10), d.get(p + 14)) else { break; };
+        if a >> 16 == 0xffff || !(t == 1 || t == 2) { break; }
+        let q = p + 15 + if t == 1 { 7 } else { 8 };
+        let (Some(&dir), Some(kind), Some(color)) = (d.get(p + 15), be16(d, q), be32(d, q + 2)) else { break; };
+        if kind != 0 { out.push((a as i64, b as i64, h1, h2, c1, c2, dir, kind, color)); }
+        p = q + 7;
+    }
+    out
+}
+/// 【追加 0.12801】2 点を結ぶ線の一覧を JSON にする。両端は [本文のブロックの番号, 表の行の番号 (段落は -1)]
+pub(crate) fn diagonal_lines(dt: &[u8], tables: &[u8], j: &mut J) -> bool {
+    let lines = position_lines(tables);
+    j.s("[");
+    if !lines.is_empty() {
+        let Some(ps) = pieces(dt) else { return false; };
+        let mut st = Styles::new();
+        let mut units: Vec<u16> = Vec::new();
+        let mut off = 0u64;
+        for (u, s) in &ps { st.add(s, u.len() as u64, off); off += u.len() as u64; units.extend_from_slice(u); }
+        let g = build(&units, At { st: &st, off: 0 }, None);
+        let mut at: Vec<(i64, usize, i64)> = Vec::new();
+        for (bi, blk) in g.blocks.iter().enumerate() {
+            match *blk {
+                Blk::P(p) => at.push((g.paras[p].at, bi, -1)),
+                Blk::T(t) => for (ri, &r) in g.tables[t].rows.iter().enumerate() { at.push((g.rows[r].at, bi, ri as i64)); },
+            }
+        }
+        at.sort_by_key(|x| x.0);
+        let find = |u: i64| { let i = at.partition_point(|x| x.0 <= u); if i == 0 || u >= units.len() as i64 { None } else { Some((at[i - 1].1, at[i - 1].2)) } };
+        let mut first = true;
+        for (a, b, h1, h2, c1, c2, dir, kind, color) in lines {
+            let (Some(from), Some(to)) = (find(a), find(b)) else { continue; };
+            if !first { j.s(","); }
+            first = false;
+            j.s("["); j.int(from.0 as i64);
+            for v in [from.1, to.0 as i64, to.1, h1 as i64, h2 as i64, c1 as i64, c2 as i64, dir as i64, kind as i64] { j.s(","); j.int(v); }
+            j.s(",");
+            if color > 0 && color <= 0xffffff { j.str(&rgb(color)); } else { j.s("null"); }
+            j.s("]");
+        }
+    }
+    j.s("]");
+    true
 }
 
 /// parseBlocks。読めなければ None
@@ -1506,7 +1565,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
 }
 
 /// 【jtdx_json】kind: 1 parseBlocks (a = DocumentText、b = LineMark、c = PageMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、
-/// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts、9 layout_styles (a = TextLayoutStyle)、10 page_styles (a = DocumentViewStyles、b = PageLayoutStyle、c = PageLayoutStyleHeader)。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
+/// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts、9 layout_styles (a = TextLayoutStyle)、10 page_styles (a = DocumentViewStyles、b = PageLayoutStyle、c = PageLayoutStyleHeader)、11 diagonal_lines (a = DocumentText、b = DocumentTextPositionTables)。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const u8, bl: usize, c: *const u8, cl: usize) -> u32 { unsafe {
     let (a, b, c) = (crate::bytes(a, al), crate::bytes(b, bl), crate::bytes(c, cl));
@@ -1524,6 +1583,7 @@ pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const
         8 => { fonts(a, &mut j); true }
         9 => { layout_styles(a, &mut j); true }
         10 => { page_styles(a, b, c, &mut j); true }
+        11 => diagonal_lines(a, b, &mut j),
         _ => false,
     };
     if !ok { return 0; }
