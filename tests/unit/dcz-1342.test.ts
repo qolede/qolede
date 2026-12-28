@@ -3,7 +3,7 @@
 //   見本はここで作る (作者の手元の見本ファイルはリポジトリに入れない)。作り: 先頭の署名・題名、0xFF の並び、
 //   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadEllipse, CadHatch, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadEllipse, CadHatch, CadLine, CadPolyline, CadText, CadWipeout, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 
@@ -532,10 +532,29 @@ describe('DczReader 0.1677', () => {
     expect(doc._dcz?.extraRows).toBe(0);
   });
 
+  test('塗りの透けの段: 記録の 11 バイト目、0 ならレイヤの 11 バイト目。2〜5 は濃さ、6・7 は用紙の色で隠す、ほかは塗らない (版 7・9 は面積で描く)', () => {
+    const sq: [number, number][] = [[0, 0], [50, 0], [50, 50], [0, 50]];
+    const boundary = [...head(0x91, 2 + sq.length, 5, 1, [0, 0], [10, 10]), ...sq.map(p => P(0x91, p[0], p[1]))];
+    const hatch = (level: number) => { const h = head(0x94, 3, 2, 1, [0, 0], [10, 10]); h[0][11] = level; return [...h, u32(u32(u32(bytes(row(), 0, [0x94]), 4, 1), 8, 11), 12, 1)]; };
+    const file = (layerLevel: number) => {
+      const table = layers(['テスト']);
+      table[0][11] = layerLevel;
+      const recs = [...hatch(2), ...hatch(4), ...hatch(1), ...hatch(0), ...hatch(6), ...hatch(255)];
+      // 区分の表は中身が 1 レイヤでも 2 行 (見出しと区分)
+      const cnt = recs.length;
+      return build([...table, u32(u32(row(), 4, 2), 8, cnt), u32(u32(u32(row(), 4, 0), 8, cnt), 12, 1), ...recs, ...groupTable([boundary, line([0, 0], [5, 0])])]);
+    };
+    const fills = (u8: ArrayBuffer) => DczReader.parse(u8).entities().filter((e): e is CadHatch => e instanceof CadHatch).map(h => [h.opaque, h.properties().alpha ?? 1]);
+    expect(fills(file(3))).toEqual([[true, 1], [true, 0.5], [true, 0.75]]);
+    expect(fills(file(1))).toEqual([[true, 1], [true, 0.5]]);
+    expect(DczReader.parse(file(1)).entities().filter(e => e instanceof CadWipeout).length).toBe(1);
+    const v7 = file(1); new Uint8Array(v7).set([0x37, 0x20], 7);   // 「DynaCAD16」→「DynaCAD7」
+    expect(fills(v7).length).toBe(5);
+  });
   test('ハッチング (0x94): 種類 11 は境界 (0x91) を塗り、模様はまとまりの中の線分 (0x98) を描く', () => {
     nextId = 1;
     ParseWarn.reset();
-    const hatch = (a: number, kind: number, b: number) => [...head(0x94, 3, 2, 1, [0, 0], [10, 10]), u32(u32(u32(bytes(row(), 0, [0x94]), 4, a), 8, kind), 12, b)];
+    const hatch = (a: number, kind: number, b: number) => { const h = head(0x94, 3, 2, 1, [0, 0], [10, 10]); h[0][11] = 2; return [...h, u32(u32(u32(bytes(row(), 0, [0x94]), 4, a), 8, kind), 12, b)]; };
     const sq: [number, number][] = [[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]];
     const boundary = [...head(0x91, 2 + sq.length, 5, 1, [0, 0], [10, 10]), ...sq.map(p => P(0x91, p[0], p[1]))];
     boundary[2] = u32(boundary[2], 4, sq.length);
