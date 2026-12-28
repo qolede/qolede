@@ -56,7 +56,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst', 'mpp', 'mpt'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc', 'jfw', 'jvw'] },   // 【変更 0.11921】一太郎 7
-  jhd: { label: '花子の図面', ext: 'jhd', exts: ['jhd'] },   // 【追加 0.11981】
+  jhd: { label: '花子の図面', ext: 'jhd', exts: ['jhd', 'jhdc', 'jhtc'] },   // 【追加 0.11981】
   jsd: { label: '三四郎のブック', ext: 'jsd', exts: ['jsd', 'jst'] },   // 【追加 0.11991】
   jac: { label: '三四郎のワークシート (古い形)', ext: 'jac', exts: ['jac'] },   // 【追加 0.11992】
   'taro-old': { label: '一太郎文書 (Ver.2〜6)', ext: 'jbw', exts: ['jsw', 'jaw', 'jtw', 'jbw', 'juw', 'jxw', 'jtd', 'jtt'] },   // 【追加 0.11921】古い形のまま名前だけ .jtd のものもある
