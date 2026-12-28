@@ -6,7 +6,7 @@
 // (Visio の XML 図面・ワークスペース、Project のデータベース、Access のロック ファイル・ワークグループ情報など) をここに足した
 import { fileExt } from './file-ext';
 
-interface Foreign { exts: string[]; name: string; open: string; }   // 表示しない形式の案内 (拡張子・名前・開くソフト)
+interface Foreign { exts: string[]; name: string; open: string; lead?: string; }   // 表示しない形式の案内 (拡張子・名前・開くソフト。lead は「表示できません」の文を差し替える)
 const FOREIGN: Foreign[] = [
   { exts: ['pst', 'ost'], name: 'Microsoft Outlook のデータファイル', open: 'Microsoft Outlook で開いてください。' },
   { exts: ['one'], name: 'Microsoft OneNote のノート', open: 'Microsoft OneNote で開いてください。' },
@@ -23,8 +23,9 @@ const FOREIGN: Foreign[] = [
   { exts: ['adp', 'ade'], name: 'Microsoft Access のプロジェクト (SQL Server に繋ぐ画面のファイル。データは入っていない)', open: 'データは SQL Server にあります。Access 2010 以前で開いてください。' },
   { exts: ['accdt'], name: 'Microsoft Access のテンプレート', open: 'Microsoft Access で開き、データベース (.accdb) を作ってから開いてください。' },
   // 【追加 0.11921】花子・三四郎 (仕様も読める OSS も見つからないので、名前と開き方だけ) と、古い一太郎の付属のファイル
-  // 【変更 0.11981】花子は .jhd (花子 9 以降) を表示するようになったので、残りは圧縮した .jhdc と、花子 8 までの古い形
-  { exts: ['jhdc', 'jbh', 'jah', 'jsh', 'drh', 'dra'], name: 'ジャストシステムの「花子」の図面 (圧縮した形か、古い版の形)', open: '花子で開いてください。花子で .jhd か PDF で保存し直したものなら、このビューワでも表示できます。' },
+  // 【変更 0.11981】花子は .jhd (花子 9 以降) と圧縮した .jhdc・.jhtc を表示するので、残りは花子 8 までの古い形。.jsh・.dra は表示できない版と出すだけ (作者の決定)
+  { exts: ['jsh', 'dra'], name: 'ジャストシステムの「花子」の図面 (古い版の形)', lead: 'この版は表示できません。', open: '' },
+  { exts: ['jbh', 'jah', 'drh'], name: 'ジャストシステムの「花子」の図面 (古い版の形)', open: '花子で開いてください。花子で .jhd か PDF で保存し直したものなら、このビューワでも表示できます。' },
   // 【変更 0.11991】三四郎は .jsd・.jst (三四郎 8 以降) を表示するようになった。【変更 0.11992】古い .jac も。残りは圧縮した .jsdc だけ
   { exts: ['jsdc'], name: 'ジャストシステムの表計算「三四郎」のブック (圧縮した形)', open: '三四郎で開いてください。三四郎で .jsd か Excel の形式 (.xls・.xlsx) で保存し直したものなら、このビューワでも表示できます。' },
   { exts: ['atr', 'ctl'], name: '古い一太郎 (Ver.2・3) の文書に付くファイル (文字の飾りや用紙の設定の記録。本文は入っていない)', open: '本文は同じ名前の .jxw にあります。そちらを開いてください (.ctl と .atr が同じフォルダーにあれば、用紙の設定と、罫線・下線の種類に使います)。' },
@@ -35,5 +36,5 @@ for (const f of FOREIGN) for (const e of f.exts) BY_EXT.set(e, f);
 /* 名前から分かる形式なら、案内の文 (形式の名前と開けるソフト)。分からなければ null */
 export function foreignFormatMessage(fileName: string): string | null {
   const f = fileName.includes('.') ? BY_EXT.get(fileExt(fileName)) : undefined;
-  return f ? '「' + fileName + '」は ' + f.name + ' です。Qolédé では表示できません。' + f.open : null;
+  return f ? '「' + fileName + '」は ' + f.name + ' です。' + (f.lead ?? 'Qolédé では表示できません。') + f.open : null;
 }
