@@ -2,7 +2,7 @@ import { fontStack } from './prelude';
 import { JtdAdvance } from './jtd-advance';   // 【追加 0.12111】
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import type { JtdxLine, JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -19,6 +19,8 @@ export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; }   // 【追加 0.12211】style: 用紙のスタイルの番号
 /* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
+/* 【追加 0.12801】2 点を結ぶ線の端になる行。_jtdEnds: 本文の段落・表の行に付ける [線の番号, 0 始点・1 終点] */
+type JtdEnds = { _jtdEnds?: [number, number][] };
 interface JtdCellEl extends HTMLTableCellElement { _jtdCell?: JtdxCell; }   // 【追加 0.1026】縦の結合に使う
 // A4 縦 (96dpi で 794 × 1123 px、上下 25mm・左右 20mm の余白) の用紙に段落と表を流し込む。
 // 用紙からはみ出した段落・表の行は次の用紙へ送る (1 段落が 1 枚より長いときは、その用紙が縦に伸びる)。
@@ -531,11 +533,21 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       prev = w ? '' : t.slice(-1); last = w;
     }
   };
+  // 【追加 0.12801】2 点を結ぶ線の端の段落・行に印を付ける (段落を分けたり表を分けたりしても、物を写すので印は残る)
+  const ends = (o: object | undefined, el: HTMLElement) => { const e = (o as JtdEnds | undefined)?._jtdEnds; if (e) { el.classList.add('jtd-lined'); (el as HTMLElement & JtdEnds)._jtdEnds = e; } };
+  (fm?.lines || []).forEach((ln, i) => {
+    for (const side of [0, 1]) {
+      const b = fm!.blocks[ln[side * 2] as number], ri = ln[side * 2 + 1] as number;
+      const o = (ri < 0 ? b : b?.type === 'table' ? b.rows[ri] : undefined) as (object & JtdEnds) | undefined;
+      if (o) (o._jtdEnds ||= []).push([i, side]);
+    }
+  });
   const ours = new WeakSet<JtdxPara>();   // 【追加 0.12421】Qolédé が一太郎の決まりで折り返した段落と行 (ブラウザには折り返させない)
   const cols = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅を数える (半角 1・全角 2)
   // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const fParaEl = (p: JtdxPara, full = false) => {   // full: 幅いっぱいに広げる (次の行へ続くセルの行)
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
+    ends(p, el);
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
     else if (p.align === 'distribute') el.classList.add('jtd-dist');   // 【追加 0.1021】均等割付 (行ヘッダの 0x24 = 3)
     else if (wrapLines.has(p) ? ps?.justify !== 0 : full) { el.style.textAlign = 'justify'; el.style.textAlignLast = 'justify'; }   // 【追加 0.6901】折り返した行は両端揃え。【変更 0.12141】表のセルの、次の行へ続く行も
@@ -838,6 +850,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const rows = t.rows.map((r, ri) => {
       const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       if (r.page) turns.set(tr, r.page);
+      ends(r, tr);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rowPt = fm?.oldFigs ? 0 : Math.max(runsPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))), r.brPt || boxPt || ps?.fontPt || 0, ...r.cells.flatMap(c => c.paragraphs.map(pp => (pp.runs.length ? markPt(pp) : pp.brPt || pp.look?.sizePt || boxPt || ps?.fontPt || 0))));   // 【追加 0.12201】行のいちばん大きい字 (字が無ければ行の終わりの印の大きさ)
       const rh = feedMm(r.feed, rowPt);
@@ -1359,7 +1372,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (const pg of pages) {
       useStyle(pg.style);
       const els = pg.el.querySelectorAll<JtdRuledEl>('.jtd-ruled');
-      if (!els.length) continue;
+      const lined = vert ? [] : [...pg.el.querySelectorAll<HTMLElement & JtdEnds>('.jtd-lined')];
+      if (!els.length && !lined.length) continue;
       const W = pg.el.offsetWidth, H = pg.el.offsetHeight;
       const svg = document.createElementNS(SVGNS, 'svg');
       svg.setAttribute('class', 'jtd-rules');
@@ -1417,6 +1431,27 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         }
         for (const [a, b, k, c] of L.below) add2(x(a), bottom, x(b), bottom, k, c);
         for (const [a, b, k, c] of L.middle) add2(x(a), mid, x(b), mid, k, c);
+      }
+      // 【追加 0.12801】2 点を結ぶ線 (表の斜線など。横書きだけ)。両端が同じ用紙にあるものを引く
+      const found = new Map<number, [number, number, number][]>();   // 線の番号 → 端ごとの [左端, 行の上端, 行の中央]
+      for (const el of lined) {
+        let top = 0;
+        for (let e: HTMLElement = el; e && e !== pg.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
+        if (el.nodeName === 'P') top -= parseFloat(getComputedStyle(el).top) || 0;
+        const lh = el.nodeName === 'P' ? Math.min(el.offsetHeight, parseFloat(getComputedStyle(el).lineHeight) || el.offsetHeight) : el.offsetHeight;
+        for (const [i, side] of el._jtdEnds || []) {
+          const pair = found.get(i) || [];
+          if (!pair[side]) pair[side] = [leftOf(el, pg.el), top, top + lh / 2];
+          found.set(i, pair);
+        }
+      }
+      const unit = (boxTable ? boxTable.cell : cellPx) / 4;
+      for (const [i, pair] of found) {
+        const ln = fm?.lines?.[i], a = pair[0], b = pair[1];
+        if (!ln || !a || !b) continue;
+        const [, , , , h1, h2, c1, c2, dir, k, color] = ln;
+        const x1 = a[0] + Math.min(c1, c2) * unit, x2 = a[0] + Math.max(c1, c2) * unit, y1 = h1 === 2 ? a[1] : a[2], y2 = h2 === 2 ? b[1] : b[2];
+        if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
       }
       if (svg.firstChild) pg.el.appendChild(svg);
     }

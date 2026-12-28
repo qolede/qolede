@@ -94,6 +94,13 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   if (g.sgs) out.pageSegs = g.sgs;
   return out;
 }
+/* 【追加 0.12801】2 点を結ぶ線 1 本: [始点のブロック, 行 (段落は -1), 終点のブロック, 行, 始点の高さ, 終点の高さ, 始点の横, 終点の横, 向き, 線の種類, 色]。
+ *  高さは 1 = 行の中央・2 = 行の上端。横は罫線の格子の単位。向きは 0・2 が左上から右下、1・3 が左下から右上 */
+export type JtdxLine = [number, number, number, number, number, number, number, number, number, number, string | null];
+/* /DocumentText と /DocumentTextPositionTables → 2 点を結ぶ線の一覧 */
+function lines(dt: Uint8Array, tables: Uint8Array): JtdxLine[] {
+  return (jtdxJson(11, dt, tables) as JtdxLine[] | null) ?? [];
+}
 // Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めないときは元のバイト列を返す
 const normalize = jtdxNormalize;
 /* /DocumentText (と /LineMark・/PageMark) → ブロック列。ブロック格納庫として読めなければ null */
@@ -155,4 +162,4 @@ function formattedOf(f: Record<string, unknown> & { blocks: Graph }, bg: Uint8Ar
   if (x.footnotes) x.footnotes = x.footnotes.map(([marker, g]: [string, Graph]) => ({ marker, blocks: blocksOf(g) }));
   return x;
 }
-export const JtdX = { normalize, parseBlocks, pageSetup, pageStyles, fonts, styles, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+export const JtdX = { lines, normalize, parseBlocks, pageSetup, pageStyles, fonts, styles, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
