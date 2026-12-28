@@ -9,7 +9,7 @@ import { decodePackBytes } from '../../tools/pack-codec.mjs';
 
 // 【追加 0.13191】時刻の書式の m は、前の日時の記号が h か後の記号が s なら分 (間の字は数えない)
 
-async function libFormat(): Promise<(v: number, c: string) => string> {
+async function libFormat(): Promise<((v: number, c: string) => string) & { id(v: number, n: number): string }> {
   const u = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
   const hl = u.readUInt32LE(0);
   const head = JSON.parse(u.subarray(4, 4 + hl).toString()) as Record<string, { t: string; o: number; n: number }>;
@@ -20,7 +20,7 @@ async function libFormat(): Promise<(v: number, c: string) => string> {
     fs.writeFileSync(path.join(dir, path.basename(name)), src.replace(/@@QD:([^@]*)@@/g, './$1'));
   }
   const mod = await import(/* @vite-ignore */ pathToFileURL(path.join(dir, TIME_FORMAT.part)).href);
-  return (v, c) => mod.g(v, c, false, 'ja-JP');   // 部品の書式の関数 (値, 書式記号)
+  return Object.assign((v: number, c: string) => mod.g(v, c, false, 'ja-JP') as string, { id: (v: number, n: number) => mod.s(n, v, false, 'ja-JP') as string });   // 部品の書式の関数 (値, 書式記号) と内蔵の番号 14・22
 }
 
 const CASES: [string, string][] = [
@@ -68,4 +68,15 @@ test('1900/1/0 と月名', async () => {
     expect([v, c, f(v, c)]).toEqual([v, c, want]);
     expect([v, c, NumFmt.format(v, c).text]).toEqual([v, c, want]);
   }
+});
+
+// 【追加 0.13251】地域の指定の無い曜日は英語。和暦・長い日付・内蔵の番号 14・22 の 1900/1/0
+test('曜日と 1900/1/0 の残り', async () => {
+  const f = await libFormat();
+  expect([f(45000, 'ddd'), f(45000, 'dddd')]).toEqual(['Wed', 'Wednesday']);
+  expect([f(45000, 'aaa'), f(45000, 'aaaa')]).toEqual(['水', '水曜日']);
+  expect(f(0.5, '[$-411]ggge"年"m"月"d"日"')).toBe('明治33年1月0日');
+  expect(f(1, '[$-411]ggge"年"m"月"d"日"')).toBe('明治33年1月1日');
+  expect(f(0.5, '[$-F800]dddd, mmmm dd, yyyy')).toBe('1900年1月0日土曜日');
+  expect([f.id(0.5, 14), f.id(0.5, 22), f.id(1, 14), f.id(45000, 14)]).toEqual(['1900/1/0', '1900/1/0 12:00', '1900/1/1', '2023/3/15']);
 });
