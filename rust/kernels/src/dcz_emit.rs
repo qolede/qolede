@@ -80,7 +80,7 @@ fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } 
 fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }   // 座標として使える大きさの有限の数か
 
 struct Em<'a> {   // 記録を図形の並びにする作業の状態 (本体・節の位置・読んだ表・出力・文字・残りの手間)
-    host: f64,   // 【追加 0.13201】描いている部品を置いた側のレイヤの番号 (置いていないときは NaN)
+    host: f64,   // 【追加 0.13221】描いている部品を置いた側のレイヤの番号 (置いていないときは NaN)
     d: &'a [u8], n: usize, sec: &'a [i32], st: &'a State,
     out: Vec<f64>, strs: Vec<String>, budget: i64,
 }
@@ -149,7 +149,7 @@ impl Em<'_> {
         let a = self.attr_row(h0);
         let ly = self.sec.get(a).map_or(f64::NAN, |&v| v as f64);
         let mut pen = self.b(a, 8).map_or(f64::NAN, |v| v as f64);
-        // 【追加 0.13201】記号の定義の記録 (0x81・0x88・0x8a、12 バイト目 0xFF、ペン 0 でない) は、置いた側のレイヤのペンで描く。
+        // 【追加 0.13221】記号の定義の記録 (0x81・0x88・0x8a、12 バイト目 0xFF、ペン 0 でない) は、置いた側のレイヤのペンで描く。
         //   ペンの欄に −(置いた側のレイヤの番号) を入れて JS に知らせる
         if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
         let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);

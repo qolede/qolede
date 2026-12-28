@@ -1232,7 +1232,7 @@ function arrowHead(tip: Point2D, ux: number, uy: number, len: number, half: numb
 }
 
 /** 記録を図形にする (emit) と部品の配置を描く (drawInsert)。図形は ents・under に入れる。left は残りの図形の数 */
-/* 【追加 0.13201】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
+/* 【追加 0.13221】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
    用紙の色が分からない図面は今までどおり透けさせる。print は印刷で使う混ぜる前の色 */
 function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, background: string, level: number): { fp: EntityProperties; print?: string } {
   let color = pr.color, print: string | undefined;
@@ -1277,7 +1277,7 @@ function dczEmitter(c: {
     if (!code) {
       const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
       try { code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1; }
-      catch { code = -1; }   // 【変更 0.13201】レイヤの表の行がファイルの外なら段は分からないだけ (Rust の fill_level と同じ。図形は落とさない)
+      catch { code = -1; }   // 【変更 0.13221】レイヤの表の行がファイルの外なら段は分からないだけ (Rust の fill_level と同じ。図形は落とさない)
     }
     return code;
   };
@@ -1291,11 +1291,11 @@ function dczEmitter(c: {
   let floor = 0;
   const pushFill = (e: CadEntity) => { if (--budget >= 0) fills.push({ at: floor, e }); };
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
-  let placedOn = 0;   // 【追加 0.13201】描いている部品を置いた側のレイヤの番号
+  let placedOn = 0;   // 【追加 0.13221】描いている部品を置いた側のレイヤの番号
   /** 1 つの記録を図形にする。描かない種類は false */
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
     const id = 'R' + h0;
-    const own = xf && [0x81, 0x88, 0x8a].includes(t) && B(h0, 12) === 0xff && B(attrRow(h0), 8) > 0 && placedOn >= 1 && placedOn <= 4096;   // 【追加 0.13201】
+    const own = xf && [0x81, 0x88, 0x8a].includes(t) && B(h0, 12) === 0xff && B(attrRow(h0), 8) > 0 && placedOn >= 1 && placedOn <= 4096;   // 【追加 0.13221】
     const pr = props(h0, id, own ? placedOn : 0);
     if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
     // 【追加 DCZ-S】面の段 (rust/kernels の dcz_emit の FACE と dcz.ts の addFace と同じ)

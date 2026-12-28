@@ -268,7 +268,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     const h = new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
     if (e.opaque) h.opaque = true;   // 【追加 0.605】
     if (e.printTint !== undefined) h.printTint = e.printTint;   // 【追加 0.13051】印刷の薄い塗り (作り直すときに落ちて、黒く刷っていた)
-    if (e.printColor !== undefined) h.printColor = e.printColor;   // 【追加 0.13201】印刷だけで使う元の色
+    if (e.printColor !== undefined) h.printColor = e.printColor;   // 【追加 0.13221】印刷だけで使う元の色
     if (e.style) h.style = e.style;   // 【追加 0.706】
     if (Array.isArray(e.patLines)) h.patLines = e.patLines;
     if (e.patPaper) h.patPaper = true;   // 【追加 0.974】

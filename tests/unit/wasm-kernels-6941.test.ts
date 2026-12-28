@@ -21,7 +21,7 @@ import * as RefPaper from './ref/dcz-paper-ts';
 import * as RefThumb from './ref/dcz-thumb-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
-// 【変更 0.13201】乱数は種だけで決まるようにした (Math.random を使わない)。試験ごとに種から始め直し、不合格の文に種を出す
+// 【変更 0.13221】乱数は種だけで決まるようにした (Math.random を使わない)。試験ごとに種から始め直し、不合格の文に種を出す
 const SEED = Number(process.env.KERNELS_SEED || 6611) >>> 0;
 let seed = SEED;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };

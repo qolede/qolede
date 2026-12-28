@@ -571,7 +571,7 @@ function mergeFills(ents: CadEntity[], fills: { at: number; e: CadEntity }[]): C
   return out;
 }
 const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
-/* 【追加 0.13201】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
+/* 【追加 0.13221】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
    用紙の色が分からない図面は今までどおり透けさせる。print は印刷で使う混ぜる前の色 */
 function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, background: string, level: number): { fp: EntityProperties; print?: string } {
   let color = pr.color, print: string | undefined;

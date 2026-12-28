@@ -1203,7 +1203,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare ang: number;
   declare scl: number;
   declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
-  declare printColor?: string;   // 【追加 0.13201】DynaCAD の用紙の色と混ぜた塗りの、混ぜる前の色 (印刷で使う)
+  declare printColor?: string;   // 【追加 0.13221】DynaCAD の用紙の色と混ぜた塗りの、混ぜる前の色 (印刷で使う)
   declare printTint?: number;   // 【追加 0.13051】DynaCAD の面と大きな塗り。印刷では透ける薄い塗りにする (値は塗りの段の濃さ)
   declare style?: number;   // 【追加 0.706】DXF の HATCH の 75 (0 = 1 つおき、1 = いちばん外側だけ、2 = 内側も全部)
   declare patLines?: HatchPatLine[];   // 【追加 0.706】模様の線の組 (DXF の 78 の後の 53・43・44・45・46・79・49)
