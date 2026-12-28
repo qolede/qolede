@@ -66,7 +66,7 @@ export const StatusBar = {
     ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
     jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',
     jfw: '一太郎 7', jvw: '一太郎 7 テンプレート', jxw: '一太郎 Ver.2・3', jsw: '一太郎 Ver.4', jaw: '一太郎 Ver.5', jtw: '一太郎 Ver.5 テンプレート', jbw: '一太郎 Ver.6', juw: '一太郎 Ver.6 テンプレート',   // 【追加 0.11921】
-    jhd: '花子', jhdc: '花子 (圧縮)', jhtc: '花子ひな形 (圧縮)',   // 【追加 0.11981】
+    jhd: '花子', jhdc: '花子 (圧縮)', jhtc: '花子ひな形 (圧縮)', jbh: '花子', jah: '花子',   // 【追加 0.11981】
     jsd: '三四郎',   // 【追加 0.11991】
     jac: '三四郎',   // 【追加 0.11992】
     wk1: 'Lotus 1-2-3', wks: 'Lotus 1-2-3', wj2: 'Lotus 1-2-3 (日本語版)', wk3: 'Lotus 1-2-3', wj3: 'Lotus 1-2-3 (日本語版)', wk4: 'Lotus 1-2-3', wj4: 'Lotus 1-2-3 (日本語版)', '123': 'Lotus 1-2-3',   // 【追加 0.11921】

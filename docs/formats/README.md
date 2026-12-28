@@ -13,6 +13,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 |---|---|---|
 | [ichitaro-jtd.md](ichitaro-jtd.md) | 一太郎 (.jtd・.jtt・.jtdc・.jttc、古い .jfw・.jbw・.jaw・.jsw・.jxw) | 無し |
 | [hanako-jhd.md](hanako-jhd.md) | 花子 9 以降の図面 (.jhd) | 無し |
+| [hanako-old.md](hanako-old.md) | 花子の古い図面 (.jbh・.jah) | 無し |
 | [sanshiro-jsd.md](sanshiro-jsd.md) | 三四郎 8 以降のブック (.jsd・.jst) | 無し |
 | [sanshiro-jac.md](sanshiro-jac.md) | 古い三四郎のワークシート (.jac) | セルの見出しだけ libwps (Multiplan) |
 | [lotus-123.md](lotus-123.md) | Lotus 1-2-3 のワークシート (.wks・.wk1・.wj2・.wk3・.wj3・.wk4・.123) | 英語版の記録の並びは libwps、日本語版の所は無し |

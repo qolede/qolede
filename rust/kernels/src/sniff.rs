@@ -99,6 +99,7 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
     }
     if has(b, 0, &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) { return k(if matches!(ext, "jtd" | "jtt" | "jfw" | "jvw") { "jtd" } else if matches!(ext, "jhd" | "jhdc" | "jhtc") { "jhd" } else if matches!(ext, "jsd" | "jst") { "jsd" } else if exts & 16 != 0 { "ole-office" } else { "ole" }); }
     if has(b, 0, b"DOC\0") && has(b, 128, b"JXW.JEX") { return k("taro-old"); }   // 一太郎 Ver.4〜6
+    if has(b, 0, b"DOC\0") && has(b, 128, b"HANA.JEX") { return k("hanako-old"); }   // 花子 8 までの図面
     if crate::jac::kind(b) != 0 { return k("jac"); }   // 【追加 0.11992】古い三四郎
     if crate::lotus::release(b) != 0 { return k("lotus"); }
     if has(b, 0, b"ISO-10303-21") { return k(step_kind(b, ext)); }

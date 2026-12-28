@@ -174,13 +174,24 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
   if (r.cut) notes.push('図形が多いか、ファイルが途中で終わっているため、一部しか表示していません。');
   const lost = cfb.short?.() || [];
   if (lost.length) notes.push('ファイルが途中で切れているため、一部しか表示していません。');
+  const pictures = new Map<number, string | null>();
+  let used = 0;   // 絵にした物の大きさの合計
+  return pagesDoc(r, 'jhd', props, notes, destroy, n => {
+    if (!pictures.has(n)) {
+      used += (cfb.at('EmbedItems', 'Embedding ' + n, 'Contents')?.length || 0) + (cfb.at('EmbedItems', 'Embedding ' + n, '\u0003EmbeddedPress')?.length || 0);
+      pictures.set(n, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, n, urls));
+    }
+    return pictures.get(n) ?? null;
+  });
+}
+
+/* 読んだ図面を、頁を縦に並べる文書の表示にする。picture: 貼り付けた物の番号から絵の URL */
+function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], destroy: () => void, picture: (n: number) => string | null) {
   return {
-    kind: 'word' as const, format: 'jhd', info: { ...props, application: props.application || '花子' }, pages: r.pages.length, note: notes.join(' ') || undefined, hidden: r.hid, destroy,
+    kind: 'word' as const, format, info: { ...props, application: props.application || '花子' }, pages: r.pages.length, note: notes.join(' ') || undefined, hidden: r.hid, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // 頁を描く
       const out: { el: HTMLElement }[] = [];
       const mm = 96 / 25.4, w = Math.round(r.w * mm), h = Math.round(r.h * mm);
-      const pictures = new Map<number, string | null>();
-      let used = 0;   // 絵にした物の大きさの合計
       for (const [i, items] of r.pages.entries()) {
         if (o?.stale?.()) break;
         const pg = htmlEl('section', 'ofd-page');
@@ -188,13 +199,7 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
         pg.setAttribute('aria-label', 'ページ ' + (i + 1));
         const svg = svgEl('svg', { width: w, height: h, viewBox: [r.x, r.y, r.w * 40, r.h * 40].join(' ') });
         svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
-        drawItems(svg, items, r.fonts, n => {
-          if (!pictures.has(n)) {
-            used += (cfb.at('EmbedItems', 'Embedding ' + n, 'Contents')?.length || 0) + (cfb.at('EmbedItems', 'Embedding ' + n, '\u0003EmbeddedPress')?.length || 0);
-            pictures.set(n, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, n, urls));
-          }
-          return pictures.get(n) ?? null;
-        });
+        drawItems(svg, items, r.fonts, picture);
         pg.appendChild(svg);
         host.appendChild(pg);
         out.push({ el: pg });
@@ -204,4 +209,19 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
       return out;
     }
   };
+}
+
+/* 花子 8 までの図面か (「DOC\0」で始まり、+0x80 が HANA.JEX) */
+export const isOldHanako = (b: Uint8Array) => b.length > 0x100 && b[0] === 0x44 && b[1] === 0x4F && b[2] === 0x43 && b[3] === 0 && String.fromCharCode(...b.subarray(0x80, 0x88)) === 'HANA.JEX';
+/* 花子 8 までの図面を読む。版 2 (.jah)・版 3 (.jbh) でなければ null (試験も使う) */
+export function readOldHanako(bytes: Uint8Array): RawJhd | null {
+  const lim = new Uint32Array([JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const r = withKernels((k, put) => { const n = put(new Uint8Array(lim.buffer)), d = put(bytes); return k.hanako_old(n.ptr, d.ptr, d.len) === 0 ? takeResult(k) : null; });
+  return r && JSON.parse(new TextDecoder().decode(r)) as RawJhd;
+}
+/* 花子 8 までの図面を、文書と同じ表示の物にする */
+export function openOldHanako(bytes: Uint8Array, destroy: () => void) {
+  const r = readOldHanako(bytes);
+  if (!r) throw new OfficeError('古い花子の図面です。この版は表示できません。');
+  return pagesDoc(r, 'hanako-old', {}, r.cut ? ['図形が多いか、ファイルが途中で終わっているため、一部しか表示していません。'] : [], destroy, () => null);
 }
