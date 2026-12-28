@@ -293,6 +293,7 @@ export const DczReader = {
     /* 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {   // ペンの番号の色
+      if (!pen) return CadColor.byIndex(7);   // 【追加 0.12941】レイヤのペン 0 は既定の色 (白地で黒)。0.12931 まではペン 1 の色にしていた
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);

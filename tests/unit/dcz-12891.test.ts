@@ -104,6 +104,14 @@ describe('レイヤの一覧 (0.12891)', () => {
   });
 });
 
+// 【追加 0.12941】
+test('ペン 0 のレイヤは、ペン 1 の色でなく既定の色にする', () => {
+  nextId = 1;
+  const doc = DczReader.parse(build([bytes(u32(row(), 4, 3), 8, [0, 0, 1, 1, 1]), bytes(u32(row(), 4, 2), 8, sj('A')), row(), ...line([0, 0], [100, 0], 0, 1)])) as any;
+  const layer = Object.values(doc._layers).find((l: any) => l.name === '1 A') as any;
+  expect(layer.color.aciIndex).toBe(7);
+});
+
 test('本文を持たない引出線は、線だけを描く', () => {
   nextId = 1;
   ParseWarn.reset();
