@@ -288,16 +288,20 @@ export const DczReader = {
     //   (0.10871 までの readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames をそのまま写した)
     // 【変更 0.10942】記録を図形にする所 (0.10941 までの dczEmitter と記録の繰り返し) は rust/kernels の dcz_emit (dcz_emit.rs)。
     //   ここは返った手順のとおりに物を作るだけ (dczBuild)
-    const tab = K.tables(head.version === '7', DczReader.isPartFile(u8));
-    const { layerNames, layerPens, layerLts, layerShown, defs, subViews, groupsDrawn, imgNames } = tab.layout;
+    const tab = K.tables(head.version, DczReader.isPartFile(u8));
+    const { layerNames, layerPens, layerLts, layerShown, defs, subViews, groupsDrawn, imgNames, front, layerUnused } = tab.layout;
     /* 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
+    // 【追加 DCZ-V】描く順・色・画像の描き方を Viewer に合わせるのは版 9 以降 (版 7 の見え方は変えない)
+    const v7 = head.version === '7';
     const color = (pen: number) => {   // ペンの番号の色
       if (!pen) return CadColor.byIndex(7);   // 【追加 0.12941】レイヤのペン 0 は既定の色 (白地で黒)。0.12931 まではペン 1 の色にしていた
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
-      return new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      if (!v7) out.asIs = true;   // 【追加 DCZ-V】Viewer は表の色のまま出し、白い地でも暗くしない
+      return out;
     };
     const layers: Record<string, CadLayer> = {};
     const NO_LAYER = '(レイヤ無し)';
@@ -309,7 +313,8 @@ export const DczReader = {
       }
       return name;
     };
-    layerNames.forEach((_, i) => layerOf(i + 1));
+    // 【追加 DCZ-V】使っていない空きの件 (14 バイト目の 0x01) は一覧に出さない (図形が指していれば、そのときに出る)
+    layerNames.forEach((_, i) => { if (head.version === '7' || !layerUnused[i]) layerOf(i + 1); });
     const { secRows } = tab;
 
     // ---- 図形を並べる ----
@@ -324,13 +329,15 @@ export const DczReader = {
     const rasters: SxfRaster[] = [];
 
     const { ents, under } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
-    const all = under.length ? under.concat(ents) : ents;
+    const inOrder = under.length ? under.concat(ents) : ents;
+    const all = front ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
     if (!all.length && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
+    if (!v7) doc._drawOrder = true;   // 【追加 DCZ-V】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -394,15 +401,15 @@ function u32View(k: KernelsExports, _call: number): Uint32Array {
 }
 /* 【追加 0.10941】dcz_layout の結果: レイヤ・部品・まとまりの辿り・画像の名前 */
 interface DczLayout {
-  layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[];
+  layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[]; layerUnused: boolean[]; front: [number, number] | null;
   defs: Def[]; byNo: number[] | null; subViews: number; groupsDrawn: number;
   reached: Set<number>; owner: Map<number, number>; members: Map<number, DczRec[]>; imgNames: Map<number, string>;
 }
 /* dcz_tables の後に dcz_layout を呼び、記録に印 (部品の中身・部分図・部品の中のまとまりへの参照) を付けて結果を物にする */
-function layoutResult(k: KernelsExports, recs: DczRec[], v7: boolean, partFile: boolean): DczLayout {
-  if (k.dcz_layout(v7 ? 1 : 0, partFile ? 1 : 0, DCZ_LAYERS) === 1) { takeResult(k); throw new RangeError('Offset is outside the bounds of the DataView'); }
+function layoutResult(k: KernelsExports, recs: DczRec[], version: string, partFile: boolean): DczLayout {
+  if (k.dcz_layout(version === '7' ? 1 : 0, partFile ? 1 : 0, DCZ_LAYERS, version === '21' ? 1 : 0) === 1) { takeResult(k); throw new RangeError('Offset is outside the bounds of the DataView'); }
   const j = JSON.parse(new TextDecoder().decode(takeResult(k))) as {
-    layers: [string, number, number, number][]; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
+    layers: [string, number, number, number, number][]; front: [number, number] | null; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
     sub: number; drawn: number; reached: number[]; owner: [number, number][]; members: [number, number[]][]; img: [number, string][];
   };
   j.flags.forEach((f, i) => {
@@ -414,7 +421,7 @@ function layoutResult(k: KernelsExports, recs: DczRec[], v7: boolean, partFile: 
   const imgNames = new Map<number, string>();
   for (const [no, name] of j.img) imgNames.set(no, name);
   return {
-    layerNames: j.layers.map(l => l[0]), layerPens: j.layers.map(l => l[1]), layerLts: j.layers.map(l => l[2]), layerShown: j.layers.map(l => l[3] === 1),
+    layerNames: j.layers.map(l => l[0]), layerPens: j.layers.map(l => l[1]), layerLts: j.layers.map(l => l[2]), layerShown: j.layers.map(l => l[3] === 1), layerUnused: j.layers.map(l => l[4] === 1), front: j.front,
     defs: j.defs.map(([x, y, es]) => ({ base: new Point2D(x, y), ents: es.map(([t, rows, n, via]) => (via ? { t, rows, n, viaInsert: true } : { t, rows, n })) })),
     byNo: j.byNo, subViews: j.sub, groupsDrawn: j.drawn,
     reached: new Set(j.reached), owner: new Map(j.owner), members: new Map(j.members.map(([g, is]) => [g, is.map(i => recs[i])])), imgNames,
@@ -429,7 +436,7 @@ export function dczLayout(data: Uint8Array, version: string, partFile = false): 
   const o = 8 + r[4] + r[5], nr = r[6];
   const recs: DczRec[] = [];
   for (let i = 0; i < nr; i++) { const tf = r[o + 3 * i]; recs.push({ t: tf & 0xff, r: r[o + 3 * i + 1], n: r[o + 3 * i + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }); }
-  return { recs, layout: layoutResult(k, recs, version === '7', partFile) };
+  return { recs, layout: layoutResult(k, recs, version, partFile) };
 }
 function repairResult(k: KernelsExports, call: number) {   // 部品の答え (数の並び) を、直した数・捨てた数・行に分ける
   const r = u32Result(k, call);
@@ -517,7 +524,7 @@ class DczBody {
     return { truncated: end + 4 <= n && bytes / ROW >= maxRows, end, bytes };
   }
   /* 表を読み (dcz_tables)、本体とレイヤの区分を写さずに見る。この後は部品を呼ばない (メモリーが広がると見る所が外れる) */
-  tables(v7: boolean, partFile: boolean): { nRows: number; secRows: number; grp: DczGroups | null; recs: DczRec[]; extraRows: number; layout: DczLayout; ops: Float64Array; strs: string[] } {
+  tables(version: string, partFile: boolean): { nRows: number; secRows: number; grp: DczGroups | null; recs: DczRec[]; extraRows: number; layout: DczLayout; ops: Float64Array; strs: string[] } {
     const { k } = this;
     const r = u32View(k, k.dcz_tables(DCZ_LAYERS, DCZ_RECORD_ROWS));
     const [secRows, gq, gb, gt, ns, np, nr, extraRows] = r;
@@ -527,7 +534,7 @@ class DczBody {
     const recs: DczRec[] = new Array(nr);
     for (let i = 0; i < nr; i++, o += 3) { const tf = r[o]; recs[i] = { t: tf & 0xff, r: r[o + 1], n: r[o + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }; }
     const grp = gq === 0xffffffff ? null : { q: gq, base: gb, tot: gt, starts };
-    const layout = layoutResult(k, recs, v7, partFile);
+    const layout = layoutResult(k, recs, version, partFile);
     // 【追加 0.10942】記録を図形にする手順 (dcz_emit)。字の表は RESULT、手順は f64 の置き場
     k.dcz_emit(CAD_EXPAND_DOC_ENTITIES);
     const strs = JSON.parse(new TextDecoder().decode(takeResult(k))) as string[];
@@ -545,6 +552,15 @@ interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 /* 【追加 0.10942】dcz_emit の数えの種類 (dcz_emit.rs の C と同じ順) */
 const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
+const DCZ_FILL_LEVELS = new Map([[2, 1], [4, 0.5], [5, 0.25]]);
+/* 【追加 DCZ-V】行の範囲 front の図形を最後に (上に) 描く */
+function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
+  const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return r >= from && r < to; };
+  return ents.filter(e => !front(e)).concat(ents.filter(front));
+}
+/* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【DCZ-V】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
+function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Array | undefined { return images[idx - 1]; }
+
 /* 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
  *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
 function dczBuild(ops: Float64Array, strs: string[], c: {
@@ -554,6 +570,8 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
   const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
+  const paper = meta.version !== '7';   // 【追加 DCZ-V】
+  const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は今までどおり一番下に描く
   const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);   // 並びの i 番目からの点
   const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {   // 頂点の並びを作る (share 番は same の点を使う)
     const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
@@ -584,13 +602,13 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       case 7: {   // RASTER。【追加 0.1361】描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
         // 【追加 0.1362】0x96 = 貼り付けた OLE の物 (Excel の表など) の枠。番号は OLE の物の番号で、見た目の WMF を描く
         const t = ops[i + 2], idx = ops[i + 3];
-        const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : imgData[idx - 1];
+        const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : dczImageFor(imgData, idx);
         pr.lineTypeName = '';
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
-        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false });
-        if (ops[i + 1] === 1) ents.push(new CadPolyline(vertices(i + 4, 4), true, pr));
+        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
+        if (ops[i + 1] === 1) (paper && t === 0x96 ? pasted : ents).push(new CadPolyline(vertices(i + 4, 4), true, pr));
         meta.images++;
         i += 12; break;
       }
@@ -609,7 +627,10 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         if (ops[i + 1] === 1) {
           // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は薄く、文字・線の下に (DynaCAD も下に塗る)
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
-          h.opaque = ops[o] === 1;
+          // 【追加 DCZ-V】透けの段 (版 9 以降): 2 = 不透明、4 = 50 %、5 = 25 %。記録の順に描く。ほか (0 など) は分かっていないので面積で決める
+          const level = paper ? DCZ_FILL_LEVELS.get(ops[o + 1]) : undefined;
+          if (level !== undefined && level < 1) pr.alpha = level;
+          h.opaque = level !== undefined || ops[o] === 1;
           (h.opaque ? ents : under).push(h);
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
         i = o + 2; break;
@@ -623,5 +644,5 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       default: throw new Error('dcz_emit の手順が読めない (' + ops[i] + ')');
     }
   }
-  return { ents, under };
+  return { ents, under: pasted.concat(under) };
 }

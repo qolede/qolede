@@ -84,7 +84,7 @@ export const SxfRasterView = {
     return '';
   },
   // 貼った画像を描ける形にする (JPEG・BMP・PNG・GIF はブラウザで、TIFF は自前で読む)
-  async decode(file: Blob, stale: () => boolean): Promise<Decoded> {
+  async decode(file: Blob, stale: () => boolean, paper = false): Promise<Decoded> {
     if (file.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
     const kind = SxfRasterView.kindOf(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
     const px = holdPx();
@@ -112,14 +112,14 @@ export const SxfRasterView = {
       return { cv, mono: false };
     }
     if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF・WMF) ではありません');
-    const r = await decodeTiffPage(file, 0, { holdPx: px, stale });
+    const r = await decodeTiffPage(file, 0, { holdPx: px, stale, opaque: paper });
     using _url = ownedUrl(r.url);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally)
     {
       const im = new Image();
       im.src = r.url;
       await im.decode();
       const cv = fitCanvas(im, im.naturalWidth, im.naturalHeight, px);
-      const mono = !!(r.info && r.info.bitsPerSample === 1);
+      const mono = !paper && !!(r.info && r.info.bitsPerSample === 1);   // 【変更 DCZ-V】paper = 白は白のまま
       if (mono) {
         const g = cv.getContext('2d');
         if (!g) throw new Error('canvas が使えません');
@@ -191,7 +191,7 @@ export const SxfRasterView = {
       try {
         if (!blob) blob = await SxfRasterView.unpack(r.data as Uint8Array, !!r.packed);
         if (stale()) return;
-        const d = await SxfRasterView.decode(blob, stale);
+        const d = await SxfRasterView.decode(blob, stale, r.paper);
         if (stale()) { d.cv.width = 0; return; }
         // 【追加 0.3404】JWW の画像のトリミング。画像のその部分だけを切り出す (枠はトリミングした範囲)。0.3403 までは画像の全体を枠に縮めて描いていた
         if (r.crop) {
