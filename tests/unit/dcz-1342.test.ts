@@ -4,6 +4,7 @@
 //   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadEllipse, CadHatch, CadLine, CadPolyline, CadText, CadWipeout, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
+import * as Ref from './ref/dcz-ts';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 
@@ -971,3 +972,15 @@ test('DczReader: 段が 100 % でない面は下と混ぜず、用紙の色と�
   expect([c.r, c.g, c.b, h.properties().alpha ?? 1, h.printTint, h.printColor]).toEqual([228, 128, 128, 1, 0.5, '#c80000']);
 });
 
+
+// 【追加 0.13221】突き合わせ試験 (種 25) で見つけた食い違い: レイヤの番号が大きく、面の段を見るレイヤの表の行がファイルの外になる図面で、
+//   凍結した前の読み取り (ref) だけが図形を落とした。rust/kernels と同じく、段が分からないだけにする
+test('レイヤの表の行がファイルの外でも、図形は落とさない (rust と ref が同じ)', () => {
+  nextId = 1;
+  const recs = circle([0, 0], 40); recs[0][11] = 0;   // 段はレイヤの段
+  const n = recs.length;
+  const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, n), u32(u32(u32(row(), 4, 0), 8, n), 12, 200), ...recs]));
+  const kinds = (d: unknown) => (d as { _entities: object[] })._entities.map(e => e.constructor.name);
+  expect(kinds(DczReader.parse(u8.slice().buffer))).toEqual(['CadCircle']);
+  expect(kinds(Ref.DczReader.parse(u8.slice().buffer))).toEqual(['CadCircle']);
+});
