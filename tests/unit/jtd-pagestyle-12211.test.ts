@@ -43,6 +43,12 @@ describe('用紙のスタイル', () => {
     expect(p.charPitch).toBeCloseTo(50 / 1024, 6);
     expect(p.headers.map(h => [h.place, h.distMm, (h.blocks?.[0] as JtdxPara).runs[0].text])).toEqual([[1, 17, '柱の字']]);
   });
+  test('余白の記録のビット 0 の値は 2 バイトで読む', () => {
+    const ff = [...u16(0x4444), ...u16(0), ...name('横'),
+      ...rec(0x4002, 0xff, 0, 0, 0, 0, ...u16(2000), ...u16(2000), ...u16(2389), ...u16(2387), ...u16(1000)), ...u16(0xffff)];
+    const m = JtdX.pageStyles(base, ssmg([[1, [...u16(1), ...name('横'), ...u32(3)]], [2, [...u16(1), ...name('横'), ...u16(5)]], [3, ff]]), null);
+    expect([m.get(5)!.marginsMm, m.get(5)!.colGapMm]).toEqual([[20, 20, 23.89, 23.87], 10]);
+  });
   test('壊れた記録では空の表を返す', () => {
     expect(JtdX.pageStyles(base, new Uint8Array(40), null).size).toBe(0);
     expect(JtdX.pageStyles(null, null, null).size).toBe(0);
