@@ -55,6 +55,8 @@ function refOps(buf: Uint8Array, s: number, e: number, mode: 0 | 1 | 3): number[
       case 0x6865: op = [26, b[o], b[o + 1], b[o + 2]]; break;
       case 0xCA71: if (x.len >= 10) op = [27, dv.getUint32(o, true), dv.getUint32(o + 4, true), u16(o + 8)]; break;
       case 0x4866: op = [28, u16(o)]; break;
+      case 0xC64D: if (x.len >= 10) op = [94, dv.getUint32(o, true), dv.getUint32(o + 4, true), u16(o + 8)]; break;   // 【追加 0.13191】
+      case 0x442D: op = [95, u16(o)]; break;
       case 0xCA78: if (x.len >= 2) op = [29, u16(o)]; break;
       case 0x6A09: if (x.len >= 3) op = [30, u16(o), x.len >= 4 ? u16(o + 2) : b[o + 2]]; break;
       case 0x2403: case 0x2461: op = [40, b[o]]; break;

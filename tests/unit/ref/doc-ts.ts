@@ -48,10 +48,13 @@ const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 // 【追加 0.3532】網掛け (Shd・Shd80) を CSS の色に。模様 (ipat) 0 は背景の色、1 は前景の色 (塗りつぶし)、2〜13 は前景の濃さ (5〜90%) を背景に混ぜる
 const SHD_PCT = [0, 100, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
+// 【追加 0.13191】模様の番号 0x23〜0x3D の濃さ (%)
+const SHD_PCT_NEW = [2.5, 7.5, 12.5, 15, 17.5, 22.5, 27.5, 32.5, 35, 37.5, 42.5, 45, 47.5, 52.5, 55, 57.5, 62.5, 65, 67.5, 72.5, 77.5, 82.5, 85, 87.5, 92.5, 95, 97.5];
+const shdPct = (ipat: number): number | undefined => ipat >= 35 ? SHD_PCT_NEW[ipat - 35] : SHD_PCT[ipat];
 // 網掛けの前景の色・背景の色・模様の番号から、塗る色を混ぜる (模様の濃さの割合で)。読めない模様なら null
 function shdMix(fore: number[] | null, back: number[] | null, ipat: number): string | null {
   if (ipat === 0) return back ? toHex(back[0], back[1], back[2]) : null;
-  const pct = SHD_PCT[ipat];
+  const pct = shdPct(ipat);
   if (pct === undefined) return null;
   const f = fore || [0, 0, 0], b = back || [255, 255, 255];
   // 前景と背景の色を、網の濃さ pct (%) の割合で混ぜる
@@ -479,6 +482,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         case 0x9407: P.rowH = bdv.getInt16(o, true); break;
         case 0xD609: P.shd80 = [o, o + x.len]; break;
         case 0xD612: P.shd = [o, o + x.len]; break;
+        case 0xC64D: if (x.len >= 10) P.pshd = shdCss(bdv.getUint32(o, true), bdv.getUint32(o + 4, true), bdv.getUint16(o + 8, true)); break;
+        case 0x442D: P.pshd = shd80Css(bdv.getUint16(o, true)); break;
         // 【追加 0.3526】表全体の罫線・セルの範囲の罫線・表の揃え (0.3525 までは読まず、セルに罫線が無い表は罫線が消えていた)
         case 0xD613: P.tbrc = [o, o + x.len]; break;
         case 0xD605: P.tbrc80 = [o, o + x.len]; break;
@@ -970,8 +975,11 @@ export function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): Do
   if (P.shd) {
     const [a, b] = P.shd;
     for (let i = 0, o = a; o + 10 <= b && i < cells.length; i++, o += 10) {
-      if (wd[o + 7] !== 0xFF && !(wd[o + 4] === 0 && wd[o + 5] === 0 && wd[o + 6] === 0 && wd[o + 7] === 0 && dv.getUint16(o + 8, true) === 0)) {
-        cells[i].shd = toHex(wd[o + 4], wd[o + 5], wd[o + 6]);
+      if (!(wd[o + 4] === 0 && wd[o + 5] === 0 && wd[o + 6] === 0 && wd[o + 7] === 0 && dv.getUint16(o + 8, true) === 0)) {
+        const rgb = (k: number) => wd[o + k + 3] === 0xFF ? null : [wd[o + k], wd[o + k + 1], wd[o + k + 2]];
+        const p = shdPct(dv.getUint16(o + 8, true)), back = rgb(4);
+        if (p) { const f = rgb(0) || [0, 0, 0], g = back || [255, 255, 255]; const m = (k: number) => Math.round(g[k] + (f[k] - g[k]) * p / 100); cells[i].shd = toHex(m(0), m(1), m(2)); }
+        else if (back) cells[i].shd = toHex(back[0], back[1], back[2]);
       }
     }
   } else if (P.shd80) {
@@ -979,7 +987,9 @@ export function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): Do
     for (let i = 0, o = a; o + 2 <= b && i < cells.length; i++, o += 2) {
       const v = dv.getUint16(o, true);
       const back = DOC_ICO[(v >> 5) & 0x1F];
-      if (back && ((v >> 10) & 0x3F)) cells[i].shd = back;
+      const ipat = (v >> 10) & 0x3F;
+      if (shdPct(ipat)) cells[i].shd = shd80Css(v)!;
+      else if (back && ipat) cells[i].shd = back;
     }
   }
   // 【追加 0.3526】表全体の罫線 (Brc 8 バイト × 6 か Brc80 4 バイト × 6: 上・左・下・右・内の横・内の縦)

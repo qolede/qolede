@@ -8,6 +8,7 @@
 //
 // 出力: OUT_F64 = [指図の数, 指図 × 4 ...]。戻り値: 0。
 use crate::bytes;
+use crate::doc_fmt::{ico_rgb, shd_blend, shd_pct};
 
 // ---- 文字の書式 ----
 pub(crate) const OP_B: f64 = 1.0;        // 太字 (a = 切り替えの値: 0 切・1 入・0x80 スタイルのまま・ほかは逆)
@@ -60,6 +61,8 @@ pub(crate) const OP_TDEF: f64 = 53.0;    // 表の行の書式 (a〜b はバイ�
 pub(crate) const OP_ROW_H: f64 = 54.0;
 pub(crate) const OP_SHD80: f64 = 55.0;   // 範囲
 pub(crate) const OP_SHD: f64 = 56.0;     // 範囲
+pub(crate) const OP_PSHD: f64 = 94.0;    // 段落の網掛け (a = 前景・b = 背景・c = 模様)
+pub(crate) const OP_PSHD80: f64 = 95.0;  // 段落の網掛け (Word 97 より前の形 2 バイト)
 pub(crate) const OP_TBRC: f64 = 57.0;    // 範囲
 pub(crate) const OP_TBRC80: f64 = 58.0;  // 範囲
 pub(crate) const OP_TSETBRC: f64 = 59.0; // 範囲と罫線の大きさ (c = 8 か 4)
@@ -221,6 +224,8 @@ pub(crate) fn ops_into(b: &[u8], lo: usize, hi: usize, mode: u32, base: f64, out
             0x6865 => [OP_CBRC80, u8v(o), u8v(o + 1), u8v(o + 2)],
             0xCA71 => if l >= 10 { [OP_CSHD, u32v(o), u32v(o + 4), u16v(o + 8)] } else { continue },
             0x4866 => [OP_CSHD80, u16v(o), 0.0, 0.0],
+            0xC64D => if l >= 10 { [OP_PSHD, u32v(o), u32v(o + 4), u16v(o + 8)] } else { continue },
+            0x442D => [OP_PSHD80, u16v(o), 0.0, 0.0],
             0xCA78 => if l >= 2 { [OP_FE_LAYOUT, u16v(o), 0.0, 0.0] } else { continue },
             0x6A09 => if l >= 3 { [OP_SYM, u16v(o), if l >= 4 { u16v(o + 2) } else { u8v(o + 2) }, 0.0] } else { continue },
             // 段落
@@ -342,8 +347,11 @@ pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, 
         let (mut i, mut o) = (0usize, ss);
         while o + 10.0 <= se && i < cells.len() {
             let z = |k: f64| b0(o + k);
-            if z(7.0) != 255.0 && !(z(4.0) == 0.0 && z(5.0) == 0.0 && z(6.0) == 0.0 && z(7.0) == 0.0 && u16v(o + 8.0) == Some(0.0)) {
-                cells[i].shd = (1.0, z(4.0) + z(5.0) * 256.0 + z(6.0) * 65536.0);
+            if !(z(4.0) == 0.0 && z(5.0) == 0.0 && z(6.0) == 0.0 && z(7.0) == 0.0 && u16v(o + 8.0) == Some(0.0)) {
+                // 【変更 0.13191】割合の模様は、地の色に模様の色を割合で混ぜる (前は地の色だけで、黒い地の網掛けが真っ黒になった)
+                let rgb = |k: f64| if z(k + 3.0) == 255.0 { None } else { Some([z(k), z(k + 1.0), z(k + 2.0)]) };
+                let c = match u16v(o + 8.0).and_then(shd_pct) { Some(p) if p > 0.0 => Some(shd_blend(rgb(0.0), rgb(4.0), p)), _ => rgb(4.0) };
+                if let Some(c) = c { cells[i].shd = (1.0, c[0] + c[1] * 256.0 + c[2] * 65536.0); }
             }
             i += 1; o += 10.0;
         }
@@ -353,7 +361,11 @@ pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, 
             let v = u16v(o).unwrap_or(0.0) as u32;
             let back = (v >> 5) & 0x1F;
             // 16 色の表の 1〜16 が色 (0 は自動)
-            if (1..=16).contains(&back) && (v >> 10) & 0x3F != 0 { cells[i].shd = (2.0, back as f64); }
+            let ipat = (v >> 10) & 0x3F;
+            match shd_pct(ipat as f64) {
+                Some(p) if p > 0.0 => { let c = shd_blend(ico_rgb((v & 0x1F) as f64), ico_rgb(back as f64), p); cells[i].shd = (1.0, c[0] + c[1] * 256.0 + c[2] * 65536.0); }
+                _ => if (1..=16).contains(&back) && ipat != 0 { cells[i].shd = (2.0, back as f64); }
+            }
             i += 1; o += 2.0;
         }
     }

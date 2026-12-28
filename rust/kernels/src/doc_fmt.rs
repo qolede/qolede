@@ -21,18 +21,30 @@ fn hex(r: f64, g: f64, b: f64) -> String {
     format!("#{:02X}{:02X}{:02X}", c(r), c(g), c(b))
 }
 fn ico_hex(i: f64) -> V { match ico_rgb(i) { Some(c) => V::S(hex(c[0], c[1], c[2])), None => V::Null } }   // Word の色番号 (ico) を #rrggbb にする (範囲外は null)
-fn ico_rgb(i: f64) -> Option<[f64; 3]> {   // Word の色番号 (0〜16) を RGB にする
+pub(crate) fn ico_rgb(i: f64) -> Option<[f64; 3]> {   // Word の色番号 (0〜16) を RGB にする
     if (0.0..17.0).contains(&i) && i.fract() == 0.0 { ICO[i as usize].map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]) } else { None }
+}
+/// 【追加 0.13191】模様の番号 0x23〜0x3D の前景の濃さ (%)。[MS-DOC] の Ipat の表
+const SHD_PCT_NEW: [f64; 27] = [2.5, 7.5, 12.5, 15.0, 17.5, 22.5, 27.5, 32.5, 35.0, 37.5, 42.5, 45.0, 47.5, 52.5, 55.0, 57.5, 62.5, 65.0, 67.5, 72.5, 77.5, 82.5, 85.0, 87.5, 92.5, 95.0, 97.5];
+/// 模様の番号の前景の濃さ (%)。割合で表せない模様 (線の模様など) は None
+pub(crate) fn shd_pct(ipat: f64) -> Option<f64> {
+    if ipat.fract() != 0.0 { None }
+    else if (0.0..14.0).contains(&ipat) { Some(SHD_PCT[ipat as usize]) }
+    else if (35.0..62.0).contains(&ipat) { Some(SHD_PCT_NEW[ipat as usize - 35]) }
+    else { None }
+}
+/// 前景の色を pct % の濃さで背景に混ぜた色 (色の指定が無いとき、前景は黒、背景は白)
+pub(crate) fn shd_blend(fore: Option<[f64; 3]>, back: Option<[f64; 3]>, pct: f64) -> [f64; 3] {
+    let f = fore.unwrap_or([0.0; 3]);
+    let b = back.unwrap_or([255.0; 3]);
+    [0, 1, 2].map(|k: usize| js_round(b[k] + (f[k] - b[k]) * pct / 100.0))
 }
 /// 前景・背景の色と模様から塗る色 (模様の濃さで混ぜる)。読めない模様なら null
 fn shd_mix(fore: Option<[f64; 3]>, back: Option<[f64; 3]>, ipat: f64) -> V {
     if ipat == 0.0 { return match back { Some(b) => V::S(hex(b[0], b[1], b[2])), None => V::Null }; }
-    if !((0.0..14.0).contains(&ipat) && ipat.fract() == 0.0) { return V::Null; }
-    let pct = SHD_PCT[ipat as usize];
-    let f = fore.unwrap_or([0.0; 3]);
-    let b = back.unwrap_or([255.0; 3]);
-    let m = |k: usize| js_round(b[k] + (f[k] - b[k]) * pct / 100.0);
-    V::S(hex(m(0), m(1), m(2)))
+    let Some(pct) = shd_pct(ipat) else { return V::Null };
+    let m = shd_blend(fore, back, pct);
+    V::S(hex(m[0], m[1], m[2]))
 }
 /// JS の ToInt32 (ビット演算の前の値)
 fn i32of(x: f64) -> i32 { if x.is_finite() { (x.trunc().rem_euclid(4294967296.0) as u64 as u32) as i32 } else { 0 } }
@@ -179,6 +191,8 @@ impl Fmt {
             else if t == OP_ROW_H { p.set("rowH", V::N(a)); }
             else if t == OP_SHD80 { p.set("shd80", pair(a, b)); }
             else if t == OP_SHD { p.set("shd", pair(a, b)); }
+            else if t == OP_PSHD { p.set("pshd", shd_css(a, b, c)); }
+            else if t == OP_PSHD80 { p.set("pshd", shd80_css(a)); }
             else if t == OP_TBRC { p.set("tbrc", pair(a, b)); }
             else if t == OP_TBRC80 { p.set("tbrc80", pair(a, b)); }
             else if t == OP_TSETBRC {

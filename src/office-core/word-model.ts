@@ -20,7 +20,7 @@ export interface DocChp {
 export interface DocPap {
   istd: number; jc?: number; indL?: number; indR?: number; indF?: number; spB?: number; spA?: number; line?: number; mult?: boolean;
   inTable?: boolean; ttp?: boolean; itap?: number; innerCell?: boolean; innerTtp?: boolean; pbb?: boolean;
-  tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[];
+  tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[]; pshd?: string | null;
   /* 【追加 0.3526】表全体の罫線 (sprmTTableBorders・80)・セルの範囲の罫線 (sprmTSetBrc・80。[始め, 終わり, 8 は Brc・4 は Brc80])・表の揃え */
   tbrc?: number[]; tbrc80?: number[]; tsetbrc?: number[][]; tjc?: number;
   /* 【追加 0.3529】箇条書き・段落番号 (sprmPIlfo: 1 からの LFO の番号、sprmPIlvl: 段) */

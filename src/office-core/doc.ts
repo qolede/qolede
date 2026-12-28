@@ -973,6 +973,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
       if (P.jc === 4) s.textAlignLast = 'justify';
+      if (P.pshd) s.backgroundColor = P.pshd;   // 【追加 0.13191】段落の網掛け
       if (P.indL) s.marginLeft = (P.indL / TWIPS_PER_PT) + 'pt';
       if (P.indR) s.marginRight = (P.indR / TWIPS_PER_PT) + 'pt';
       if (P.spA) s.paddingBottom = (P.spA / TWIPS_PER_PT) + 'pt';
