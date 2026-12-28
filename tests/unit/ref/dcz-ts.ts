@@ -491,12 +491,12 @@ export const DczReader = {
     const lt = DczReader.lineTypes(u8, best);
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
+    const paperColored = new WeakSet<CadColor>();
     const color = (pen: number) => {
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
-      if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
-      const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
-      if (head.version !== '7') out.asIs = true;   // 【追加 0.13051】
+      const out = (c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255) ? CadColor.byIndex(7) : new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      if (pal && c.every((v, k) => v === pal.background[k])) paperColored.add(out);
       return out;
     };
     const layers: Record<string, CadLayer> = {};
@@ -536,7 +536,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, pasted, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
+    const { ents, under, pasted, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, paperColored });
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -1228,11 +1228,13 @@ function arrowHead(tip: Point2D, ux: number, uy: number, len: number, half: numb
 
 /** 記録を図形にする (emit) と部品の配置を描く (drawInsert)。図形は ents・under に入れる。left は残りの図形の数 */
 function dczEmitter(c: {
+  paperColored: WeakSet<CadColor>;
   rows: DczRows; meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
   secLayer: Int32Array; groupOf: (r: number) => number; owner: Map<number, number>; members: Map<number, DczRec[]>;
   imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[]; defs: Def[]; defAt: (no: number) => number;
 }) {
-  const { rows: { U32, B, X, Y, ok, pt, str }, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt } = c;
+  const { rows: { U32, B, X, Y, ok, pt, str }, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, paperColored } = c;
+  const isPaper = (p: EntityProperties) => paperColored.has(p.color.isByLayer() ? layers[p.layerName].color : p.color);
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   let budget = CAD_EXPAND_DOC_ENTITIES;
@@ -1256,13 +1258,6 @@ function dczEmitter(c: {
     }
     return code;
   };
-  const tableColor = (p: EntityProperties) => {
-    const c = p.color.isByLayer() ? layers[p.layerName].color : p.color;
-    if (c.aciIndex !== CadColor.RGB) return p.color;
-    const out = new CadColor(CadColor.RGB, c.r, c.g, c.b);
-    out.asIs = true;
-    return out;
-  };
   const ellipseLoop = (c: Point2D, m: Point2D, ratio: number) => Array.from({ length: 96 }, (_, k) => {
     const a = k * Math.PI / 48, u = Math.cos(a), v = Math.sin(a) * ratio;
     return new Point2D(c.x + m.x * u - m.y * v, c.y + m.y * u + m.x * v);
@@ -1280,11 +1275,10 @@ function dczEmitter(c: {
     const addFace = (vs: Point2D[]) => {
       if (!(face >= 2 && face <= 7)) return;
       const fp = EntityProperties.of(pr.handle, pr.layerName, pr.color, '', EntityProperties.LW_BY_LAYER);
-      if (face >= 6) ents.push(new CadWipeout(vs, false, fp));
-      else {
+      if (face >= 6 || (face === 2 && isPaper(fp))) ents.push(new CadWipeout(vs, false, fp));
+      else if (!isPaper(fp)) {
         const level = [1, 0.75, 0.5, 0.25][face - 2];
         if (level < 1) fp.alpha = level;
-        if (meta.version === '7') fp.color = tableColor(fp);
         const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
         h.opaque = true;
         ents.push(h);
@@ -1450,13 +1444,17 @@ function dczEmitter(c: {
           const level = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]).get(code);
           if (code === 6 || code === 7) { push(new CadWipeout(vs, false, pr)); if (meta.version === '7') levelFill.on = true; }
           else if (level === undefined && code >= 0) { --budget; levelFill.unseen++; }
-          else if (level === undefined) {
+          else if (isPaper(pr)) {
+            if (level === 1 || (level === undefined && Math.abs(area) / 2 < 100 * sx * sx)) push(new CadWipeout(vs, false, pr));
+            else --budget;
+            if (meta.version === '7') levelFill.on = true;
+          } else if (level === undefined) {
             h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
             if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
-            if (meta.version === '7') { pr.color = tableColor(pr); levelFill.on = true; }
+            if (meta.version === '7') levelFill.on = true;
             push(h);
           }
           count('塗りつぶし'); return true;

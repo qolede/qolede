@@ -906,14 +906,12 @@ describe('DczReader 0.6733', () => {
   });
 });
 
-// 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描き、色を暗くしない印を付ける。版 7 は付けない
-test('版 9 以降はファイルの順に描き、色を暗くしない (版 7 は今までどおり)', () => {
+// 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描く。版 7 は付けない
+test('版 9 以降はファイルの順に描く (版 7 は今までどおり)', () => {
   const v16 = DczReader.parse(build(doc1()));
   expect(v16._drawOrder).toBe(true);
-  expect(v16.entities().some(e => e.properties().color.asIs)).toBe(true);
   const b = new Uint8Array(build(doc1()));
   b.set([0x37, 0x20], 7);   // 「DynaCAD16」を「DynaCAD7 」にする
   const v7 = DczReader.parse(b.buffer);
   expect(v7._drawOrder).toBeFalsy();
-  expect(v7.entities().some(e => e.properties().color.asIs)).toBe(false);
 });
