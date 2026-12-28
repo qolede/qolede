@@ -99,8 +99,8 @@ const W6_SPRM: Record<number, [number, number]> = {
   32: [2, 0], 33: [2, 0], 34: [2, 0], 35: [2, 0], 36: [2, 0], 37: [1, 0], 38: [2, 0], 39: [2, 0], 40: [2, 0], 41: [2, 0], 42: [2, 0],
   43: [2, 0], 44: [1, 0], 45: [2, 0], 46: [2, 0], 47: [2, 0], 48: [2, 0], 49: [2, 0], 50: [1, 0], 51: [1, 0], 52: [-1, 0],
   65: [1, 0x0800], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0x6A09], 75: [1, 0],
-  80: [2, 0x4A30], 81: [-1, 0], 82: [-1, 0], 83: [0, 0], 85: [1, 0x0835], 86: [1, 0x0836], 87: [1, 0x0837], 88: [1, 0], 89: [1, 0],
-  90: [1, 0], 91: [1, 0], 92: [1, 0x083C], 93: [2, 0x4A4F], 94: [1, 0x2A3E], 95: [3, 0], 96: [2, 0], 97: [2, 0], 98: [1, 0x2A42],
+  80: [2, 0x4A30], 81: [-1, 0], 82: [-1, 0], 83: [0, 0], 85: [1, 0x0835], 86: [1, 0x0836], 87: [1, 0x0837], 88: [1, 0x0838], 89: [1, 0x0839],   // 【追加 0.13011】部品と同じに足した
+  90: [1, 0x083A], 91: [1, 0x083B], 92: [1, 0x083C], 93: [2, 0x4A4F], 94: [1, 0x2A3E], 95: [3, 0], 96: [2, 0], 97: [2, 0], 98: [1, 0x2A42],
   99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
   108: [-1, 0], 109: [2, 0], 110: [2, 0], 117: [1, 0x0855], 118: [1, 0], 119: [1, 0], 120: [12, 0], 121: [2, 0], 122: [2, 0], 123: [2, 0],
   124: [2, 0], 131: [1, 0], 132: [1, 0], 133: [-1, 0], 136: [3, 0], 137: [3, 0], 138: [1, 0], 139: [1, 0], 140: [2, 0], 141: [2, 0],
@@ -418,6 +418,11 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         case 0x0836: R.i = toggle(buf[o], R.i); break;
         case 0x0837: R.strike = toggle(buf[o], R.strike); break;
         case 0x083C: R.vanish = toggle(buf[o], R.vanish); break;
+        case 0x0854: case 0x0858: R.emboss = toggle(buf[o], !!R.emboss); break;   // 【追加 0.13011】
+        case 0x0839: R.shadow = toggle(buf[o], !!R.shadow); break;
+        case 0x0838: R.outline = toggle(buf[o], !!R.outline); break;
+        case 0x083A: R.smallCaps = toggle(buf[o], !!R.smallCaps); break;
+        case 0x083B: R.caps = toggle(buf[o], !!R.caps); break;
         case 0x0800: R.del = toggle(buf[o], !!R.del); break;   // 【追加 0.3527】変更履歴の削除
         case 0x2A3E: R.u = buf[o]; break;
         case 0x4A43: R.sz = bdv.getUint16(o, true); break;
@@ -1173,7 +1178,11 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.u) deco.push('underline');
     if (R.strike || R.dstrike) deco.push('line-through');
     if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 || (R.dstrike && !R.u) ? ';text-decoration-style:double' : ''));
-    if (R.color) d.push('color:' + R.color);
+    if (R.color && !R.emboss) d.push('color:' + R.color);   // 【変更 0.13011】部品と同じに
+    if (R.shadow) d.push('text-shadow:1px 1px 0 rgba(0,0,0,.35)');
+    if (R.outline) d.push('-webkit-text-stroke:0.6px currentColor;-webkit-text-fill-color:#fff');
+    if (R.smallCaps) d.push('font-variant-caps:small-caps');
+    if (R.caps) d.push('text-transform:uppercase');
     if (R.cshd) d.push('background-color:' + R.cshd);   // 【追加 0.3532】網掛け (蛍光ペンが上)
     if (R.hl) d.push('background-color:' + R.hl);
     // 【追加 0.3532】傍点・文字間隔・囲み線・縦中横

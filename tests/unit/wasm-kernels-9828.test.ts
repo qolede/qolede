@@ -28,6 +28,11 @@ function refOps(buf: Uint8Array, s: number, e: number, mode: 0 | 1 | 3): number[
       case 0x0835: op = [1, b[o]]; break;
       case 0x0836: op = [2, b[o]]; break;
       case 0x0837: op = [3, b[o]]; break;
+      case 0x0854: case 0x0858: op = [31, b[o]]; break;   // 【追加 0.13011】
+      case 0x0839: op = [32, b[o]]; break;
+      case 0x0838: op = [33, b[o]]; break;
+      case 0x083A: op = [34, b[o]]; break;
+      case 0x083B: op = [35, b[o]]; break;
       case 0x083C: op = [4, b[o]]; break;
       case 0x0800: op = [5, b[o]]; break;
       case 0x2A53: op = [6, b[o]]; break;

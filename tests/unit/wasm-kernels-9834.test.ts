@@ -89,6 +89,16 @@ describe('図の読みを Rust にした版が凍結した TypeScript と同じ'
     const host = document.createElement('div');
     try { await render(m as Parameters<typeof renderDoc>[0], host, [] as OfficeUrls); } catch (e) { vi.restoreAllMocks(); return '描けない: ' + (e as Error).constructor.name; }
     vi.restoreAllMocks();
+    // 【追加 0.13011】図の切り取り・明るさなど (凍結した TypeScript には無い) は外して比べる
+    for (const img of host.querySelectorAll<HTMLImageElement>('img')) {
+      const box = img.parentElement!;
+      if (box.tagName === 'SPAN' && box.style.overflow === 'hidden' && box.style.display === 'inline-block') {
+        for (const k of ['max-width', 'margin', 'vertical-align']) img.style.removeProperty(k);
+        box.replaceWith(img);
+      }
+      img.style.removeProperty('filter');
+      if (img.hasAttribute('style') && !img.getAttribute('style')) img.removeAttribute('style');
+    }
     const sums = await Promise.all(blobs.map(async b => b.type + ':' + createHash('sha1').update(new Uint8Array(await b.arrayBuffer())).digest('hex').slice(0, 12)));
     return host.innerHTML.replace(/blob:(\d+)#/g, (_, i) => sums[Number(i) - 1]);
   };
