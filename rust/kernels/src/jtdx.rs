@@ -173,7 +173,7 @@ impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.
 struct LineMark { starts: Vec<i64>, end: i64, pages: Vec<i64>, part: bool }   // 行の始まりの位置と、本文の終わり。【追加 0.12201】pages: 2 枚目からの用紙の、最初の行の始まり (/PageMark)
 
 /// buildBlocks の結果
-struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, late_styles: Vec<u8>, page_segs: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32>, sec_cols: Vec<(usize, u32)> }
+struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, late_styles: Vec<u8>, page_segs: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32>, sec_cols: Vec<(usize, u32)>, tail: u8 }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
 /// 【変更 0.12111】1/100 mm の字の大きさ → pt。0.5 pt 刻みの値の近く (0.06 pt 以内。10.5 pt は 370〜372) はその値、ほかは 0.01 pt まで
@@ -492,7 +492,7 @@ impl<'a> B<'a> {
 
 fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
-    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), late_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None, sec_cols: Vec::new() }, para: new_para(),
+    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), late_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None, sec_cols: Vec::new(), tail: 0 }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
         breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, look_of: None, line_start: 0 };
     let mut anchors = 0u32;
@@ -542,6 +542,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x2a && tab_mm.is_none() && values.first() == Some(&1) && values.get(1).is_some_and(|&v| v > 0) && values.get(3).is_some_and(|&v| v > 0) { tab_mm = Some(values[3] as f64 / 100.0); }
                 j += 2 + n;
             }
+            if b.g.tail == 2 { b.g.tail = 3; }
             hidden = hide && row_spec.is_none() && b.row.is_none() && b.para.runs.is_empty();
             if row_spec.is_none() && b.row.is_none() && !b.para.runs.is_empty() {
                 if b.para_align.is_none() { b.para_align = Some(b.align); }
@@ -577,6 +578,8 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             if q.len() == 5 && q[1] == 0x47 { tcy_pending = true; }
             if q.len() == 11 && q[1] == 0x15 { let mut r = Run::plain(Vec::new(), Look::default(), true); r.leader = Some(q[5] as u32); b.para.runs.push(r); }
         } else if is_rec && cls == 0x0020 {
+            // 【追加 0.13211】最後の切り替えの後ろに、行を閉じる改行と、もう 1 つ段落の記録があるか (tail: 1 切り替え、2 改行、3 段落の記録)
+            if payload.len() > 2 && payload[1] == 0x10 { b.g.tail = 1; }
             b.close_row();
             b.close_table();
             b.sect = b.para.runs.is_empty();
@@ -656,7 +659,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 b.close_row();
                 b.close_table();
             }
-            if matches!(code, 0x0a | 0x0c | 0x0e) { b.line_start = after; }
+            if matches!(code, 0x0a | 0x0c | 0x0e) { b.line_start = after; if b.g.tail == 1 { b.g.tail = 2; } }
         }
     }
     b.flush_para(false);
@@ -788,6 +791,7 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
     j.s("],\"tab\":"); match g.tab_mm { Some(v) => j.num(v), None => j.s("null") }
     if g.line_mark { j.s(",\"lm\":true"); }
     if let Some(n) = g.page_mark { j.s(",\"pm\":"); j.int(n); }
+    if g.tail == 3 { j.s(",\"tk\":1"); }   // 【追加 0.13211】末尾の白い用紙を残す
     if !g.page_styles.is_empty() { j.s(",\"pgs\":["); for (i, n) in g.page_styles.iter().enumerate() { if i > 0 { j.s(","); } j.int(*n as i64); } j.s("]"); }   // 【追加 0.12211】
     if !g.page_segs.is_empty() { j.s(",\"sgs\":["); for (i, n) in g.page_segs.iter().enumerate() { if i > 0 { j.s(","); } j.int(*n as i64); } j.s("]"); }   // 【追加 0.12251】
     if !g.pitches.is_empty() {

@@ -1774,9 +1774,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
   if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
   // 【追加 0.13151】組み終えた所より後ろに残った、本文が空白と空の段落だけの用紙を取り除く (絵・線・表のある用紙は残す)
+  const keepAt = fm?.blocks.tailKeep ? pages.length - 1 : -1;   // 【追加 0.13211】最後の切り替えの後ろに段落の記録がある文書は、末尾の 1 枚を残す
   for (let i = pages.length - 1; i >= 0 && latePages.size; i--) {
     const el = pages[i]!.el;
-    if (pages.length > 1 && latePages.has(el) && !el.querySelector('table,svg,canvas,img:not(.jtd-bg)') && !el.textContent?.replace(/[\s\u200b]/g, '')) { pages.splice(i, 1); el.remove(); }
+    if (i !== keepAt && pages.length > 1 && latePages.has(el) && !el.querySelector('table,svg,canvas,img:not(.jtd-bg)') && !el.textContent?.replace(/[\s\u200b]/g, '')) { pages.splice(i, 1); el.remove(); }
   }
   if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
