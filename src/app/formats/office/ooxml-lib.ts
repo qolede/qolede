@@ -136,7 +136,7 @@ export const OoxmlLib = {
       src = applyBuiltinNumFmt(src, name);   // 【追加 0.13091】分数と日本語の日付・時刻の内蔵の番号
       src = applyCellOverflow(src, name);   // 【追加 0.13091】列に入らない数・日付は ###
       src = applyTimeFormat(src, name);   // 【追加 0.13191】時刻の「分」と秒の丸め
-      src = applyDateFormat(src, name);   // 【追加 0.13231】1900/1/0 と日本語の月名
+      src = applyDateFormat(src, name);   // 【追加 0.13231】1900/1/0 と英語の月名
       code = bundled(src);
     }
     const u = bundledBlobUrl(code);

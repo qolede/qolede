@@ -80,15 +80,15 @@ export const TIME_FORMAT = {
 };
 
 // 【追加 0.13231】日付の表示を Excel に合わせる。1900 年起点の 1 未満の値は 1900/1/0 (元は 1899/12/31)。
-// 地域の指定の無い書式の mmm・mmmm は「3月」(元は英語の月名)。TIME_FORMAT の後に当てる
+// 地域の指定の無い書式の mmm・mmmm は Excel と同じ英語の月名 (元は画面の言語で「3月」)。TIME_FORMAT の後に当てる
 export const DATE_FORMAT = {
   id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
   find: '(下の edits の 3 か所)', replace: '(下の edits)',
   edits: [
     { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
       replace: 'z0=!r&&d&&Math.floor(o(m,r)?m:e)===0,_=z0?1900:h.getUTCFullYear(),v=z0?1:h.getUTCMonth()+1,y=z0?0:h.getUTCDate(),b=z0?6:h.getUTCDay(),' },
-    { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T||a?O().shortMonths[v-1]:v+"月":' },
-    { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T||a?O().longMonths[v-1]:v+"月":' },
+    { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T?O().shortMonths[v-1]:"JanFebMarAprMayJunJulAugSepOctNovDec".substr(3*v-3,3):' },
+    { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T?O().longMonths[v-1]:["January","February","March","April","May","June","July","August","September","October","November","December"][v-1]:' },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',

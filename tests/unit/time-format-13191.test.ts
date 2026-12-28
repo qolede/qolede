@@ -20,7 +20,7 @@ async function libFormat(): Promise<(v: number, c: string) => string> {
     fs.writeFileSync(path.join(dir, path.basename(name)), src.replace(/@@QD:([^@]*)@@/g, './$1'));
   }
   const mod = await import(/* @vite-ignore */ pathToFileURL(path.join(dir, TIME_FORMAT.part)).href);
-  return mod.g;   // 部品の書式の関数 (値, 書式記号)
+  return (v, c) => mod.g(v, c, false, 'ja-JP');   // 部品の書式の関数 (値, 書式記号)
 }
 
 const CASES: [string, string][] = [
@@ -51,14 +51,14 @@ test('対象の部品に各所が 1 か所だけある', () => {
   expect(() => applyTimeFormat('const a = 1;', TIME_FORMAT.part)).toThrow(/0 か所/);
 });
 
-// 【追加 0.13231】1900 年起点の 1 未満の値は 1900/1/0。地域の指定の無い mmm・mmmm は「3月」
+// 【追加 0.13231】1900 年起点の 1 未満の値は 1900/1/0。地域の指定の無い mmm・mmmm は英語の月名 (画面の言語が日本語でも)
 const DATES: [number, string, string][] = [
   [0.5, 'yyyy/m/d', '1900/1/0'],
   [0, 'yyyy/m/d', '1900/1/0'],
   [1, 'yyyy/m/d', '1900/1/1'],
-  [45000, 'mmm-yy', '3月-23'],
-  [45000, 'd-mmm', '15-3月'],
-  [45000, 'mmmm d, yyyy', '3月 15, 2023'],
+  [45000, 'mmm-yy', 'Mar-23'],
+  [45000, 'd-mmm', '15-Mar'],
+  [45000, 'mmmm d, yyyy', 'March 15, 2023'],
   [45000, '[$-409]mmm d', 'Mar 15'],
 ];
 
