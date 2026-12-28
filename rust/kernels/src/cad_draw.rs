@@ -521,6 +521,9 @@ fn lies(c: u32) -> bool {
         | 0x300A..=0x3011 | 0x3014 | 0x3015 | 0x30FC | 0x301C | 0xFF5E | 0xFF08 | 0xFF09 | 0xFF3B | 0xFF3D | 0xFF5B | 0xFF5D)
 }
 
+/// 【追加 0.12991】JS の isJwwFullChar と同じ (JWW・JWC の字幅は Shift_JIS のバイト数)
+fn jww_full(c: u32) -> bool { (c >= 0x100 && !(0xFF61..=0xFF9F).contains(&c)) || matches!(c, 0xA7 | 0xA8 | 0xB0 | 0xB1 | 0xB4 | 0xB6 | 0xD7 | 0xF7) }
+
 /// 【追加 0.10842】JS の isFullWidthChar と同じ (全角の字か)
 fn full_width(c: u32) -> bool {
     if c < 0x1100 { return false; }
@@ -682,7 +685,7 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         // 【追加 0.11313】Jw_cad の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く
         let hs = tail[7] != 0.0;
         let stand = tail[7] == 2.0;   // 【追加 0.12871】半角も立てる (Jw_cad の属性の旗の縦字)
-        let half: Vec<bool> = s.iter().map(|&(_, _, c)| hs && !full_width(c)).collect();
+        let half: Vec<bool> = s.iter().map(|&(_, _, c)| hs && !jww_full(c)).collect();
         let units: Vec<f64> = half.iter().map(|&h| if h { 0.5 } else { 1.0 }).collect();
         let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if half[i] { sp / 2.0 } else { sp }).collect();
         let mut unit_sum = 0.0; for &x in &units { unit_sum += x; }
@@ -706,7 +709,7 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
                 } else {
                     // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 半角は列の左端に寄せ、句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ
                     let (mut dx, mut dy) = (0.0, 0.0);
-                    if stand && !full_width(c) { dx -= if ha == 0.0 { fs / 4.0 } else { 0.0 }; }
+                    if stand && !jww_full(c) { dx -= if ha == 0.0 { fs / 4.0 } else { 0.0 }; }
                     if stand && punct(c) { dx += 0.6 * fs; dy -= 0.6 * cell; }
                     text_op(o, idx, a, b, cx_off + dx, cy + adv / 2.0 + dy);
                 }
@@ -719,9 +722,9 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
     if fit_w.is_finite() && fit_w > 0.0 && !is_vert && one && l0b > l0a {
         let s = code_points(u, l0a, l0b);
         let m = s.len();
-        let cells: Vec<f64> = s.iter().map(|&(_, _, c)| (if full_width(c) { 1.0 } else { 0.5 }) * fs).collect();
+        let cells: Vec<f64> = s.iter().map(|&(_, _, c)| (if tail[7] != 0.0 && jww_full(c) || tail[7] == 0.0 && full_width(c) { 1.0 } else { 0.5 }) * fs).collect();
         // 【追加 0.11313】Jw_cad (halfSp) は半角の文字のあとの字間が半分
-        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if tail[7] != 0.0 && !full_width(s[i].2) { sp / 2.0 } else { sp }).collect();
+        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if tail[7] != 0.0 && !jww_full(s[i].2) { sp / 2.0 } else { sp }).collect();
         let mut sum = 0.0;
         for i in 0..m { sum += cells[i] + gaps[i]; }
         let total = (fit_w * r.scale).abs();
