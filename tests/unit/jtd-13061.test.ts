@@ -83,7 +83,16 @@ describe('組み終えた所より後ろの用紙のスタイル', () => {
     };
     const head = u16s.slice(0, 3).flatMap(line), tail = line('丁');
     const base = await pages([...head, ...change, ...tail]);
-    for (const mid of [[...change, 0x0a, 0x0c], [0x0c, 0x0a, ...change], [...change, 0x0c], [0x0c, ...change]]) expect([mid.join(), await pages([...head, ...mid, ...tail])]).toEqual([mid.join(), base]);
+    for (const mid of [[...change, 0x0a, 0x0c], [0x0c, 0x0a, ...change], [...change, 0x0c], [0x0c, ...change], [...change, 0x0c, 0x20, 0x0a, 0x0c], [0x0c, 0x20, 0x0a, 0x0c, ...change], [...change, 0x0a, 0x0c, 0x0a, 0x0c, 0x0a]]) expect([mid.join(), await pages([...head, ...mid, ...tail])]).toEqual([mid.join(), base]);
   });
 
+  test('後ろに残る空白だけの用紙を、文書の終わりでも出さない', async () => {
+    const blocks: any = JtdX.parseBlocks(doc([...u16s.slice(0, 3).flatMap(line), ...change, ...line('丁'), 0x0c, 0x20, 0x0a]), lineMark(1, 3, 3, 3, -20), pageMark)!;
+    const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await renderJtd(model, host, null, null, '');
+    expect([...host.querySelectorAll('section.jtd-page')].map(p => p.textContent!.replace(/[\s\u200b]/g, '') !== '')).toEqual([true, true]);
+    host.remove();
+  });
 });

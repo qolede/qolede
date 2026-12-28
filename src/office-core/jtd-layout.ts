@@ -265,6 +265,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     bgUrl = of?.get(bg.pic) ?? null;
     if (!bgUrl) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) { urls.push(bgUrl); of?.set(bg.pic, bgUrl); } }
   }
+  // 【追加 0.13151】組み終えた所より後ろ (切り替えの記録で送る所) に作った用紙。組み終えた後、本文が空白だけのものは取り除く
+  const latePages = new Set<HTMLElement>();
+  let turning = false;
+  const knownTurns = () => Math.max(fm?.blocks.pageMark ?? 0, 0);
+  const lateDoc = () => (fm?.blocks.pageMark ?? 0) >= 0 && (fm?.blocks.pageStyles?.length ?? 0) > knownTurns() + 1;
+  const inLatePart = () => lateDoc() && (turned > knownTurns() || (turned === knownTurns() && !turning && turned > 0));
   // 新しい用紙を 1 枚作って並びに足す (書式付きなら文書の用紙の大きさと余白)
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
@@ -289,6 +295,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (bgUrl) { const im = htmlEl('img', 'jtd-bg'); im.alt = ''; im.decoding = 'async'; im.src = bgUrl; pg.appendChild(im); }
     const body = htmlEl('div', 'ofd-body');
     pg.appendChild(body);
+    if (inLatePart()) latePages.add(pg);   // 【追加 0.13151】
     if (pageVert && pageCols <= 1) { body.classList.add('jtd-vbody'); body.style.height = innerH + 'px'; }   // 【追加 0.275】縦書き
     // 【追加 0.273】段組の用紙は、本文の中に段の幅の箱 (.jtd-col) を段の間をあけて並べ、page.body を今の段にする
     let cols: HTMLElement[] | null = null;
@@ -1376,12 +1383,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.12201】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
   // 【追加 0.13101】組み終えた所より後ろの切り替えで作る用紙は、前の用紙に本文が無ければ増やさない (柱だけの白い用紙を出さない)
   let lateFresh = false;
-  const lateTurn = () => { const pm = fm?.blocks.pageMark; return pm !== undefined && pm >= 0 && turned > pm && (fm?.blocks.pageStyles?.length ?? 0) > pm + 1; };
+  const lateTurn = () => lateDoc() && turned > knownTurns();
   const blankPage = () => !page.cols && !page.body.textContent?.replace(/[\s\u200b]/g, '') && !page.body.querySelector('img,svg,canvas,table');
   const remakePage = () => { pages.pop()?.el.remove(); newPage(); keep = []; };
   const turnPage = (n: number | undefined) => {
     for (let k = 0; k < (n || 0); k++) {
       turned++;
+      turning = true;
       const changed = useStyle(fm?.blocks.pageStyles?.[turned]);   // 【追加 0.12211】
       const late = lateTurn();
       lateFresh = late;
@@ -1389,6 +1397,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
       else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
+      turning = false;
     }
   };
   const fPlaceTable = (ft: ReturnType<typeof fTable>) => {   // 表を用紙に置き、はみ出せば分けて次へ送る
@@ -1762,6 +1771,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   newPage();
   // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
   if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
+  // 【追加 0.13151】組み終えた所より後ろに残った、本文が空白と空の段落だけの用紙を取り除く (絵・線・表のある用紙は残す)
+  for (let i = pages.length - 1; i >= 0 && latePages.size; i--) {
+    const el = pages[i]!.el;
+    if (pages.length > 1 && latePages.has(el) && !el.querySelector('table,svg,canvas,img:not(.jtd-bg)') && !el.textContent?.replace(/[\s\u200b]/g, '')) { pages.splice(i, 1); el.remove(); }
+  }
   if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
