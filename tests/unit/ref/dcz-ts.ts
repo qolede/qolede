@@ -93,6 +93,66 @@ export interface DczMeta {
 
 interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[]; flagged: boolean; row: number; prefixed?: boolean }
 
+/* 【追加 DCZ-V】rust/kernels の dcz_doc の jpeg_end・mpf_end と同じ */
+function jpegEnd(s: Uint8Array, st: number): number | null {
+  const n = s.length;
+  let p = st + 2;
+  for (;;) {
+    if (p + 2 > n || s[p] !== 0xff) return null;
+    const m = s[p + 1];
+    if (m === 0xff) p += 1;
+    else if (m === 0xd9) return p + 2;
+    else if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) p += 2;
+    else if (m === 0x00 || m === 0xd8) return null;
+    else {
+      if (p + 4 > n) return null;
+      const l = (s[p + 2] << 8) | s[p + 3];
+      if (l < 2 || p + 2 + l > n) return null;
+      p += 2 + l;
+      if (m === 0xda) while (p + 1 < n && !(s[p] === 0xff && !(s[p + 1] === 0x00 || s[p + 1] === 0xff || (s[p + 1] >= 0xd0 && s[p + 1] <= 0xd7)))) p++;
+    }
+  }
+}
+function mpfEnd(s: Uint8Array, st: number): number | null {
+  const n = s.length;
+  let p = st + 2, h = 0;
+  for (;;) {
+    if (p + 4 > n || s[p] !== 0xff) return null;
+    const m = s[p + 1];
+    if (m === 0xff) { p += 1; continue; }
+    if (m === 0xda || m === 0xd9) return null;
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { p += 2; continue; }
+    const l = (s[p + 2] << 8) | s[p + 3];
+    if (l < 2 || p + 2 + l > n) return null;
+    if (m === 0xe2 && l >= 14 && s[p + 4] === 0x4d && s[p + 5] === 0x50 && s[p + 6] === 0x46 && s[p + 7] === 0) { h = p + 8; break; }
+    p += 2 + l;
+  }
+  const le = s[h] === 0x49 && s[h + 1] === 0x49;
+  if (!le && !(s[h] === 0x4d && s[h + 1] === 0x4d)) return null;
+  const v = new DataView(s.buffer, s.byteOffset, s.byteLength);
+  const u16 = (o: number) => o + 2 <= n ? v.getUint16(o, le) : null;
+  const u32 = (o: number) => o + 4 <= n ? v.getUint32(o, le) : null;
+  const first = u32(h + 4);
+  if (first === null) return null;
+  const ifd = h + first, cnt = u16(ifd);
+  for (let i = 0; i < (cnt ?? 0); i++) {
+    const e = ifd + 2 + i * 12, tag = u16(e);
+    if (tag === null) return null;
+    if (tag !== 0xb002) continue;
+    const count = u32(e + 4), off0 = u32(e + 8);
+    if (count === null || off0 === null) return null;
+    let end: number | null = null;
+    for (let k = 0; k < Math.min(Math.floor(count / 16), 256); k++) {
+      const q = h + off0 + k * 16, size = u32(q + 4), off = u32(q + 8);
+      if (size === null || off === null) return null;
+      const a = off === 0 ? st : h + off, b = a + size;
+      if (b <= n && s[a] === 0xff && s[a + 1] === 0xd8) end = Math.max(end ?? 0, b);
+    }
+    return end;
+  }
+  return null;
+}
+
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
     if (u8.length < 32) return false;
@@ -209,13 +269,19 @@ export const DczReader = {
       let s = -1;
       for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
       if (s < 0) break;
+      // 【追加 DCZ-V】区分をたどって終わりを決め、たどれないときだけ FF D9 の後の 0 で見分ける。MPF の索引があれば控えの画像まで
       let e = u8.length;
-      for (let k = s + 3; k + 2 <= u8.length; k++) {
-        if (u8[k] !== 0xff || u8[k + 1] !== 0xd9) continue;
-        let z = k + 2;
-        while (z < u8.length && z < k + 6 && u8[z] === 0) z++;
-        if (z === u8.length || z === k + 6) { e = k + 2; break; }
+      const walked = jpegEnd(u8, s);
+      if (walked !== null) e = walked;
+      else {
+        for (let k = s + 3; k + 2 <= u8.length; k++) {
+          if (u8[k] !== 0xff || u8[k + 1] !== 0xd9) continue;
+          let z = k + 2;
+          while (z < u8.length && z < k + 6 && u8[z] === 0) z++;
+          if (z === u8.length || z === k + 6) { e = k + 2; break; }
+        }
       }
+      e = Math.max(e, mpfEnd(u8, s) ?? 0);
       found.push({ at: s, data: u8.slice(s, e) });
       i = e;
     }
@@ -418,7 +484,7 @@ export const DczReader = {
     if (fix.fixes) ParseWarn.skip('図形の本体', new Error('壊れた所を ' + fix.fixes + ' か所見つけ、その後ろを読み直した (' + fix.rows.map(r => r + ' 行目').join('・') + '。読めなかった ' + fix.dropped + ' 行は描かない)'));
     const rows = dczRows(data);
     const { nRows } = rows;
-    const { layerNames, layerPens, layerLts, layerShown } = readLayers(rows);
+    const { layerNames, layerPens, layerLts, layerShown, layerUnused } = readLayers(rows);
     // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
     const pal = DczReader.palette(u8, best);
     const pens = pal ? pal.colors : DczReader.pens(u8, best);
@@ -429,7 +495,9 @@ export const DczReader = {
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
-      return new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      if (head.version !== '7') out.asIs = true;   // 【追加 DCZ-V】
+      return out;
     };
     const layers: Record<string, CadLayer> = {};
     const NO_LAYER = '(レイヤ無し)';
@@ -441,7 +509,7 @@ export const DczReader = {
       }
       return name;
     };
-    layerNames.forEach((_, k) => layerOf(k + 1));
+    layerNames.forEach((_, k) => { if (head.version === '7' || !layerUnused[k]) layerOf(k + 1); });
     const { secLayer, secRows } = readLayerSections(rows);
     const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows);
     // 【追加 0.6732】部品の番号 (1 から) → defs の位置
@@ -458,13 +526,17 @@ export const DczReader = {
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
     // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
+    // 【追加 DCZ-V】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
+    const views = head.version !== '7' && !meta.partFile ? unplacedViews(rows, recs, defs, defsEnd, byNo, rowsAll) : [];
+    if (head.version === '21') for (const v of views) for (const rec of recs) if (rec.r >= v.from && rec.r < v.end) rec.part = false;
+    const vp = views.filter(v => 'Viewport'.split('').every((c, k) => rows.B(v.head, 8 + k) === c.charCodeAt(0)) && recs.some(rec => !rec.part && rec.r >= v.from && rec.r < v.end));
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
     const imgNames = readImageNames(rows, recs);
     const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? DczReader.images(u8, bodyEnd + 10) : [];
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
+    const { ents, under, pasted, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -482,13 +554,16 @@ export const DczReader = {
         ParseWarn.skip(rec.r + ' 行目 (種類 ' + rec.t.toString(16) + ')', err);
       }
     }
-    const all = under.length ? under.concat(ents) : ents;
+    const inOrder = pasted.concat(under, ents);
+    const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return vp.length === 2 && r >= vp[0].from && r < vp[0].end; };
+    const all = inOrder.filter(e => !front(e)).concat(inOrder.filter(front));
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
     if (!all.length && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
+    if (head.version !== '7') doc._drawOrder = true;   // 【追加 DCZ-V】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -783,7 +858,7 @@ function dczRows(data: Uint8Array): DczRows {
 /** レイヤ (3 行で 1 つ) */
 function readLayers({ nRows, U32, B, str }: DczRows) {
   // ---- レイヤ (最初の組。名前がまた出てきたら終わり) ----
-  const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [], layerShown: boolean[] = [];
+  const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [], layerShown: boolean[] = [], layerUnused: boolean[] = [];
   for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
     if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
     const name = str(r + 1, 8, 1, SJIS_WHATWG).trim();
@@ -793,8 +868,9 @@ function readLayers({ nRows, U32, B, str }: DczRows) {
     layerLts.push(B(r, 10));
     // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
     layerShown.push((B(r, 15) & 0x80) !== 0);
+    layerUnused.push((B(r, 14) & 1) !== 0);   // 【追加 DCZ-V】
   }
-  return { layerNames, layerPens, layerLts, layerShown };
+  return { layerNames, layerPens, layerLts, layerShown, layerUnused };
 }
 
 function readLayerSections({ nRows, U32, B }: DczRows) {
@@ -1172,6 +1248,8 @@ function dczEmitter(c: {
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
+  const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は一番下に描く
+  const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
   /** 1 つの記録を図形にする。描かない種類は false */
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
     const id = 'R' + h0;
@@ -1264,8 +1342,9 @@ function dczEmitter(c: {
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
-        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false });
-        push(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
+        const paper = meta.version !== '7';   // 【追加 DCZ-V】
+        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
+        (paper && t === 0x96 ? pushPasted : push)(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
         meta.images++; count('画像'); return true;
       }
       case 0x9b: return true;   // 【追加 0.1361】画像の名前 (上で読んだ)
@@ -1327,7 +1406,9 @@ function dczEmitter(c: {
           //   (別の色の表は使っていない。005 で拡大して確かめた)。白い地では薄く塗ると同じ見え方になる
           let area = 0;
           for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
-          h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
+          const level = meta.version !== '7' ? new Map([[2, 1], [4, 0.5], [5, 0.25]]).get(B(h0, 11)) : undefined;   // 【追加 DCZ-V】透けの段
+          if (level !== undefined && level < 1) pr.alpha = level;
+          h.opaque = level !== undefined || Math.abs(area) / 2 < 100 * sx * sx;
           if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
           count('塗りつぶし'); return true;
         }
@@ -1526,5 +1607,31 @@ function dczEmitter(c: {
     }
     meta.insertsDrawn++;
   };
-  return { ents, under, left: () => budget, emit, drawInsert };
+  return { ents, under, pasted, left: () => budget, emit, drawInsert };
+}
+
+/* 【追加 DCZ-V】rust/kernels の dcz_layout の show_unplaced_views と同じ */
+function unplacedViews(rs: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, byNo: number[] | null, rowsAll: number[] | null) {
+  const found: { head: number; from: number; end: number }[] = [];
+  const { nRows, U32, B } = rs;
+  const placed = new Set<number>();
+  for (const x of recs) if (x.t === 0x10 && x.n >= 7) { const i = U32(x.r + 2, 4) - 1; placed.add(byNo ? (byNo[i] ?? -1) : i); }
+  let pos = 0;
+  for (const row of rowsAll || defs.map(d => d.row)) {
+    const s = U32(row - 6, 4), c = U32(row - 6, 8);
+    if (s !== pos || c === 0) break;
+    pos += c;
+    const k = defs.findIndex(d => d.row === row);
+    if (k < 0 || defs[k].prefixed || placed.has(k)) continue;
+    const head = defsEnd + 1 + s, end = head + c;
+    if (end > nRows || U32(head, 0) !== 0 || U32(head, 4) !== 1 || B(head, 8) === 0) continue;
+    for (let q = head + 1; q < Math.min(head + 8, end); q++) {
+      const m = U32(q, 4), tot = U32(q, 8);
+      if (U32(q, 0) !== 0 || m < 2 || m > 64 || tot < 1 || q + m + tot !== end || (B(q, 3) & 0x80) !== 0) continue;
+      if (!runTable(rs, q, m, tot) || !layerColumn(rs, q, m)) continue;
+      found.push({ head, from: q + m, end });
+      break;
+    }
+  }
+  return found;
 }

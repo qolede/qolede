@@ -29,16 +29,16 @@ const LAYER_ORDER = new Intl.Collator('ja', { numeric: true });
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
 /* 【追加 0.5501】色の物 (CadColor・構造化複製の後の素の物) ごとの覚え。値 (aciIndex・r・g・b) が変わっていれば使わない */
-const COLOR_FACTS = new WeakMap<object, { a: unknown; r: unknown; g: unknown; b: unknown; byLayer: boolean; hex: string }>();
+const COLOR_FACTS = new WeakMap<object, { a: unknown; r: unknown; g: unknown; b: unknown; byLayer: boolean; hex: string; asIs: boolean }>();
 /* 【追加 0.5501】CadColor.of(v) の isByLayer() と toHex() (物の色は覚えて使う) */
-export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
+export function colorFacts(v: unknown): { byLayer: boolean; hex: string; asIs: boolean } {
   const obj = v !== null && typeof v === 'object' ? v as { aciIndex?: unknown; r?: unknown; g?: unknown; b?: unknown } : null;
   if (obj) {
     const m = COLOR_FACTS.get(obj);
     if (m && m.a === obj.aciIndex && m.r === obj.r && m.g === obj.g && m.b === obj.b) return m;
   }
   const c = CadColor.of(v as CadColor);
-  const f = { byLayer: c.isByLayer(), hex: c.toHex() };
+  const f = { byLayer: c.isByLayer(), hex: c.toHex(), asIs: !!c.asIs };
   if (obj) COLOR_FACTS.set(obj, { a: obj.aciIndex, r: obj.r, g: obj.g, b: obj.b, ...f });
   return f;
 }
@@ -1847,7 +1847,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   答えは CadColor.of(…).isByLayer()・toHex() と同じ (覚えた後に色の値が変わっていれば作り直す)
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = colorFacts(entityColor);
-    return CadRenderer.resolveDisplayColor(ec.byLayer && layerColor ? colorFacts(layerColor).hex : ec.hex, theme);
+    const f = ec.byLayer && layerColor ? colorFacts(layerColor) : ec;
+    if (f.asIs && theme === 'white') return f.hex;   // 【追加 DCZ-V】DynaCAD の色は暗くしない (白と黒は ACI 7 で来る)
+    return CadRenderer.resolveDisplayColor(f.hex, theme);
   }
   // -------------------------------------------------------------------------------------------------
   // 背景テーマに応じて視認性を確保する。
