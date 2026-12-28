@@ -86,7 +86,7 @@ describe('古い花子の図面', () => {
     const hatch = svgOf(readOldHanako(file(3, [[4, area(9)]])));
     expect(hatch).not.toContain('fill="#ffffff"');   // 模様の地は塗らない
     expect(hatch).toContain('stroke="#0000ff"');
-    expect(svgOf(readOldHanako(file(3, [[4, area(99)]])))).toContain('fill="#ffffff" fill-rule');
+    expect(svgOf(readOldHanako(file(3, [[4, area(99)]])))).toContain('r="4.5" fill="#0000ff"');
     const old = [...w16(1, 0x200A, 52, 1), ...new Array(20).fill(0), 0, 0, 255, 0, ...w16(0x2006, 0, 0, 3, 0, 0, 100, 0, 100, 100)];
     expect(svgOf(readOldHanako(file(2, [[4, old]])))).toContain('<path d="M0 0L100 0L100 100Z" fill="#0000ff" stroke="none"/>');
   });
@@ -104,12 +104,12 @@ describe('古い花子の図面', () => {
     w16(b.length).forEach((v, i) => { b[4 + i] = v; });
     expect(textsOf(readOldHanako(file(3, [[2, b]])))[0]!.l[0]![4]).toEqual([['あ', 150, 0, 0], ['い', 150, '#008000', 0]]);
   });
-  test('線なしの印と、色の変わる塗りの設定', () => {
-    expect(svgOf(readOldHanako(file(3, [[4, line(0x8000)]])))).toContain('stroke="none"');
+  test('0x8000 の印でも線を引く。色の変わる塗りの設定', () => {
+    expect(svgOf(readOldHanako(file(3, [[4, line(0x8000)]])))).not.toContain('stroke="none"');
     const grad = (set: number[]) => { const a = area(256); a.push(...set); w16(a.length).forEach((v, i) => { a[4 + i] = v; }); return svgOf(readOldHanako(file(3, [[4, a]]))); };
     expect(grad([])).toContain('fill="none" fill-rule');
     expect(grad(w16(1, 20, 0, 0, 0, 0, 0, 0, 0, 0))).toContain('fill="#ffffff" fill-rule');
-    expect(grad(w16(1, 20, 0, 0, 5760, 0, 0, 0, 0, 0))).toContain('<linearGradient');
+    expect(grad(w16(1, 20, 0, 0, 5760, 0, 0, 0, 0, 0))).toContain('x2="1" y2="1"');
   });
   test('版 1 は表示できないと伝える', async () => {
     const ab = file(1, [[4, line()]]).buffer as ArrayBuffer;
