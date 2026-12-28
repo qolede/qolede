@@ -7,6 +7,8 @@ use std::fmt::Write;
 pub(crate) enum Ground {
     /// 花子 9 以降 (.jhd)。地を塗ると分かっているのは 4・5・7 だけ。中の値は、記録の +16 の下の 1 ビットが 0 か
     Drawing(bool),
+    /// 古い版 (.jbh)。2 色め (+32) が地の色かは分かっていないので、模様の地は塗らない (2 色めは、色の変わる塗りと知らない番号だけ)
+    Old,
 }
 
 /// 塗りの色 c1 と地の色 c2 と番号 no から、[SVG の defs, fill の値]。id は図面の中で重ならない番号
@@ -21,8 +23,7 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
     }
     let name = format!("p{id}");
     let paint = format!("url(#{name})");
-    let Ground::Drawing(bare) = ground;
-    let under = matches!(no, 4 | 5) || (no == 7 && bare);
+    let under = match ground { Ground::Drawing(bare) => matches!(no, 4 | 5) || (no == 7 && bare), Ground::Old => false };
     if matches!(no, 6 | 8 | 9 | 10 | 13 | 16 | 27) {
         return (format!("<defs>{}</defs>", crate::taro_fig::tile(no as usize, &name, c1)), paint);
     }
