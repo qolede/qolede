@@ -14,6 +14,7 @@ import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 �
 import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
+import { pptRepair } from './ppt-wasm';   // 【追加 0.12971】
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
 import { DocFallback } from './doc-fallback';   // 【追加 0.1085】
 import { showUnsupported } from '../../shell/unsupported';   // 【変更 0.445】0.444 までは 06-preview から
@@ -516,7 +517,7 @@ const OfficeView_ = {
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    await v.load(buf.slice(0));
+    await v.load(legacy === 'ppt' ? await pptRepair(buf) : buf.slice(0));   // 【変更 0.12971】.ppt は手直ししてから
     if (stale()) return;
     loaded = true;
     if (limitErr) throw limitErr;   // 【追加 0.904】呼んだ側 (load) が内蔵の読み取りへ切り替える

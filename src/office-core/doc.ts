@@ -760,7 +760,7 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
 // (図の位置から、PICF の長さか 65,604 バイト (頭の長さ 2 バイトの最大 + 69) の大きい方まで) だけを、8 MB ほどずつ部品に置く。
 // JS が見るのは写す長さを決める PICF の長さ (4 バイト) だけ。画像のバイトは部品から写して戻さず、元の流れから切る
 function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, word6: boolean) {
-  type Pic = { w: number; h: number; media: DocMedia | null } | null;   // 本文の図 1 つ (読めなければ null)
+  type Pic = { w: number; h: number; media: DocMedia | null; fx?: Float64Array } | null;   // 本文の図 1 つ (読めなければ null)
   if (!data) return offs.map((): Pic => null);
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const spans = offs.map(off => (Number.isInteger(off) && off >= 0 && off + 4 <= data.length
@@ -769,7 +769,7 @@ function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, 
   for (let i = 0; i < spans.length;) {
     let j = i, total = 0;
     while (j < spans.length && (j === i || total + spans[j][1] - spans[j][0] <= 8 << 20)) total += spans[j][1] - spans[j++][0];
-    let v = new Float64Array(0), bytes: Uint8Array = new Uint8Array(0);
+    let v = new Float64Array(0), bytes: Uint8Array = new Uint8Array(0), fx = new Float64Array(0);
     withKernels((k, put) => {
       const all = new Uint8Array(total), sp: number[] = [];
       for (let n = i, at = 0; n < j; at += spans[n][1] - spans[n][0], n++) { all.set(data.subarray(spans[n][0], spans[n][1]), at); sp.push(at, spans[n][1] - spans[n][0]); }
@@ -777,6 +777,10 @@ function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, 
       k.doc_pics(p.ptr, p.len, o.ptr, j - i, word6 ? 1 : 0, METAFILE_WMF_WRAP_BYTES);
       bytes = takeResult(k);
       v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+      k.f64_free();
+      if (word6) return;
+      k.doc_pic_fx(p.ptr, p.len, o.ptr, j - i);   // 【追加 0.12971】
+      fx = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
       k.f64_free();
     });
     // 置いたバイトの中の位置 → 元の流れの位置
@@ -786,7 +790,9 @@ function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, 
       const q = n * 9;
       const b = v[q + 6] ? data.subarray(bases[n] + v[q + 7], bases[n] + v[q + 7] + v[q + 8]) : bytes.subarray(v[q + 7], v[q + 7] + v[q + 8]);
       if (!v[q]) { out.push(null); continue; }
-      const pic: { w: number; h: number; media: DocMedia | null } = { w: twPx(v[q + 1]), h: twPx(v[q + 2]), media: null };
+      const pic: NonNullable<Pic> = { w: twPx(v[q + 1]), h: twPx(v[q + 2]), media: null };
+      const f = fx.subarray(n * 7, n * 7 + 7);
+      if (f.length === 7 && (f[0] || f[1] || f[2] || f[3] || f[4] !== 1 || f[5] || f[6])) pic.fx = f;
       if (v[q + 3] === 6) {   // Word 6.0 / 95 の WMF
         let svg: string | null = null;
         try { svg = metafileSvg('wmf', b, v[q + 4], v[q + 5]); } catch { svg = null; }
@@ -866,6 +872,26 @@ async function loadDocArtImages(model: DocModel, urls: OfficeUrls) {
   }
 }
 
+// 【追加 0.12971】図の切り取り・明るさ・コントラスト・白黒を当てる。切り取るときは、残る大きさの枠の中に図をずらして置く
+export function docPicFx(img: HTMLImageElement, w: number, h: number, f: Float64Array): HTMLElement {
+  const [t, b, l, r, c, br, mode] = f;
+  const filter: string[] = [];
+  if (mode) filter.push('grayscale(1)');
+  if (mode === 2) filter.push('contrast(1000)');
+  if (c !== 1 || br) {   // 明るさを足してから、中間の灰色からの差に c を掛ける: y = c * x + c * (br - 0.5) + 0.5
+    const k = 2 * (c * (br - 0.5) + 0.5) + c;
+    filter.push(k > 0 ? `contrast(${+(c / k).toFixed(4)}) brightness(${+k.toFixed(4)})` : 'brightness(0)');
+  }
+  if (filter.length) img.style.filter = filter.join(' ');
+  const cw = 1 - l - r, ch = 1 - t - b;
+  if (!(t || b || l || r) || !(w > 0 && h > 0 && cw > 0 && cw <= 4 && ch > 0 && ch <= 4)) return img;
+  const box = htmlEl('span', null);
+  box.style.cssText = `display:inline-block;overflow:hidden;width:${w * cw}px;height:${h * ch}px`;
+  img.style.cssText += `;max-width:none;width:${w}px;height:${h}px;margin:${-h * t}px 0 0 ${-w * l}px;vertical-align:top`;
+  box.appendChild(img);
+  return box;
+}
+
 // .doc の模型を用紙に描く (Word 文書の描き方の簡易版)
 export async function renderDoc(model: DocModel, host: HTMLElement, urls: OfficeUrls, stale?: (() => boolean) | null) {
   await loadDocMetafiles(model, urls);   // 【追加 0.3528】
@@ -911,7 +937,11 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.u) deco.push('underline');
     if (R.strike || R.dstrike) deco.push('line-through');
     if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 || (R.dstrike && !R.u) ? ';text-decoration-style:double' : ''));
-    if (R.color) d.push('color:' + R.color);
+    if (R.color && !R.emboss) d.push('color:' + R.color);   // 【変更 0.12971】浮き出し・浮き彫りは通常の字の色
+    if (R.shadow) d.push('text-shadow:1px 1px 0 rgba(0,0,0,.35)');   // 【追加 0.12971】影付き・中抜き・大文字
+    if (R.outline) d.push('-webkit-text-stroke:0.6px currentColor;-webkit-text-fill-color:#fff');
+    if (R.smallCaps) d.push('font-variant-caps:small-caps');
+    if (R.caps) d.push('text-transform:uppercase');
     if (R.cshd) d.push('background-color:' + R.cshd);   // 【追加 0.3532】網掛け (蛍光ペンが上)
     if (R.hl) d.push('background-color:' + R.hl);
     // 【追加 0.3532】傍点・文字間隔・囲み線・縦中横
@@ -1035,7 +1065,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
           img.src = pic.media.url;
           if (pic.w > 0) img.style.width = pic.w + 'px';
           if (pic.h > 0) img.style.height = pic.h + 'px';
-          el.appendChild(img);
+          el.appendChild(pic.fx ? docPicFx(img, pic.w, pic.h, pic.fx) : img);
         } else if (pic?.media) el.appendChild(imagePlaceholder(pic.media.kind, pic.w || 160, pic.h || 80));
         any = true;
         continue;

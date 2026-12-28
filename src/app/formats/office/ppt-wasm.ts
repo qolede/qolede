@@ -15,6 +15,7 @@
 //   段 6 (0.10757): 画面 (ppt-fallback.ts) の予備の読み取りの 1 番目にした。段 7 (0.10758): 2 つの部品を外し、これだけにした
 // 部品は .ppt を開いたときに初めて展開する (src/vendor/ppt、Brotli)。読み方を直すときは rust/ppt だけを直す。
 // =================================================================================================
+import { ignored } from '../../../common/ignore';
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';
 import { metafileSvg, metafileSvgSized } from '../../../office-core/metafile';
@@ -27,6 +28,7 @@ interface PptMod {   // ppt の部品の口
   alloc(n: number): number;
   ppt_open(len: number, pwLen: number): number;
   ppt_slide(kind: number, i: number): number;
+  ppt_repair(len: number): number;
   ppt_info(): number;
   ppt_blip(pib: number): number;
   ppt_blip_w(): number;
@@ -101,6 +103,17 @@ export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string):
   try { m.ppt_open(b.length, pw ? pw.length : -1); }
   catch (e) { modP = null; throw e; }   // 部品の中で止まったら、次は起こし直す
   return JSON.parse(outText(m)) as PptOpenResult;
+}
+/* 【追加 0.12971】表示用ライブラリに渡すバイトを作る (buf の写し)。自由な形の書き方の違いで文書が断られたり、
+ * 形が四角になったりするものを手直しする (rust/ppt の repair)。直せないときは元のままの写し */
+export async function pptRepair(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  try {
+    const m = await pptWasm();
+    const p = m.alloc(buf.byteLength) >>> 0;
+    new Uint8Array(m.memory.buffer).set(new Uint8Array(buf), p);
+    if (trapped(() => m.ppt_repair(buf.byteLength))) return new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice().buffer;
+  } catch (x) { ignored('手直しできないものは元のまま渡す', x); }
+  return buf.slice(0);
 }
 /* 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目 (pptOpen の後に呼ぶ)。無ければ null */
 export async function pptSlide(kind: 0 | 1, i: number): Promise<PptSlide | null> {
