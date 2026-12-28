@@ -106,6 +106,37 @@ describe('花子の図面', () => {
     expect(s({ flag: 0x8000, tail: b16(8, 0xF000, 0) })).toContain('stroke-dasharray');
     expect(s({ flag: 0x8000, tail: b16(16, 0, 0) })).toBe('');
   });
+  test('曲線: 印 0x00・0x02 の区間も曲線で引く。終わりの線の並びは印として読まない', () => {
+    // 3 点の曲線。向きはどの区間も 0 でない
+    const curve = (marks: number[], flag = 0, tail: number[] = []) => svgOf(read([[rec(9, 1, flag, [...b16(16), 0, 0, 0, 0, ...b32(3, 0, 0, 100, 0, 200, 0), ...b32(10, 10, -10, 10, 10, 10, -10, 10), ...marks, ...tail])]]));
+    expect(curve([0x02, 0x00]).match(/C/g)).toHaveLength(2);
+    expect(curve([0x02, 0x00])).not.toMatch(/M100 0C/);
+    expect(curve([0x30, 0x30]).match(/C/g)).toHaveLength(2);
+    // 線の並び (8 ビット) のある記録で、印が無いときは全部曲線
+    expect(curve([], 0x8000, b16(8, 0xF000, 0)).match(/C/g)).toHaveLength(2);
+  });
+  test('線種 1〜4 は 1 升 40.6 の並び', () => {
+    const dash = (kind: number) => /dasharray="([^"]*)"/.exec(svgOf(read([[line(1, 0, 0, 100, 0, { flag: kind << 8, width: 32 })]])))?.[1];
+    expect(dash(1)).toBe('40.6 40.6');
+    expect(dash(2)).toBe('81.2 81.2');
+    expect(dash(3)?.split(' ')).toHaveLength(4);
+    expect(dash(4)?.split(' ')).toHaveLength(6);
+  });
+  test('横組みの行の上端は 1 行めの +4 との差。縦組みは +4 と +16 の和', () => {
+    const rows = [{ x: 0, y: -80, w: 296, h: 148, to: 3 }, { x: 0, y: 120, w: 296, h: 148, to: 6 }];
+    const ys = (kind: number) => { const t = read([[text(chars('ABCD'), rows, [[7, 148, 0, 0, 0]], { kind })]]).pages[0][0]; return typeof t !== 'string' && 't' in t && t.l.map(l => l[1]); };
+    expect(ys(0x61)).toEqual([0, 200]);
+    expect(ys(0x60)).toEqual([-80, 120]);
+  });
+  test('字の見た目の +6 が 0x10 の行は、字そのものを横に広げる', () => {
+    const t = text(chars('見出'), [{ x: 0, y: 0, w: 400, h: 148, to: 4 }], [[5, 148, 0, 0, 0]]);
+    const at = t.bytes.findIndex((v, i) => v === 0 && t.bytes[i + 1] === 5 && t.bytes[i + 8] === 148);
+    t.bytes[at + 6] = 0x10;
+    const r = read([[t]]), b = r.pages[0][0];
+    expect(typeof b !== 'string' && 't' in b && b.l[0][4][0].slice(4)).toEqual([0, 1]);
+    const el = textEl(b as Parameters<typeof textEl>[0], r.fonts).querySelector('text')!;
+    expect([el.getAttribute('textLength'), el.getAttribute('lengthAdjust')]).toEqual(['400', 'spacingAndGlyphs']);
+  });
   test('文字: 行・大きさ・色・書体・制御・回転・縦組み', () => {
     const units = [13, 0x41, 0x1E, 6, 0x302, 0, 6, 0x1E, 0x42, 0x1C, 4, 4, 0x1C, 0x65E5, 0x1D, 1, 0x1D, 0x672C, 13, 13];
     const n = units.length - 2;
@@ -137,13 +168,21 @@ describe('花子の図面', () => {
     expect(box(0).querySelector('path')).toBeNull();
     expect(box(0).querySelectorAll('tspan')[1]!.getAttribute('style')).toContain('underline double');
   });
-  test('0.12171 塗りの模様: 1 は塗らない、6・8・9 は斜線、10・13 は縦線と横線、ほかは点', () => {
-    const area = (pat: number) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), 8, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
+  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は地の色', () => {
+    const area = (pat: number, mark = 8) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), mark, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
     expect(area(0)).toContain('fill="#ff0000"');
     expect(area(1)).toContain('fill="none"');
     expect(area(1)).not.toContain('<pattern');
     expect([6, 8, 9, 10, 13].map(area).map(x => /rotate\((-?\d+)\)/.exec(x)?.[1])).toEqual(['45', '45', '-45', '0', '90']);
-    for (const n of [2, 16, 27, 40]) expect(area(n)).toContain('<circle');
+    for (const n of [16, 22, 27, 30]) expect(area(n)).toContain('<circle');
+    expect([2, 3, 4, 5, 7].map(n => /rotate\((-?\d+)\)/.exec(area(n))?.[1])).toEqual(['45', '-45', '45', '-45', '-45']);
+    // 7 は +16 の下の 1 ビットが 0 なら地の色を塗り、1 なら塗らない。ほかの模様の地は塗らない (4・5 は 2 色の縞)
+    expect(area(7)).toContain('<rect width="20" height="20" fill="#ffffff"/>');
+    expect(area(7, 9)).not.toContain('<rect');
+    expect(area(9)).not.toContain('<rect');
+    expect(area(96)).toContain('fill="#000000"');
+    expect(area(41)).toContain('fill="#ffffff" stroke');
+    expect(area(256)).toContain('x2="1" y2="1"');
   });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
