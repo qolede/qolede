@@ -44,7 +44,8 @@
 | /LayoutBox・/LayoutBoxText | 文字枠の見た目と文字 | 12 |
 | /FigureData/main_data/FDMVector・layout_data n/FDMVector・FDMBitmap | 図形 | 13 |
 | /EmbedItems/Embedding N/… | 埋め込み (画像・OLE・図) | 14 |
-| /ObjectSheets/… | シート (1 文書に複数の文書) | 15 |
+| /ObjectSheets/… | シート (1 文書に複数の文書) | 16 | 下線の色 (00 BB GG RR)。0 と FFFFFFFF は指定なし。表のセルの網掛けでは網掛けの色。字の色と違う下線の色が一太郎の PDF と合った | ほぼ確か |
+| 15 |
 | /Footnote | 脚注 | 16 |
 | /HtmlAdditionalData | ページの背景 | 17 |
 | /Font | 書体の表 (文字の書式の id 3 が番号で指す) | 4 |
