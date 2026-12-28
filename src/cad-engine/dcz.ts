@@ -560,6 +560,15 @@ function ellipseLoop(c: Point2D, m: Point2D, ratio: number): Point2D[] {
     return new Point2D(c.x + m.x * u - m.y * v, c.y + m.y * u + m.x * v);
   });
 }
+/* 【追加 0.13051】fills を ents の at の位置に入れる (at は小さい順に並ぶ) */
+function mergeFills(ents: CadEntity[], fills: { at: number; e: CadEntity }[]): CadEntity[] {
+  if (!fills.length) return ents;
+  const out: CadEntity[] = [];
+  let i = 0;
+  for (const f of fills) { while (i < f.at) out.push(ents[i++]); out.push(f.e); }
+  while (i < ents.length) out.push(ents[i++]);
+  return out;
+}
 const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
 /* 【追加 0.13051】行の範囲 front の図形を最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
@@ -590,6 +599,9 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
     return vs;
   };
   let pr = null as unknown as EntityProperties;
+  // 【追加 0.13051】塗り (0x94) は、前にある線と字の下に描く (S-8)。それより前の図形の面よりは上。下に置く位置ごとに控えて最後に混ぜる
+  const fills: { at: number; e: CadEntity }[] = [];
+  let floor = 0;
   let face = 0;   // 【追加 DCZ-S】次の輪郭の面の段 (0 = 面なし)
   /* 輪郭の下に面を置く。2〜5 は濃さ、6・7 は用紙の色で隠す */
   const addFace = (vs: Point2D[]) => {
@@ -602,6 +614,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       h.opaque = true;
       ents.push(h);
     }
+    floor = ents.length;
     if (!paper) levelFill = true;
     face = 0;
   };
@@ -663,16 +676,17 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
           if (code === 6 || code === 7) { ents.push(new CadWipeout(vs, false, pr)); if (!paper) levelFill = true; i = o + 2; break; }
           if (level === undefined && code >= 0) { unseen++; i = o + 2; break; }
           if (isPaper(pr)) {   // 用紙の色の塗り: 不透明なら用紙の色で隠し、薄いものは描かない
-            if (level === 1 || (level === undefined && ops[o] === 1)) ents.push(new CadWipeout(vs, false, pr));
+            if (level === 1 || (level === undefined && ops[o] === 1)) fills.push({ at: floor, e: new CadWipeout(vs, false, pr) });
             if (!paper) levelFill = true;
           } else if (level === undefined) {
             h.opaque = ops[o] === 1;
-            (h.opaque ? ents : under).push(h);
+            if (h.opaque) fills.push({ at: floor, e: h });
+            else under.push(h);
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
-            if (!paper) levelFill = true;   // 版 7: 段のある塗りは記録の順に描く
-            ents.push(h);
+            if (!paper) levelFill = true;   // 版 7: 段のある塗りのある図面はファイルの順に描く
+            fills.push({ at: floor, e: h });
           }
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
         i = o + 2; break;
@@ -686,5 +700,5 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       default: throw new Error('dcz_emit の手順が読めない (' + ops[i] + ')');
     }
   }
-  return { ents, under: pasted.concat(under), levelFill, unseen };
+  return { ents: mergeFills(ents, fills), under: pasted.concat(under), levelFill, unseen };
 }

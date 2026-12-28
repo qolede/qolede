@@ -536,7 +536,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, pasted, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, paperColored });
+    const { ents, under, pasted, fills, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, paperColored });
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -554,7 +554,11 @@ export const DczReader = {
         ParseWarn.skip(rec.r + ' 行目 (種類 ' + rec.t.toString(16) + ')', err);
       }
     }
-    const inOrder = pasted.concat(under, ents);
+    const merged: CadEntity[] = [];
+    let at = 0;
+    for (const f of fills) { while (at < f.at) merged.push(ents[at++]); merged.push(f.e); }
+    while (at < ents.length) merged.push(ents[at++]);
+    const inOrder = pasted.concat(under, merged);
     const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return vp.length === 2 && r >= vp[0].from && r < vp[0].end; };
     const all = inOrder.filter(e => !front(e)).concat(inOrder.filter(front));
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
@@ -1264,6 +1268,9 @@ function dczEmitter(c: {
   });
   const levelFill = { on: false, unseen: 0 };   // 【追加 0.13051】
   const pasted: CadEntity[] = [];   // 【追加 0.13051】貼り付けた物の枠は一番下に描く
+  const fills: { at: number; e: CadEntity }[] = [];   // 【追加 0.13051】塗りは線の下
+  let floor = 0;
+  const pushFill = (e: CadEntity) => { if (--budget >= 0) fills.push({ at: floor, e }); };
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
   /** 1 つの記録を図形にする。描かない種類は false */
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
@@ -1283,6 +1290,7 @@ function dczEmitter(c: {
         h.opaque = true;
         ents.push(h);
       }
+      floor = ents.length;
       if (meta.version === '7') levelFill.on = true;
     };
     switch (t) {
@@ -1445,17 +1453,17 @@ function dczEmitter(c: {
           if (code === 6 || code === 7) { push(new CadWipeout(vs, false, pr)); if (meta.version === '7') levelFill.on = true; }
           else if (level === undefined && code >= 0) { --budget; levelFill.unseen++; }
           else if (isPaper(pr)) {
-            if (level === 1 || (level === undefined && Math.abs(area) / 2 < 100 * sx * sx)) push(new CadWipeout(vs, false, pr));
+            if (level === 1 || (level === undefined && Math.abs(area) / 2 < 100 * sx * sx)) pushFill(new CadWipeout(vs, false, pr));
             else --budget;
             if (meta.version === '7') levelFill.on = true;
           } else if (level === undefined) {
             h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
-            if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
+            if (h.opaque) pushFill(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
             if (meta.version === '7') levelFill.on = true;
-            push(h);
+            pushFill(h);
           }
           count('塗りつぶし'); return true;
         }
@@ -1654,7 +1662,7 @@ function dczEmitter(c: {
     }
     meta.insertsDrawn++;
   };
-  return { ents, under, pasted, levelFill, left: () => budget, emit, drawInsert };
+  return { ents, under, pasted, fills, levelFill, left: () => budget, emit, drawInsert };
 }
 
 /* 【追加 0.13051】rust/kernels の dcz_layout の show_unplaced_views と同じ */
