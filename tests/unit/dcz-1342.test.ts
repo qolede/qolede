@@ -423,6 +423,24 @@ describe('DczReader 0.1371', () => {
     expect(xs(doc)).toEqual([[0, 50], [101, 1]]);
   });
 
+  test('記号の定義の記録 (レイヤ 0xFF) は、置いた側のレイヤのペンで描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const def = (ly: number, y: number) => { const l = line([1, y], [9, y], 5, 1, true); l[0][12] = ly; return l; };
+    const head0 = insert(1, [100, 0]);
+    const part = block([...def(255, 1), ...def(1, 2)]);
+    const pal = Array.from({ length: 256 }, (_, i) => [i, 1, 2]);
+    const body = [...line([0, 50], [1, 50], 3), ...head0];
+    const rows: Row[] = [
+      ...layers(['テスト']),
+      u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+      ...table([0, 0], [10, 10], [0, 0], 0, part.length, 1), ...part,
+    ];
+    const ls = DczReader.parse(build(rows, { palette: pal })).entities().filter((e): e is CadLine => e instanceof CadLine);
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    expect(ls.map(l => l.properties().color.r)).toEqual([2, 1, 4]);   // 本体のペン 3、定義はレイヤのペン 2、レイヤ 0xFF でない記録はペン 5 (表の n − 1 番目)
+  });
+
   test('配置される部品の範囲にある印 (2 バイト目 0x20) の無い記録も部品の中身にする', () => {
     nextId = 1;
     ParseWarn.reset();

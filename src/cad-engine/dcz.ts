@@ -330,7 +330,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
+    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, layerPens });
     const inOrder = under.length ? under.concat(ents) : ents;
     const all = front ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
@@ -600,10 +600,10 @@ function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Arra
 /* 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
  *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
 function dczBuild(ops: Float64Array, strs: string[], c: {
-  meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
+  meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string; layerPens: number[];
   imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[];
 }): { ents: CadEntity[]; under: CadEntity[]; levelFill: boolean; unseen: number } {
-  const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
+  const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, layerPens } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   const paper = meta.version !== '7';   // 【追加 0.13051】
@@ -644,7 +644,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
     switch (ops[i]) {
       case 1: {   // HEAD
         const ly = ops[i + 2], pen = ops[i + 3], lt = ops[i + 4];
-        pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen ? color(pen) : CadColor.byLayer(), lt === 255 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
+        pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen < 0 ? color(layerPens[-pen - 1] || 0) : pen ? color(pen) : CadColor.byLayer(), lt === 255 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
         if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
         face = 0;
         i += 5; break;
