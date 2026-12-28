@@ -1860,7 +1860,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = colorFacts(entityColor);
     const f = ec.byLayer && layerColor ? colorFacts(layerColor) : ec;
-    if (f.asIs && theme === 'black' && !CadRenderer.printing) return f.hex;   // 【追加 0.13051】黒い用紙の図面の色はそのまま (白と黒は ACI 7 で来る)
+    if (f.asIs && !CadRenderer.printing) return f.hex;   // 【追加 0.13051】用紙の色が分かる図面の色は白い用紙でも濃くしない
     return CadRenderer.resolveDisplayColor(f.hex, theme);
   }
   // -------------------------------------------------------------------------------------------------
