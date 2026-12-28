@@ -762,7 +762,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.color) sp.style.color = st.color;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
-        if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
+        if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (st.ulColor) sp.style.textDecorationColor = st.ulColor; if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
         // 【追加 0.12121】古い一太郎の 1/4 の字: 半分の大きさにして、上付きは字の上半分へ上げる (行の高さは変えない)
         if (fm?.oldFigs && st.baseline) { const half = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10)) / 2; sp.style.fontSize = half + 'pt'; adv?.use(sp, face ? fontStack([face]) : baseFont, half, !!st.bold); if (st.baseline > 0) { sp.style.position = 'relative'; sp.style.insetBlockStart = '-0.9em'; } }
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
