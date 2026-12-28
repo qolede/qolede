@@ -155,27 +155,41 @@ fn array(elem: u16, n: usize, body: &[u8]) -> Vec<u8> {
     d
 }
 
-// 1 点 4 バイトの頂点を 8 バイトに広げる
-fn widen(v: &mut [Prop]) {
+// 1 点 4 バイトの頂点を 8 バイトに広げる。広げたら true
+fn widen(v: &mut [Prop]) -> bool {
     // 式の表に中身がある形は触らない (要素が 0 個の表を持つ形は多い)
-    if v.iter().any(|p| p.op & 0x3FFF == 0x0156 && p.data.as_ref().is_some_and(|d| d.len() >= 6 && u16le(d, 0) >= 1)) { return; }
-    let Some(i) = v.iter().position(|p| p.op & 0x3FFF == 0x0145 && p.data.as_ref().is_some_and(|d| short_points(d))) else { return };
+    if v.iter().any(|p| p.op & 0x3FFF == 0x0156 && p.data.as_ref().is_some_and(|d| d.len() >= 6 && u16le(d, 0) >= 1)) { return false; }
+    let Some(i) = v.iter().position(|p| p.op & 0x3FFF == 0x0145 && p.data.as_ref().is_some_and(|d| short_points(d))) else { return false };
     let d = v[i].data.take().unwrap_or_default();
     let n = u16le(&d, 0) as usize;
     let at = |k: usize| u16le(&d, 6 + k * 2) as u16 as i16 as i32;
     let body: Vec<u8> = (0..n * 2).flat_map(|k| at(k).to_le_bytes()).collect();
-    let open = (at(0), at(1)) != (at(n * 2 - 2), at(n * 2 - 1));
     let wide = array(8, n, &body);
     v[i].val = wide.len() as u32;
     v[i].data = Some(wide);
-    let filled = v.iter().find(|p| p.op & 0x3FFF == 0x01BF).is_none_or(|p| p.val & 0x0010_0000 == 0 || p.val & 0x10 != 0);
-    if !(open && filled) { return; }
+    true
+}
+
+// 塗りのある自由な形に閉じる命令を足す (表示用の部品は、閉じる命令の無い形を塗らない)。
+// 元から 8 バイトの形は、枠線に余計な線が出ないときだけ (1 本の線で始点と終点が同じ、または枠線なし)
+fn close(v: &mut [Prop], widened: bool) {
+    let flag = |id: u16| v.iter().find(|p| p.op & 0x3FFF == id).map(|p| p.val);
+    if flag(0x01BF).is_some_and(|f| f & 0x0010_0000 != 0 && f & 0x10 == 0) { return; }   // 塗りなし
+    let no_line = flag(0x01FF).is_some_and(|f| f & 0x0008_0000 != 0 && f & 0x8 == 0);
+    let same_ends = v.iter().find(|p| p.op & 0x3FFF == 0x0145).and_then(|p| p.data.as_ref()).is_some_and(|d| {
+        if d.len() < 14 || u16le(d, 4) != 8 { return false; }
+        let n = u16le(d, 0) as usize;
+        n >= 3 && d.len() >= 6 + n * 8 && d[6..14] == d[6 + (n - 1) * 8..6 + n * 8]
+    });
     let Some(seg) = v.iter_mut().find(|p| p.op & 0x3FFF == 0x0146) else { return };
     let Some(d) = seg.data.as_mut() else { return };
+    if d.len() < 6 { return; }
     let n = u16le(d, 0) as usize;
     if u16le(d, 4) != 2 || n == 0 || d.len() < 6 + n * 2 { return; }
     let cmds: Vec<u16> = (0..n).map(|k| u16le(d, 6 + k * 2) as u16).collect();
     if cmds.iter().any(|c| c >> 13 == 3) || cmds[n - 1] >> 13 != 4 { return; }
+    let one_line = cmds.iter().filter(|&&c| c >> 13 == 2).count() == 1;
+    if !(widened || no_line || same_ends && one_line) { return; }
     d.splice(6 + (n - 1) * 2..6 + (n - 1) * 2, 0x6001u16.to_le_bytes());
     for q in [0, 2] { let m = (n + 1) as u16; d[q..q + 2].copy_from_slice(&m.to_le_bytes()); }
     seg.val = d.len() as u32;
@@ -201,7 +215,8 @@ fn opt(s: &[u8], r: &Rec, kind: Option<u16>, ctx: Ctx, out: &mut Vec<u8>) {
     }
     let main = r.typ == RT_OPT;
     if let Some(kind) = kind {
-        widen(&mut v);
+        let widened = widen(&mut v);
+        close(&mut v, widened);
         if ctx.rescue { v.retain(|p| p.op & 0x3FFF != 0x03A9); }
         if ctx.arrows {
             let drop: &[u16] = match kind { 13 | 67 => &[0x0148], 34 => &[0x0147], 32 => &[0x0147, 0x0148, 0x0149], _ => &[] };
