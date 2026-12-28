@@ -1489,7 +1489,7 @@ export interface SxfRaster {
   embedded?: boolean; data?: Uint8Array; packed?: boolean;
   // 【追加 0.3404】JWW の画像のトリミング (^@BM の 4〜6 番目の値)。left・bottom・width は画像の幅に対する割合、aspect は置く範囲の高さ ÷ 幅
   crop?: { left: number; bottom: number; width: number; aspect: number };
-  // 【追加 0.12951】JWW のトリミングしない画像: 高さは画像の縦横比で決め直す (左下はそのまま)
+  // 【追加 0.12991】JWW のトリミングしない画像: 高さは画像の縦横比で決め直す (左下はそのまま)
   fitAspect?: boolean;
 }
 /* 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */

@@ -123,7 +123,7 @@ fn parse_image(t: &[u16]) -> Option<Img> {
     let parts = &parts[k - 1..];
     let (p1, p2) = (trim(parts[1]), parts.get(2).map_or(&[] as &[u16], |x| trim(x)));
     let width = number(p1);
-    // 【変更 0.12951】値が 1 つだけなら高さは幅と同じ。幅か高さが 0.1 未満なら描かない (仕様書 7)
+    // 【変更 0.12991】値が 1 つだけなら高さは幅と同じ。幅か高さが 0.1 未満なら描かない (仕様書 7)
     let height = if p2.is_empty() { width } else { number(p2) };
     if path.is_empty() || p1.is_empty() || !(width >= 0.1 && width.is_finite()) || !(height >= 0.1 && height.is_finite()) { return None; }
     Some(Img { path, width, height, extra: parts.iter().skip(3).map(|x| trim(x).to_vec()).collect() })
@@ -132,7 +132,7 @@ fn parse_image(t: &[u16]) -> Option<Img> {
 fn image_trim(r: &Img) -> Option<[f64; 4]> {
     let v = |k: usize| r.extra.get(k).map(|x| if x.is_empty() { f64::NAN } else { number(x) });
     let (left, bottom, width) = (v(0), v(1), v(2));
-    // 【変更 0.12951】a・b・c がそろわなければ 0,0,1 (トリミングなし)。左端が負なら 0 (下端の負は描く側で下を切る)
+    // 【変更 0.12991】a・b・c がそろわなければ 0,0,1 (トリミングなし)。左端が負なら 0 (下端の負は描く側で下を切る)
     let (width, l, b) = (width?, left?, bottom?);
     if !(width > 0.0) || !width.is_finite() || !l.is_finite() || !b.is_finite() { return None; }
     let l = l.max(0.0);
@@ -231,7 +231,7 @@ pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // �
                 let mut j = i + 13;
                 let mut n = o[i + 12];
                 while n > 0.0 { if o[j] == crate::jww_text::SET_ROT { rot = o[j + 1]; } j += 1 + set_len(o[j]); n -= 1.0; }
-                // 【追加 0.12951】^@BM の 7 番目の値は回転角 (度、反時計回り。仕様書 7)。0 か無ければ文字の角度
+                // 【追加 0.12991】^@BM の 7 番目の値は回転角 (度、反時計回り。仕様書 7)。0 か無ければ文字の角度
                 if let Some(x) = r.extra.get(3).filter(|x| !x.is_empty()).map(|x| number(x)).filter(|x| x.is_finite() && *x != 0.0) { rot = x; }
                 let a = rot * PI / 180.0;
                 let (c, s) = (crate::acis::cos(a), crate::acis::sin(a));

@@ -1588,7 +1588,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     const a = this.toScreen(v[0].point.x, v[0].point.y);
     let o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
-    // 【追加 0.12951】JWW のトリミングしない画像は、高さを画像の縦横比にする (左下 a はそのまま)
+    // 【追加 0.12991】JWW のトリミングしない画像は、高さを画像の縦横比にする (左下 a はそのまま)
     const wide = Math.hypot(c[0] - o[0], c[1] - o[1]), tall = Math.hypot(o[0] - a[0], o[1] - a[1]);
     if (img.fitAspect && wide > 0 && tall > 0 && img.cv.width > 0) {
       const q = wide * img.cv.height / img.cv.width / tall;
@@ -2311,7 +2311,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
   }
   /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ)。
-     【変更 0.12951】振幅とピッチは用紙の mm (印刷の値。mm が true)。分からない図面だけ画面の値 (画素) */
+     【変更 0.12991】振幅とピッチは用紙の mm (印刷の値。mm が true)。分からない図面だけ画面の値 (画素) */
   _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number; mm?: boolean } | null {
     const rl = this.doc && this.doc._jww && this.doc._jww.randomLines;
     if (!rl || !(ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle)) return null;
@@ -2323,7 +2323,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return v.wide > 0 ? v : null;
   }
   /*
-   * 【変更 0.12951】画面の折れ線を Jw_cad のランダム線にする (仕様書 5.2・5.3)。進む向きの軸 (x・y の変化が大きいほう) で
+   * 【変更 0.12991】画面の折れ線を Jw_cad のランダム線にする (仕様書 5.2・5.3)。進む向きの軸 (x・y の変化が大きいほう) で
    * ピッチ × (1.41 − 0.4 × 傾き) ごとに、形 (32 ビット) を上のビットから 1 つずつ使い、もう一方の軸を 0 なら下・右、1 なら上・左へ振幅だけずらす。
    * 始点と終点はずらさない。unit は mm の値を画素にする倍率。振れが 0.25 画素に足りないときと点が多すぎるときは元のまま
    */
@@ -2355,7 +2355,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     out.push(pts[pts.length - 1]);
     return out;
   }
-  /* 【追加 0.12951】Jw_cad の点線・鎖線の直線: 進む向きの軸の長さに模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率。
+  /* 【追加 0.12991】Jw_cad の点線・鎖線の直線: 進む向きの軸の長さに模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率。
      scale は図面の座標を画素にする倍率、unit は模様の 1 (mm) の画素 */
   static jwwDashFactor(pattern: number[], dx: number, dy: number, scale: number, unit: number): number {
     let sum = 0, max = 0;
@@ -2364,7 +2364,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (!(max * unit >= 1) || !(major > 0) || !Number.isFinite(len)) return 1;
     return len / (Math.max(1, Math.floor(major / one + 1e-9)) * one);
   }
-  static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12951】伸び縮みさせる線種 (2〜8・16〜19)
+  static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
   // 全角 (字の幅が 2) の文字か
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
@@ -2473,7 +2473,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【追加 0.2161】線種ごとに、最後に換算した尺度と結果を覚えておく。0.2141 までは破線の図形ごとに配列を 2 つ作り、
     //   比べるための文字 (join) も毎回作っていた。尺度 (表示の倍率 × 用紙の縮め × 図形の線種の尺度) が同じなら結果も同じ
     let lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
-    // 【追加 0.12951】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
+    // 【追加 0.12991】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
     const stretched = !!(dashPattern && jw && jw.dashStretch && ent instanceof CadLine && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
     if (stretched) {
       const e = ent as CadLine, s = e.start(), t = e.end();
@@ -3054,7 +3054,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           from = cursor;
           cursor += cell + (++n < adv.length ? (g.w < 1 ? sp / 2 : sp) * k : 0);
           to = cursor;
-        } else cx = g.x === undefined ? prevCenter : prevLeft + (g.x + g.w * g.s / 2) * fontSize * k;   // 【変更 0.12951】前の字の左端から
+        } else cx = g.x === undefined ? prevCenter : prevLeft + (g.x + g.w * g.s / 2) * fontSize * k;   // 【変更 0.12991】前の字の左端から
         const st = g.st;
         if (!g.t.trim() && !(st && (st.u || st.x))) continue;
         ctx.save();

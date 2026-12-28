@@ -341,7 +341,7 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                     let mut end = if single { crate::acis::hypot2(x2 - x1, y2 - y1) } else { 0.0 };
                     // 【追加 0.12871】縦字は字を立てて上から下へ。送りは横書きと同じ (全角 1・半角 0.5) なので終点には合わせない
                     let vert = *vert && single;
-                    // 【追加 0.12951】DOS 版の図面 (JWC) の文字は、本来の大きさのまま、その長さの中央を始点と終点の中央に合わせる (Jw_cad の画面で確かめた)
+                    // 【追加 0.12991】DOS 版の図面 (JWC) の文字は、本来の大きさのまま、その長さの中央を始点と終点の中央に合わせる (Jw_cad の画面で確かめた)
                     if *center && let Some(len) = crate::jww_text::drawn_length(line, *size_x, *size_y, *spacing, vert, single) && len > 0.0 {
                         let shift = (crate::acis::hypot2(x2 - x1, y2 - y1) - len) / 2.0;
                         x += crate::acis::cos(rad) * shift;
