@@ -148,6 +148,7 @@ export const JTD_TEXTURE_PIXELS = 4000000;           // 図形のテクスチャ
 // 【追加 0.11981】花子の図面 (.jhd)
 export const JHD_FIGURES = 200000;                   // 図面 1 つから読む図形の数 (組は 1 つと数える)。文字の枠の数も同じ
 export const JHD_CMDS = 5000000;                     // 図面 1 つの描画の点・命令の数
+export const JHD_PICTURE_PIXELS = 16000000;          // 花子の図面に貼った絵 (FDMBitmap) 1 枚の画素の数
 // 【追加 0.964】一太郎の段落の頭のレコードで、章番号・箇条の印 (0xA3・0x50) を探す長さ (単位)。長い頭のレコードを 0x1F のたびに全部見直さない (0.963 のレビュー F-13)
 export const PARA_HEAD_SCAN = 1024;
 export const METAFILE_EMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ EMF の大きさ (【変更 0.12471】4 MB から。写真の入った控えは 4 MB を超える)

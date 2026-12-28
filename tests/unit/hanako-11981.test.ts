@@ -235,6 +235,18 @@ describe('花子の図面', () => {
     }
     expect(hanakoBitmap(new Uint8Array(60))).toBeNull();
   });
+  test('部品の定義があっても、本文の字は頁ごとに出る (頁の終わりは、頭から数えても定義の後ろから数えても同じ)', () => {
+    const def = { ...group([line(0xFF, 0, 1, 1, 1)]), type: 11 };
+    def.bytes[0] = 0xFF;
+    const [index, ...rest] = drawing([[line(1, 0, 0, 10, 0), T('甲')], [T('乙'), line(1, 0, 5, 10, 5)]], { defs: [def] });
+    const relative = index.slice(), v = new DataView(relative.buffer), head = v.getInt32(0x0E);
+    for (let k = 0; k < 10; k++) v.setInt32(0x14 + 6 * k, Math.max(0, v.getInt32(0x14 + 6 * k) - head));
+    for (const ix of [index, relative]) {
+      const r = readHanako(ix, ...rest);
+      expect([textsOf(r, 0), textsOf(r, 1)]).toEqual([['甲'], ['乙']]);
+      expect([svgOf(r, 0), svgOf(r, 1)].map(s => s.match(/<line|<path/g)?.length)).toEqual([1, 1]);
+    }
+  });
   test('頁の分け方と、消した図形・貼り付けた物・重なりの順', () => {
     const r = read([[line(1, 0, 0, 10, 0), T('甲'), line(1, 0, 5, 10, 5)], [line(0xFF, 7, 7, 8, 8), pasted(3, 1, 2, 31, 42), T('乙')]]);
     expect(r.pages.map(p => p.map(q => typeof q === 'string' ? 's' : 't' in q ? 't' : 'p').join(''))).toEqual(['sts', 'pt']);

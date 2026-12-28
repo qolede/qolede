@@ -6,7 +6,7 @@
 // ・貼り付けた物 (画像・ほかのソフトの表など) は、一太郎と同じ読み取りで絵にする。絵にできないものは枠だけを出す。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
-import { JHD_CMDS, JHD_FIGURES, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
+import { JHD_CMDS, JHD_FIGURES, JHD_PICTURE_PIXELS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { bytesToBase64 } from '../common/base64';
 import { htmlEl } from '../common/html';
@@ -38,7 +38,7 @@ type Part = Uint8Array | null;   // 流れの中身 (無ければ null)
 /* 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
 export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, style: Part, page: Part = null, pane: Part = null): RawJhd {
   const parts = [index, vector, ...[text, style, page, pane].map(p => p ?? new Uint8Array(0))];
-  const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_PICTURE_PIXELS, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
   const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) { data.set(p, at); at += p.length; }
@@ -97,14 +97,13 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
   return g;
 }
 
-const BITMAP_PIXELS = 16_000_000;   // 貼った絵 1 枚の画素の数の上限
 /* FDMBitmap の絵 1 枚を BMP にする。8 ビット (色の表つき) と 24 ビット (赤・緑・青)、点の並びのままか長さで詰めた形。読めなければ null (試験も使う) */
 export function hanakoBitmap(p: Uint8Array): Uint8Array<ArrayBuffer> | null {
   if (p.length < 60) return null;
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
   const packed = v.getUint16(2), w = v.getUint16(16), h = v.getUint16(18), stride = v.getUint16(20), bpp = v.getUint16(22);
   const k = bpp / 8;
-  if (packed > 1 || (bpp !== 8 && bpp !== 24) || !w || !h || w * h > BITMAP_PIXELS) return null;
+  if (packed > 1 || (bpp !== 8 && bpp !== 24) || !w || !h || w * h > JHD_PICTURE_PIXELS) return null;
   const table = bpp === 8 ? (packed ? 104 : v.getUint32(24)) : 0;
   if (bpp === 8 && table + 768 > p.length) return null;
   let dots: Uint8Array, line: number;   // 上の行からの点の並びと、1 行のバイト数
@@ -288,7 +287,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
 export const isOldHanako = (b: Uint8Array) => b.length > 0x100 && b[0] === 0x44 && b[1] === 0x4F && b[2] === 0x43 && b[3] === 0 && String.fromCharCode(...b.subarray(0x80, 0x88)) === 'HANA.JEX';
 /* 花子 8 までの図面を読む。版 2 (.jah)・版 3 (.jbh) でなければ null (試験も使う) */
 export function readOldHanako(bytes: Uint8Array): RawJhd | null {
-  const lim = new Uint32Array([JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const lim = new Uint32Array([JHD_FIGURES, JHD_PICTURE_PIXELS, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
   const r = withKernels((k, put) => { const n = put(new Uint8Array(lim.buffer)), d = put(bytes); return k.hanako_old(n.ptr, d.ptr, d.len) === 0 ? takeResult(k) : null; });
   return r && JSON.parse(new TextDecoder().decode(r)) as RawJhd;
 }
