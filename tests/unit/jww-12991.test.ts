@@ -116,3 +116,28 @@ describe('字幅', () => {
     for (const c of 'A1 ｱé') expect(CadRenderer.isJwwFullChar(c)).toBe(false);
   });
 });
+
+describe('画面の点線の模様 (画素)', () => {
+  // 見出しの画面の値: [模様, 1 ユニットのドット数, 画面のピッチ, 印刷のピッチ]
+  const mk = async (): Promise<any> => JwwReader.parse(buf([...fullHeader({ dpiFlag: 0, lineTypes: { 2: [0x0f0f0f0f, 8, 1, 10], 3: [0x11111111, 4, 2, 10] } }), ...w(0), ...w(0), 0, 0, 0, 0]));
+  test('1 ビットを画面のピッチの画素にする。印刷の mm は別に持つ', async () => {
+    const doc = await mk();
+    expect(doc._jww.screenDash.JWW_DOT1).toEqual([4, 4]);
+    expect(doc._jww.screenDash.JWW_DOT2).toEqual([2, 6]);
+    expect(doc.lineTypes().JWW_DOT1.map(Math.abs)).toEqual([1.25, 1.25]);
+  });
+  test('画面の模様は devicePixelRatio で割って canvas の単位にする', () => {
+    const g = globalThis as any, old = g.window;
+    g.window = { devicePixelRatio: 2 };
+    try { expect(CadRenderer.jwwScreenDash([4, 4])).toEqual([2, 2]); } finally { g.window = old; }
+  });
+});
+
+describe('文字は終点まで広げない', () => {
+  test('終点が本来の長さより遠い字も、始点から大きさと間隔どおり', async () => {
+    const doc: any = await JwwReader.parse(buf([...header(), ...w(1), ...newClass('CDataMoji'), ...text(ascii('AB'), { ex: 40, sx: 3, sy: 3 }), ...w(0), 0, 0, 0, 0]));
+    const t = all(doc).find((e: any) => e instanceof CadText);
+    expect(t.fitW).toBeCloseTo(3);   // 全角半分の 2 字 × 3 mm
+    expect(t.jwwEnd).toBeCloseTo(40);
+  });
+});

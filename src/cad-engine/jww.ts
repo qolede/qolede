@@ -24,6 +24,7 @@ interface JwwHdrJson {
   textBg?: { mode: number; pad: number };
   randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>;
   dashPrint?: number;
+  screenDash?: Record<string, number[]>;
   d25mm?: boolean;
   lineTypes: Record<number, number[]>;
 }
@@ -70,7 +71,7 @@ export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Arr
 /* 図形の並びの種類 (jww.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
 /* 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
-const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0, 15: 0 };
+const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0, 15: 0, 16: 1 };
 /* 図形を作るときに使う、部品の結果と見出しの色 */
 interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean; images?: JwwImage[]; rasters?: SxfRaster[] }   // jwc: DOS 版。【追加 0.10021】images: 同梱画像、rasters: 画像の枠 (OP.IMAGE が番号の所に入れる)
 /*
@@ -188,6 +189,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
     if (hdr.dashPrint) doc._jww.dashPrint = hdr.dashPrint;   // 【追加 0.12991】印刷の点線の長さの倍率
+    if (hdr.screenDash) doc._jww.screenDash = hdr.screenDash;   // 【追加 0.12991】画面の点線の模様 (画素)
     // 【追加 0.3402】表示のみレイヤと印刷の設定 (描く側の cad-renderer の jwwVisibility が使う)
     const screenGray = hdr.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
     if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };
@@ -461,6 +463,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         case 13: t.oblique = a; break;
         case 14: t.bold = true; break;
         case 15: t.halfUpright = true; break;   // 【追加 0.12871】
+        case 16: t.jwwEnd = a; break;   // 【追加 0.12991】
       }
       i += 1 + (TEXT_SET_LEN[c] ?? 0);
     }
@@ -516,6 +519,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
+        if (t.jwwEnd) nt.jwwEnd = t.jwwEnd * k;   // 【追加 0.12991】
         entities[i] = nt;
       }
     }

@@ -360,7 +360,8 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         if !(m.valid && m.scale == eff && m.lts == lts0) {
             let src = &s.dashes[pi];
             let lts = lts0;
-            let scaled: Vec<f64> = src.iter().map(|d| d.abs() * eff * lts).collect();
+            // 【追加 0.12991】尺度 0 は画面の画素の模様 (Jw_cad の点線・鎖線)。倍率を掛けない
+            let scaled: Vec<f64> = src.iter().map(|d| if lts == 0.0 { d.abs() } else { d.abs() * eff * lts }).collect();
             let mut max_seg = 0.0f64;
             for &d in &scaled { if d > max_seg { max_seg = d; } }
             let mut min_seg = max_seg;

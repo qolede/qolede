@@ -390,7 +390,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             const al = e.alignPt;
             const F = place(6, PL, [e.rot, e.h, e.wf, e.fitW, e.fitSp, DocumentPostProcessor._textUnmirrored ? 1 : 0, e.pos.x, e.pos.y, al ? al.x : NaN, al ? al.y : NaN,
               // 【追加 0.12901】縦書きか、文字の長さ (等幅の幅を持たない字は、半角を半分に数えて高さと幅係数から)
-              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1)]);
+              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1), e.jwwEnd ?? NaN]);
             const nt = new CadText(pt2(F, 8), F[1], e.txt, F[0], F[2] ? F[3] : e.wf, e.style, e.ha, e.va, al ? pt2(F, 10) : null, e.isVert, resolveByBlock(e._props));
             if (F[4]) nt.fitW = F[5];
             if (F[6]) nt.fitSp = F[7];

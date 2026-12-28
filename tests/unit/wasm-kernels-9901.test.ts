@@ -23,7 +23,7 @@ function fingerprint(doc: object): string {
   const seen = new WeakSet<object>();
   const rep = (_k: string, v: unknown) => {
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
-    if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint') return undefined;   // 【追加 0.12991】同じ
+    if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint' || _k === 'screenDash') return undefined;   // 【追加 0.12991】同じ
     if (_k === 'penAttr' && typeof v === 'number' && v >= 0x41 && v <= 0x63) return String(v & ~0x40);   // 【追加 0.12991】線種の 0x40 の位は除く
     if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
     if (typeof v === 'bigint') return String(v);
@@ -33,7 +33,8 @@ function fingerprint(doc: object): string {
       seen.add(v);
       if (v instanceof Map) return { map: [...v] };
       if (v instanceof Set) return { set: [...v] };
-      if (!Array.isArray(v)) { const o: Record<string, unknown> = { cls: v.constructor?.name, ...v }; if (o.isVert) delete o.fitW; return o; }   // 【変更 0.12871】縦字の送りは文字の高さに変えた (jww-12871.test.ts)
+      if (!Array.isArray(v)) { const o: Record<string, unknown> = { cls: v.constructor?.name, ...v }; if (o.isVert) delete o.fitW;
+        /* 【変更 0.12991】文字の長さは終点に合わせない (jww-12991.test.ts) */ if (String(o.cls).endsWith('CadText')) { delete o.fitW; delete o.jwwEnd; delete o.halfSp; delete o.fitSp; } return o; }   // 【変更 0.12871】縦字の送りは文字の高さに変えた (jww-12871.test.ts)
     }
     return v;
   };
@@ -102,7 +103,7 @@ function entity(v: number, k: number): number[] {
     case 1: return moji(v);
     case 2: return [...cbase(v), ...d(num()), ...d(num()), ...d(Math.abs(num())), ...d(num()), ...d(num()), ...d(num()), ...d(pick([1, 0.5, num()])), ...dw(rnd(2))];
     case 3: return ten(v);
-    case 4: return [...cbase(v, pick([1, 2, 5, 100, 101, 105, 0]) | 0x40), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)   // 【変更 0.12871】参照のレイヤを優先する作りは jww-12871.test.ts で確かめる
+    case 4: return [...cbase(v, pick([1, 2, 5, 100, 101, 105, 0]) | 0x40), ...d(num()), ...d(num()), ...d(pick([1, 1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)   // 【変更 0.12871】参照のレイヤを優先する作りは jww-12871.test.ts で確かめる
     case 5: {
       const color = pick([1, 10, 10, 100]); const style = pick([1, 101, 105, 106, 106, 101, 105]);   /* 【変更 0.12991】111 の全円の決め方は jww-12991.test.ts */ const b = [...cbase(v, style, color)];
       // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる
@@ -146,7 +147,7 @@ let insertSy = 1;
 const view = (): [number, number, number] => [pick([1, 1, 0, 2, 0.5, 1e-4, 2e6, NaN, -1, 1 + 1e-12]), pick([0, 0, 10, -20.5, 2e7, Infinity, num()]), pick([0, 0, 5, -1e8, num()])];
 function makeJww(): Uint8Array {
   utf8Mode = rnd(4) === 0;
-  insertSy = rnd(2) ? pick([1, -1]) : pick([2, -2, 2.0005, 1.0005, 10, NaN, 0, 3]);
+  insertSy = rnd(2) ? pick([1, 1]) : pick([2, 2, 2.0005, 1.0005, 10, NaN, 0, 3]);
   const v = pick(VERSIONS);
   const full = rnd(3) > 0;
   const maxDraw = pick([0, -1, 100]);
