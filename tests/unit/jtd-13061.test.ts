@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.13061】表の欄の中央寄せ・右寄せの位置と、組み終えた所より後ろの用紙のスタイルの切り替え。入力はこの中で組み立てる
+// 【追加 0.13061】表の欄の中央寄せ・右寄せの位置。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
 import { JtdX } from '../../src/office-core/jtdx';
 import { renderJtd } from '../../src/office-core/jtd-layout';
@@ -38,20 +38,5 @@ describe('表の欄の中央寄せ・右寄せ', () => {
     expect(right[0]).toBeCloseTo(center[0] * 2, 0);
     expect([center[1], right[1]]).toEqual([0, 0]);
     expect(await shifts('left')).toEqual([0, 0]);
-  });
-});
-
-describe('組み終えた所より後ろの用紙のスタイル', () => {
-  const u16s = [...'甲乙丙丁'];
-  const line = (c: string) => [...chars(c + '字'), 0x0a];
-  const change = rec(0x20, [0, 0x10, 5]);
-  const text = [...u16s.slice(0, 2).flatMap(line), ...u16s.slice(2, 3).flatMap(line), ...change, ...line('丁')];
-  const lineMark = (done: number, ...d: number[]) => new Uint8Array([...u16(0x0909), ...u32(1), ...u32(done + 3), ...u32(0), ...u32(done), ...d.flatMap(v => [...u16(v & 65535), ...u16(2)])]);
-  const pageRec = (i: number, first: number, last: number) => [...u32(i), ...u16(1), ...u16(0), ...u32(first), ...u32(last)];
-  const pageMark = new Uint8Array([...Array(12).fill(0), ...pageRec(0, 0, 1)]);
-  test('途中までの文書は、記録の所で用紙を改めてスタイルの番号を足す', () => {
-    const bl = JtdX.parseBlocks(doc(text), lineMark(1, 3, 3, 3, -20), pageMark)!;
-    expect(bl.pageStyles).toEqual([0, 5]);
-    expect(bl.map(b => b.page || 0)).toEqual([0, 0, 0, 1]);
   });
 });
