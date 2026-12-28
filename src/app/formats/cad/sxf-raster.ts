@@ -21,7 +21,7 @@ import { withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { jwwTrimPixelRect } from '../../../cad-engine/jww-image';   // 【追加 0.3404】
 import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
-export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }   // 図面に貼るラスタ (mono は白黒、tint は線の色に塗り替えたもの)
+export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string; fitAspect?: boolean }   // 図面に貼るラスタ (mono は白黒、tint は線の色に塗り替えたもの)
 export interface RasterFail { file: string; reason: string }   // 貼れなかったラスタと理由
 interface Decoded { cv: HTMLCanvasElement; mono: boolean }   // 復号したラスタ
 
@@ -198,15 +198,16 @@ export const SxfRasterView = {
           const pr = jwwTrimPixelRect(r.crop, d.cv.width, d.cv.height);
           if (!pr) { d.cv.width = 0; fails.push({ file: name, reason: 'トリミングした範囲が画像の外です' }); continue; }
           const cv = document.createElement('canvas');
-          cv.width = pr.w; cv.height = pr.h;
-          cv.getContext('2d')?.drawImage(d.cv, pr.x, pr.y, pr.w, pr.h, 0, 0, pr.w, pr.h);
+          const z = Math.min(1, 8192 / Math.max(pr.cw, pr.ch));   // 【追加 0.12951】指定がでたらめに大きくても大きな画面を作らない
+          cv.width = Math.max(1, Math.round(pr.cw * z)); cv.height = Math.max(1, Math.round(pr.ch * z));
+          cv.getContext('2d')?.drawImage(d.cv, pr.x, pr.y, pr.w, pr.h, 0, 0, pr.w * z, pr.h * z);
           d.cv.width = 0;
           d.cv = cv;
         }
         const bytes = d.cv.width * d.cv.height * 4;
         if (used + bytes > SXF_RASTER_TOTAL_BYTES) { d.cv.width = 0; fails.push({ file: name, reason: 'メモリの上限を超えます' }); continue; }
         used += bytes;
-        imgs.set(i, { cv: d.cv, mono: d.mono, tint: null, tintColor: '' });
+        imgs.set(i, { cv: d.cv, mono: d.mono, tint: null, tintColor: '', fitAspect: r.fitAspect });
         renderer.rasterImgs = imgs;
         if (renderer.canvas) renderer.draw();
       } catch (e) {

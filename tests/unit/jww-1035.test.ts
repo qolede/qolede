@@ -26,7 +26,7 @@ describe('JWS (図形登録)', () => {
     expect(doc._entities.map((e: any) => e.constructor.name)).toEqual(['CadLine', 'CadText']);
     expect(doc._entities[1].text()).toBe('ABC');
     expect(doc._entities[0]._props.layerName).toBe('1-0');
-    expect(doc._jww).toEqual({ paper: '', groups: [{ g: 0, name: '', scale: 50 }, { g: 1, name: '', scale: 100 }], symbol: { x: 10, y: 20 } });
+    expect(doc._jww).toEqual({ paper: '', groups: [{ g: 0, name: '', scale: 50 }, { g: 1, name: '', scale: 100 }], symbol: { x: 10, y: 20 }, dashStretch: true });
     expect(doc.header().variable('$JWSVERSION')).toBe('700');
   });
   test('部分図 (図形の一覧のあとの部分図の一覧) を展開する', async () => {

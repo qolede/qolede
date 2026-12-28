@@ -202,6 +202,7 @@ fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 25
 struct Hdr {
     screen: Option<Vec<String>>,   // colors.screen (色の表が読めたとき)
     ext: Option<Vec<String>>,      // colors.ext
+    ext_print: Option<Vec<String>>,   // 【追加 0.12951】SXF の色の印刷の表 (読めない色は "")
     width100: bool,
     width_div: f64,
     layer_names: Vec<Vec<u16>>,
@@ -214,7 +215,8 @@ struct Hdr {
     order: Option<(i32, i32, bool)>,
     text_bg: Option<(i32, f64)>,
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
-    random: Option<Vec<(u32, i32, i32)>>,
+    random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
+    unit_mm: f64,   // 【追加 0.12951】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
     print: Option<(bool, bool, bool, Vec<String>)>,   // カラー印刷・グレー出力・表示のみレイヤを出力しない・プリンタ出力色 (読めない色は "")
@@ -276,8 +278,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         for _ in 0..=9 { let c = r.i32()?; pens.as_mut().unwrap().push(r.i32()?); ten_mm.push(r.f64()?); prt.push(if ok(c) { hex(c as u32) } else { String::new() }); }
         let mut std: Vec<Pat> = Vec::new();
         for _ in 0..8 { std.push(pattern(r)?); }
-        let mut rand: Vec<(u32, i32, i32)> = Vec::new();
-        for _ in 0..5 { let p = r.i32()? as u32; let wide = r.i32()?; let pitch = r.i32()?; r.i32()?; r.i32()?; rand.push((p, wide, pitch)); }
+        let mut rand: Vec<(u32, i32, i32, i32, i32)> = Vec::new();
+        for _ in 0..5 { let p = r.i32()? as u32; let wide = r.i32()?; let pitch = r.i32()?; let pw = r.i32()?; let pp = r.i32()?; rand.push((p, wide, pitch, pw, pp)); }
         let mut dbl: Vec<Pat> = Vec::new();
         for _ in 0..4 { dbl.push(pattern(r)?); }
         let plausible = std.iter().chain(dbl.iter()).all(|x| (1..=32).contains(&x.unit));
@@ -312,6 +314,12 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         ext = if good { Some(e) } else { None };
         info.ext = ext.clone();
     }
+    // 【追加 0.12951】点線・鎖線の 1 ビットとランダム線の振幅・ピッチの長さ (仕様書 5.3)。1/100 mm 単位は値 ÷ 32 mm、ドット単位は値 × 25.4 ÷ dpi。
+    //   dpi が分からないドット単位の図面は、点線は ÷ 32 のまま、ランダム線は画面の値を画素で使う (0.12941 までと同じ)
+    info.unit_mm = if width100 { 1.0 / 32.0 } else if dpi > 0.0 { 25.4 / dpi } else { 0.0 };
+    if !width100 && dpi > 0.0 {
+        for (n, v) in info.line_types.iter_mut() { if (2..=9).contains(n) || (16..=19).contains(n) { for x in v.iter_mut() { *x *= 25.4 * 32.0 / dpi; } } }
+    }
     let to_mm = |w: i32| -> f64 {
         let w = w as f64;
         if w > 0.0 && w <= PEN_WIDTH_MAX { if width100 { w / width_div } else if dpi != 0.0 { w * 25.4 / dpi } else { 0.0 } } else { 0.0 }
@@ -320,7 +328,9 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
     if ver >= 420 && ext.is_some() {
         let mut ext_w: Vec<i32> = Vec::new();
         let mut ext_ten: Vec<f64> = Vec::new();
-        for _ in 0..=256 { r.cstring(true)?; r.i32()?; ext_w.push(r.i32()?); ext_ten.push(r.f64()?); }
+        let mut ext_c: Vec<String> = Vec::new();
+        for _ in 0..=256 { r.cstring(true)?; let c = r.i32()?; ext_c.push(if ok(c) { hex(c as u32) } else { String::new() }); ext_w.push(r.i32()?); ext_ten.push(r.f64()?); }
+        info.ext_print = Some(ext_c);
         if info.point_mm.is_some() && ext_ten.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_ext_mm = Some(ext_ten); }
         let mut sxf_p: Vec<Pat> = Vec::new();
         for _ in 0..33 { sxf_p.push(pattern(r)?); }
@@ -377,6 +387,7 @@ struct Doc<'a> {   // JWW を図形の並びにする作業の状態
     mfc_count: u32,
     mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
     in_block: bool,                  // 部分図の中の図形を読んでいる (設定の文字を除くのは図形の一覧だけ)
+    keep_flag: bool,                 // 線種の 0x40 の位を除かない (部分図を置くレコード)
 }
 fn hex_up(n: u32) -> String { format!("{n:X}") }   // 大文字の 16 進にする
 fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
@@ -385,6 +396,7 @@ fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }  
 fn even_spread(t: &[u16]) -> Option<usize> {
     let mut n = t.len();
     while n > 0 && t[n - 1] == 0x30FB { n -= 1; }
+    if n == t.len() && n > 0 && t[n - 1] == 0xFF65 { n -= 1; }   // 【追加 0.12951】末尾の半角の中点 1 つ (仕様書 8.4)
     if n == t.len() || n == 0 || t[..n].iter().all(|&c| c == 0x20 || c == 0x3000) { return None; }
     Some(n)
 }
@@ -469,14 +481,22 @@ impl<'a> Doc<'a> {
             if let Some(hp) = hp && hp > 0.0 { lw = hp; }
             if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
         }
-        let lt = self.line_type_name(line_style);
+        // 【追加 0.12951】線種の 0x40 の位は線の種類でなく属性の旗 (仕様書 2)。部分図を置くレコードだけは旗ごと持つ (レイヤの扱いに使う)。
+        //   100 (点コードの点)・101 以上 (円のソリッド) は線種の番号なので除かない
+        let lt_no = if !self.keep_flag && (0x41..=0x63).contains(&line_style) { line_style & !0x40 } else { line_style };
+        let lt = self.line_type_name(lt_no);
         let mut screen: Option<String> = None;
-        let color: String = if color_num >= 100 {
-            let ext = self.hdr.as_ref().and_then(|h| if h.screen.is_some() { h.ext.as_ref() } else { None });
-            match ext.and_then(|e| e.get(pen as usize)) {
-                Some(c) if !c.is_empty() => c.clone(),
-                _ => if (1..=16).contains(&pen) { SXF_COLORS[pen as usize - 1].to_string() } else { "#000000".to_string() },
-            }
+        // 【変更 0.12951】線色 101〜116 は SXF の決まった色 (ファイルの表は使わない)。117 からは表の色: 印刷は印刷の表、画面は画面の表 (仕様書 6A)
+        let color: String = if color_num >= 100 && (1..=16).contains(&pen) {
+            SXF_COLORS[pen as usize - 1].to_string()
+        } else if color_num >= 100 && pen >= 17 {
+            let hdr = self.hdr.as_ref().filter(|h| h.screen.is_some());
+            let at = |t: Option<&Vec<String>>| t.and_then(|e| e.get(pen as usize)).filter(|c| !c.is_empty()).cloned();
+            let (sc, pc) = (at(hdr.and_then(|h| h.ext.as_ref())), at(hdr.and_then(|h| h.ext_print.as_ref())));
+            screen = sc.clone();
+            pc.or(sc).unwrap_or_else(|| "#000000".to_string())
+        } else if color_num >= 100 {   // 100 ちょうど (線色 0 の扱い) は今までどおり
+            self.hdr.as_ref().filter(|h| h.screen.is_some()).and_then(|h| h.ext.as_ref()).and_then(|e| e.first()).filter(|c| !c.is_empty()).cloned().unwrap_or_else(|| "#000000".to_string())
         } else {
             let mut c = PRINT_COLORS.get(pen as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
             if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) && (1..=8).contains(&pen) && !pc[pen as usize].is_empty() { c = pc[pen as usize].clone(); }
@@ -487,12 +507,12 @@ impl<'a> Doc<'a> {
         let layer = self.layer_key(group_num, layer_num);
         let screen = match screen { Some(s) if s != color => Some(s), _ => None };
         let lt = if is_text { String::new() } else { lt };
-        let key = (layer, color.clone(), lt.clone(), lw.to_bits(), screen.clone(), line_style, color_num, false);
+        let key = (layer, color.clone(), lt.clone(), lw.to_bits(), screen.clone(), lt_no, color_num, false);
         let id = match self.prop_at.get(&key) {
             Some(&i) => i,
             None => {
                 let i = self.props.len() as u32;
-                self.props.push(Prop { layer, color, lt, lw, screen, pen_attr: line_style, pen: color_num, late: false });
+                self.props.push(Prop { layer, color, lt, lw, screen, pen_attr: lt_no, pen: color_num, late: false });
                 self.prop_at.insert(key, i);
                 i
             }
@@ -626,7 +646,10 @@ impl<'a> Doc<'a> {
                 Ok(())
             }
             b"CDataBlock" => {
-                let (p, _, _) = self.base(v, false)?;
+                self.keep_flag = true;
+                let head = self.base(v, false);
+                self.keep_flag = false;
+                let (p, _, _) = head?;
                 let mut a = [0f64; 5];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 let idx = self.r.i32()?;
@@ -694,9 +717,10 @@ impl<'a> Doc<'a> {
     }
     /// circleSolid: 円のソリッドを塗りの多角形にする (線種 101 全円・扇形・弓形・外側円弧、105・106 円環)。ほかは外形の線
     fn circle_solid(&mut self, p: u32, style: u32, cx: f64, cy: f64, r: f64, ecc: f64, rot: f64, sa: f64, arc: f64, kind: f64) {
-        let full = (style == 101 && kind == 100.0) || arc.abs() >= 2.0 * PI - 1e-9;
+        // 【変更 0.12951】形の指定は幅で見る (仕様書 4: 10 以上は全円、4 より大きく 6 未満は弓形)
+        let full = (style == 101 && kind >= 10.0) || arc.abs() >= 2.0 * PI - 1e-9;
         if !(r > 0.0) || !(ecc > 0.0) || (style != 101 && style != 105 && style != 106) {
-            return self.enko(p, cx, cy, r, sa, arc, rot, ecc, if style == 111 { kind == 100.0 } else { full });
+            return self.enko(p, cx, cy, r, sa, arc, rot, ecc, if style >= 110 { kind >= 10.0 || full } else { full });
         }
         let (cs, sn) = (crate::acis::cos(rot), crate::acis::sin(rot));
         let at = |rx: f64, ry: f64, t: f64, k: f64| {
@@ -724,7 +748,7 @@ impl<'a> Doc<'a> {
                 if !inner.is_empty() { o.extend(inner.into_iter().rev()); } else { o.push((cx, cy)); }
                 vec![o]
             }
-        } else if full || kind == 5.0 {
+        } else if full || (kind > 4.0 && kind < 6.0) {
             vec![outer]
         } else if kind == -1.0 && crate::acis::cos(sweep / 2.0) > 1e-6 {
             let mut o = outer;
@@ -835,7 +859,7 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
 fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {   // バイト列 b から空の Doc を作る
-    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false }
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false }
 }
 fn err_of(e: E) -> (&'static str, String) {   // エラーを (JS の種類名, メッセージ) にする
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
@@ -907,7 +931,15 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         }
         if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" }).raw("}"); }
         if let Some((m, p)) = hdr.text_bg { meta.k("textBg").raw("{").k("mode").num(m as f64).k("pad").num(p).raw("}"); }
-        if let Some(rl) = &hdr.random { meta.k("randomLines").raw("["); for (p, w, pi) in rl { meta.sep().raw("{").k("pattern").num(*p as f64).k("wide").num(*w as f64).k("pitch").num(*pi as f64).raw("}"); } meta.raw("]"); }
+        if let Some(rl) = &hdr.random {
+            meta.k("randomLines").raw("[");
+            for (p, w, pi, pw, pp) in rl {
+                meta.sep().raw("{").k("pattern").num(*p as f64).k("wide").num(*w as f64).k("pitch").num(*pi as f64);
+                if hdr.unit_mm > 0.0 && (1..=1000).contains(pw) && (1..=10000).contains(pp) { meta.k("ampMm").num(*pw as f64 * hdr.unit_mm).k("stepMm").num(*pp as f64 * hdr.unit_mm); }
+                meta.raw("}");
+            }
+            meta.raw("]");
+        }
         if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
         meta.k("lineTypes").raw("{");
         for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }
@@ -966,6 +998,11 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
                 if m == 0 || class_next(&d.r) { entity_count = 0; }
                 d.r.pos = at;
             }
+        }
+        // 【追加 0.12951】版 4.20 より前の図形 0 個の図面: 図形の記録が 1 つも無く、終わりが FF FF と 0 の 6 バイト (件数 0・部分図 0 個。Jw_cad は空の図面として開く)
+        if entity_count < 0 && entity_start < 0 && version < 420 && b.ends_with(&[0xFF, 0xFF, 0, 0, 0, 0, 0, 0]) {
+            entity_count = 0;
+            d.r.pos = len - 4;
         }
         if entity_count < 0 {
             if entity_start < 0 { return Err(E::Fmt("JWW の図形の記録の始まりが見つかりません".into())); }
