@@ -1815,6 +1815,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static _dispOnlySets = new WeakMap<object, Set<string>>();
   /* 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
   static JWW_CELL_DESCENT = 0.14;
+  /** 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。cad_draw.rs の lies と同じ) */
+  static readonly JWW_PUNCT = '、。，．,.､｡';
+  static readonly JWW_LIES = '()<>[]{}｢｣〈〉《》「」『』【】〔〕ー〜～（）＜＞［］｛｝';
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
@@ -2970,13 +2973,19 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       s.forEach((ch, i) => {
         const adv = cell * units[i];
         if (ch !== ' ' && ch !== '　') {
-          if (half(ch)) {
+          if (ent.halfUpright ? CadRenderer.JWW_LIES.includes(ch) : half(ch)) {   // 【変更 0.12871】Jw_cad の属性の旗の縦字は半角も立てる
             ctx.save();
             ctx.translate(cxOff, cy + adv / 2);
             ctx.rotate(Math.PI / 2);
             fillT(ch, 0, 0);
             ctx.restore();
-          } else fillT(ch, cxOff, cy + adv / 2);
+          } else {
+            // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 半角は列の左端に寄せ、句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ (cad_draw.rs と同じ)
+            let dx = 0, dy = 0;
+            if (ent.halfUpright && !CadRenderer.isFullWidthChar(ch) && ha === 0) dx -= fontSize / 4;
+            if (ent.halfUpright && CadRenderer.JWW_PUNCT.includes(ch)) { dx += 0.6 * fontSize; dy -= 0.6 * cell; }
+            fillT(ch, cxOff + dx, cy + adv / 2 + dy);
+          }
         }
         cy += adv + gaps[i];
       });

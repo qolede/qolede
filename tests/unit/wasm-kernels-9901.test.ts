@@ -22,6 +22,7 @@ function fingerprint(doc: object): string {
   const h = crypto.createHash('sha256');
   const seen = new WeakSet<object>();
   const rep = (_k: string, v: unknown) => {
+    if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
     if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
     if (typeof v === 'bigint') return String(v);
     if (v instanceof Uint8Array || v instanceof Uint8ClampedArray) return 'bytes:' + sha(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
@@ -30,7 +31,7 @@ function fingerprint(doc: object): string {
       seen.add(v);
       if (v instanceof Map) return { map: [...v] };
       if (v instanceof Set) return { set: [...v] };
-      if (!Array.isArray(v)) return { cls: v.constructor?.name, ...v };
+      if (!Array.isArray(v)) { const o: Record<string, unknown> = { cls: v.constructor?.name, ...v }; if (o.isVert) delete o.fitW; return o; }   // 【変更 0.12871】縦字の送りは文字の高さに変えた (jww-12871.test.ts)
     }
     return v;
   };
@@ -99,7 +100,7 @@ function entity(v: number, k: number): number[] {
     case 1: return moji(v);
     case 2: return [...cbase(v), ...d(num()), ...d(num()), ...d(Math.abs(num())), ...d(num()), ...d(num()), ...d(num()), ...d(pick([1, 0.5, num()])), ...dw(rnd(2))];
     case 3: return ten(v);
-    case 4: return [...cbase(v), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)
+    case 4: return [...cbase(v, pick([1, 2, 5, 100, 101, 105, 0]) | 0x40), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)   // 【変更 0.12871】参照のレイヤを優先する作りは jww-12871.test.ts で確かめる
     case 5: {
       const color = pick([1, 10, 10, 110]); const style = pick([1, 101, 105, 106, 111, 101, 105]); const b = [...cbase(v, style, color)];
       // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる

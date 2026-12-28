@@ -69,7 +69,7 @@ export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Arr
 /* 図形の並びの種類 (jww.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
 /* 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
-const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0 };
+const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0, 15: 0 };
 /* 図形を作るときに使う、部品の結果と見出しの色 */
 interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean; images?: JwwImage[]; rasters?: SxfRaster[] }   // jwc: DOS 版。【追加 0.10021】images: 同梱画像、rasters: 画像の枠 (OP.IMAGE が番号の所に入れる)
 /*
@@ -315,6 +315,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       } else if (op === OP.INSERT) {
         const p = JwwReader.props(ctx, o[i + 1]);
         p.lineTypeName = '';   // 【追加 0.604】部品の線種は部品の中の図形が持つ
+        if (!(p.penAttr & 0x40)) p.jwwRefLayer = true;   // 【追加 0.12871】
         out.push(new CadInsert("BLOCK_" + o[i + 7], P(i + 2), o[i + 4], o[i + 5], o[i + 6], p));
         i += 8;
       } else if (op === OP.POINT) {
@@ -454,6 +455,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         case 12: t.mirror = a; break;
         case 13: t.oblique = a; break;
         case 14: t.bold = true; break;
+        case 15: t.halfUpright = true; break;   // 【追加 0.12871】
       }
       i += 1 + (TEXT_SET_LEN[c] ?? 0);
     }
@@ -507,6 +509,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * k;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
+        if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
         entities[i] = nt;
       }

@@ -524,6 +524,7 @@ impl<'a> Doc<'a> {
         let [sx, sy, ex, ey, kind, size_x, size_y, spacing, rot] = nums;
         // 縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱い、書体名からは外す)
         let vert = flag & 0x20 != 0 || font.first() == Some(&0x40);
+        let by_flag = flag & 0x20 != 0 && font.first() != Some(&0x40);   // 【追加 0.12871】書体名の「@」の縦字は今までどおり
         if font.first() == Some(&0x40) { font.remove(0); }
         // 大きさは絶対値、マイナスは裏返し (2 左右・4 上下)。高さが無ければ幅、それも無ければ 2.5
         let mirror = (if size_x < 0.0 { 2.0 } else { 0.0 }) + (if size_y < 0.0 { 4.0 } else { 0.0 });
@@ -564,6 +565,7 @@ impl<'a> Doc<'a> {
             n += shape(&mut sets, &text, ax, h, spacing, end, rot, vert, true, &|p| print.get(p as usize).cloned().filter(|c| !c.is_empty()).unwrap_or_else(|| "#000000".into()),
                 &|p| screen.get(p as usize).cloned(), &mut push);
         }
+        if by_flag { sets.push(SET_UPRIGHT); n += 1; }
         // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
         let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::jww_image::has_embed(&text) { 2.0 } else { 0.0 };
         self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
@@ -1090,13 +1092,14 @@ impl JwcOut {
     /// enkoOutline (角度は弧度)
     pub(crate) fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) { self.d.enko(p, cx, cy, r, sa, arc, rot, ecc, full); }
     /// 1 行の文字 (高さ h・角度 rot の度・書体なし)。形は jww_text.rs の shape (色は既定の表)
-    pub(crate) fn text(&mut self, p: u32, x: f64, y: f64, h: f64, rot: f64, line: &[u16], size_x: f64, spacing: f64, end: f64, special: bool) {
+    pub(crate) fn text(&mut self, p: u32, x: f64, y: f64, h: f64, rot: f64, line: &[u16], size_x: f64, spacing: f64, end: f64, special: bool, vert: bool) {
         let (tp, tl) = crate::text_push_u16(line);
         let mut sets: Vec<f64> = Vec::new();
         let print = |k: u32| PRINT_COLORS.get(k as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
         let screen = |k: u32| SCREEN_COLORS.get(k as usize).map(|s| s.to_string());
         let mut push = |u: &[u16]| crate::text_push_u16(u);
-        let n = crate::jww_text::shape(&mut sets, line, size_x, h, spacing, end, rot, false, special, &print, &screen, &mut push);
+        let mut n = crate::jww_text::shape(&mut sets, line, size_x, h, spacing, end, rot, vert, special, &print, &screen, &mut push);
+        if vert { sets.push(crate::jww_text::SET_UPRIGHT); n += 1; }   // 【追加 0.12871】
         self.d.ops.extend_from_slice(&[OP_TEXT, p as f64, x, y, h, rot, 0.0, 0.0, 0.0, tp, tl, 0.0, n as f64]);
         self.d.ops.extend_from_slice(&sets);
     }

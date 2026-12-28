@@ -242,7 +242,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         // 【追加 0.11061】両端揃え・フィットの点 (点 10・点 11)、飾りの線の範囲の番号 (無ければ -1)
         const fit = (e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert;
         const dl = e.decoLines();
-        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0, e.halfSp ? 1 : 0);
+        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0, e.halfSp ? (e.halfUpright ? 2 : 1) : 0);
         } else if (k === K_MTEXT && lay) {
           // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
           const e = ent as CadMtext, pos = e.position();

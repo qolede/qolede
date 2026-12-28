@@ -238,6 +238,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (isFinite(e.fitSp) && e.fitSp !== 0) rt.fitSp = e.fitSp;
     if (e.literal) rt.literal = true;   // 【追加 0.475】
     if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
+    if (e.halfUpright) rt.halfUpright = true;   // 【追加 0.12871】
     if (Array.isArray(e.jwwGlyphs)) rt.jwwGlyphs = e.jwwGlyphs;   // 【追加 0.3401】特殊文字
     if (e.jwwCell) rt.jwwCell = true;   // 【追加 0.3403】
     if (typeof e.jwwEmbed === 'number') rt.jwwEmbed = e.jwwEmbed;   // 【追加 0.3405】埋め込み文字

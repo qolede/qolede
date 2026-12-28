@@ -498,6 +498,15 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
     }
 }
 
+/// 【追加 0.12871】Jw_cad の縦字で枠の右上へずらす句読点
+fn punct(c: u32) -> bool { matches!(c, 0x3001 | 0x3002 | 0xFF0C | 0xFF0E | 0x2C | 0x2E | 0xFF64 | 0xFF61) }
+
+/// 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線)。半角の括弧は確かめた並び、全角の内訳は目安
+fn lies(c: u32) -> bool {
+    matches!(c, 0x28 | 0x29 | 0x3C | 0x3E | 0x5B | 0x5D | 0x7B | 0x7D | 0xFF62 | 0xFF63
+        | 0x3008..=0x3011 | 0x3014 | 0x3015 | 0x30FC | 0x301C | 0xFF5E | 0xFF08 | 0xFF09 | 0xFF1C | 0xFF1E | 0xFF3B | 0xFF3D | 0xFF5B | 0xFF5D)
+}
+
 /// 【追加 0.10842】JS の isFullWidthChar と同じ (全角の字か)
 fn full_width(c: u32) -> bool {
     if c < 0x1100 { return false; }
@@ -655,6 +664,7 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         let m = s.len();
         // 【追加 0.11313】Jw_cad の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く
         let hs = tail[7] != 0.0;
+        let stand = tail[7] == 2.0;   // 【追加 0.12871】半角も立てる (Jw_cad の属性の旗の縦字)
         let half: Vec<bool> = s.iter().map(|&(_, _, c)| hs && !full_width(c)).collect();
         let units: Vec<f64> = half.iter().map(|&h| if h { 0.5 } else { 1.0 }).collect();
         let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if half[i] { sp / 2.0 } else { sp }).collect();
@@ -672,11 +682,17 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         for (i, &(a, b, c)) in s.iter().enumerate() {
             let adv = cell * units[i];
             if c != 0x20 && c != 0x3000 {
-                if half[i] {
+                if (half[i] && !stand) || (stand && lies(c)) {
                     o.extend_from_slice(&[O_SAVE, O_TRANSLATE, cx_off, cy + adv / 2.0, O_ROTATE, PI / 2.0]);
                     text_op(o, idx, a, b, 0.0, 0.0);
                     o.push(O_RESTORE);
-                } else { text_op(o, idx, a, b, cx_off, cy + adv / 2.0); }
+                } else {
+                    // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 半角は列の左端に寄せ、句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ
+                    let (mut dx, mut dy) = (0.0, 0.0);
+                    if stand && !full_width(c) { dx -= if ha == 0.0 { fs / 4.0 } else { 0.0 }; }
+                    if stand && punct(c) { dx += 0.6 * fs; dy -= 0.6 * cell; }
+                    text_op(o, idx, a, b, cx_off + dx, cy + adv / 2.0 + dy);
+                }
             }
             cy += adv + gaps[i];
         }

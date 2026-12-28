@@ -1,6 +1,6 @@
 // 【追加 0.1600】試験用の小さな JWC の組み立て (0.1481 の jwc-1481.test.ts から移した。wasm-kernels-1600.test.ts も使う)
 export function makeJwc(o: { lines?: Array<[number, number, number, number, number, number, number]>; arcs?: Array<{ c: [number, number]; r: number; fl: number; s: number; e: number; t: number; style?: number; color?: number; layer?: number }>;
-  texts?: Array<{ s: [number, number]; e: [number, number]; preset: number; layer: number; bytes: number[] }>; points?: Array<[number, number, number, number]>;
+  texts?: Array<{ s: [number, number]; e: [number, number]; preset: number; layer: number; bytes: number[]; flags?: number }>; points?: Array<[number, number, number, number]>;
   temps?: Array<[number, number, number]>; paper?: number; write?: number; hiddenLayer?: number; layerName?: [number, string] } = {}) {
   const lines = o.lines || [], arcs = o.arcs || [], texts = o.texts || [], points = o.points || [], temps = o.temps || [];
   const pool: number[] = [];
@@ -31,7 +31,7 @@ export function makeJwc(o: { lines?: Array<[number, number, number, number, numb
   const u32 = (v: number) => body.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24);
   for (const [x1, y1, x2, y2, style, color, layer] of lines) { f32(x1); f32(y1); f32(x2); f32(y2); body.push(style, color, layer, 0); u16(0); }
   for (const a of arcs) { f32(a.c[0]); f32(a.c[1]); f32(a.r); u16(a.fl); u32(Math.round(a.s * 65536)); u32(Math.round(a.e * 65536)); u32(Math.round(a.t * 65536)); body.push(a.style ?? 1, a.color ?? 1, a.layer ?? 0, 0); u16(0); }
-  texts.forEach((t, i) => { f32(t.s[0]); f32(t.s[1]); f32(t.e[0]); f32(t.e[1]); u32(refs[i]); body.push(t.preset, t.layer); u16(0); });
+  texts.forEach((t, i) => { f32(t.s[0]); f32(t.s[1]); f32(t.e[0]); f32(t.e[1]); u32(refs[i]); body.push(t.preset, t.layer); u16(t.flags ?? 0); });
   body.push(...pool);
   for (const [x, y, layer, color] of points) { f32(x); f32(y); body.push(layer, color); u16(0); }
   const names = new Uint8Array(2304);

@@ -17,7 +17,7 @@ enum Rec {   // JWC・JWK の記録 1 つ (座標はファイルの値のまま)
     Temp,
     Line { x1: f64, y1: f64, x2: f64, y2: f64, st: Stroke },
     Arc { cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64, full: bool, st: Stroke },
-    Text { x1: f64, y1: f64, x2: f64, y2: f64, g: u32, l: u32, preset: usize, content: Vec<u16>, bytes: usize },
+    Text { x1: f64, y1: f64, x2: f64, y2: f64, g: u32, l: u32, preset: usize, content: Vec<u16>, bytes: usize, vert: bool },
     Point { x: f64, y: f64, g: u32, l: u32, color: u32 },
     Skip { at: f64, color: f64 },
 }
@@ -27,7 +27,7 @@ enum Shape {
     Arc { g: u32, l: u32, color: u32, style: u32, cx: f64, cy: f64, r: f64, fl: f64, start: f64, sweep: f64, tilt: f64, full: bool },
     Point { g: u32, l: u32, color: u32, x: f64, y: f64 },
     Temp,
-    Text { g: u32, l: u32, color: u32, x1: f64, y1: f64, x2: f64, y2: f64, size_x: f64, size_y: f64, spacing: f64, angle: f64, content: Vec<u16> },
+    Text { g: u32, l: u32, color: u32, x1: f64, y1: f64, x2: f64, y2: f64, size_x: f64, size_y: f64, spacing: f64, angle: f64, content: Vec<u16>, vert: bool },
 }
 impl Shape { fn group(&self) -> Option<u32> { match self { Shape::Line { g, .. } | Shape::Arc { g, .. } | Shape::Point { g, .. } | Shape::Text { g, .. } => Some(*g), Shape::Temp => None } } }
 
@@ -130,7 +130,7 @@ fn jwc_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32) -> R
             recs.push(Rec::Arc { cx, cy, r, fl, start, end, tilt, full, st });
         } else if kind == 3.0 {
             let (x1, y1, x2, y2, g, l, preset, s_at, n) = (c.next(), c.next(), c.next(), c.next(), c.next() as u32, c.next() as u32, c.next() as usize, c.next() as usize, c.next() as usize);
-            recs.push(Rec::Text { x1, y1, x2, y2, g, l, preset, content: u16s(&sjis_decode(&u8[s_at..s_at + n])), bytes: n });
+            recs.push(Rec::Text { x1, y1, x2, y2, g, l, preset: preset & 255, content: u16s(&sjis_decode(&u8[s_at..s_at + n])), bytes: n, vert: preset >= 256 });
         } else if kind == 5.0 {
             let (a, c) = (c.next(), c.next());
             recs.push(Rec::Skip { at: a, color: c });
@@ -166,7 +166,7 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
             Rec::Arc { cx, cy, r, fl, start, end, tilt, full, st } => out.push(arc_shape(*cx, *cy, *r, *fl, *start, *end, *tilt, *full, st, &px, &py, k)),
             Rec::Point { x, y, g, l, color } => out.push(Shape::Point { g: *g, l: *l, color: *color, x: px(*x), y: py(*y) }),
             Rec::Temp => out.push(Shape::Temp),
-            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes } => {
+            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes, vert } => {
                 if *bytes == 0 { continue; }
                 let p = h.presets[*preset];
                 let (sx1, sy1, sx2, sy2) = (px(*x1), py(*y1), px(*x2), py(*y2));
@@ -180,7 +180,7 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
                     size_x = (if ok { p[1] } else { 20.0 }) / 10.0; size_y = (if ok { p[2] } else { 20.0 }) / 10.0; spacing = p[3] / 10.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: p[0] as u32, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone() });
+                out.push(Shape::Text { g: *g, l: *l, color: p[0] as u32, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle) });   // 【追加 0.12871】下向きだけ
             }
         }
     }
@@ -280,7 +280,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の文字 ({at} バイト目)"), "座標が数でない".into())); continue; }
         let lay = u8[at + 21];
         let content = if n > 0 { u16s(&sjis_decode(&u8[s_at..s_at + n])) } else { Vec::new() };
-        out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n });
+        out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n, vert: false });
     }
     Ok((info, out))
 }
@@ -296,7 +296,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
             Rec::Line { x1, y1, x2, y2, st } => out.push(Shape::Line { g: st.g, l: st.l, color: st.color, style: jwc_style(st.style), x1: px(*x1), y1: py(*y1), x2: px(*x2), y2: py(*y2) }),
             Rec::Arc { cx, cy, r, fl, start, end, tilt, full, st } => out.push(arc_shape(*cx, *cy, *r, *fl, *start, *end, *tilt, *full, st, &px, &py, k)),
             Rec::Point { x, y, g, l, color } => out.push(Shape::Point { g: *g, l: *l, color: *color, x: px(*x), y: py(*y) }),
-            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes } => {
+            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes, .. } => {
                 if *bytes == 0 { continue; }
                 let (sx1, sy1, sx2, sy2) = (px(*x1), py(*y1), px(*x2), py(*y2));
                 let p = JWK_PRESETS.get(*preset).copied().unwrap_or(JWK_PRESETS[0]);
@@ -308,7 +308,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
                     size_x = w; size_y = w; spacing = 0.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: if p[0] != 0.0 { p[0] as u32 } else { 1 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone() });
+                out.push(Shape::Text { g: *g, l: *l, color: if p[0] != 0.0 { p[0] as u32 } else { 1 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: false });
             }
             _ => {}
         }
@@ -327,7 +327,7 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                 let p = o.prop(*g, *l, *color, *style, true);
                 o.enko(p, *cx, *cy, *r, start * d, sweep * d, tilt * d, *fl, *full);
             }
-            Shape::Text { g, l, color, x1, y1, x2, y2, size_x, size_y, spacing, angle, content } => {
+            Shape::Text { g, l, color, x1, y1, x2, y2, size_x, size_y, spacing, angle, content, vert } => {
                 let lines = split_lines(content);
                 let rad = angle * PI / 180.0;
                 let pitch = size_y * 1.5;
@@ -339,7 +339,9 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                     let x = x1 + crate::acis::sin(rad) * pitch * fi;
                     let y = y1 - crate::acis::cos(rad) * pitch * fi;
                     let end = if single { crate::acis::hypot2(x2 - x1, y2 - y1) } else { 0.0 };
-                    o.text(p, x, y, *size_y, *angle, line, *size_x, *spacing, end, single);
+                    // 【追加 0.12871】縦字は字を立てて上から下へ。送りは横書きと同じ (全角 1・半角 0.5) なので終点には合わせない
+                    let vert = *vert && single;
+                    o.text(p, x, y, *size_y, *angle, line, *size_x, *spacing, if vert { 0.0 } else { end }, single, vert);
                 }
             }
             Shape::Temp => {}

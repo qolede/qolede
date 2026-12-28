@@ -276,7 +276,8 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         // 【変更 0.6211】長さ 0 の基線に文字があるものも読む (大きさの表を使う文字。作者の見本の 4 つにあり、1 字の文字だった)。0.6171 までは図面全体が読めなかった
         if !zero && n == 0 { return Err(unsupported(s_at, "text.content", "空の文字に基線がある")); }
         let lay = b.u8at(at + 21, "text.layer")?;
-        out.extend_from_slice(&[3.0, x1, y1, x2, y2, (lay >> 4) as f64, (lay & 15) as f64, preset as f64, s_at as f64, n as f64]);
+        out.extend_from_slice(&[3.0, x1, y1, x2, y2, (lay >> 4) as f64, (lay & 15) as f64, (preset + if b.u8at(at + 22, "text.flags")? & 0x20 != 0 { 256 } else { 0 }) as f64,   // 【追加 0.12871】256 = 縦字の印
+            s_at as f64, n as f64]);
     }
     for i in 0..h.counts[3] {
         let at = h.points_at + i * 12;

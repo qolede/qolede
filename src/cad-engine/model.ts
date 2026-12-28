@@ -621,6 +621,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare penNumber: number;
   declare penAttr: number;
+  declare jwwRefLayer?: boolean;   // 【追加 0.12871】JWW のブロックの参照で「元データのレイヤを優先する」が無い (中身は参照のレイヤで表示を決める)
   declare sxfColorCode: number;
   declare handle: string;
   declare layerName: string;
@@ -1387,6 +1388,7 @@ export class CadText extends CadEntity {
   declare literal?: boolean;
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
+  declare halfUpright?: boolean;   // 【追加 0.12871】縦字の半角の字を倒さず立てる (Jw_cad の属性の旗の縦字)
   declare jwwEmbed?: number;   // 【追加 0.3405】Jw_cad の埋め込み文字 (jww-embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
   declare jwwCell?: boolean;   // 【追加 0.3403】JWW・JWC の文字。始点は字の枠 (MS ゴシックの em) の下の端 (描く側がベースラインを上げる)
   declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)

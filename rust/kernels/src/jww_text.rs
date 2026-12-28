@@ -16,6 +16,8 @@ pub(crate) const SET_FITW: f64 = 4.0;
 pub(crate) const SET_FITSP: f64 = 5.0;
 pub(crate) const SET_HALFSP: f64 = 6.0;   // 値なし (true)
 pub(crate) const SET_VERT: f64 = 7.0;     // 値なし (isVert = true)
+// 【追加 0.12871】値なし (halfUpright = true)。縦字の半角の字も倒さず立てる
+pub(crate) const SET_UPRIGHT: f64 = 15.0;
 pub(crate) const SET_ROT: f64 = 8.0;
 pub(crate) const SET_HA: f64 = 9.0;
 pub(crate) const SET_VA: f64 = 10.0;
@@ -205,7 +207,8 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
         let mut len = end;
         if !(len > 0.0) {
             len = 0.0;
-            for (i, c) in s.iter().enumerate() { len += (if full(c) { 1.0 } else { 0.5 }) * (size_x + if i < s.len() - 1 { spacing } else { 0.0 }); }
+            let cell = if vert && size_x > 0.0 { h } else { size_x };   // 【変更 0.12871】縦字の送りは文字の高さ
+            for (i, c) in s.iter().enumerate() { len += (if full(c) { 1.0 } else { 0.5 }) * (cell + if i < s.len() - 1 { spacing } else { 0.0 }); }
         }
         if !(len > 0.0) { break 'pitch; }
         fit_w = Some(len / wf);
@@ -217,7 +220,7 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
     }
     // toVertical
     if vert {
-        let unit = if size_x > 0.0 { size_x } else { h };
+        let unit = h;   // 【変更 0.12871】縦字の送りは文字の高さ (0.12861 までは横幅)
         ops.push(SET_VERT);
         ops.extend_from_slice(&[SET_ROT, rot + 90.0, SET_HA, 0.0, SET_VA, 3.0]);
         n += 4;

@@ -189,6 +189,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
+        if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【追加 0.3401】
         if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.3403】
         if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;   // 【追加 0.3405】埋め込み文字
@@ -316,6 +317,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const np = EntityProperties.of(p.handle, l0 ? ip.layerName : p.layerName, cBy ? ip.color : p.color, ltBy ? ip.lineTypeName : p.lineTypeName, lwBy ? ip.lineWeightMm : p.lineWeightMm);
       np.sxfColorCode = p.sxfColorCode;
       np.penAttr = p.penAttr;
+      if (p.jwwRefLayer) np.jwwRefLayer = true;   // 【追加 0.12871】
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       if (p.ltScale !== undefined) np.ltScale = p.ltScale;   // 【追加 0.952】
@@ -392,6 +394,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (F[6]) nt.fitSp = F[7];
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
+            if (e.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
             if (e.jwwGlyphs) nt.jwwGlyphs = e.jwwGlyphs;   // 【追加 0.3401】特殊文字の字の並び
             if (e.jwwCell) nt.jwwCell = true;   // 【追加 0.3403】字の枠の下の端が始点
             if (e.jwwEmbed !== undefined) nt.jwwEmbed = e.jwwEmbed;   // 【追加 0.3405】埋め込み文字
@@ -525,6 +528,14 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const poly = pts(insert.clip);
       if (insert.clipInv) this.invClips.add(poly);   // 【追加 0.3436】
       for (const r of result) { const a = this.clips.get(r); this.clips.set(r, a ? a.concat([poly]) : [poly]); }
+    }
+    // 【追加 0.12871】JWW のブロックの参照に「元データのレイヤを優先する」の旗 (線種番号の 0x40) が無いときは、中身の表示は参照を置いたレイヤで決まる。
+    //   部分図の定義と属性を分け合うので、写してからレイヤを替える
+    if (ip?.jwwRefLayer) for (const x of result) {
+      if (!x._props || x._props.layerName === ip.layerName) continue;
+      const np = Object.assign(Object.create(Object.getPrototypeOf(x._props)), x._props) as EntityProperties;
+      np.layerName = ip.layerName;
+      x._props = np;
     }
     this._expandOut = (this._expandOut || 0) + result.length;
     return result;
