@@ -167,7 +167,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadPoint) k = K_POINT;
         else if (ent instanceof CadXline) k = K_XLINE;
         else if (ent instanceof CadText && textByKernel(ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
-        else if (ent instanceof CadHatch && hatchByKernel(ent)) k = K_HATCH;
+        else if (ent instanceof CadHatch && hatchByKernel(ent) && !(r._printing && ent.printTint !== undefined)) k = K_HATCH;   // 【追加 0.13051】印刷の薄い塗りは JS
         else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】   // 【追加 0.10845】
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
@@ -351,7 +351,7 @@ function colorsFor(r: any, sc: CadDrawScene) {
 
 /* 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
 function shapeKey(r: any, cache: Cache, set: SegSet): string {
-  let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + (JwwEmbed.current ? 'e' : '') + '@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
+  let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + (JwwEmbed.current ? 'e' : '') + '@' : '') + (r.doc && r.doc._dcz && r._printing ? 'p@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
   if (set.seq) {
     key += 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + (r.rasterImgs && r.rasterImgs.size ? 'R' + r.rasterImgs.size : '') + '|';   // 【追加 0.11172】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
     for (const ln of set.uniq) { const l = r.doc.layer(ln); key += String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }

@@ -3466,6 +3466,20 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
   /* 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【追加 0.13051】DynaCAD の面と大きな塗りの印刷。下の線と字が隠れないように透けさせる。
+     白黒は黒を薄く (元の色が暗いほど濃く 0.08〜0.28)、カラーは元の色を 0.35。どちらも塗りの段の濃さを掛ける */
+  _fillPrintTint(ent: CadHatch, path: Path2D, mono: boolean) {
+    const ec = colorFacts(ent.properties().color);
+    const f = ec.byLayer ? colorFacts(this.doc?.layer(ent.properties().layerName)?.color) : ec;
+    const hex = /^#[0-9a-f]{6}$/i.test(f.hex || '') ? f.hex as string : '#000000', n = parseInt(hex.slice(1), 16);
+    const y = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = (ent.printTint as number) * (mono ? 0.08 + 0.2 * (1 - y) : 0.35);
+    ctx.fillStyle = mono ? '#000000' : hex;
+    ctx.fill(path, 'evenodd');
+    ctx.restore();
+  }
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
@@ -3512,7 +3526,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.save();
         ctx.clip(cut, 'evenodd');
       }
-      if (ent.opaque && ent.grad && !ctx.mono) {
+      if (ent.printTint !== undefined && (this as unknown as { _printing?: boolean })._printing) {
+        this._fillPrintTint(ent, fillPath, ctx.mono);
+      } else if (ent.opaque && ent.grad && !ctx.mono) {
         // 【追加 0.4164】グラデーション (0.4163 までは 1 つ目の色で塗った)。白黒の印刷は今までどおり 1 色
         const g = this._hatchGradient(ent.grad, fillLoops);
         if (g) { ctx.save(); ctx.fillStyle = g; ctx.fill(fillPath, 'evenodd'); ctx.restore(); }

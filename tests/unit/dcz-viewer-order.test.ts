@@ -2,7 +2,7 @@
 // 【追加 0.13051】DynaCAD の図面の描き方を DynaCAD Viewer に合わせる (版 9 以降。版 7 は今までどおり)。
 //   描く順はファイルの順、明るい色は白い地でも暗くしない、版 21 の置く記録の無い部分図 (表題欄) を描く。見本はここで作る
 import { describe, expect, test } from 'vitest';
-import { CadColor } from '../../src/cad-engine/index';
+import { CadColor, CadHatch, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { DczReader, dczLayout } from '../../src/cad-engine/dcz';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { dropTiffAlpha } from '../../src/app/formats/image/tiff-queue';
@@ -121,3 +121,26 @@ describe('用紙の色', () => {
     expect([p.theme, p.bgColor()]).toEqual(['white', '#ffffff']);
   });
 });
+
+describe('DynaCAD の面と塗りの印刷', () => {
+  const run = (hex: string, mono: boolean, printing: boolean) => {
+    const calls: [number, string][] = [];
+    const ctx = { mono, globalAlpha: 1, fillStyle: '#000000', save() {}, restore() {}, fill() { calls.push([Math.round(this.globalAlpha * 100) / 100, this.fillStyle]); }, stroke() {} };
+    const r = Object.create(CadRenderer.prototype) as CadRenderer;
+    Object.assign(r, { ctx, view: { scale: 1, tx: 0, ty: 0 }, _scratchPt1: [0, 0], _printing: printing, doc: { layer: () => null } });
+    r.toScreen = (x: number, y: number) => [x, y] as [number, number];
+    const h = new CadHatch([[new Point2D(0, 0), new Point2D(1, 0), new Point2D(1, 1)]], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of('r1', '0', CadColor.fromHex(hex), '', EntityProperties.LW_BY_LAYER));
+    h.opaque = true; h.printTint = 1;
+    const RealPath2D = globalThis.Path2D;
+    globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} } as unknown as typeof Path2D;
+    try { r._paintHatch(h); } finally { globalThis.Path2D = RealPath2D; }
+    return calls;
+  };
+  test('白黒は黒を薄く、カラーは元の色を薄く、画面は今までどおり', () => {
+    expect(run('#000000', true, true)).toEqual([[0.28, '#000000']]);
+    expect(run('#ffffff', true, true)).toEqual([[0.08, '#000000']]);
+    expect(run('#ffff00', false, true)).toEqual([[0.35, '#ffff00']]);
+    expect(run('#ffff00', true, false)).toEqual([[1, '#000000']]);
+  });
+});
+
