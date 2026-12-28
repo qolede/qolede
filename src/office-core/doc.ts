@@ -17,6 +17,12 @@ import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
 import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from './word-model';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
+/* 【追加 0.13231】自動の色の字の色。地の色 (#RRGGBB) が濃ければ白、ほかは黒 (明るさ 60 未満を濃いとする。Word の境目は公開されていない) */
+function autoColor(bg: string): '#fff' | '#000' {
+  const v = parseInt(bg.slice(1), 16);
+  return ((v >> 16 & 255) * 299 + (v >> 8 & 255) * 587 + (v & 255) * 114) / 1000 < 60 ? '#fff' : '#000';
+}
+
 /* ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
 interface DocPiece { cs: number; ce: number; fc: number; comp: boolean; }
 /* FKP の 1 区切り (ファイルの位置 f0〜f1 に、書式 s〜e が当たる。istd は段落のスタイル) */
@@ -938,6 +944,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.strike || R.dstrike) deco.push('line-through');
     if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 || (R.dstrike && !R.u) ? ';text-decoration-style:double' : ''));
     if (R.color && !R.emboss) d.push('color:' + R.color);   // 【変更 0.13011】浮き出し・浮き彫りは通常の字の色
+    else if (R.cshd && !R.hl) d.push('color:' + autoColor(R.cshd));   // 【追加 0.13231】自動の字の色は、地が濃ければ白
     if (R.shadow) d.push('text-shadow:1px 1px 0 rgba(0,0,0,.35)');   // 【追加 0.13011】影付き・中抜き・大文字
     if (R.outline) d.push('-webkit-text-stroke:0.6px currentColor;-webkit-text-fill-color:#fff');
     if (R.smallCaps) d.push('font-variant-caps:small-caps');
@@ -973,7 +980,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
       if (P.jc === 4) s.textAlignLast = 'justify';
-      if (P.pshd) s.backgroundColor = P.pshd;   // 【追加 0.13191】段落の網掛け
+      if (P.pshd) { s.backgroundColor = P.pshd; s.color = autoColor(P.pshd); }   // 【追加 0.13191】段落の網掛け (0.13231 字の色)
       if (P.indL) s.marginLeft = (P.indL / TWIPS_PER_PT) + 'pt';
       if (P.indR) s.marginRight = (P.indR / TWIPS_PER_PT) + 'pt';
       if (P.spA) s.paddingBottom = (P.spA / TWIPS_PER_PT) + 'pt';
@@ -1295,7 +1302,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
           td.style.borderLeft = bcss(side(c.brc?.l, ci === 0, tb?.l ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderRight = bcss(side(c.brc?.r, ce >= last, tb?.r ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
         } else td.style.border = '1px solid #000';
-        if (c.shd) td.style.backgroundColor = c.shd;
+        if (c.shd) { td.style.backgroundColor = c.shd; if (autoColor(c.shd) === '#fff') td.style.color = '#fff'; }   // 【変更 0.13231】濃い地の自動の字は白
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';
         if (c.vertical) td.style.writingMode = 'vertical-rl';
         // 【追加 0.1119】下から上へ読む縦書きは、縦書きを 180 度回す (docx の btLr と同じ作り)

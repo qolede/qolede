@@ -47,6 +47,11 @@ type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boole
 const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 // 【追加 0.3532】網掛け (Shd・Shd80) を CSS の色に。模様 (ipat) 0 は背景の色、1 は前景の色 (塗りつぶし)、2〜13 は前景の濃さ (5〜90%) を背景に混ぜる
+// 【追加 0.13231】自動の色の字は、地が濃ければ白
+function autoColor(bg: string): '#fff' | '#000' {
+  const v = parseInt(bg.slice(1), 16);
+  return ((v >> 16 & 255) * 299 + (v >> 8 & 255) * 587 + (v & 255) * 114) / 1000 < 60 ? '#fff' : '#000';
+}
 const SHD_PCT = [0, 100, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
 // 【追加 0.13191】模様の番号 0x23〜0x3D の濃さ (%)
 const SHD_PCT_NEW = [2.5, 7.5, 12.5, 15, 17.5, 22.5, 27.5, 32.5, 35, 37.5, 42.5, 45, 47.5, 52.5, 55, 57.5, 62.5, 65, 67.5, 72.5, 77.5, 82.5, 85, 87.5, 92.5, 95, 97.5];
@@ -1193,6 +1198,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.outline) d.push('-webkit-text-stroke:0.6px currentColor;-webkit-text-fill-color:#fff');
     if (R.smallCaps) d.push('font-variant-caps:small-caps');
     if (R.caps) d.push('text-transform:uppercase');
+    if (R.cshd && !R.hl && !(R.color && !R.emboss)) d.push('color:' + autoColor(R.cshd));   // 【追加 0.13231】
     if (R.cshd) d.push('background-color:' + R.cshd);   // 【追加 0.3532】網掛け (蛍光ペンが上)
     if (R.hl) d.push('background-color:' + R.hl);
     // 【追加 0.3532】傍点・文字間隔・囲み線・縦中横
@@ -1224,6 +1230,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
       if (P.jc === 4) s.textAlignLast = 'justify';
+      if (P.pshd) { s.backgroundColor = P.pshd; s.color = autoColor(P.pshd); }   // 【追加 0.13231】
       if (P.indL) s.marginLeft = (P.indL / TWIPS_PER_PT) + 'pt';
       if (P.indR) s.marginRight = (P.indR / TWIPS_PER_PT) + 'pt';
       if (P.spA) s.paddingBottom = (P.spA / TWIPS_PER_PT) + 'pt';
@@ -1559,7 +1566,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
           td.style.borderLeft = bcss(side(c.brc?.l, ci === 0, tb?.l ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderRight = bcss(side(c.brc?.r, ce >= last, tb?.r ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
         } else td.style.border = '1px solid #000';
-        if (c.shd) td.style.backgroundColor = c.shd;
+        if (c.shd) { td.style.backgroundColor = c.shd; if (autoColor(c.shd) === '#fff') td.style.color = '#fff'; }   // 【変更 0.13231】
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';
         if (c.vertical) td.style.writingMode = 'vertical-rl';
         // 【追加 0.1119】下から上へ読む縦書きは、縦書きを 180 度回す (docx の btLr と同じ作り)

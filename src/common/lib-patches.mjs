@@ -79,6 +79,21 @@ export const TIME_FORMAT = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13231】日付の表示を Excel に合わせる。1900 年起点の 1 未満の値は 1900/1/0 (元は 1899/12/31)。
+// 地域の指定の無い書式の mmm・mmmm は「3月」(元は英語の月名)。TIME_FORMAT の後に当てる
+export const DATE_FORMAT = {
+  id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  find: '(下の edits の 3 か所)', replace: '(下の edits)',
+  edits: [
+    { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
+      replace: 'z0=!r&&d&&Math.floor(o(m,r)?m:e)===0,_=z0?1900:h.getUTCFullYear(),v=z0?1:h.getUTCMonth()+1,y=z0?0:h.getUTCDate(),b=z0?6:h.getUTCDay(),' },
+    { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T||a?O().shortMonths[v-1]:v+"月":' },
+    { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T||a?O().longMonths[v-1]:v+"月":' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
 export const GEOKERNEL_EXPORT = {
   id: 'webifc-geokernel-export', lib: WEBIFC,
@@ -93,6 +108,7 @@ export const RUNTIME_PATCHES = [
   BUILTIN_NUMFMT,
   CELL_OVERFLOW,
   TIME_FORMAT,
+  DATE_FORMAT,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -307,6 +323,22 @@ export function applyTimeFormat(src, name) {
   for (const e of TIME_FORMAT.edits) {
     const n = src.split(e.find).length - 1;
     if (n !== TIME_FORMAT.expected) throw new Error('時刻の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
+}
+
+/**
+ * 【追加 0.13231】日付の表示を直す。対象の部品 (DATE_FORMAT.part) で、各所が 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyDateFormat(src, name) {
+  if (name !== DATE_FORMAT.part) return src;
+  for (const e of DATE_FORMAT.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== DATE_FORMAT.expected) throw new Error('日付の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
     src = src.replace(e.find, () => e.replace);
   }
   return src;

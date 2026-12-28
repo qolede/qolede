@@ -6,7 +6,7 @@ interface NfTok { t: string; s?: string; c?: string; n?: number; u?: string; f?:
 /** 書式の 1 区画 (; で区切った正・負・0・文字列のどれか) */
 interface NfSection {
   toks: NfTok[]; color: string | null; cond: { op: string; v: number } | null;
-  isDate: boolean; isText: boolean; isGeneral: boolean; jp: boolean; gannen: boolean; hasDigits: boolean; hasAmpm?: boolean;
+  isDate: boolean; isText: boolean; isGeneral: boolean; jp: boolean; otherLoc?: boolean; gannen: boolean; hasDigits: boolean; hasAmpm?: boolean;
   dbnum?: number;   // 【追加 0.1119】[DBNum1]〜[DBNum3] (漢数字・大字・全角数字)
   place?: boolean;  // 【追加 0.1119】[QdPlace]: 数字の置き場でも整数部を位取りにする (ODS の transliteration-style="long"。読み取りの内側だけの印)
   lo?: boolean;     // 【追加 0.3384】[QdLo]: LibreOffice の字 (大字の 0 は「零」。ODS の transliteration。読み取りの内側だけの印)
@@ -183,6 +183,7 @@ function parseSection(s: string) {
         if (sym) lit(sym);
         const loc = dash < 0 ? '' : body.slice(dash + 1);
         if (/411|ja-JP/i.test(loc)) sec.jp = true;
+        else if (loc) sec.otherLoc = true;   // 【追加 0.13231】
         if (/gannen/i.test(loc)) { sec.jp = true; sec.gannen = true; }
       }
       continue;
@@ -657,6 +658,7 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
             if (t.min) out += db(n >= 2 ? pad(M, 2) : String(M));
             else if (n === 1) out += db(String(p.m));
             else if (n === 2) out += db(pad(p.m, 2));
+            else if (n !== 5 && !sec.otherLoc) out += p.m + '月';   // 【追加 0.13231】
             else if (n === 3) out += MON[p.m - 1].slice(0, 3);
             else if (n === 5) out += MON[p.m - 1][0];
             else out += MON[p.m - 1];

@@ -147,7 +147,7 @@ fn tok(t: TT) -> Tok { Tok { t, s: Vec::new(), c: 0, n: 0.0, u: 0, f: 0, plus: f
 struct Cond { op: &'static str, v: f64 }   // 区分の条件 (比べ方と値。[>=100] など)
 #[derive(Clone)]
 struct Sec {   // 表示形式の区分 1 つ (字句と、色・条件・日付か・桁の数など)
-    toks: Vec<Tok>, color: i32, cond: Option<Cond>, is_date: bool, is_text: bool, is_general: bool, jp: bool, gannen: bool, has_digits: bool, has_ampm: bool,
+    toks: Vec<Tok>, color: i32, cond: Option<Cond>, is_date: bool, is_text: bool, is_general: bool, jp: bool, other_loc: bool, gannen: bool, has_digits: bool, has_ampm: bool,
     dbnum: u32, place: bool, lo: bool, man: bool,
     pct: f64, frac: bool, thousands: bool, scale: f64, dec: f64, dot_at: i64, exp_at: i64, int_end: usize,
 }
@@ -211,7 +211,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
         push(&mut keep, sys);
         s = keep;
     }
-    let mut sec = Sec { toks: Vec::new(), color: 0, cond: None, is_date: false, is_text: false, is_general: false, jp: false, gannen: false, has_digits: false,
+    let mut sec = Sec { toks: Vec::new(), color: 0, cond: None, is_date: false, is_text: false, is_general: false, jp: false, other_loc: false, gannen: false, has_digits: false,
         has_ampm: false, dbnum: 0, place: false, lo: false, man: false, pct: 0.0, frac: false, thousands: false, scale: 0.0, dec: 0.0, dot_at: -1, exp_at: -1, int_end: 0 };
     fn lit(t: &mut Vec<Tok>, x: &[u16]) {   // 文字そのままの字句を足す (直前が同じ種類なら続けてつなぐ)
         if let Some(l) = t.last_mut() && l.t == TT::Lit { l.s.extend_from_slice(x); return; }
@@ -287,6 +287,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
                 if !sym.is_empty() { lit(&mut sec.toks, sym); }
                 let loc: &[u16] = match dash { Some(d) => &body[d + 1..], None => &[] };
                 if has_ci(loc, "411") || has_ci(loc, "ja-jp") { sec.jp = true; }
+                else if !loc.is_empty() { sec.other_loc = true; }   // 【追加 0.13231】日本以外の地域の指定
                 if has_ci(loc, "gannen") { sec.jp = true; sec.gannen = true; }
             }
             continue;
@@ -846,6 +847,7 @@ fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時
                         if x.min { out.extend(db(if n >= 2.0 { pad(m, 2.0) } else { wn(m) }, true)); }
                         else if n == 1.0 { out.extend(db(wn(p.m), true)); }
                         else if n == 2.0 { out.extend(db(pad(p.m, 2.0), true)); }
+                        else if n != 5.0 && !sec.other_loc { out.extend(wn(p.m)); push(&mut out, "月"); }   // 【追加 0.13231】地域の指定が無いか日本の mmm・mmmm は「3月」
                         else {
                             let name = idx(p.m - 1.0, 12).map(|i| MON[i]);
                             let name = name.unwrap_or("");   // 範囲の外は JS で例外 (日付の範囲を確かめた後なので起きない)

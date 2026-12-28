@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from 'vitest';
-import { TIME_FORMAT, applyTimeFormat } from '../../src/common/lib-patches.mjs';
+import { TIME_FORMAT, applyDateFormat, applyTimeFormat } from '../../src/common/lib-patches.mjs';
 import { NumFmt } from '../../src/office-core/numfmt';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';
 
@@ -16,7 +16,7 @@ async function libFormat(): Promise<(v: number, c: string) => string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-tf-'));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   for (const [name, e] of Object.entries(head)) if (e.t === 'js') {
-    const src = applyTimeFormat(u.subarray(4 + hl + e.o, 4 + hl + e.o + e.n).toString(), name);
+    const src = applyDateFormat(applyTimeFormat(u.subarray(4 + hl + e.o, 4 + hl + e.o + e.n).toString(), name), name);
     fs.writeFileSync(path.join(dir, path.basename(name)), src.replace(/@@QD:([^@]*)@@/g, './$1'));
   }
   const mod = await import(/* @vite-ignore */ pathToFileURL(path.join(dir, TIME_FORMAT.part)).href);
@@ -49,4 +49,23 @@ test('内蔵の表示', () => {
 
 test('対象の部品に各所が 1 か所だけある', () => {
   expect(() => applyTimeFormat('const a = 1;', TIME_FORMAT.part)).toThrow(/0 か所/);
+});
+
+// 【追加 0.13231】1900 年起点の 1 未満の値は 1900/1/0。地域の指定の無い mmm・mmmm は「3月」
+const DATES: [number, string, string][] = [
+  [0.5, 'yyyy/m/d', '1900/1/0'],
+  [0, 'yyyy/m/d', '1900/1/0'],
+  [1, 'yyyy/m/d', '1900/1/1'],
+  [45000, 'mmm-yy', '3月-23'],
+  [45000, 'd-mmm', '15-3月'],
+  [45000, 'mmmm d, yyyy', '3月 15, 2023'],
+  [45000, '[$-409]mmm d', 'Mar 15'],
+];
+
+test('1900/1/0 と月名', async () => {
+  const f = await libFormat();
+  for (const [v, c, want] of DATES) {
+    expect([v, c, f(v, c)]).toEqual([v, c, want]);
+    expect([v, c, NumFmt.format(v, c).text]).toEqual([v, c, want]);
+  }
 });
