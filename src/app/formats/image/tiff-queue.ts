@@ -77,7 +77,7 @@ function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの�
 // ファイル読み出しを Promise の外へ出した。
 // 0.153: 主表示・一覧・参考図帯のTIFFを共通の1件キューで処理する。
 // 【追加 0.332】型。TIFF を開くときの指定 (thumbPx: 縮小画像の大きさ、stale: 表示が切り替わったか)
-interface TiffDecodeOpts { thumbPx?: number; holdPx?: number; stale?: (() => boolean) | null; opaque?: boolean; }   // opaque = 透明度を使わない (DCZ-V)
+interface TiffDecodeOpts { thumbPx?: number; holdPx?: number; stale?: (() => boolean) | null; opaque?: boolean; }   // opaque = 透明度を使わない (0.12981)
 /* 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
 export interface TiffPageResult { url: string; pageCount: number; pageIndex: number; width: number; height: number; info: any; }
 interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }   // 復号の順番待ち 1 つ
@@ -106,7 +106,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
     TiffQueue.pump();
   });
 }
-// 【追加 DCZ-V】最初のページの ExtraSamples (338) を使わない番号に変える (読み手は透明度と見なさず、入っている色を不透明で出す)。変えたら true
+// 【追加 0.12981】最初のページの ExtraSamples (338) を使わない番号に変える (読み手は透明度と見なさず、入っている色を不透明で出す)。変えたら true
 export function dropTiffAlpha(buffer: ArrayBuffer): boolean {
   const v = new DataView(buffer);
   if (v.byteLength < 8) return false;
@@ -136,7 +136,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
   }
   buffer = jbigToTiff(buffer, file instanceof File ? file.name : '');   // 【追加 0.12361】単体の JBIG・JBIG2 は TIFF に包んでから読む
   // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
-  const opaque = !!options.opaque && dropTiffAlpha(buffer);   // 【追加 DCZ-V】透明度を外したものは自前の復号で読む
+  const opaque = !!options.opaque && dropTiffAlpha(buffer);   // 【追加 0.12981】透明度を外したものは自前の復号で読む
   const viaPdf = opaque ? null : await renderTiffViaPdfium(buffer, pageIndex, options);
   if (!options.thumbPx) TiffRoute.set(file, viaPdf ? 'pdfium' : 'self');   // 【追加 0.866】表示の経路 (状態表示に出す)
   if (viaPdf) return viaPdf;

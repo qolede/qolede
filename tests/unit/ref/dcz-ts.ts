@@ -93,7 +93,7 @@ export interface DczMeta {
 
 interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[]; flagged: boolean; row: number; prefixed?: boolean }
 
-/* 【追加 DCZ-V】rust/kernels の dcz_doc の jpeg_end・mpf_end と同じ */
+/* 【追加 0.12981】rust/kernels の dcz_doc の jpeg_end・mpf_end と同じ */
 function jpegEnd(s: Uint8Array, st: number): number | null {
   const n = s.length;
   let p = st + 2;
@@ -269,7 +269,7 @@ export const DczReader = {
       let s = -1;
       for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
       if (s < 0) break;
-      // 【追加 DCZ-V】区分をたどって終わりを決め、たどれないときだけ FF D9 の後の 0 で見分ける。MPF の索引があれば控えの画像まで
+      // 【追加 0.12981】区分をたどって終わりを決め、たどれないときだけ FF D9 の後の 0 で見分ける。MPF の索引があれば控えの画像まで
       let e = u8.length;
       const walked = jpegEnd(u8, s);
       if (walked !== null) e = walked;
@@ -496,7 +496,7 @@ export const DczReader = {
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
       const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
-      if (head.version !== '7') out.asIs = true;   // 【追加 DCZ-V】
+      if (head.version !== '7') out.asIs = true;   // 【追加 0.12981】
       return out;
     };
     const layers: Record<string, CadLayer> = {};
@@ -526,7 +526,7 @@ export const DczReader = {
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
     // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
-    // 【追加 DCZ-V】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
+    // 【追加 0.12981】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
     const views = head.version !== '7' && !meta.partFile ? unplacedViews(rows, recs, defs, defsEnd, byNo, rowsAll) : [];
     if (head.version === '21') for (const v of views) for (const rec of recs) if (rec.r >= v.from && rec.r < v.end) rec.part = false;
     const vp = views.filter(v => 'Viewport'.split('').every((c, k) => rows.B(v.head, 8 + k) === c.charCodeAt(0)) && recs.some(rec => !rec.part && rec.r >= v.from && rec.r < v.end));
@@ -563,7 +563,7 @@ export const DczReader = {
     if (!all.length && !levelFill.unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (head.version !== '7' || levelFill.on) doc._drawOrder = true;   // 【追加 DCZ-V】
+    if (head.version !== '7' || levelFill.on) doc._drawOrder = true;   // 【追加 0.12981】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -868,7 +868,7 @@ function readLayers({ nRows, U32, B, str }: DczRows) {
     layerLts.push(B(r, 10));
     // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
     layerShown.push((B(r, 15) & 0x80) !== 0);
-    layerUnused.push((B(r, 14) & 1) !== 0);   // 【追加 DCZ-V】
+    layerUnused.push((B(r, 14) & 1) !== 0);   // 【追加 0.12981】
   }
   return { layerNames, layerPens, layerLts, layerShown, layerUnused };
 }
@@ -1248,8 +1248,8 @@ function dczEmitter(c: {
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
-  const levelFill = { on: false, unseen: 0 };   // 【追加 DCZ-V】
-  const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は一番下に描く
+  const levelFill = { on: false, unseen: 0 };   // 【追加 0.12981】
+  const pasted: CadEntity[] = [];   // 【追加 0.12981】貼り付けた物の枠は一番下に描く
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
   /** 1 つの記録を図形にする。描かない種類は false */
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
@@ -1343,7 +1343,7 @@ function dczEmitter(c: {
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
-        const paper = meta.version !== '7';   // 【追加 DCZ-V】
+        const paper = meta.version !== '7';   // 【追加 0.12981】
         rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
         (paper && t === 0x96 ? pushPasted : push)(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
         meta.images++; count('画像'); return true;
@@ -1407,7 +1407,7 @@ function dczEmitter(c: {
           //   (別の色の表は使っていない。005 で拡大して確かめた)。白い地では薄く塗ると同じ見え方になる
           let area = 0;
           for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
-          // 【追加 DCZ-V】透けの段 (rust/kernels の dcz_emit の fill_level と dcz.ts の case 9 と同じ)
+          // 【追加 0.12981】透けの段 (rust/kernels の dcz_emit の fill_level と dcz.ts の case 9 と同じ)
           let code = B(h0, 11);
           if (!code) {
             const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
@@ -1629,7 +1629,7 @@ function dczEmitter(c: {
   return { ents, under, pasted, levelFill, left: () => budget, emit, drawInsert };
 }
 
-/* 【追加 DCZ-V】rust/kernels の dcz_layout の show_unplaced_views と同じ */
+/* 【追加 0.12981】rust/kernels の dcz_layout の show_unplaced_views と同じ */
 function unplacedViews(rs: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, byNo: number[] | null, rowsAll: number[] | null) {
   const found: { head: number; from: number; end: number }[] = [];
   const { nRows, U32, B } = rs;

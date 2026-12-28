@@ -1839,7 +1839,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = colorFacts(entityColor);
     const f = ec.byLayer && layerColor ? colorFacts(layerColor) : ec;
-    if (f.asIs && theme === 'white') return f.hex;   // 【追加 DCZ-V】DynaCAD の色は暗くしない (白と黒は ACI 7 で来る)
+    if (f.asIs && theme === 'white') return f.hex;   // 【追加 0.12981】DynaCAD の色は暗くしない (白と黒は ACI 7 で来る)
     return CadRenderer.resolveDisplayColor(f.hex, theme);
   }
   // -------------------------------------------------------------------------------------------------

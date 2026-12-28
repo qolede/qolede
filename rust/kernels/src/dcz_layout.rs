@@ -276,7 +276,7 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
     }
 }
 
-/// 【追加 DCZ-V】版 21: 置く記録 (0x10) の無い部分図 (表題欄・図枠) の中身は、用紙の座標のまま図面の本体として描く。
+/// 【追加 0.12981】版 21: 置く記録 (0x10) の無い部分図 (表題欄・図枠) の中身は、用紙の座標のまま図面の本体として描く。
 /// 塊は「名前の行 (u32 0、u32 1、名前) … レイヤの区分の表、中身」で、区分の表は塊の終わりとちょうど合う。
 /// 縮尺の前に字の付く部品 (「測1:50000」) は今までどおり描かない (0.1737)
 fn unplaced_views(rs: &Rows, recs: &[Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>, layers: u32) -> Vec<(u64, u64, u64)> {
@@ -306,7 +306,7 @@ fn unplaced_views(rs: &Rows, recs: &[Rec], defs: &[Def], defs_end: usize, by_no:
     }
     found
 }
-/// 【追加 DCZ-V】部分図 "Viewport-…" が 2 つの図面で、ファイルで先にある方の中身の行の範囲。DynaCAD Viewer はこれを上に描く (3 つ以上の順は不明)
+/// 【追加 0.12981】部分図 "Viewport-…" が 2 つの図面で、ファイルで先にある方の中身の行の範囲。DynaCAD Viewer はこれを上に描く (3 つ以上の順は不明)
 fn front_view(rs: &Rows, recs: &[Rec], views: &[(u64, u64, u64)]) -> Option<(u64, u64)> {
     let v: Vec<&(u64, u64, u64)> = views.iter()
         .filter(|v| (0..8).all(|k| rs.b(v.0, 8 + k) == Some(b"Viewport"[k as usize])))
