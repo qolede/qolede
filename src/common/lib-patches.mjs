@@ -83,18 +83,20 @@ export const TIME_FORMAT = {
 // 地域の指定の無い書式の mmm・mmmm は Excel と同じ英語の月名 (元は画面の言語で「3月」)。TIME_FORMAT の後に当てる
 export const DATE_FORMAT = {
   id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
-  find: '(下の edits の 7 か所)', replace: '(下の edits)',
+  find: '(下の edits の 8 か所)', replace: '(下の edits)',
   edits: [
     { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
-      replace: 'z0=!r&&d&&Math.floor(o(m,r)?m:e)===0,_=z0?1900:h.getUTCFullYear(),v=z0?1:h.getUTCMonth()+1,y=z0?0:h.getUTCDate(),b=z0?6:h.getUTCDay(),' },
+      replace: 'z1=!r&&d?Math.floor(o(m,r)?m:e):-1,z0=z1===0,_=z0?1900:h.getUTCFullYear(),v=z0?1:h.getUTCMonth()+1,y=z0?0:h.getUTCDate(),b=z1>=0?(z1+6)%7:h.getUTCDay(),' },
     { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T?O().shortMonths[v-1]:"JanFebMarAprMayJunJulAugSepOctNovDec".substr(3*v-3,3):' },
     { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T?O().longMonths[v-1]:["January","February","March","April","May","June","July","August","September","October","November","December"][v-1]:' },
-    // 【追加 0.13251】地域の指定の無い ddd・dddd は英語の曜日 (aaa・aaaa は変えない)
-    { find: 'e===3?j+=O().shortWeekdays[b]:j+=O().longWeekdays[b]', replace: 'e===3?j+=T?O().shortWeekdays[b]:"SunMonTueWedThuFriSat".substr(3*b,3):j+=T?O().longWeekdays[b]:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][b]' },
+    // 【追加 0.13251】地域の指定の無い ddd・dddd は英語の曜日 (aaa・aaaa は変えない)。【変更 0.13261】日本語の地域の指定 (411・ja-…) があれば日本語
+    { find: 'e===3?j+=O().shortWeekdays[b]:j+=O().longWeekdays[b]', replace: 'e===3?j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(t)?N[b]:T?O().shortWeekdays[b]:"SunMonTueWedThuFriSat".substr(3*b,3):j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(t)?P[b]:T?O().longWeekdays[b]:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][b]' },
     // 【追加 0.13251】和暦の 1900/1/0 は明治 33 年 (1899 年の日付として数えない)
     { find: 'A=()=>k??=ee(h),', replace: 'A=()=>k??=ee(z0?new Date(Date.UTC(1900,0,1)):h),' },
     // 【追加 0.13251】[$-F800] の長い日付の 1900/1/0 (1900/1/6 は土曜。日の数だけを 0 にする)
-    { find: 'return d?H(T.system,i).format(h):"#"', replace: 'return d?z0&&T.system==="longDate"?H(T.system,i).formatToParts(Date.UTC(1900,0,6)).map(x=>x.type==="day"?"0":x.value).join(""):H(T.system,i).format(h):"#"' },
+    { find: 'return d?H(T.system,i).format(h):"#"', replace: 'return d?z1>=0&&z1<61&&T.system==="longDate"?H(T.system,i).formatToParts(z0?Date.UTC(1900,0,6):h).map(x=>z0&&x.type==="day"?"0":x.type==="weekday"?H(T.system,i).formatToParts(Date.UTC(2000,0,2+b)).find(y=>y.type==="weekday").value:x.value).join(""):H(T.system,i).format(h):"#"' },
+    // 【追加 0.13261】r は和暦の年 (2 桁)、rr は元号と年。日本語か地域の指定の無い書式
+    { find: 'if(E){let t=A();j+=(e>=2?t.long:"")', replace: 'if(E||!T||/^ja/i.test(T.tag??"")){let t=A();j+=(e>=2?t.long:"")' },
     // 【追加 0.13251】内蔵の番号 14・22 の 1900/1/0
     { find: 'q.set(i,a)),a.format(c(e,t))}', replace: 'q.set(i,a)),!t&&Math.floor(e)===0?a.formatToParts(Date.UTC(1900,0,1)).map(x=>x.type==="day"?"0":x.value).join(""):a.format(c(e,t))}' },
   ],

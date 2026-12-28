@@ -80,3 +80,15 @@ test('曜日と 1900/1/0 の残り', async () => {
   expect(f(0.5, '[$-F800]dddd, mmmm dd, yyyy')).toBe('1900年1月0日土曜日');
   expect([f.id(0.5, 14), f.id(0.5, 22), f.id(1, 14), f.id(45000, 14)]).toEqual(['1900/1/0', '1900/1/0 12:00', '1900/1/1', '2023/3/15']);
 });
+
+// 【追加 0.13261】日本語の地域の指定がある曜日、r・rr の和暦、値 1〜60 の曜日
+test('曜日の地域の指定・r と rr・1〜60 の曜日', async () => {
+  const f = await libFormat();
+  expect([f(45000, '[$-411]dddd'), f(45000, '[$-411]ddd'), f(45000, '[$-ja-JP]dddd'), f(45000, '[$-ja-JP-x-gannen]dddd'), f(45000, '[$-409]dddd')]).toEqual(['水曜日', '水', '水曜日', '水曜日', 'Wednesday']);
+  for (const g of [f, (v: number, c: string) => NumFmt.format(v, c).text]) {
+    expect([g(45000, 'r'), g(45000, 'rr'), g(45000, '[$-411]rr'), g(1, 'r')]).toEqual(['05', '令和05', '令和05', '33']);
+    expect([1, 7, 59, 61].map(v => g(v, 'dddd'))).toEqual(['Sunday', 'Saturday', 'Tuesday', 'Thursday']);
+    expect(g(1, 'aaa')).toBe('日');
+  }
+  expect(f(1, '[$-F800]dddd')).toBe('1900年1月1日日曜日');
+});

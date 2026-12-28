@@ -310,7 +310,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
         }
         if ch(b'/') { sec.toks.push(tok(TT::Slash)); i += 1; continue; }
         let lc = if c < 128 { (c as u8).to_ascii_lowercase() } else { 0 };
-        if b"ymdhsgeab".contains(&lc) && !(lc == b'b' && !(i + 1 < n && (s[i + 1] == b'b' as u16 || s[i + 1] == b'B' as u16))) {
+        if b"ymdhsgeabr".contains(&lc) && !(lc == b'b' && !(i + 1 < n && (s[i + 1] == b'b' as u16 || s[i + 1] == b'B' as u16))) {
             let mut j = i;
             while j < n && s[j] < 128 && (s[j] as u8).to_ascii_lowercase() == lc { j += 1; }
             let mut k = tok(TT::Dt);
@@ -869,6 +869,12 @@ fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時
                     b's' => out.extend(db(if n >= 2.0 { pad(s, 2.0) } else { wn(s) }, true)),
                     b'a' => { match idx(p.wd, 7) { Some(i) => { push(&mut out, JDAY[i]); if n >= 4.0 { push(&mut out, "曜日"); } } None => { out.extend(undef()); if n >= 4.0 { push(&mut out, "曜日"); } } } }
                     b'g' => { if let Some((i, _)) = era(&p) { push(&mut out, ERAS[i].2[(2.0f64.min(n - 1.0)) as usize]); } }
+                    b'r' => {   // 【追加 0.13261】和暦の年 (r は 2 桁、rr は元号と年)
+                        match era(&p) {
+                            None => out.extend(db(wn(p.y), false)),
+                            Some((i, ey)) => { if n >= 2.0 { push(&mut out, ERAS[i].2[2]); } out.extend(db(pad(ey, 2.0), true)); }
+                        }
+                    }
                     b'e' => {
                         match era(&p) {
                             None => out.extend(db(wn(p.y), false)),

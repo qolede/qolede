@@ -205,7 +205,7 @@ function parseSection(s: string) {
     }
     if (c === '/' ) { T.push({ t: 'slash' }); i++; continue; }
     const lc = c.toLowerCase();
-    if ('ymdhsgeab'.includes(lc) && !(lc === 'b' && !/^b{2,4}/i.test(s.slice(i)))) {
+    if ('ymdhsgeabr'.includes(lc) && !(lc === 'b' && !/^b{2,4}/i.test(s.slice(i)))) {
       let j = i;
       while (j < s.length && s[j].toLowerCase() === lc) j++;
       T.push({ t: 'dt', c: lc === 'b' ? 'y' : lc, n: j - i });
@@ -676,6 +676,11 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
           case 's': out += db(n >= 2 ? pad(S, 2) : String(S)); break;
           case 'a': out += n >= 4 ? JDAY[p.wd] + '曜日' : JDAY[p.wd]; break;
           case 'g': { const e = era(p); out += e ? e.e.n[Math.min(2, n - 1)] : ''; break; }
+          case 'r': {   // 【追加 0.13261】和暦の年
+            const e = era(p);
+            out += !e ? db(String(p.y), false) : (n >= 2 ? e.e.n[2] : '') + db(pad(e.y, 2), true);
+            break;
+          }
           case 'e': {
             const e = era(p);
             if (!e) { out += db(String(p.y), false); break; }
