@@ -294,13 +294,14 @@ export const DczReader = {
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     // 【追加 0.13051】描く順・色・画像の描き方を Viewer に合わせるのは版 9 以降 (版 7 の見え方は変えない)
     const v7 = head.version === '7';
+    // 【追加 0.13051】用紙の色と同じペンの塗り・面は、色で塗らず用紙の色で隠す (黒い用紙の黒い面が下の字を潰さないように)
+    const paperColored = new WeakSet<CadColor>();
     const color = (pen: number) => {   // ペンの番号の色
       if (!pen) return CadColor.byIndex(7);   // 【追加 0.12941】レイヤのペン 0 は既定の色 (白地で黒)。0.12931 まではペン 1 の色にしていた
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
-      if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
-      const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
-      if (!v7) out.asIs = true;   // 【追加 0.13051】Viewer は表の色のまま出し、白い地でも暗くしない
+      const out = (c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255) ? CadColor.byIndex(7) : new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+      if (pal && c.every((v, k) => v === pal.background[k])) paperColored.add(out);
       return out;
     };
     const layers: Record<string, CadLayer> = {};
@@ -328,7 +329,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
+    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, paperColored });
     const inOrder = under.length ? under.concat(ents) : ents;
     const all = front ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
@@ -571,10 +572,11 @@ function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Arra
 /* 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
  *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
 function dczBuild(ops: Float64Array, strs: string[], c: {
-  meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
+  meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string; paperColored: WeakSet<CadColor>;
   imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[];
 }): { ents: CadEntity[]; under: CadEntity[]; levelFill: boolean; unseen: number } {
   const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
+  const isPaper = (p: EntityProperties) => c.paperColored.has(p.color.isByLayer() ? layers[p.layerName].color : p.color);
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   const paper = meta.version !== '7';   // 【追加 0.13051】
@@ -589,21 +591,13 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
   };
   let pr = null as unknown as EntityProperties;
   let face = 0;   // 【追加 DCZ-S】次の輪郭の面の段 (0 = 面なし)
-  const tableColor = (p: EntityProperties) => {   // 版 7 の塗りの色 (暗くしない)
-    const c = p.color.isByLayer() ? layers[p.layerName].color : p.color;
-    if (c.aciIndex !== CadColor.RGB) return p.color;
-    const out = new CadColor(CadColor.RGB, c.r, c.g, c.b);
-    out.asIs = true;
-    return out;
-  };
   /* 輪郭の下に面を置く。2〜5 は濃さ、6・7 は用紙の色で隠す */
   const addFace = (vs: Point2D[]) => {
     const fp = EntityProperties.of(pr.handle, pr.layerName, pr.color, '', EntityProperties.LW_BY_LAYER);
-    if (face === 6 || face === 7) ents.push(new CadWipeout(vs, false, fp));
-    else {
-      const level = DCZ_FILL_LEVELS.get(face)!;
+    const level = DCZ_FILL_LEVELS.get(face);
+    if (level === undefined || (level === 1 && isPaper(fp))) ents.push(new CadWipeout(vs, false, fp));   // 段 6・7 と、用紙の色の面
+    else if (!isPaper(fp)) {
       if (level < 1) fp.alpha = level;
-      if (!paper) fp.color = tableColor(fp);
       const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
       h.opaque = true;
       ents.push(h);
@@ -668,13 +662,16 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
           //   段 6・7 は用紙の色で不透明に塗り、下の図形を隠す
           if (code === 6 || code === 7) { ents.push(new CadWipeout(vs, false, pr)); if (!paper) levelFill = true; i = o + 2; break; }
           if (level === undefined && code >= 0) { unseen++; i = o + 2; break; }
-          if (level === undefined) {
+          if (isPaper(pr)) {   // 用紙の色の塗り: 不透明なら用紙の色で隠し、薄いものは描かない
+            if (level === 1 || (level === undefined && ops[o] === 1)) ents.push(new CadWipeout(vs, false, pr));
+            if (!paper) levelFill = true;
+          } else if (level === undefined) {
             h.opaque = ops[o] === 1;
             (h.opaque ? ents : under).push(h);
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
-            if (!paper) { pr.color = tableColor(pr); levelFill = true; }   // 版 7: 塗りは表の色のままにして、記録の順に描く
+            if (!paper) levelFill = true;   // 版 7: 段のある塗りは記録の順に描く
             ents.push(h);
           }
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
