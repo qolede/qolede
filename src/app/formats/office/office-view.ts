@@ -517,7 +517,15 @@ const OfficeView_ = {
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    await v.load(legacy === 'ppt' ? await pptRepair(buf) : buf.slice(0));   // 【変更 0.13011】.ppt は手直ししてから
+    if (legacy !== 'ppt') await v.load(buf.slice(0));
+    else {
+      try { await v.load(await pptRepair(buf)); }   // 【変更 0.13011】.ppt は手直ししてから
+      catch (e) {
+        // 【追加 0.13061】断られた文書は、図形を書き換える直しも加えて渡し直す。それでも開かなければ呼んだ側が予備の読み取りにする
+        if (stale() || errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig' || OfficeView.isLibLimit(e)) throw e;
+        await v.load(await pptRepair(buf, true));
+      }
+    }
     if (stale()) return;
     loaded = true;
     if (limitErr) throw limitErr;   // 【追加 0.904】呼んだ側 (load) が内蔵の読み取りへ切り替える
