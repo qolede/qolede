@@ -136,12 +136,13 @@ describe('DynaCAD の面と塗りの印刷', () => {
     try { r._paintHatch(h); } finally { globalThis.Path2D = RealPath2D; }
     return calls;
   };
-  test('白黒は黒を薄く、カラーは画面と同じ濃さ、画面は今までどおり', () => {
+  test('白黒は黒を薄く (下限 6 %)、カラーは画面と同じ濃さ、画面は今までどおり', () => {
     expect(run('#000000', true, true)).toEqual([[0.28, '#000000']]);
     expect(run('#ffffff', true, true)).toEqual([[0.08, '#000000']]);
     expect(run('#ffff00', false, true)).toEqual([[1, '#ffff00']]);
     expect(run('#c80000', false, true, 0.5)).toEqual([[1, '#e48080']]);
     expect(run('#ffffff', false, true)).toEqual([[0.35, '#ffffff']]);
+    expect(run('#ffff00', true, true, 0.25)).toEqual([[0.06, '#000000']]);
     expect(run('#ffff00', true, false)).toEqual([[1, '#000000']]);
   });
 });
