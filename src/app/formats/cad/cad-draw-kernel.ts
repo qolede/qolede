@@ -189,7 +189,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
             pat = i;
             lts = pr.ltScale || 1;
-            if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts;   // 【追加 0.12991】負は「直線は伸び縮みさせる」
+            if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts * (r._printing ? jw.dashPrint || 1 : 1);   // 【追加 0.12991】負は Jw_cad の点線・鎖線 (直線は伸び縮みさせる)。印刷はドット単位の図面の長さにする
           }
           const name = pr.lineTypeName;
           let li = ltIds.get(name);
