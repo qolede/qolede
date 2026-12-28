@@ -18,10 +18,11 @@ const pick = <T>(a: T[]): T => a[rnd(a.length)];
 const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ---- 図面の指紋 (数は -0・NaN・Infinity も区別して文字にする) ----
-function fingerprint(doc: object): string {
+function fingerprint(doc: object, old = false): string {
   const h = crypto.createHash('sha256');
   const seen = new WeakSet<object>();
   const rep = (_k: string, v: unknown) => {
+    if (old && _k === 'lineWeightMm') return undefined;
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
     if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint' || _k === 'screenDash') return undefined;   // 【追加 0.12991】同じ
     if (_k === 'penAttr' && typeof v === 'number' && v >= 0x41 && v <= 0x63) return String(v & ~0x40);   // 【追加 0.12991】線種の 0x40 の位は除く
@@ -53,7 +54,8 @@ const seenKinds = { rasters: 0, crop: 0, data: 0, marks: 0, overlaps: 0, scaled:
 async function run(f: () => Promise<object>): Promise<string> {
   ParseWarn.reset();
   let out: string;
-  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; const rs = (doc as { _sxfRasters?: Array<{ crop?: object; data?: object }> })._sxfRasters; if (rs?.length) { seenKinds.rasters++; if (rs.some(r => r.crop)) seenKinds.crop++; if (rs.some(r => r.data)) seenKinds.data++; } const jj = (doc as { _jww?: { marks?: unknown[]; overlaps?: unknown } })._jww; if (jj?.marks) seenKinds.marks++; if (jj?.overlaps) seenKinds.overlaps++; out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; const rs = (doc as { _sxfRasters?: Array<{ crop?: object; data?: object }> })._sxfRasters; if (rs?.length) { seenKinds.rasters++; if (rs.some(r => r.crop)) seenKinds.crop++; if (rs.some(r => r.data)) seenKinds.data++; } const jj = (doc as { _jww?: { marks?: unknown[]; overlaps?: unknown } })._jww; if (jj?.marks) seenKinds.marks++; if (jj?.overlaps) seenKinds.overlaps++; const old = Number((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWVERSION) < 600;   /* 【追加 0.13031】古い版は dpi を 300 と見なすので、線の太さは比べない */
+    out = 'ok ' + fingerprint(doc, old); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
   return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, truncated: ParseWarn.truncated });
 }
 async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
@@ -260,9 +262,11 @@ import { JwcReader } from '../../src/cad-engine/jwc';
 import { JwkReader } from '../../src/cad-engine/jwk';
 import { JwcReader as JwcRef } from './ref/jwc-9902-ts';
 import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
+import { jwcChanged } from './jwc-changed';
 import { jwkF32, jwkI32, makeJwc, makeJwk } from './jwc-make';
 describe('wasm-kernels-9941 JWC・JWK', () => {
   const sameJwc = async (u8: Uint8Array, tag: string) => {
+    if (jwcChanged(u8)) return '';   // 【追加 0.13031】読み方を変えた所 (ペン番号など) に当たる入力は比べない
     // 【変更 0.12991】JWC の文字の置き方 (始点・長さ) は変えたので比べない (jwc-12991.test.ts で確かめる)
     const noPlace = async (p: Promise<object>) => {
       const doc = await p as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }> };
@@ -294,7 +298,7 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     let ok = 0;
     for (let f = 0; f < n; f++) {
       const ts = Array.from({ length: rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: 1 + rnd(10), layer: rnd(256), bytes: pick(texts) }));   // 【変更 0.12991】JWC の文字種 0 は描かない
-      const color = () => pick([1, 2, 5, 9, 1, 3, 0, 10]);
+      const color = () => pick([1, 2, 5, 4, 1, 3, 6, 2]);   // 【変更 0.13031】0・7 以上は読み方を変えた (jwc-12861.test.ts)
       const lines = Array.from({ length: rnd(5) }, () => [rnd(500) - 50, rnd(500), rnd(500), rnd(500), pick([1, 2, 3, 9, 11, 15, 16, 19, 0x23, 0x40, 0x12]), color(), rnd(256)] as [number, number, number, number, number, number, number]);
       const arcs = Array.from({ length: rnd(4) }, () => { const s = ang(); return { c: [rnd(500), rnd(500)] as [number, number], r: pick([10, 0.5, 100]), fl: pick([10000, 5000, 20000, 10000, 1]), s, e: pick([s, ang(), s + 360]), t: ang(), style: pick([1, 2, 5, 17]), color: color(), layer: rnd(256) }; });
       const points = Array.from({ length: rnd(3) }, () => [rnd(500), rnd(500), rnd(256), color()] as [number, number, number, number]);

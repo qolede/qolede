@@ -99,12 +99,11 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
     expect(h.groups[0].scale).toBe(50);
   });
   // 【変更 0.6211】知らない線色の記録は 1 つ 2 つなら飛ばして読むようにしたので (下の「ezjww と違う所」)、ここは多いときだけ
-  test('作りの違うものは ezjww と同じく読めない (後ろに余分なバイト・知らない線色が多い・空の文字に基線)', () => {
+  test('作りの違うものは ezjww と同じく読めない (後ろに余分なバイト・空の文字に基線)', () => {
     const good = makeJwc({ lines: [[1, 2, 3, 4, 1, 1, 0]] });
     const tail = new Uint8Array(good.length + 1); tail.set(good);
-    const badColor = makeJwc({ lines: Array.from({ length: 9 }, (_, i) => [1, 2 + i, 3, 4, 1, 10, 0] as [number, number, number, number, number, number, number]) });
     const emptyText = makeJwc({ texts: [{ s: [1, 1], e: [5, 1], preset: 1, layer: 0, bytes: [] }] });
-    for (const u8 of [tail, badColor, emptyText]) {
+    for (const u8 of [tail, emptyText]) {
       const r = compare(u8);
       expect(r.ezOk).toBe(false);
       expect(r.ours).not.toBeNull();
@@ -121,9 +120,11 @@ describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', ()
     const doc: any = await JwcReader.parse(u8.buffer);
     const ents = doc._paperLayouts[0].entitiesArr;
     expect(ents.filter((e: any) => e instanceof CadLine).length).toBe(2);
-    expect(ents.some((e: any) => e instanceof CadCircle || e instanceof CadPoint)).toBe(false);
+    // 【変更 0.13031】線色が 1〜6 の外でも中身が読める記録は、Windows 版と同じく補助線色で描く。座標の壊れた記録だけ飛ばす
+    expect(ents.filter((e: any) => e instanceof CadCircle).length).toBe(1);
+    expect(ents.filter((e: any) => e instanceof CadPoint).length).toBe(1);
     const w = ParseWarn.snapshot();
-    expect(w.count).toBe(3);
+    expect(w.count).toBe(1);
     expect(w.samples.join('\n')).toMatch(/線色の番号が 47 の壊れた記録/);
   });
   test('長さ 0 の基線の文字は、大きさの表の大きさで水平に描く (文字種 0 は描かない)', async () => {

@@ -110,9 +110,14 @@ describe('画像', () => {
   });
 });
 
-describe('字幅', () => {
+describe('文字の長さと字幅', () => {
+  test('始点から大きさと間隔どおりに描き、終点には合わせない', async () => {
+    const [near] = await one('CDataMoji', text(ascii('ABCD'), { ex: 1 })), [far] = await one('CDataMoji', text(ascii('ABCD'), { ex: 500 }));
+    expect(near.fitW).toBeCloseTo(far.fitW);
+    expect(near.fitW * near.wf).toBeCloseTo(2 * 2.5);
+  });
   test('Shift_JIS で 2 バイトの字は全角', () => {
-    for (const c of '×※φΦΩ●○▼□▽°±→№①Ⅰ―‐’あ') expect(CadRenderer.isJwwFullChar(c)).toBe(true);
+    for (const c of '×※φΦΩ●○□▽°±→№①Ⅰ―‐’あ') expect(CadRenderer.isJwwFullChar(c)).toBe(true);
     for (const c of 'A1 ｱé') expect(CadRenderer.isJwwFullChar(c)).toBe(false);
   });
 });

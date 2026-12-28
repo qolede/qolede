@@ -180,7 +180,7 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
                     size_x = (if ok { p[1] } else { 20.0 }) / 10.0; size_y = (if ok { p[2] } else { 20.0 }) / 10.0; spacing = p[3] / 10.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: p[0] as u32, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle), center: true });   // 【追加 0.12871】下向きだけ
+                out.push(Shape::Text { g: *g, l: *l, color: if (1.0..=6.0).contains(&p[0]) { p[0] as u32 } else { 9 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle), center: true });   // 【追加 0.12871】下向きだけ
             }
         }
     }

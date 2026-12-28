@@ -123,6 +123,8 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>, Option<u32>)> {
             }
             i += 2; changed = true; continue;
         }
+        // 【追加 0.13031】末尾の ^m は改行。後ろに何も無いので、印を描かない
+        if on && code.is_some_and(|x| one(x, 0x6D)) && i + 2 == ch.len() { i += 2; changed = true; continue; }
         let next = ch.get(i + 2).copied();
         let kind = code.and_then(|x| if x.len() == 1 && b"udcownbBO".iter().any(|&b| b as u16 == x[0]) { Some(x[0]) } else { None });
         // 重ねる指定は前に字が要り、直後が空白か ^ なら指定にならない (仕様書 8.2)
