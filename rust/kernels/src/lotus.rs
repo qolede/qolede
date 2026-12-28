@@ -16,7 +16,7 @@
 // ■ リリース 2 の日本語版の罫線: 0x14 [u16 列 1][u16 行 1][u16 列 2][u16 行 2][u8 ?][u8 上 横線・下 外枠][u8 下 縦線]。横線は行の下、縦線は列の左に引く。
 //   0 は変えない、15 は消す、ほかは線種 (1・4 細い実線、2 点線、8 太線、7 太め)。後の記録が前の記録に重なる
 // ■ 式は計算し直さず、保存されている結果を出す。グラフ・塗り・文字の色は読まない
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::jsutil::{sjis_decode, sjis_decode_opt, Json};
 use crate::{bytes, set_result};
 
@@ -233,6 +233,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     let mut levels: Vec<(i64, i64)> = Vec::new();   // 97 以降の入れ子の範囲 (0 区画・1 シート・2 列・3 行)
     let mut ranges: Vec<Range> = Vec::new();
     let mut styles: HashMap<usize, Look> = HashMap::new();   // セルの書式の番号 → 書式
+    let mut centered: HashSet<usize> = HashSet::new();   // 【追加 0.12811】横の位置が中央の書式の番号 (+6 のビット 2〜4 が 3)
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
         let (p, end) = (i + 4, i + 4 + len);
@@ -243,7 +244,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             0x01 if len == 0 && u16_at(b, 4) < 0x1003 => break,   // 終わり。リリース 4・5 は後ろに書式の別の流れが続く (97 以降は後ろの流れに範囲の表示形式がある)
             0x1b if len >= 12 && u16_at(b, p) == 0x0fe6 => {
                 let add = u16_at(b, p + 10) * 256;
-                for s in b[p + 12..end].as_chunks::<15>().0 { if styles.len() < RANGES { styles.insert(add + s[0] as usize, look_of(s)); } }
+                for s in b[p + 12..end].as_chunks::<15>().0 { if styles.len() < RANGES { let id = add + s[0] as usize; styles.insert(id, look_of(s)); if s[6] >> 2 & 7 == 3 { centered.insert(id); } } }
             }
             0x1b if len >= 22 && u16_at(b, p) == 0x0ff0 => {
                 let n = b[p + 21..end].iter().position(|&c| c == 0).unwrap_or(len - 21);
@@ -327,7 +328,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     }
     // 表示形式をセルに付ける
     for c in &mut bk.cells {
-        if let Some(s) = root.get(&(c.sheet, c.row)).copied().flatten().and_then(|k| rows.get(&k)).and_then(|v| v.iter().find(|s| s.0 <= c.col && c.col <= s.1)) { c.fmt = s.2; if c.align == 0 { c.align = s.3; } }
+        if let Some(s) = root.get(&(c.sheet, c.row)).copied().flatten().and_then(|k| rows.get(&k)).and_then(|v| v.iter().find(|s| s.0 <= c.col && c.col <= s.1)) { c.fmt = s.2; if c.align == 0 { c.align = s.3; }
+            if c.align == 0 && s.4.is_some_and(|i| centered.contains(&i)) { c.align = 3; } }   // 【追加 0.12811】寄せの指定の無いセル (数など) は書式の中央寄せに従う
     }
     if !ranges.is_empty() {
         ranges.sort_by_key(|r| r.0[0].0);   // 安定した並べ替え (同じシートの中は後のものが勝つ)
