@@ -31,7 +31,7 @@ import { readDoc, renderDoc } from './doc';
 import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
-import { hanakoFigure, isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
+import { hanakoFigure, isHanako, isOldHanako, openHanako, openOldHanako } from './jhd';   // 【追加 0.11981】花子の図面
 import type { JtdVector } from './jtd';
 import { isJac, isLotus, isSanshiro, readJac, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
@@ -179,6 +179,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       if (/^ppt\//.test(main)) throw new OfficeError('PowerPoint の表示用ライブラリを読み込めなかったため、表示できません。');
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (中身が ZIP ですが、ブックや文書が入っていません)。');
     }
+    // 花子 8 までの図面も「DOC\0」で始まる
+    if (isOldHanako(new Uint8Array(buf))) return openOldHanako(new Uint8Array(buf), destroy);
     // 【追加 0.11992】古い三四郎のワークシート (.jac)。片方の形は古い一太郎と同じ「DOC\0」で始まるので、先に見分ける
     if (isJac(new Uint8Array(buf))) {
       const { wb, cut } = readJac(new Uint8Array(buf));

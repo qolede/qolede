@@ -22,7 +22,7 @@ OLE の複合文書です。使う流れは次のとおりです。
 
 一太郎の文書に貼った花子の図 (ichitaro-jtd.md の 13 章) も FDMVector を持ちますが、そちらには本文の流れ (DocumentText) があります。
 
-花子 8 までの .jbh・.jah・.jsh・.drh・.dra は扱っていません。
+花子 8 までの図面は別の形です ([hanako-old.md](hanako-old.md))。
 
 圧縮した図面 (.jhdc) とひな形 (.jhtc) は、圧縮した一太郎文書 (.jtdc、ichitaro-jtd.md 2 章) と同じ入れ物に、この複合文書が 1 つ入ったものです (確か)。外側の流れは JSCompDocument と概要情報だけで、JSCompDocument は 38 バイトの頭 ("JustCompressedDocument") と LHA (レベル 1、-lh5-、中身 1 つ) です。展開した中身に FDMVector と FDMIndex があり、DocumentText が無ければ花子の図面です。
 
