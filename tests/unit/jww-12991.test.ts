@@ -107,3 +107,10 @@ describe('画像', () => {
     expect(jwwTrimPixelRect({ left: -0.1, bottom: 0.4, width: 0.5, aspect: 0.5 }, 200, 100)).toEqual({ x: 0, y: 0, w: 100, h: 50, cw: 100, ch: 50 });
   });
 });
+
+describe('字幅', () => {
+  test('Shift_JIS で 2 バイトの字は全角', () => {
+    for (const c of '×※φΦΩ●○▼□▽°±→№①Ⅰ―‐’あ') expect(CadRenderer.isJwwFullChar(c)).toBe(true);
+    for (const c of 'A1 ｱé') expect(CadRenderer.isJwwFullChar(c)).toBe(false);
+  });
+});
