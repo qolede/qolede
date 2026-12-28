@@ -739,8 +739,8 @@ export class SheetView {
       txt = o.text;
       color = o.color;
       if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.11991】
-      // 【追加 0.12641】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)。【追加 0.12951】.xls も Excel と同じに
-      else if ((this.wb.format === 'lotus' || this.wb.format === 'xls') && fmt !== 'General' && txt) {
+      // 【追加 0.12641】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)
+      else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
         const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
         if ((textWidthPx(txt, font) ?? 0) > wPx - 4) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
       }
