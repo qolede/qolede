@@ -45,6 +45,15 @@ export const MATH_ENGINE_URL = {
   onMismatch: '実行時に例外 (数式の部品を読まない。文書は数式なしで描く)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13091】描き手の表に無い内蔵の表示形式の番号 (分数 12・13、日本語の時刻と日付 32〜36) に書式記号を渡す。文書が自分の書式記号を持つ番号はそのまま
+export const BUILTIN_NUMFMT = {
+  id: 'ooxml-builtin-numfmt', lib: OOXML, part: 'number-format-DSdNrlpy.js',
+  find: 'function K(e,t,n,r,i,a,o){',
+  replace: 'function K(e,t,n,r,i,a,o){n||(n={12:"# ?/?",13:"# ??/??",32:\'h"時"mm"分"\',33:\'h"時"mm"分"ss"秒"\',34:\'yyyy"年"m"月"\',35:\'m"月"d"日"\',36:"[$-411]ge.m.d"}[t]||n);',
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
 export const GEOKERNEL_EXPORT = {
   id: 'webifc-geokernel-export', lib: WEBIFC,
@@ -56,6 +65,7 @@ export const GEOKERNEL_EXPORT = {
 export const RUNTIME_PATCHES = [
   LINK_GUARD,
   MATH_ENGINE_URL,
+  BUILTIN_NUMFMT,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -232,3 +242,16 @@ export const BUILD_PATCHES = [
     after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
     replacer: () => (/** @type {string} */ _m, /** @type {string} */ a, /** @type {string} */ b) => '"file:",' + a + '"blob:",' + a + '"data:"' + b + ']' },
 ];
+
+/**
+ * 【追加 0.13091】描き手の表に無い内蔵の表示形式を足す。対象の部品 (BUILTIN_NUMFMT.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyBuiltinNumFmt(src, name) {
+  if (name !== BUILTIN_NUMFMT.part) return src;
+  const n = src.split(BUILTIN_NUMFMT.find).length - 1;
+  if (n !== BUILTIN_NUMFMT.expected) throw new Error('内蔵の表示形式を足す所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return src.replace(BUILTIN_NUMFMT.find, () => BUILTIN_NUMFMT.replace);
+}

@@ -125,13 +125,21 @@ export async function odfLibNumFmtZip(buf: ArrayBuffer): Promise<Uint8Array | nu
   }
 }
 
+/* 【追加 0.13091】描き手が出せない書式記号: 分数 (小数で出る) と、地域の指定 ([$-…]) の無い和暦 (西暦で出る)。引用符の中などの文字は見ない */
+function notInLib(code: string): boolean {
+  const bare = code.replace(/"[^"]*"|[\\_*]./g, '');
+  if (/[#?0]\s*\/\s*[#?0-9]/.test(bare.replace(/\[[^\]]*\]/g, ''))) return true;
+  if (/\[\$[^\]]*-/.test(bare)) return false;
+  return /[ge]/i.test(bare.replace(/\[[^\]]*\]|general|e[+-]/gi, ''));
+}
+
 /*
  * 描き手 (@silurus/ooxml の number-format) の書式の計算の入口から呼ばれる (src/common/lib-patches.mjs の ooxml-numfmt-hook)。
  * 印のある書式、[DBNum1]〜[DBNum3]・午前/午後 を持つ書式だけを内蔵の計算で出し、それ以外は undefined (描き手の計算のまま)。
  * divisors: 区画ごとの割る数 (百万単位など)。1 以外があれば、内蔵の計算では区画を選べないので描き手に任せる (印の書式には付かない)
  */
 export function odfLibFormat(value: number, formatCode: string, date1904?: boolean, divisors?: number[]): { text: string; color?: string } | undefined {
-  if (typeof formatCode !== 'string' || !OURS.test(formatCode)) return undefined;
+  if (typeof formatCode !== 'string' || !(OURS.test(formatCode) || notInLib(formatCode))) return undefined;
   const own = odfLibUnmark(formatCode);
   if (own === null && (formatCode.includes(MARK) || divisors?.some(d => d !== 1))) return undefined;
   try {
