@@ -1017,6 +1017,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
     let mut grid = false;   // 【追加 0.12311】行取り
     let mut yk_off = false;   // 【追加 0.12921】続いた約物を半角に詰めない文書
+    let mut mirror = false;   // 【追加 0.13211】偶数ページで左右の余白を入れ替える (1002 の 3 つ目の組のビット 2 の値 1)
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
     let mut font_alt: Option<u32> = None;   // 【追加 0.12881】先頭の印が 03 00 の形の 4006 の字の大きさ (/PageMark の字の大きさと同じ時だけ使う)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
@@ -1037,13 +1038,13 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
                         let mut i = next + 1;
                         if m & 1 != 0 { if let Some(v) = be32(p, i) { page_start = Some(v as i32); } i += 4; }
                         if m & 2 != 0 { if let Some(&v) = p.get(i) && (1..=3).contains(&v) { columns = Some(v as u32 + 1); } i += 1; }
-                        if m & 4 != 0 { i += 1; }
+                        if m & 4 != 0 { mirror = p.get(i) == Some(&1); i += 1; }
                         if m & 0x10 != 0 { vertical = p.get(i) == Some(&1); i += 1; }
                         if m & 0x40 != 0 && m & 0x20 == 0 && let Some(v) = be16(p, i) { col_gap3 = Some(v); }
                     }
             }
         } else if tag == 0x4000 {   // 【追加 0.12211】ここから用紙のスタイル。柱と段組は文書のものを引き継がない
-            headers.clear(); header_align.clear(); columns = None; vertical = false; font_alt = None;
+            headers.clear(); header_align.clear(); columns = None; vertical = false; font_alt = None; mirror = false;
         } else if tag == 0x4001 {   // 用紙の大きさ (1001 の後ろのマスクと同じ並び。ビット 0 が 2 バイト。横向きの用紙は幅 297・高さ 210 と入っている)
             if let Some((f, _)) = group(p, 0, [2, 4, 4, 1, 1, 1, 1, 1]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
         } else if tag == 0x4002 {   // 余白・段の間 (1002 の 2 つ目のマスクと同じ並びだが、ビット 2 は 1 バイト)
@@ -1170,6 +1171,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     if by_count { j.s(",\"byCount\":true"); }   // 【追加 0.13151】字送りを 1 行の字数で決める
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     if yk_off { j.s(",\"noYk\":true"); }
+    if mirror { j.s(",\"mirror\":true"); }
     if let Some(v) = &no_head { j.s(",\"noHead\":"); j.u16s(v); }
     if let Some(v) = &no_tail { j.s(",\"noTail\":"); j.u16s(v); }
     j.s("}");

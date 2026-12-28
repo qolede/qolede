@@ -53,6 +53,7 @@ export interface JtdxPageSetup {
   headers: JtdxHeader[]; pageStart: number;
   justify?: number;   // 【追加 0.12141】折り返した行の右端をそろえるか (無ければ本文も表のセルも、1 本文だけ、0 そろえない)
   noYk?: boolean;   // 【追加 0.12921】続いた約物を半角に詰めない (1007 の指定)
+  mirror?: boolean;   // 【追加 0.13211】偶数ページで左右の余白を入れ替える
   fontAlt?: number;   // 【追加 0.12881】先頭の印が違う形の字の大きさ (1/100 mm)
   lineStep?: number;   // 【追加 0.12251】行送り (1/100 mm) = 字の大きさ + 行間。行間で決めた文書だけにある
   byCount?: boolean;   // 【追加 0.13151】字送りを 1 行の字数で決める

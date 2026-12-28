@@ -278,7 +278,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
     pg.style.width = paperW + 'px';   // 【変更 0.260】書式付きのときは文書の用紙と余白
     pg.style.minHeight = paperH + 'px';
-    pg.style.padding = padT + 'px ' + padR + 'px ' + padB + 'px ' + padL + 'px';
+    // 【追加 0.13211】見開きの指定がある文書は、偶数ページで左右の余白を入れ替える
+    const mirrored = !!ps?.mirror && pages.length % 2 === 1;
+    if (mirrored) pg.dataset.mirror = '1';
+    pg.style.padding = padT + 'px ' + (mirrored ? padL : padR) + 'px ' + padB + 'px ' + (mirrored ? padR : padL) + 'px';
     if (ps) {
       pg.style.fontSize = ps.fontPt + 'pt';
       if (docFont) pg.style.fontFamily = docFont;   // 【追加 0.7372】
@@ -347,7 +350,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     else newPage();
   };
   // 段の中の要素の、用紙の左端からの位置 (段組でないときは左の余白)
-  const leftOf = (el: Element, pe: Element) => { const bx = el.closest<HTMLElement>('.jtd-tbox'); if (bx) return bx.offsetLeft + bx.clientLeft + parseFloat(getComputedStyle(bx).paddingLeft); const c = el.closest<HTMLElement>('.jtd-col'); if (!c) return padL; let x = 0; for (let e = c; e && e !== pe; e = e.offsetParent as HTMLElement) x += e.offsetLeft; return x; };
+  const leftOf = (el: Element, pe: Element) => { const bx = el.closest<HTMLElement>('.jtd-tbox'); if (bx) return bx.offsetLeft + bx.clientLeft + parseFloat(getComputedStyle(bx).paddingLeft); const c = el.closest<HTMLElement>('.jtd-col'); if (!c) return el.closest<HTMLElement>('.jtd-page')?.dataset.mirror ? padR : padL; let x = 0; for (let e = c; e && e !== pe; e = e.offsetParent as HTMLElement) x += e.offsetLeft; return x; };
   // 後ろにまとめる枠・図・画像は、段組の文書でも 1 段の用紙に置く
   // 【変更 0.275】縦書きの文書も、後ろにまとめるものは横書きの用紙に置く
   const toSingle = () => { if (pageCols > 1 || pageVert) { const was = page.cols || pageVert; pageCols = 1; pageVert = false; if (was) newPage(); } };
@@ -1266,7 +1269,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // 枠の左端 (px)。x は枠の横の位置、w は幅。並ぶ枠は目印の所、中央そろえ・右寄せは段 (固定した枠は用紙) の幅から
       const leftX = (x: number, w: number) => {
         if (inl) return inX;
-        const from = fixed ? body ? padL : 0 : left, wide = body ? innerW : !fixed ? col === page.body ? page.cols ? colW : innerW : col.offsetWidth : page.el.offsetWidth;   // 【変更 0.12561】段組の用紙では、右寄せ・中央そろえの枠を段の幅から測る (page.body が今の段を指すので、0.12551 までは本文全体の幅になっていた)
+        const from = fixed ? body ? page.el.dataset.mirror ? padR : padL : 0 : left, wide = body ? innerW : !fixed ? col === page.body ? page.cols ? colW : innerW : col.offsetWidth : page.el.offsetWidth;   // 【変更 0.12561】段組の用紙では、右寄せ・中央そろえの枠を段の幅から測る (page.body が今の段を指すので、0.12551 までは本文全体の幅になっていた)
         if (mid) return from + (wide - w) / 2;
         if (right) return from + wide - x - w;
         const x0 = from + x;
@@ -1804,7 +1807,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (numbered && n < 1) continue;
         const top = hd.place === 2 || hd.place === 3;
         const d = htmlEl('div', 'jtd-pageno jtd-header');
-        d.style.left = padL + 'px'; d.style.right = padR + 'px';
+        d.style.left = (pg.el.dataset.mirror ? padR : padL) + 'px'; d.style.right = (pg.el.dataset.mirror ? padL : padR) + 'px';   // 【変更 0.13211】見開き
         if (top) d.style.top = hd.distMm + 'mm';
         else if (ps && hd.belowMm != null) d.style.top = (ps.paperMm[1] - ps.marginsMm[1] + hd.belowMm) + 'mm';   // 【追加 0.12741】本文の下端からの距離
         else d.style.bottom = hd.distMm + 'mm';
@@ -1842,7 +1845,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
       if (!mine.length) continue;
       const d = htmlEl('div', 'jtd-fnotes');
-      d.style.left = padL + 'px'; d.style.right = padR + 'px'; d.style.bottom = padB + 'px';
+      d.style.left = (pg.el.dataset.mirror ? padR : padL) + 'px'; d.style.right = (pg.el.dataset.mirror ? padL : padR) + 'px'; d.style.bottom = padB + 'px';
       for (const nt of mine) noteEls(nt).forEach(e => d.appendChild(e));
       pg.el.appendChild(d);
       let bottom = 0;
