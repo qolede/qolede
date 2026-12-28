@@ -74,7 +74,7 @@ describe('画像のトリミング', () => {
   test('切り出す画素の範囲 (どれも画像の幅に対する割合、y は上から)', async () => {
     const { jwwTrimPixelRect } = await import('../../src/cad-engine/jww-image');
     // 画像 200×100 画素、左 25 %・下 10 % (20 画素)・幅 50 % (100 画素)、高さは 100 × 0.4 = 40 画素
-    expect(jwwTrimPixelRect({ left: 0.25, bottom: 0.1, width: 0.5, aspect: 0.4 }, 200, 100)).toEqual({ x: 50, y: 40, w: 100, h: 40 });
+    expect(jwwTrimPixelRect({ left: 0.25, bottom: 0.1, width: 0.5, aspect: 0.4 }, 200, 100)).toEqual({ x: 50, y: 40, w: 100, h: 40, cw: 100, ch: 40 });
     expect(jwwTrimPixelRect({ left: 1.2, bottom: 0, width: 0.5, aspect: 1 }, 200, 100)).toBeNull();
   });
   test('読み取りでトリミングを画像の一覧に持たせる', async () => {

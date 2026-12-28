@@ -22,7 +22,7 @@ interface JwwHdrJson {
   print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
   order?: { first: number; solidOrder: number; textLast: boolean };
   textBg?: { mode: number; pad: number };
-  randomLines?: Array<{ pattern: number; wide: number; pitch: number }>;
+  randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>;
   d25mm?: boolean;
   lineTypes: Record<number, number[]>;
 }
@@ -123,7 +123,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     doc._jww = {
       paper: '',
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: '', scale: scales[g] > 0 && Number.isFinite(scales[g]) ? scales[g] : 1 })),
-      symbol: { x: ox, y: oy }
+      symbol: { x: ox, y: oy },
+      dashStretch: true
     };
     return doc;
   }
@@ -179,7 +180,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (const k of Object.keys(blocks)) embedScale(blocks[k].entities());
     doc._jww = {
       paper: paper ? paper.name : '',
-      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
+      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] })),
+      dashStretch: true   // 【追加 0.12951】点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる (仕様書 5.1)
     };
     if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
@@ -359,6 +361,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         out.push(new CadPolyline([V(i + 7), V(i + 9), V(i + 11), V(i + 13)], true, p));
         const r0: SxfRaster = { figId: '', name: ctx.str(o[i + 16], o[i + 17]), file: o[i + 18] < 0 ? null : ctx.str(o[i + 18], o[i + 19]) };
         if (!Number.isNaN(o[i + 23])) r0.crop = { left: o[i + 23], bottom: o[i + 24], width: o[i + 25], aspect: o[i + 26] };   // 【追加 0.3404】トリミング
+        else r0.fitAspect = true;   // 【追加 0.12951】
         if (o[i + 20]) {
           r0.embedded = true;
           const im = o[i + 21] >= 0 ? ctx.images?.[o[i + 21]] : undefined;

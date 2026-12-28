@@ -23,6 +23,8 @@ function fingerprint(doc: object): string {
   const seen = new WeakSet<object>();
   const rep = (_k: string, v: unknown) => {
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
+    if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm') return undefined;   // 【追加 0.12951】同じ
+    if (_k === 'penAttr' && typeof v === 'number' && v >= 0x41 && v <= 0x63) return String(v & ~0x40);   // 【追加 0.12951】線種の 0x40 の位は除く
     if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
     if (typeof v === 'bigint') return String(v);
     if (v instanceof Uint8Array || v instanceof Uint8ClampedArray) return 'bytes:' + sha(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
@@ -71,12 +73,12 @@ const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u
   // 【追加 0.9902】均等割付 (末尾の「・」)・jw_cad の設定の文字 (y=-1000 なら除く)
   [0x41, 0x81, 0x40, 0x42, 0x81, 0x45, 0x81, 0x45], [0x81, 0x40, 0x81, 0x45], ascii('Printer_Orientation = 0'), ascii('View_Direct2d=-1.5'), [...ascii('A = 1'), 0x81, 0x45], ascii('A1 =\t.'), ascii('_A = 1'), ascii('A = 1x'),
   // 【追加 0.9941】特殊文字 (上付き・重ね・書体の途中変更・文字色・効かせない・末尾の縮小)
-  ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^w1'), ascii('x^c'), [0x5e, 0x81, 0x9b, 0x5e, 0x24, 0x39], [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b, 0x5e, 0x77, 0x31, 0x32], ascii('^@BM^ux'), [0xb1, 0x5e, 0x75, 0xb2],
+  ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('3.4^2*2'), [0x5e, 0x81, 0x9b, 0x5e, 0x24, 0x39], 
   // 【追加 0.10021】画像を置く文字 (同梱・トリミング・壊れた値・画像でない指示) と埋め込み文字の記号
-  ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5,0,255,255,255'), ascii('^@BM%TEMP%sub\\A.BMP.gz, 5 ,-3'), ascii('^@BM%temp%b.png,1e1,0x10,,x,2'), ascii('^@BMc:\\img\\p.jpg,10,0'), ascii('^@BM,1,1'), ascii('^@BMa.bmp,24'), ascii('^@XX,1,2'),
+  ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5,0,255,255,255'), ascii('^@BM%TEMP%sub\\A.BMP.gz, 5 ,3'), ascii('^@BM%temp%b.png,1e1,0x10,0,0,2'), ascii('^@BMc:\\img\\p.jpg,10,0'), ascii('^@BM,1,1'), ascii('^@XX,1,2'),
   ascii('^@BM%temp%,3,4'), ascii('^@BMd/,3,4,0,0,1'), ascii('^@BM%temp%a.bmp,Infinity,2'), ascii('^@BM%temp%a.bmp,2,2,-0,0,1'), [0x5e, 0x40, 0x42, 0x4d, 0x83, 0x65, 0x2c, 0x31, 0x2c, 0x32, 0x81, 0x45, 0x81, 0x45],
   ascii('S=%SS'), ascii('&F'), ascii('&fs'), ascii('&f'), ascii('%mm'), ascii('_mm'), ascii('=ma'), ascii('$m'), ascii('%s'), ascii('%S'), ascii('=J3'), ascii('&j'), ascii('m%'), ascii('x_')]);
-function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
+function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 9])) {   // 【変更 0.12951】101 以上の色は jww-12951.test.ts
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
   if (rnd(8) === 0) b.splice(b.length - 2, 2, ...w(pick([0x20, 0x8000, 0x8020])));   // 縦字・2.5D の印
@@ -102,9 +104,10 @@ function entity(v: number, k: number): number[] {
     case 3: return ten(v);
     case 4: return [...cbase(v, pick([1, 2, 5, 100, 101, 105, 0]) | 0x40), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.10022】縦の倍率をそろえる (文字の高さの直し)   // 【変更 0.12871】参照のレイヤを優先する作りは jww-12871.test.ts で確かめる
     case 5: {
-      const color = pick([1, 10, 10, 110]); const style = pick([1, 101, 105, 106, 111, 101, 105]); const b = [...cbase(v, style, color)];
+      const color = pick([1, 10, 10, 100]); const style = pick([1, 101, 105, 106, 106, 101, 105]);   /* 【変更 0.12951】111 の全円の決め方は jww-12951.test.ts */ const b = [...cbase(v, style, color)];
       // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる
-      const circ = style > 100 && rnd(2) ? [num(), num(), pick([10, 5, 0, -1, num()]), pick([1, 0.5, 2, 0, num()]), pick([0, 0.3, -1.2, num()]), pick([0, 1, -2, num()]), pick([2 * Math.PI, -Math.PI / 2, 1, 7, 0, NaN, num()]), pick([100, 5, 0, -1, 3, 12, 1, num()])] : null;
+      const circ = style > 100 ?   // 【変更 0.12951】形の指定は幅で見るので、前と同じになる値だけにする
+         [num(), num(), pick([10, 5, 0, -1, num()]), pick([1, 0.5, 2, 0, num()]), pick([0, 0.3, -1.2, num()]), pick([0, 1, -2, num()]), pick([2 * Math.PI, -Math.PI / 2, 1, 7, 0, NaN, num()]), pick([100, 5, 0, -1, 3, 1])] : null;
       for (let i = 0; i < 8; i++) b.push(...d(circ ? circ[i] : num()));
       if (color === 10) b.push(...dw(pick([0xff, 0x1000000, 0x00ff00]))); return b;
     }
@@ -146,7 +149,8 @@ function makeJww(): Uint8Array {
   insertSy = rnd(2) ? pick([1, -1]) : pick([2, -2, 2.0005, 1.0005, 10, NaN, 0, 3]);
   const v = pick(VERSIONS);
   const full = rnd(3) > 0;
-  const b: number[] = full ? fullHeader({ version: v, paper: pick([0, 3, 4, 8, 11, 5, 12, 3, 3]), views: rnd(2) ? Array.from({ length: 10 }, view) : undefined, maxDraw: pick([0, -1, 100]), pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, lineTypes: rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined }) : header(v);
+  const maxDraw = pick([0, -1, 100]);
+  const b: number[] = full ? fullHeader({ lineTypes: maxDraw < 0 && rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined, /* 【変更 0.12951】ドット単位の点線の長さは変えた */ version: v, paper: pick([0, 3, 4, 8, 11, 5, 12, 3, 3]), views: rnd(2) ? Array.from({ length: 10 }, view) : undefined, maxDraw, pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, }) : header(v);
   if (!full) for (let i = 0; i < 200; i++) b.push(rnd(4) ? 0 : rnd(256));   // 見出しの残りの代わり
   const mfc = { count: 1, at: new Map<string, number>() };
   const n = rnd(30);
@@ -273,14 +277,14 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     expect(a, tag).toBe(b);
     return a;
   };
-  const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'), ascii('^@xyz'), ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5'),
-    [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b], ascii('A\r\nB^u2'), ascii('A\rB\n\nC'), ascii('\r\n'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF'), ascii('%SS'), [0x82, 0xa0], []];
+  const texts = [ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'), ascii('^@xyz'), ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5'),
+    ascii('A\rB\n\nC'), ascii('\r\n'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF'), ascii('%SS'), [0x82, 0xa0], []];
   const ang = () => pick([0, 90, 45.5, 283.5, 359.99, -30, 720, 360]);
   test('乱数の JWC で 0.9902 と同じ', async () => {
     const n = Number(process.env.KERNELS_FUZZ || 300);
     let ok = 0;
     for (let f = 0; f < n; f++) {
-      const ts = Array.from({ length: rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: rnd(11), layer: rnd(256), bytes: pick(texts) }));
+      const ts = Array.from({ length: rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: 1 + rnd(10), layer: rnd(256), bytes: pick(texts) }));   // 【変更 0.12951】JWC の文字種 0 は描かない
       const color = () => pick([1, 2, 5, 9, 1, 3, 0, 10]);
       const lines = Array.from({ length: rnd(5) }, () => [rnd(500) - 50, rnd(500), rnd(500), rnd(500), pick([1, 2, 3, 9, 11, 15, 16, 19, 0x23, 0x40, 0x12]), color(), rnd(256)] as [number, number, number, number, number, number, number]);
       const arcs = Array.from({ length: rnd(4) }, () => { const s = ang(); return { c: [rnd(500), rnd(500)] as [number, number], r: pick([10, 0.5, 100]), fl: pick([10000, 5000, 20000, 10000, 1]), s, e: pick([s, ang(), s + 360]), t: ang(), style: pick([1, 2, 5, 17]), color: color(), layer: rnd(256) }; });

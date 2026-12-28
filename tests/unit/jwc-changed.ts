@@ -1,4 +1,4 @@
-// 【追加 0.12861】JWC の読み方を変えた所 (線種 10、ペン 90 以上、用紙 5〜7、見出しの 20・24 バイト目の '.'、文字列の番地は段 × 16) に
+// 【追加 0.12861】JWC の読み方を変えた所 (【追加 0.12951】文字種 0 の文字は描かない、線種 10、ペン 90 以上、用紙 5〜7、見出しの 20・24 バイト目の '.'、文字列の番地は段 × 16) に
 // 当たる入力かを見分ける。前の TypeScript と比べる試験 (wasm-kernels-1600) は、当たる入力を比べない (変えた読み方は jwc-12861.test.ts で確かめる)
 export function jwcChanged(u8: Uint8Array): boolean {
   if (u8[20] === 0x2E || u8[24] === 0x2E) return true;
@@ -27,7 +27,7 @@ export function jwcChanged(u8: Uint8Array): boolean {
     const first = (u8[at + 18] | (u8[at + 19] << 8)) * 16 + (u8[at + 16] | (u8[at + 17] << 8));
     if (first !== 0 && first !== (s0 ?? 0) * 16 + (o0 ?? 0)) return true;
   }
-  if (each(at, 24, n[2], a => pen(u8[1709 + 2 * u8[a + 20]]) || (u8[a + 18] | (u8[a + 19] << 8)) !== s0)) return true;
+  if (each(at, 24, n[2], a => u8[a + 20] === 0 || pen(u8[1709 + 2 * u8[a + 20]]) || (u8[a + 18] | (u8[a + 19] << 8)) !== s0)) return true;
   at += n[2] * 24 + pool;
   return each(at, 12, n[3], a => pen(u8[a + 9]));
 }
