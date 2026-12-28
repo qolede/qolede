@@ -537,7 +537,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, pasted, fills, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
+    const { ents, under, pasted, fills, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, layerPens });
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -1251,11 +1251,12 @@ function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, ba
   return { fp, print };
 }
 function dczEmitter(c: {
+  layerPens: number[];
   rows: DczRows; meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
   secLayer: Int32Array; groupOf: (r: number) => number; owner: Map<number, number>; members: Map<number, DczRec[]>;
   imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[]; defs: Def[]; defAt: (no: number) => number;
 }) {
-  const { rows: { U32, B, X, Y, ok, pt, str }, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt } = c;
+  const { rows: { U32, B, X, Y, ok, pt, str }, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt, layerPens } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   let budget = CAD_EXPAND_DOC_ENTITIES;
@@ -1267,7 +1268,7 @@ function dczEmitter(c: {
     for (let k = 0; k < 16 && B(h0, 9) === 1; k++) { const o = owner.get(groupOf(h0)); if (o === undefined) break; h0 = o; }
     return h0;
   };
-  const props = (h0: number, id: string) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
+  const props = (h0: number, id: string, host = 0) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), host ? color(layerPens[host - 1] || 0) : B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
@@ -1289,10 +1290,12 @@ function dczEmitter(c: {
   let floor = 0;
   const pushFill = (e: CadEntity) => { if (--budget >= 0) fills.push({ at: floor, e }); };
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
+  let placedOn = 0;   // 【追加 0.13201】描いている部品を置いた側のレイヤの番号
   /** 1 つの記録を図形にする。描かない種類は false */
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
     const id = 'R' + h0;
-    const pr = props(h0, id);
+    const own = xf && [0x81, 0x88, 0x8a].includes(t) && B(h0, 12) === 0xff && B(attrRow(h0), 8) > 0 && placedOn >= 1 && placedOn <= 4096;   // 【追加 0.13201】
+    const pr = props(h0, id, own ? placedOn : 0);
     if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
     // 【追加 DCZ-S】面の段 (rust/kernels の dcz_emit の FACE と dcz.ts の addFace と同じ)
     const face = [0x83, 0x88, 0x8a, 0x8c].includes(t) ? fillCode(h0) : 0;
@@ -1673,11 +1676,13 @@ function dczEmitter(c: {
         try { emit(m.t, m.r, m.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(m.r + ' 行目 (部品の中のまとまり)', err); }
       }
     };
+    placedOn = secLayer[attrRow(h0)];
     for (const de of d.ents) {
       const q = de.rows;
       if (de.t === 0x20 && de.viaInsert) { if (de.n >= 3) drawGroup(U32(q + 2, 4), 1, new Set()); continue; }
       try { emit(de.t, q, de.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
     }
+    placedOn = 0;
     meta.insertsDrawn++;
   };
   return { ents, under, pasted, fills, levelFill, left: () => budget, emit, drawInsert };

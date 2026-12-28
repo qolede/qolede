@@ -6,7 +6,7 @@
 // RangeError (知らせの文は JS が出す) にする。
 //
 // 手順 (数の並び。頭が種類):
-//   HEAD  1, 図形の名前の行 h0, レイヤの番号 (行ごとの表の値、無ければ NaN), ペン, 線種
+//   HEAD  1, 図形の名前の行 h0, レイヤの番号 (行ごとの表の値、無ければ NaN), ペン (負なら、そのレイヤの番号のペン), 線種
 //         … 1 つの記録を図形にする始め。JS はここで属性 (EntityProperties) を作り、続く図形はみなこれを使う
 //   LINE  2, x1, y1, x2, y2
 //   PLINE 3, 閉じるか, 点の数 n, 同じ点の位置 (直前の PLINE の 1 点目と同じ物にする点の番号、無ければ -1), (x, y) × n
@@ -80,6 +80,7 @@ fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } 
 fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }   // 座標として使える大きさの有限の数か
 
 struct Em<'a> {   // 記録を図形の並びにする作業の状態 (本体・節の位置・読んだ表・出力・文字・残りの手間)
+    host: f64,   // 【追加 0.13201】描いている部品を置いた側のレイヤの番号 (置いていないときは NaN)
     d: &'a [u8], n: usize, sec: &'a [i32], st: &'a State,
     out: Vec<f64>, strs: Vec<String>, budget: i64,
 }
@@ -147,7 +148,10 @@ impl Em<'_> {
     fn emit(&mut self, t: u32, h0: usize, n: usize, xf: Option<&Xf>, sx: f64, rot_deg: f64) -> R<bool> {
         let a = self.attr_row(h0);
         let ly = self.sec.get(a).map_or(f64::NAN, |&v| v as f64);
-        let pen = self.b(a, 8).map_or(f64::NAN, |v| v as f64);
+        let mut pen = self.b(a, 8).map_or(f64::NAN, |v| v as f64);
+        // 【追加 0.13201】記号の定義の記録 (0x81・0x88・0x8a、12 バイト目 0xFF、ペン 0 でない) は、置いた側のレイヤのペンで描く。
+        //   ペンの欄に −(置いた側のレイヤの番号) を入れて JS に知らせる
+        if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
         let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);
         self.out.extend_from_slice(&[HEAD, h0 as f64, ly, pen, lt]);
         if matches!(t, 0x83 | 0x88 | 0x8a | 0x8c) {   // 【追加 DCZ-S】面の段は塗りと同じ欄。2〜7 だけが面を持つ
@@ -479,10 +483,13 @@ impl Em<'_> {
         let xf = Xf { at, base: P { x: d.0 .0, y: d.0 .1 }, a, b, c, e };
         let sx = { let v = (a * e - b * c).abs().sqrt(); if v == 0.0 || v.is_nan() { 1.0 } else { v } };
         let rot_deg = atan2(c, a) * 180.0 / PI;
+        let placed = self.attr_row(h0);
+        self.host = self.sec.get(placed).map_or(f64::NAN, |&v| v as f64);
         for &(t, q, nn, via) in &d.1 {
             if t == 0x20 && via { if nn >= 3 { let g = self.u(q + 2, 4)? as u64; self.draw_group(g, 1, &mut HashSet::new(), &xf, sx, rot_deg)?; } continue; }
             if let Err(e) = self.emit(t, q, nn, Some(&xf), sx, rot_deg) { self.warn(format!("{q} 行目 (部品の中)"), e); }
         }
+        self.host = f64::NAN;
         self.out.push(INSERT_DRAWN);
         Ok(())
     }
@@ -513,7 +520,7 @@ fn crlf(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
 pub extern "C" fn dcz_emit(budget: f64) -> u32 {
     let (d, _) = body_and_tables();
     let st = unsafe { STATE.as_ref().unwrap() };
-    let mut em = Em { d, n: d.len() / ROW, sec: sec(), st, out: Vec::new(), strs: Vec::new(), budget: budget as i64 };
+    let mut em = Em { d, n: d.len() / ROW, sec: sec(), st, out: Vec::new(), strs: Vec::new(), budget: budget as i64, host: f64::NAN };
     for i in 0..st.recs.len() {
         if em.budget <= 0 { em.warn("図形".into(), E::Msg(format!("図形の数が上限 ({}) を超えたので読むのをやめた", ja_int(budget as u64)))); break; }
         let rec = st.recs[i];
