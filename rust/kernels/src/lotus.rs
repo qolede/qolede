@@ -153,7 +153,7 @@ fn style_of(s: &[u8]) -> Style {   // 0x0fd2 の 33 バイトから
     }
 }
 /// 書体 (名前の位置と長さ、大きさ pt × 256、太字、斜体)
-struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool }
+struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color: u8 }   // color: 【追加 0.12931】字の色の番号
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)> }   // wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
@@ -270,7 +270,9 @@ fn col_at(b: &[u8], o: usize) -> usize { u16_at(b, o).min(255) }   // 列の番�
 /// 【追加 0.11961】セルの書式 1 つ (15 バイト) を読む
 fn look_of(s: &[u8]) -> Look {
     let (b2, b3) = (u16_at(s, 9), u16_at(s, 11));
-    Look { line: [b3 >> 8 & 15, b3 >> 4 & 15, b3 & 15, b2 >> 10 & 15].map(|v| v as u8), font: if s[1] == 0 { 0xFF } else { s[1] }, under: s[2] & 0x60 != 0, ..PLAIN }
+    // 【追加 0.12931】+5 が模様 (1 と 3 は +4 の色でベタ。ほかは塗らない)
+    let st = Style { fill: if matches!(s[5], 1 | 3) { s[4] as u16 } else { 0xFFFF }, ..NO_STYLE };
+    Look { line: [b3 >> 8 & 15, b3 >> 4 & 15, b3 & 15, b2 >> 10 & 15].map(|v| v as u8), font: if s[1] == 0 { 0xFF } else { s[1] }, under: s[2] & 0x60 != 0, st, ..PLAIN }
 }
 
 /// 97 以降の範囲の表示形式 (シート・列・行の始まりと終わり、形式)
@@ -394,6 +396,7 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
 /// リリース 3 以降 (WK3・WK4・123)。0 = 読めた、2 = 合言葉つき
 fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     let mut i = 0;
+    let mut ended = false;   // 【追加 0.12931】終わりの印 (0x01) を読んだ
     let mut rows: HashMap<(usize, usize), Vec<Span>> = HashMap::new();   // (シート, 行) → 表示形式
     let mut same: HashMap<(usize, usize), (usize, usize)> = HashMap::new();   // 前の行と同じ形式の行
     let mut stack: Vec<Frame> = Vec::new();   // 97 以降の入れ子の範囲の段
@@ -409,7 +412,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
         let (p, end) = (i + 4, i + 4 + len);
-        if end > b.len() { bk.cut = true; break; }
+        if end > b.len() { if !ended { bk.cut = true; } break; }   // 【変更 0.12931】.123 は終わりの印の後ろに別のデータが続く
+        if id == 0x01 && len == 0 { ended = true; }
         let (row, sheet, col) = (u16_at(b, p), b.get(p + 2).copied().unwrap_or(0) as usize, b.get(p + 3).copied().unwrap_or(0) as usize);
         let d = p + 4;
         match id {
@@ -420,7 +424,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             }
             0x1b if len >= 22 && u16_at(b, p) == 0x0ff0 => {
                 let n = b[p + 21..end].iter().position(|&c| c == 0).unwrap_or(len - 21);
-                bk.faces.insert(b[p + 2], Face { name: (p + 21, n), size: u16_at(b, p + 3), bold: b[p + 2] & 8 != 0, italic: b[p + 2] & 16 != 0 });
+                bk.faces.insert(b[p + 2], Face { color: b[p + 20], name: (p + 21, n), size: u16_at(b, p + 3), bold: b[p + 2] & 8 != 0, italic: b[p + 2] & 16 != 0 });
             }
             0x1b if len >= 4 && u16_at(b, p) == 0x07d7 => {
                 let s = bk.sheet(b[p + 2] as usize);
@@ -661,8 +665,9 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
         if l.line == [0; 4] { j.raw("0"); } else { j.raw("["); for v in l.line { j.sep().num(v as f64); } j.raw("]"); }
         j.sep().num(faces.iter().position(|f| f.0 == l.font).map_or(-1.0, |i| i as f64)).sep().num((l.under || l.st.under) as u8 as f64).sep().num((l.bold || l.st.bold) as u8 as f64).sep().num(l.big as f64);
         // 【追加 0.12931】8 番目: [地の色 (RGB か -1), 字の色, 大きさ pt, 縦の位置, 折り返し, 両端, 罫線の色 (左・右・上・下)]
-        if l.st != NO_STYLE || l.ink != [239; 4] {
-            let text = if l.st.color == 0xFFFF { -1.0 } else { painted(l.st.color).map_or(0.0, |v| v as f64) };
+        let face = faces.iter().find(|f| f.0 == l.font).and_then(|f| painted(f.1.color as u16)).filter(|&v| v != 0);
+        if l.st != NO_STYLE || l.ink != [239; 4] || face.is_some() {
+            let text = if l.st.color == 0xFFFF { face.map_or(-1.0, |v| v as f64) } else { painted(l.st.color).map_or(0.0, |v| v as f64) };
             j.sep().raw("[").num(painted(l.st.fill).map_or(-1.0, |v| v as f64)).sep().num(text).sep().num(l.st.size as f64).sep().num(l.st.v as f64).sep().num(l.st.wrap as u8 as f64).sep().num((l.st.h == 6) as u8 as f64).sep().raw("[");
             for &c in &l.ink { j.sep().num(painted(c as u16).map_or(0.0, |v| v as f64)); }
             j.raw("]]");
