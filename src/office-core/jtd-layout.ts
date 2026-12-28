@@ -914,7 +914,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const rowPt = fm?.oldFigs ? 0 : Math.max(runsPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))), r.brPt || boxPt || ps?.fontPt || 0, ...r.cells.flatMap(c => c.paragraphs.map(pp => (pp.runs.length ? markPt(pp) : pp.brPt || pp.look?.sizePt || boxPt || ps?.fontPt || 0))));   // 【追加 0.12201】行のいちばん大きい字 (字が無ければ行の終わりの印の大きさ)
       const is9 = r.feed?.kind === 9 && !!ps && !fm?.oldFigs && !boxPt;   // 【追加 0.13021】
       if (is9) for (const c of r.cells) for (const pp of c.paragraphs) nine.add(pp);
-      const rh = feedMm(r.feed, is9 ? setPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))) : rowPt);
+      // 【追加 0.13241】種類 9 で 1 行の字数のある行は、見える字の最大の大きさ (指定の無い字は標準) + 行間の全体に割合を掛ける (標準の字より低くもなる)
+      const seenPt = is9 && r.grid && r.feed!.value > 0 ? Math.max(0, ...r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs)).filter(ru => ru.anchor === undefined && /[^\s\u0000-\u001f]/.test(ru.text)).map(ru => (ru.style?.sizePt || ps!.fontPt) * (ru.style?.scaleY || 100) / 100)) : 0;
+      const rh = seenPt ? down((pitchMm + (seenPt - ps!.fontPt) * 25.4 / 72) * r.feed!.value / 1000) : feedMm(r.feed, is9 ? setPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))) : rowPt);
       let minMm = rh !== null ? rh : boxTable ? boxTable.pitch + (rowPt - boxPt) * 25.4 / 72 : pitchMm + extraMm(rowPt);
       if (r.tight && minMm < (boxTable ? boxTable.pitch : pitchMm)) tr.classList.add('jtd-tight');
       else if (rh === null && tight && !r.cells.some(c => c.paragraphs.some(pp => pp.runs.some(ru => ru.text)))) { minMm = tight; tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
