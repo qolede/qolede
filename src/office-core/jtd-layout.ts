@@ -576,6 +576,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   });
   const ours = new WeakSet<JtdxPara>();   // 【追加 0.12421】Qolédé が一太郎の決まりで折り返した段落と行 (ブラウザには折り返させない)
   const cols = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅を数える (半角 1・全角 2)
+  // 【追加 0.13021】行の書式 0x20 が種類 9 の表の行は、行の高さに足すのは大きさを指定した見える字だけ (指定の無い字や印の分は足さない)
+  const nine = new WeakSet<JtdxPara>();
+  const setPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (r.style?.sizePt && (r.text.trim() || r.anchor !== undefined) ? Math.max(m, r.style.sizePt * (r.style.scaleY || 100) / 100) : m), ps?.fontPt || 0);
   // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const fParaEl = (p: JtdxPara, full = false) => {   // full: 幅いっぱいに広げる (次の行へ続くセルの行)
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
@@ -586,7 +589,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【追加 0.12201】一太郎の行の高さは、その行のいちばん大きい字 + 行間。標準より小さい字だけの段落と、改行だけの行 (改行の字の大きさ) も、
     // 標準との差だけ高さを変える (標準より大きい字のある行は、下の span の行の高さで広げている)。改行幅を決めた段落は決めた幅のまま
     // (倍角の字の行の高さは CSS の .jtd-sy-gap で広げる)
-    const linePt = !ps || boxPt || fm?.oldFigs ? 0 : p.runs.length ? Math.max(runsPt(p.runs), markPt(p)) : p.brPt || p.look?.sizePt || 0;
+    const linePt = !ps || boxPt || fm?.oldFigs ? 0 : nine.has(p) ? setPt(p.runs) : p.runs.length ? Math.max(runsPt(p.runs), markPt(p)) : p.brPt || p.look?.sizePt || 0;
     const scaled = p.runs.some(r => (r.style?.scaleY || 100) > 100);
     const fd = feedMm(p.feed, linePt);   // 【追加 0.261】段落の改行幅
     const fw = p.feed && p.feed.wrap !== undefined && ps ? (p.feed.wrap ? feedMm(p.feed.wrap, linePt) : null) : fd;   // 【追加 0.524】段落の中の折返しの行送り (前の組)
@@ -892,7 +895,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       ends(r, tr);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rowPt = fm?.oldFigs ? 0 : Math.max(runsPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))), r.brPt || boxPt || ps?.fontPt || 0, ...r.cells.flatMap(c => c.paragraphs.map(pp => (pp.runs.length ? markPt(pp) : pp.brPt || pp.look?.sizePt || boxPt || ps?.fontPt || 0))));   // 【追加 0.12201】行のいちばん大きい字 (字が無ければ行の終わりの印の大きさ)
-      const rh = feedMm(r.feed, rowPt);
+      const is9 = r.feed?.kind === 9 && !!ps && !fm?.oldFigs && !boxPt;   // 【追加 0.13021】
+      if (is9) for (const c of r.cells) for (const pp of c.paragraphs) nine.add(pp);
+      const rh = feedMm(r.feed, is9 ? setPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))) : rowPt);
       let minMm = rh !== null ? rh : boxTable ? boxTable.pitch + (rowPt - boxPt) * 25.4 / 72 : pitchMm + extraMm(rowPt);
       if (r.tight && minMm < (boxTable ? boxTable.pitch : pitchMm)) tr.classList.add('jtd-tight');
       else if (rh === null && tight && !r.cells.some(c => c.paragraphs.some(pp => pp.runs.some(ru => ru.text)))) { minMm = tight; tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
