@@ -183,13 +183,17 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         const b = tb;
         let pat = -1, lts = 1, lt = 0;
         if (k !== K_JS) {
-          const dp: number[] | null = r.resolveDashArray(ent);
+          let dp: number[] | null = r.resolveDashArray(ent);
+          // 【追加 0.12991】画面の Jw_cad の点線・鎖線は、見出しの画面の模様 (画素) のまま (尺度 0 の印)
+          const screenPx = dp && jw && jw.dashStretch && !r._printing ? R.jwwScreenDash(jw.screenDash?.[pr.lineTypeName]) : undefined;
+          if (screenPx) dp = screenPx;
           if (dp) {
             let i = pats.get(dp);
             if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
             pat = i;
             lts = pr.ltScale || 1;
             if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts * (r._printing ? jw.dashPrint || 1 : 1);   // 【追加 0.12991】負は Jw_cad の点線・鎖線 (直線は伸び縮みさせる)。印刷はドット単位の図面の長さにする
+            if (screenPx) lts = 0;
           }
           const name = pr.lineTypeName;
           let li = ltIds.get(name);

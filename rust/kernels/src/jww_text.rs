@@ -24,6 +24,7 @@ pub(crate) const SET_VA: f64 = 10.0;
 pub(crate) const SET_ALIGN: f64 = 11.0;   // x, y
 pub(crate) const SET_MIRROR: f64 = 12.0;
 pub(crate) const SET_OBLIQUE: f64 = 13.0;
+pub(crate) const SET_END: f64 = 16.0;     // 【追加 0.12991】ファイルの始点と終点の距離 (裏返した部分図の置き方に使う)
 pub(crate) const SET_BOLD: f64 = 14.0;    // 値なし (true)
 
 /// 字 (コードポイント) ごとに分ける (Array.from と同じ。対にならないサロゲートは 1 字)
