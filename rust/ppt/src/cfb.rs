@@ -87,7 +87,7 @@ impl<'a> Cfb<'a> {
         if (out.len() as u64) > limit { out.truncate(limit as usize); }
         out
     }
-    /// 【追加 0.12971】流れの中の位置 → ファイルの中の位置の表 (区画ごとの始まり)。小さな流れ・無い流れは None
+    /// 【追加 0.12991】流れの中の位置 → ファイルの中の位置の表 (区画ごとの始まり)。小さな流れ・無い流れは None
     pub fn sector_map(&self, name: &str) -> Option<(usize, Vec<usize>)> {
         let e = self.entries.iter().filter(|e| e.kind == 2 && e.name.eq_ignore_ascii_case(name)).max_by_key(|e| e.size)?;
         if e.size < self.mini_cutoff as u64 { return None; }

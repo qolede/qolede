@@ -1,4 +1,4 @@
-// 【追加 0.12971】表示用ライブラリに渡す前の .ppt の手直し (rust/ppt の repair)。中身は作りもの
+// 【追加 0.12991】表示用ライブラリに渡す前の .ppt の手直し (rust/ppt の repair)。中身は作りもの
 import { expect, test } from 'vitest';
 import { buildCfb } from '../fixtures/msg-make.mjs';
 import { pptRepair } from '../../src/app/formats/office/ppt-wasm';

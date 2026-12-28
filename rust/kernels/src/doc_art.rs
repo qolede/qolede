@@ -177,7 +177,7 @@ pub unsafe extern "C" fn doc_pics(ptr: *const u8, len: usize, spans: *const f64,
     0
 }}
 
-/// 【追加 0.12971】図の性質 (OfficeArt の FOPT) の切り取り・明るさ・コントラスト・白黒を探す (入れ物の中にも入る。深さ 8 まで)
+/// 【追加 0.12991】図の性質 (OfficeArt の FOPT) の切り取り・明るさ・コントラスト・白黒を探す (入れ物の中にも入る。深さ 8 まで)
 fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7]) {
     while s + 8 <= e && depth < 8 {
         let vi = u16le(d, s);

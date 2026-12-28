@@ -1,4 +1,4 @@
-// 【追加 0.12971】.doc の内蔵の読み取り: 図の切り取り・明るさ・コントラスト・白黒、字の効果、文字の種類の付いた書体名。中身は作りもの
+// 【追加 0.12991】.doc の内蔵の読み取り: 図の切り取り・明るさ・コントラスト・白黒、字の効果、文字の種類の付いた書体名。中身は作りもの
 import { expect, test } from 'vitest';
 import { withKernels } from '../../src/common/kernels';
 import { fontStack } from '../../src/office-core/prelude';

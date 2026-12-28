@@ -80,7 +80,7 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたフ�
     ok
 }
 
-/// 【追加 0.12971】表示用ライブラリに渡す前に、置いたファイル (BUF の先頭 len バイト) の図形の記録をその場で直す。直した数を返す
+/// 【追加 0.12991】表示用ライブラリに渡す前に、置いたファイル (BUF の先頭 len バイト) の図形の記録をその場で直す。直した数を返す
 #[allow(static_mut_refs)]
 #[unsafe(no_mangle)]
 pub extern "C" fn ppt_repair(len: usize) -> usize {

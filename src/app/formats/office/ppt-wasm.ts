@@ -104,7 +104,7 @@ export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string):
   catch (e) { modP = null; throw e; }   // 部品の中で止まったら、次は起こし直す
   return JSON.parse(outText(m)) as PptOpenResult;
 }
-/* 【追加 0.12971】表示用ライブラリに渡すバイトを作る (buf の写し)。自由な形の書き方の違いで文書が断られたり、
+/* 【追加 0.12991】表示用ライブラリに渡すバイトを作る (buf の写し)。自由な形の書き方の違いで文書が断られたり、
  * 形が四角になったりするものを手直しする (rust/ppt の repair)。直せないときは元のままの写し */
 export async function pptRepair(buf: ArrayBuffer): Promise<ArrayBuffer> {
   try {

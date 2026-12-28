@@ -779,7 +779,7 @@ function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, 
       v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
       k.f64_free();
       if (word6) return;
-      k.doc_pic_fx(p.ptr, p.len, o.ptr, j - i);   // 【追加 0.12971】
+      k.doc_pic_fx(p.ptr, p.len, o.ptr, j - i);   // 【追加 0.12991】
       fx = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
       k.f64_free();
     });
@@ -872,7 +872,7 @@ async function loadDocArtImages(model: DocModel, urls: OfficeUrls) {
   }
 }
 
-// 【追加 0.12971】図の切り取り・明るさ・コントラスト・白黒を当てる。切り取るときは、残る大きさの枠の中に図をずらして置く
+// 【追加 0.12991】図の切り取り・明るさ・コントラスト・白黒を当てる。切り取るときは、残る大きさの枠の中に図をずらして置く
 export function docPicFx(img: HTMLImageElement, w: number, h: number, f: Float64Array): HTMLElement {
   const [t, b, l, r, c, br, mode] = f;
   const filter: string[] = [];
@@ -937,8 +937,8 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.u) deco.push('underline');
     if (R.strike || R.dstrike) deco.push('line-through');
     if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 || (R.dstrike && !R.u) ? ';text-decoration-style:double' : ''));
-    if (R.color && !R.emboss) d.push('color:' + R.color);   // 【変更 0.12971】浮き出し・浮き彫りは通常の字の色
-    if (R.shadow) d.push('text-shadow:1px 1px 0 rgba(0,0,0,.35)');   // 【追加 0.12971】影付き・中抜き・大文字
+    if (R.color && !R.emboss) d.push('color:' + R.color);   // 【変更 0.12991】浮き出し・浮き彫りは通常の字の色
+    if (R.shadow) d.push('text-shadow:1px 1px 0 rgba(0,0,0,.35)');   // 【追加 0.12991】影付き・中抜き・大文字
     if (R.outline) d.push('-webkit-text-stroke:0.6px currentColor;-webkit-text-fill-color:#fff');
     if (R.smallCaps) d.push('font-variant-caps:small-caps');
     if (R.caps) d.push('text-transform:uppercase');

@@ -37,11 +37,11 @@ pub(crate) const OP_CSHD: f64 = 27.0;    // 網かけ (a = 前景の COLORREF・
 pub(crate) const OP_CSHD80: f64 = 28.0;  // 網かけ (Word 97 より前の形 2 バイト)
 pub(crate) const OP_FE_LAYOUT: f64 = 29.0;   // 組文字・割注・括弧 (2 バイト)
 pub(crate) const OP_SYM: f64 = 30.0;     // 記号 (a = 書体の番号・b = 文字)
-pub(crate) const OP_EMBOSS: f64 = 31.0;   // 【追加 0.12971】浮き出し・浮き彫り
-pub(crate) const OP_SHADOW: f64 = 32.0;   // 【追加 0.12971】影付き
-pub(crate) const OP_OUTLINE: f64 = 33.0;  // 【追加 0.12971】中抜き
-pub(crate) const OP_SMALLCAPS: f64 = 34.0;   // 【追加 0.12971】小型英大文字
-pub(crate) const OP_CAPS: f64 = 35.0;     // 【追加 0.12971】すべて大文字
+pub(crate) const OP_EMBOSS: f64 = 31.0;   // 【追加 0.12991】浮き出し・浮き彫り
+pub(crate) const OP_SHADOW: f64 = 32.0;   // 【追加 0.12991】影付き
+pub(crate) const OP_OUTLINE: f64 = 33.0;  // 【追加 0.12991】中抜き
+pub(crate) const OP_SMALLCAPS: f64 = 34.0;   // 【追加 0.12991】小型英大文字
+pub(crate) const OP_CAPS: f64 = 35.0;     // 【追加 0.12991】すべて大文字
 // ---- 段落の書式 ----
 pub(crate) const OP_JC: f64 = 40.0;
 pub(crate) const OP_IND_L: f64 = 41.0;
