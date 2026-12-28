@@ -1276,7 +1276,8 @@ function dczEmitter(c: {
     let code = B(h0, 11);
     if (!code) {
       const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
-      code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1;
+      try { code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1; }
+      catch { code = -1; }   // 【変更 0.13201】レイヤの表の行がファイルの外なら段は分からないだけ (Rust の fill_level と同じ。図形は落とさない)
     }
     return code;
   };
