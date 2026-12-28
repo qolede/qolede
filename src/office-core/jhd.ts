@@ -18,8 +18,8 @@ import { Jtd } from './jtd';
 import type { JtdVector } from './jtd';
 
 type Cfb = ReturnType<typeof readCfb>;   // 複合ファイルを読んだ結果
-/* 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 下線の線種 (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
-type Line = [number, number, number, number, [string, number, string | 0, number, number?][]];
+/* 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 下線の線種 (無ければ省く), 字を横に広げる印 (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
+type Line = [number, number, number, number, [string, number, string | 0, number, number?, number?][]];
 /* 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み */
 export interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; l: Line[]; }
 /* 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
@@ -62,6 +62,7 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
     const natural = chars.reduce((n, c) => n + c, 0), fit = w > 0 && chars.length > 1;
     const flat = b.v && fit && w < natural * 0.97 ? w / natural : 1;   // 平たくした字の縦組み (字の高さの割合)
     const top = b.y + x;
+    const wide = !b.v && w > 0 && runs.every(q => q[5]);   // 見出しのうち、字の間でなく字そのものを横に広げる行
     const step = fit && flat === 1 ? (w - natural) / (chars.length - 1) : 0;   // 縦組みの字の間
     const t = b.v
       // 縦組み: 右の列から左へ、列の真ん中が並びの線。字の始まりを 1 つずつ書く (縦組みの textLength は、ブラウザーでは決めた長さに合わない)
@@ -72,7 +73,7 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       : svgEl('text', {
         x: b.x + x, y: (b.y + y + h * 0.86).toFixed(1), 'xml:space': 'preserve',   // 字の枠の上から 0.86 の所が並びの線
         // 花子が割り付けた幅に合わせる。字の間を空けた行は間だけを広げ、そうでなければ字の幅も合わせる (書体が違うと英字の幅が変わるため)
-        textLength: fit ? w : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
+        textLength: fit || wide ? w : null, lengthAdjust: wide || (fit && w < natural * 1.03) ? 'spacingAndGlyphs' : null,
       });
     let done = 0, y1 = top;   // 縦組みで、ここまでに置いた字の数と、次の字の始まり
     for (const [s, size, color, face, under] of runs) {
