@@ -61,7 +61,7 @@ export interface JtdxPageSetup {
 }
 /* 【追加 0.1019】柱 (ヘッダー・フッター) 1 つ。place: 場所 1〜9 (2・3 は上、ほかは下。2 と 3・6 と 7 がそろうと奇数ページと偶数ページ)、
  *  align: 0 左・1 中央・2 右、distMm: 用紙の端から文字の端まで (mm)、blocks: /Header の place − 1 番の中身 (headerTexts が入れる。"?" がページ番号) */
-export interface JtdxHeader { place: number; align: number; distMm: number; blocks?: JtdxBlocks | null; }
+export interface JtdxHeader { place: number; align: number; distMm: number; belowMm?: number; blocks?: JtdxBlocks | null; }
 /* 【追加 0.1020】/Frame の枠 1 つ。kind: 1 画像、2 文字枠、4 図形。x・y・w・h は 1/100 mm。fixed: 用紙の左上から測る (語 6 = 2)。
  *  onText: 本文の領域から測る (語 5 = 1)。wrap: 語 25 (回り込みの印) */
 export interface JtdxFrame { id: number; kind: number; item: number; x: number; y: number; w: number; h: number; fixed: boolean; onText: boolean; wrap: number; hAlign?: number; }   // 【変更 0.3145】hAlign: 語 9 (2 = 右寄せ)

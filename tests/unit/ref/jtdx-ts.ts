@@ -896,14 +896,13 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
       // 場所 1 (3106、下) のページ番号だけを読んでいた。一太郎文書ファイル解析の sample 1,137 件で柱のある 509 件を数え、
       // 一太郎の PDF 9 件で距離・揃えが 0.4 mm 以内で合うことを確かめた (作業_ezpz0514/形式資料12〜14章の確認_20261205.md)
       const k = tag >> 8 & 15, m = p[2];
-      let j = 3, on = false, dist = 0;
-      if (m & 1) { on = p[j] === 1; j += 1; }
+      let j = 3, on = false, dist = 0, below: number | undefined;
+      // 【変更 0.12741】柱を出す条件・下の柱の本文下端からの距離・同じ場所の記録 (rust/kernels の jtdx.rs と同じ。jtd-header-12741.test.ts で確かめる)
+      if (m & 1) { const mode = p[j] ?? 0; on = k === 2 || k === 6 ? mode !== 0 : k === 3 || k === 7 ? mode === 3 : mode === 1; j += 1; }
       if (m & 2) j += 1;
-      if (!(m & 4) && m & 8) dist = be16(p, j) ?? 0;
-      if (on && !(m & 4)) {
-        for (let x = headers.length - 1; x >= 0; x--) if (headers[x].place === k) headers.splice(x, 1);
-        headers.push({ place: k, align: headerAlign.get(k) ?? 0, distMm: dist / 100 });
-      }
+      if (!(m & 4) && m & 8) { dist = be16(p, j) ?? 0; if (dist === 0 && m & 0x10 && k >= 4) { const v = be16(p, j + 2); if (v !== null && v > 0 && v < 10000) below = v / 100; } }
+      for (let x = headers.length - 1; x >= 0; x--) if (headers[x].place === k) headers.splice(x, 1);
+      if (on && !(m & 4)) headers.push({ place: k, align: headerAlign.get(k) ?? 0, distMm: dist / 100, ...(below !== undefined ? { belowMm: below } : {}) } as JtdxHeader);
     } else if ((tag & 0xf0ff) === 0x3007 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 4 && p[1] & 0x20) {
       // 【追加 0.1019】3k07 の終わりから 2 つ目の u8 が揃え (0 左・1 中央・2 右)
       const k = tag >> 8 & 15, a = Math.min(p[p.length - 2], 2);

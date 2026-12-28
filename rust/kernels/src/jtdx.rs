@@ -921,7 +921,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let (mut no_head, mut no_tail): (Option<Vec<u16>>, Option<Vec<u16>>) = (None, None);   // 【追加 0.12601】標準と違う禁則文字
-    let mut headers: Vec<(u32, u32, f64)> = Vec::new();
+    let mut headers: Vec<(u32, u32, f64, Option<f64>)> = Vec::new();
     let mut header_align: Vec<(u32, u32)> = Vec::new();
     for &(tag, p) in recs {
         if tag == 0x1001 {
@@ -996,13 +996,15 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
             let m = p[2];
             let mut jx = 3usize;
             let (mut on, mut dist) = (false, 0u32);
-            if m & 1 != 0 { on = p.get(jx) == Some(&1); jx += 1; }
+            // 【変更 0.12741】出し方 (なければ 0): 反対のページ用の 3306・3706 は 3 のとき、3206・3606 は 0 以外で出す (2 は別の形)。ほかは 1
+            if m & 1 != 0 { let mode = p.get(jx).copied().unwrap_or(0); on = match k { 2 | 6 => mode != 0, 3 | 7 => mode == 3, _ => mode == 1 }; jx += 1; }
             if m & 2 != 0 { jx += 1; }
-            if m & 4 == 0 && m & 8 != 0 { dist = be16(p, jx).unwrap_or(0); }
+            let mut below = None;   // 【追加 0.12741】下の柱: 紙の端からの距離が 0 のときは、次の値が本文の下端から柱の上端までの距離
+            if m & 4 == 0 && m & 8 != 0 { dist = be16(p, jx).unwrap_or(0); if dist == 0 && m & 0x10 != 0 && k >= 4 { below = be16(p, jx + 2).filter(|&v| v > 0 && v < 10000).map(|v| v as f64 / 100.0); } }
+            headers.retain(|h| h.0 != k);   // 【変更 0.12741】同じ場所の記録は、後のものを使う
             if on && m & 4 == 0 {
-                headers.retain(|h| h.0 != k);
                 let al = header_align.iter().find(|e| e.0 == k).map_or(0, |e| e.1);
-                headers.push((k, al, dist as f64 / 100.0));
+                headers.push((k, al, dist as f64 / 100.0, below));
             }
         } else if (tag & 0xf0ff) == 0x3007 && (1..=9).contains(&(tag >> 8 & 15)) && p.len() >= 4 && p[1] & 0x20 != 0 {
             let k = tag >> 8 & 15;
@@ -1038,10 +1040,11 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let texts = match hdr { Some(hb) if !headers.is_empty() => Some(header_graphs(hb)), _ => None };
     let mut k = 0usize;
     for hd in headers.iter() {
-        let g = match &texts { Some(t) => match t.iter().find(|x| x.0 as i64 == hdr_at + hd.0 as i64 - 1) { Some(x) => Some(&x.1), None => continue }, None => None };
+        let g = match &texts { Some(t) => match t.iter().find(|x| x.0 as i64 == hdr_at + hd.0 as i64 - 1) { Some(x) => Some(&x.1), None if hd.0 == 3 || hd.0 == 7 => None, None => continue }, None => None };   // 【変更 0.12741】反対のページ用は、中身が無くても残す (そのページに主の柱を出さないため)
         if k > 0 { j.s(","); }
         k += 1;
         j.s("{\"place\":"); j.int(hd.0 as i64); j.s(",\"align\":"); j.int(hd.1 as i64); j.s(",\"distMm\":"); j.num(hd.2);
+        if let Some(v) = hd.3 { j.s(",\"belowMm\":"); j.num(v); }
         if let Some(g) = g { j.s(",\"blocks\":"); w_graph(j, g); }
         j.s("}");
     }
@@ -1076,12 +1079,27 @@ fn header_texts(b: &[u8], j: &mut J) {
     j.s("]");
 }
 /// 【変更 0.10731】headerTexts の中身 (サブの番号と組み立て)。page_setup の柱にも使う
+// 【追加 0.12741】柱のページ番号の欄。欄は「前に計算した結果の区間 (例「48」)」と「欄コード %P の区間」の組で、結果の区間の字を
+// ページ番号の印 U+FDD0 に替える (後ろの詰め物の 0 は読み飛ばされる。文字の書式の位置は変えない)
+fn page_fields(u: &mut [u16]) {
+    for i in 11..u.len().saturating_sub(3) {
+        if u[i..i + 4] != [0x1d, 0x25, 0x50, 0x1e] { continue; }
+        let e = i - 11;   // 結果の区間を閉じる 1E
+        if u[e] != 0x1e || u[e + 4] != 0x1f || u[e + 5] != 0x1c { continue; }
+        let Some(s) = (e.saturating_sub(16)..e).rev().find(|&s| u[s] == 0x1d) else { continue; };
+        if s + 1 == e { continue; }
+        u[s + 1] = 0xfdd0;
+        u[s + 2..e].fill(0);
+    }
+}
+
 fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
     let mut out: Vec<(u32, Graph)> = Vec::new();
     if let Some(list) = subs(b) {
         for (id, data) in list.iter().take(256) {
             if out.iter().any(|x| x.0 == *id) { continue; }
-            let Some((units, st)) = text_sub(data) else { continue; };
+            let Some((mut units, st)) = text_sub(data) else { continue; };
+            page_fields(&mut units);
             let g = build(&units, At { st: &st, off: 0 }, None);
             let keep = g.blocks.iter().any(|bl| match bl { Blk::T(_) => true, Blk::P(p) => g.paras[*p].runs.iter().any(|r| r.text.iter().any(|&c| !js_ws(char::from_u32(c as u32).unwrap_or('x')))) });
             if !keep { continue; }
