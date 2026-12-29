@@ -306,12 +306,13 @@ fn unplaced_views(rs: &Rows, recs: &[Rec], defs: &[Def], defs_end: usize, by_no:
     }
     found
 }
-/// 【追加 0.13051】部分図 "Viewport-…" が 2 つの図面で、ファイルで先にある方の中身の行の範囲。DynaCAD Viewer はこれを上に描く (3 つ以上の順は不明)
-fn front_view(rs: &Rows, recs: &[Rec], views: &[(u64, u64, u64)]) -> Option<(u64, u64)> {
+/// 【追加 0.13051】部分図 "Viewport-…" が 2 つ以上の図面で、後から (上に) 描く中身の行の範囲 (描く順)。
+/// DynaCAD Viewer はファイルの逆順に描く (3 つ以上は推測)。ファイルで最後の部分図はその場のまま
+fn front_views(rs: &Rows, recs: &[Rec], views: &[(u64, u64, u64)]) -> Vec<(u64, u64)> {
     let v: Vec<&(u64, u64, u64)> = views.iter()
         .filter(|v| (0..8).all(|k| rs.b(v.0, 8 + k) == Some(b"Viewport"[k])))
         .filter(|v| recs.iter().any(|x| !x.part && (x.r as u64) >= v.1 && (x.r as u64) < v.2)).collect();
-    if v.len() == 2 { Some((v[0].1, v[0].2)) } else { None }
+    v.iter().rev().skip(1).map(|v| (v.1, v.2)).collect()
 }
 
 /// groupIndex
@@ -383,8 +384,9 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
             while i < recs.len() && (recs[i].r as u64) < end { recs[i].part = false; i += 1; }
         }
     }
-    j.k("front");
-    match front_view(&rs, &recs, &views) { Some((a, b)) => { j.raw("[").num(a as f64).raw(",").num(b as f64).raw("]"); } None => { j.raw("null"); } }
+    j.k("front").raw("[");
+    for (a, b) in front_views(&rs, &recs, &views) { j.sep().raw("[").num(a as f64).raw(",").num(b as f64).raw("]"); }
+    j.raw("]");
     j.k("defs").raw("[");
     for d in &defs {
         j.sep().raw("[");
