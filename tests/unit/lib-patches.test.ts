@@ -139,7 +139,7 @@ describe('実行時の書き換え', () => {
   test('グラフの線を枠で切る所は、対象の部品に 1 か所ずつあり、直した部品は構文が通る (0.13631)', () => {
     const src = packParts()[CHART_CLIP.part]!;
     const out = applyChartClip(src, CHART_CLIP.part);
-    for (const e of CHART_CLIP.edits) expect(out.split(e.replace).length - 1, e.find).toBe(1);
+    for (const e of CHART_CLIP.edits) expect(out.split(e.replace).length - 1, e.find).toBe('count' in e ? e.count : 1);
     expect(spawnSync(process.execPath, ['--check', '--input-type=module'], { input: out, encoding: 'utf8' }).stderr).toBe('');
     expect(applyChartClip(src, 'other.js')).toBe(src);
     expect(() => applyChartClip('', CHART_CLIP.part)).toThrow();

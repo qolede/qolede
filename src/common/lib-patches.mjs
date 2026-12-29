@@ -109,7 +109,7 @@ export const DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 23 か所)', replace: '(下の edits)',
+  find: '(下の edits の 26 項目)', replace: '(下の edits)',
   edits: [
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
@@ -135,7 +135,12 @@ export const CHART_CLIP = {
     // 【追加 0.13701】値が枠の外の点の値の札は出さない (印と線が無くなり、数だけが軸の近くに残った。Excel は出さない)。枠の中の点の札は変えない
     { find: 'ba(e,f,u,p,Dt,w,A,X,r', replace: 'ba(e,{...f,sourceHidden:Array.from({length:p},(z,q)=>f.sourceHidden?.[q]===!0||w(A(q))<k.y-1||w(A(q))>k.y+k.h+1)},u,p,Dt,w,A,X,r' },
     { find: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n),i=H(', replace: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n);if(w(r)<k.y-1||w(r)>k.y+k.h+1)continue;let i=H(' },
-    { find: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;', replace: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;if(v(y(s))<Q-1||v(y(s))>Q+$+1)continue;' },
+    { find: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;', replace: 'let c=p.values[s];if(c==null||!pa(t,c,(Nr&&H&&ve(p)?Nr:Mr).max))continue;if(v(y(s))<Q-1||v(y(s))>Q+$+1)continue;' },
+    // 【追加 0.13731】複合グラフの線の値の札。元は日付の軸で第 2 軸があるときだけ描いていて、ほかの複合グラフの線には札が出なかった (Excel は出す)
+    { find: 's&&Nr&&(t.showDataLabels||p.seriesDataLabels||p.dataLabelOverrides?.length)&&h.push(', replace: '(t.showDataLabels||p.seriesDataLabels||p.dataLabelOverrides?.length)&&h.push(' },
+    { find: 'i,h?(y(s)-ut(p,s))/g:void 0,H?.displayUnits);', replace: 'i,h?(y(s)-ut(p,s))/g:void 0,H&&ve(p)?H.displayUnits:t.valAxisDisplayUnits);' },
+    // 【追加 0.13731】棒の先の外に出す札は描画域で切られ、軸の最大の棒 (と最大に近い棒) の札が見えなかった (Excel は出す)。値が軸の範囲にある棒はグラフの枠で切る
+    { find: '{x:Z,y:Q,w:Rr,h:$},{x:o,y:s,w:l,h:d},p?.manualLayout', replace: '!p?.manualLayout&&P>=(f.useSecondaryAxis&&Nr?Nr:Mr).min?{x:o,y:s,w:l,h:d}:{x:Z,y:Q,w:Rr,h:$},{x:o,y:s,w:l,h:d},p?.manualLayout', count: 2 },
     { find: 'ma(e,n,l,r,i,a,u,d,', replace: 'ma(e,f?n:{...n,values:n.values.map((z,q)=>{const x=la(l,q,r);return z!=null&&x!=null&&(i(x)<qd[0]||i(x)>qd[1]||a(z)<qd[2]||a(z)>qd[3])?null:z})},l,r,i,a,u,d,' },
     { find: 'ba(e,c,u,p,ft,y,C,rt,r,t.date1904??!1,!1,', replace: 'ba(e,{...c,sourceHidden:Array.from({length:p},(z,q)=>c.sourceHidden?.[q]===!0||y(C(q))<Y-1||y(C(q))>Y+rt+1)},u,p,ft,y,C,rt,r,t.date1904??!1,!1,' },
     // 【追加 0.13701】.xls の直線の散布図を直線で描く。smooth:0 は XLS_SMOOTH が付ける印 (OOXML の読み手は 0 を出さないので、ほかの形式は変わらない)
@@ -467,8 +472,8 @@ export function applyChartClip(src, name) {
   if (name !== CHART_CLIP.part) return src;
   for (const e of CHART_CLIP.edits) {
     const n = src.split(e.find).length - 1;
-    if (n !== CHART_CLIP.expected) throw new Error('グラフの線を枠で切る所が ' + n + ' か所あります (部品 ' + name + ')。');
-    src = src.replace(e.find, () => e.replace);
+    if (n !== (e.count ?? CHART_CLIP.expected)) throw new Error('グラフの線を枠で切る所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.split(e.find).join(e.replace);
   }
   return src;
 }
