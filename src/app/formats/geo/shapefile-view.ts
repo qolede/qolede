@@ -16,6 +16,7 @@ import { DBF_MEMO_BYTES, SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEA
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
+import { ShpColor } from './shp-color';   // 【追加 0.17572】属性で塗り分ける
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
@@ -188,6 +189,13 @@ export const Dbf = {
   /* 【追加 0.1711】メモのファイル (.dbt・.fpt) を表の版と組にする (読み方は dbf.rs の memo_at) */
   memoReader(bytes: Uint8Array, kind: 'fpt' | 'dbt', version: number): DbfMemo {
     return { bytes, kind, version };
+  },
+  /* 【追加 0.17572】i 番の項目の、行の順の値 (削除の印の付いた行は空)。rows は行だけのバイト (ヘッダーを除く) */
+  column(h: DbfHead, rows: Uint8Array, i: number, dec: TextDecoder): string[] {
+    const out: string[] = [];
+    const count = Math.min(h.records, Math.max(0, Math.floor(rows.length / h.recordLen)));
+    dbfRows(h, rows, 0, count, dec, null, (del, vals) => { out.push(del ? '' : vals[i].trim()); });
+    return out;
   },
   /* 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイル */
   // 【変更 0.9431】表は部品に 1 度だけ置き、DBF_ROWS_I32 ずつ行の値を読んでもらう
@@ -387,9 +395,24 @@ export const ShpView = {
     }
     renderer.shpState = st;
     renderer.overlay = ShpView.overlay;
+    if (st.dbf && st.head && st.dec) ShpView.offerColor(renderer, st.dbf, st.head, st.dec, st);   // 【追加 0.17572】
     ShpView.install(renderer.canvas);
     if (m.zRange) ShpView.offer3d(renderer, st);   // 【追加 0.972】
     return h;
+  },
+  /* 【追加 0.17572】属性で塗り分ける欄を出す (メモの項目は中身を読まないので選べない) */
+  offerColor(renderer: any, dbf: Blob, head: DbfHead, dec: TextDecoder, st: ShpState) {
+    const fields = head.fields.map((f, i) => ({ i, name: f.name, type: f.type })).filter(f => !/^[MGPB]$/.test(f.type) || (head.vfp && f.type === 'B'));
+    ShpColor.offer(renderer, {
+      fields: fields.map(f => ({ name: f.name, numeric: /^[NFIOBY+]$/.test(f.type) })),
+      byRec: st.byRec,
+      area: st.base === 5 || st.base === 31,
+      async column(n: number) {
+        const cut = dbf.size > SHP_DBF_TABLE_BYTES;
+        const rows = new Uint8Array(await dbf.slice(head.headerLen, cut ? SHP_DBF_TABLE_BYTES : dbf.size).arrayBuffer());
+        return { values: Dbf.column(head, rows, fields[n].i, dec), cut };
+      }
+    });
   },
   // 図形を押したことを拾う (キャンバスは図面ごとに使い回すので、1 回だけ付ける。今の Renderer に shpState があるときだけ動く)
   install(canvas: HTMLCanvasElement | null) {
@@ -469,6 +492,7 @@ export const ShpView = {
   },
   // 選んだ地物を赤く太く重ねて描く (CadRenderer.draw の最後に呼ばれる)
   overlay(ctx: CanvasRenderingContext2D, r: any) {
+    ShpColor.paint(ctx, r);   // 【追加 0.17572】塗り分けの色は、選んだ印の下
     const st: ShpState | undefined = r.shpState;
     if (!st || st.sel < 0) return;
     const ents = st.byRec.get(st.sel);
@@ -638,6 +662,7 @@ export const ShpView = {
   },
   /* 別のファイルを開くとき (shell/show-preview の先頭・shell/preview-strategies)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
   dispose3d() {
+    ShpColor.dispose();   // 【追加 0.17572】
     const s3 = ShpView.s3;
     if (s3) {
       if (s3.key) document.removeEventListener('keydown', s3.key, true);
