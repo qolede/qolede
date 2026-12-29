@@ -123,7 +123,7 @@ pub unsafe extern "C" fn point_measure_csv(s: *const u8, sn: usize, c: *const f6
     let mut it = all.split('\0');
     let q = |s: &str| if s.contains(['"', ',', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
     let mut o = format!("番号,種類,値,点 (x y z、{})\r\n", it.next().unwrap_or(""));
-    let mut pts = f64s(p, pn).chunks_exact(3);
+    let mut pts = f64s(p, pn).as_chunks::<3>().0.iter();
     for (i, &n) in f64s(c, cn).iter().enumerate() {
         let (kind, vals) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
         let xs: Vec<String> = pts.by_ref().take(n as usize).map(|a| format!("{} {} {}", js_to_fixed(a[0] + ox, 3), js_to_fixed(a[1] + oy, 3), js_to_fixed(a[2] + oz, 3))).collect();

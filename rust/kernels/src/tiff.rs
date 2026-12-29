@@ -201,7 +201,7 @@ pub(crate) fn mmr_bitmap(d: &[u8], width: usize, height: usize) -> (Vec<u8>, usi
         if !ok { break; }
         ch.push(width as i64); ch.push(width as i64);
         let row = &mut out[y * bpl..(y + 1) * bpl];
-        for run in ch.chunks_exact(2) {   // 偶数番目で黒になり、奇数番目で白に戻る
+        for run in ch.as_chunks::<2>().0 {   // 偶数番目で黒になり、奇数番目で白に戻る
             for x in run[0].max(0)..run[1].min(width as i64) { row[(x >> 3) as usize] |= 0x80 >> (x & 7); }
         }
         rf = ch;
@@ -371,7 +371,7 @@ pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags
     // よくある形 (広げない・掛けていない) は写すだけ
     if !use_rb && !premul {
         if spp == 3 {
-            for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(s.chunks_exact(3)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255; }
+            for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(s.as_chunks::<3>().0) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255; }
         } else {
             for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(s.chunks_exact(spp)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = if has_alpha { p[3] } else { 255 }; }
         }

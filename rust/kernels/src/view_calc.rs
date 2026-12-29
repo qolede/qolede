@@ -218,7 +218,7 @@ pub unsafe extern "C" fn shp_scene(p: *const f64, nl: usize, nt: usize, np: usiz
     let en = |q: &[f64]| ((q[0] - lo[0]) * kx, (q[1] - lo[1]) * ky);   // 左下からの東・北の距離 (経緯度ならおよその m に)
     let mut o = vec![lo[0], lo[1], lo[2], hi[2], js_max((hi[0] - lo[0]) * kx, 1e-6), js_max((hi[1] - lo[1]) * ky, 1e-6)];
     let (a, b) = (nl * 3, (nl + nt) * 3);
-    for q in p[..a].chunks_exact(3).chain(p[b..].chunks_exact(3)) { let (e, n) = en(q); o.push(e); o.push(n); }
+    for q in p[..a].as_chunks::<3>().0.iter().chain(p[b..].as_chunks::<3>().0.iter()) { let (e, n) = en(q); o.push(e); o.push(n); }
     out(o);
     let mut r = Vec::with_capacity(nt * 12);
     for q in p[a..b].as_chunks::<3>().0 {
