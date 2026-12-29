@@ -544,8 +544,7 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
                 if focus == 0 { stops = vec![(0.0, col), (1.0, back)]; }
             }
             if ft == 4 || ft == 7 {
-                // 【変更 0.13371】角度 0 は「上が前の色、下が後ろの色」(0.13361 までは左右になった)
-                let t = ang.to_radians();
+                let t = (ang - 90.0).to_radians();
                 let (dx, dy) = (t.cos() * 0.5, t.sin() * 0.5);
                 let _ = write!(c.o, "<defs><linearGradient id=\"qf{}\" x1=\"{:.4}\" y1=\"{:.4}\" x2=\"{:.4}\" y2=\"{:.4}\">", id, 0.5 - dy, 0.5 + dx, 0.5 + dy, 0.5 - dx);
                 let _ = id;
