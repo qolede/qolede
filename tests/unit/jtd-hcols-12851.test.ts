@@ -34,7 +34,7 @@ const draw = async (bl: ReturnType<typeof parse>) => {
   host.remove();
   return host;
 };
-const clean = (e: Element) => (e.textContent || '').replace(/​/g, '');
+const clean = (e: Element) => (e.textContent || '').replaceAll('\u200b', '');
 
 describe('一太郎の横書きの段組の区間', () => {
   const twoCols = pageMark([0, 1, 0, 2], [0, 3, 3, 5]);

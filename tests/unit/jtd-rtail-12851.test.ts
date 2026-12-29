@@ -11,7 +11,7 @@ const draw = async (align: string, text: string) => {
   document.body.appendChild(host);
   await renderJtd(model, host, null, null, '');
   host.remove();
-  return (host.querySelector('.jtd-fp')!.textContent || '').replace(/​/g, '');
+  return (host.querySelector('.jtd-fp')!.textContent || '').replaceAll('\u200b', '');
 };
 
 describe('右寄せの行の末尾の空白', () => {
