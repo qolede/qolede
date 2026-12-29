@@ -1469,7 +1469,8 @@ export class CadText extends CadEntity {
     // 天空率表.p21) の { } が消え、「C:\Plan」の \P が改行になった。%%d などの置き換えは今までどおり
     // 【変更 0.680】先頭・末尾の空白は残す (trim しない)。SXF・JWW の文字は空白で桁を揃えるもの (面積表の「　小  計 =」)
     // や全角空白の字下げ (「　敷地線を…」) が多く、0.653 までは先頭の空白が消えて桁がずれた。文字列長 (fitW) は空白も数えている
-    if (this.literal) return decodeCadTextCodes(this.txt.replace(/[\r\n]+$/, ''));
+    // 【変更 0.13271】Jw_cad の文字 (jwwCell) は %%c を記号にせず、書いたまま出す (Jw_cad の画面で確かめた)
+    if (this.literal) { const t = this.txt.replace(/[\r\n]+$/, ''); return this.jwwCell ? t.split(/(%%[cC])/).map((p, i) => i % 2 ? p : decodeCadTextCodes(p)).join('') : decodeCadTextCodes(t); }
     return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);   // 【変更 0.3431】CadMtext と同じ parseMtext で (0.2843 の marked も)
   }
   /* 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無い・SXF や JWW の文字 (literal) は null */
