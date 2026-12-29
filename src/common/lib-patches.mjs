@@ -104,6 +104,33 @@ export const DATE_FORMAT = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13631】折れ線・散布図の線は、Excel と同じようにプロットの枠で切る (元は最小・最大の外の値の線が表題や上のグラフに重なる)。
+// 端の値の印と太い線が欠けないように、切る枠は 2 pt 広げ、中心が枠の外の値の印は描かない。
+// 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (誤差範囲は散布図では切らない。株価・レーダーは変えない)
+export const CHART_CLIP = {
+  id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
+  find: '(下の edits の 11 か所)', replace: '(下の edits)',
+  edits: [
+    // 折れ線グラフ: 線と印
+    { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
+    { find: 'E(e,t,T));e.stroke()}});let A=e=>O(c,e);', replace: 'E(e,t,T));e.stroke()}}),e.restore();let A=e=>O(c,e);' },
+    { find: 'let a=O(c,n);if(N){let o=y.get(n);', replace: 'let a=O(c,n);if(N&&!(w(a)<k.y-1||w(a)>k.y+k.h+1)){let o=y.get(n);' },
+    // 複合グラフの線: 元は日付の軸のときだけ切っていた
+    { find: 'g=Er!=null&&!s;g&&(e.save(),e.beginPath(),e.rect(Z,Q,Rr,$),e.clip());', replace: 'g=!0;g&&(e.save(),e.beginPath(),e.rect(Z-2*r,Q-2*r,Rr+4*r,$+4*r),e.clip());' },
+    { find: 'c=jn(p,s,"circle",O);if(c!=="none")', replace: 'c=jn(p,s,"circle",O);if(c!=="none"&&!(o<Q-1||o>Q+$+1))' },
+    // 散布図: 線と印 (バブルは変えない)
+    { find: 'for(let{series:n,seriesIndex:o,fallbackColor:m,cats:h}of S){let g=p==="marker"&&Rn(n)', replace: 'const qd=[s-1,s+l+1,c-1,c+u+1];e.save(),e.beginPath(),e.rect(s-2*d,c-2*d,l+4*d,u+4*d),e.clip();for(let{series:n,seriesIndex:o,fallbackColor:m,cats:h}of S){let g=p==="marker"&&Rn(n)' },
+    { find: '}}}for(let{series:n,seriesIndex:o,fallbackColor:s,cats:c,pointOverrides:l}of S){', replace: '}}}e.restore();for(let{series:n,seriesIndex:o,fallbackColor:s,cats:c,pointOverrides:l}of S){' },
+    { find: 'let h=la(c,p,r);if(h==null)continue;let g=l.get(p),', replace: 'let h=la(c,p,r);if(h==null)continue;if(!f&&(i(h)<qd[0]||i(h)>qd[1]||a(m)<qd[2]||a(m)>qd[3]))continue;let g=l.get(p),' },
+    // 面グラフに重ねた線
+    { find: 'b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(J-2*r,Y-2*r,X+4*r,rt+4*r),e.clip(),b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(' },
+    { find: 'E(e,t,c.smooth===!0);e.stroke()}});let C=e=>c.values[e]??0;', replace: 'E(e,t,c.smooth===!0);e.stroke()}}),e.restore();let C=e=>c.values[e]??0;' },
+    { find: 's=jn(c,o,"circle",w);s!=="none"&&gi(', replace: 's=jn(c,o,"circle",w);s!=="none"&&!(y(a)<Y-1||y(a)>Y+rt+1)&&gi(' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.13281】.ppt の上付き・下付き。変換 (WASM) が落とすので、rust/ppt の repair が文書の後ろに付けた控え
 // ([JSON][長さ u32]"QDPS") を外してから変換に渡し、返るスライドの型 (JSON) の段落を、文字が同じ所で分けて baseline を付ける
 export const PPT_SCRIPT = {
@@ -136,6 +163,7 @@ export const RUNTIME_PATCHES = [
   CELL_OVERFLOW,
   TIME_FORMAT,
   DATE_FORMAT,
+  CHART_CLIP,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -379,6 +407,22 @@ export function applyDateFormat(src, name) {
   for (const e of DATE_FORMAT.edits) {
     const n = src.split(e.find).length - 1;
     if (n !== DATE_FORMAT.expected) throw new Error('日付の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
+}
+
+/**
+ * 【追加 0.13631】グラフの線と印をプロットの枠で切る。対象の部品 (CHART_CLIP.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyChartClip(src, name) {
+  if (name !== CHART_CLIP.part) return src;
+  for (const e of CHART_CLIP.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== CHART_CLIP.expected) throw new Error('グラフの線を枠で切る所が ' + n + ' か所あります (部品 ' + name + ')。');
     src = src.replace(e.find, () => e.replace);
   }
   return src;

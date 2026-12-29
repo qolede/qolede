@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyBuiltinNumFmt, applyCellOverflow, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -135,6 +135,14 @@ describe('実行時の書き換え', () => {
     // 【変更 0.10011】laz-perf (接続部の書き換えがあった) をやめ、rust/laszip (laz-rs) にした。注記は node tools/jxl-licenses.mjs laszip が書く
     expect(fs.readFileSync('src/html/23-webifc-note.html', 'utf8')).toContain(WEBIFC.name + ' ' + WEBIFC.version);
     expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).not.toContain('<script');   // 【変更 0.1481】ezjww は移したコードの使用許諾だけ
+  });
+  test('グラフの線を枠で切る所は、対象の部品に 1 か所ずつあり、直した部品は構文が通る (0.13631)', () => {
+    const src = packParts()[CHART_CLIP.part]!;
+    const out = applyChartClip(src, CHART_CLIP.part);
+    for (const e of CHART_CLIP.edits) expect(out.split(e.replace).length - 1, e.find).toBe(1);
+    expect(spawnSync(process.execPath, ['--check', '--input-type=module'], { input: out, encoding: 'utf8' }).stderr).toBe('');
+    expect(applyChartClip(src, 'other.js')).toBe(src);
+    expect(() => applyChartClip('', CHART_CLIP.part)).toThrow();
   });
   test('台帳の宣言は、対象・期待する数・失敗時の扱いを持つ', () => {
     for (const p of [...RUNTIME_PATCHES, ...BUILD_PATCHES]) {
