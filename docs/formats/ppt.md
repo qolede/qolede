@@ -1,5 +1,7 @@
 # PowerPoint 97-2003 (.ppt): 仕様だけでは表示が合わない所
 
+**まだ分かっていないこと・実装していないこと**は 4 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
+
 記録の形は公開の仕様 [MS-PPT](https://learn.microsoft.com/openspecs/office_file_formats/ms-ppt/)・[MS-ODRAW](https://learn.microsoft.com/openspecs/office_file_formats/ms-odraw/)・[MS-CFB](https://learn.microsoft.com/openspecs/windows_protocols/ms-cfb/)・[MS-OFFCRYPTO](https://learn.microsoft.com/openspecs/office_file_formats/ms-offcrypto/) にあります。ここは仕様を写さず、**読み取り・描画を作るときに仕様だけでは足りない所、実物で分かった癖**を書きます。PowerPoint 95 以前は対象外です。
 
 ## 確かさと出典
@@ -139,7 +141,7 @@ PNG の BLIP で recInstance = 0x6E1 (基本 0x6E0 + 1) は UID が 2 つあり�
 
 ---
 
-## 4. 分からないこと・実装していないもの
+## 4. まだ分からないこと・実装していないこと
 
 1. 比べで残っている違いの原因: 帯のような弧の位置のずれ、行間が広い、PICT のグラフの軸の数字が消える、箇条書きの印が欠ける。
 2. 内蔵の読み取り: 図形の影、ワードアートの曲げ、透過色、グラデーションの向き、矢印の種類。

@@ -1,5 +1,7 @@
 # Windows のメタファイル (.emf・.wmf・.emz・.wmz)
 
+**まだ分かっていないこと・実装していないこと**は 4・6 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
+
 仕様書は Microsoft が公開しています: [[MS-EMF]](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emf/91c257d7-c39d-4a36-9b1f-63e3f73d30ca)・[[MS-WMF]](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2)・[[MS-EMFPLUS]](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emfplus/5f92c789-64f2-46b5-9ed4-15a9bb0946c6)。ここには、実物で確かめたことと Qolédé の扱いだけを書きます (0.12401)。
 
 確かさ: **確か** = 見本か複数の実装で確かめた、**ほぼ確か** = 仕様書と見本 1 つで合う、**推測** = 見本が足りない。

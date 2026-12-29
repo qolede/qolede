@@ -1,5 +1,7 @@
 # MS Project の計画 (.mpp・.mpt)
 
+**まだ分かっていないこと・実装していないこと**は 8 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
+
 Microsoft Project の計画です。仕様書は公開されていません。ここに書くのは、OSS の [MPXJ](https://github.com/joniles/mpxj) (LGPL-2.1 以降) と [mppwriter](https://github.com/kevinmcaleer/pymppwriter) (MIT) の読み方を手がかりにして確かめた並びです。Qolédé の読み取りは `rust/kernels/src/mpp.rs` と `src/office-core/mpp/` です。
 
 XML で保存したもの (MSPDI) は [Microsoft が書式を公開](https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference)しています。
@@ -227,7 +229,7 @@ OLE (CFB) の入れ物で、根にあるフォルダー (ストレージ) の名
 - `LinkLag` は 1/10 分。`LagFormat` が 19・20 の割合の間隔は 0 にする。
 - UID 0 で `OutlineLevel` が 0 の行、`IsNull` が 1 の行は出さない。
 
-## 8. 分からないこと・読んでいないもの
+## 8. まだ分からないこと・実装していないこと
 
 - Project 98 (MPP8) の並び。
 - `FixedMeta`・`Fixed2Meta` の項目の、ここに書いた以外のバイトとビットの意味。`VarMeta` の頭と項目の後ろの 2 バイト。

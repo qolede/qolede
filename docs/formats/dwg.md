@@ -1,5 +1,7 @@
 # DWG (.dwg)
 
+**まだ分かっていないこと・実装していないこと**は 18・19 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
+
 DWG の作り手は仕様書を公開していません。まとまった資料は、ODA が解析で作った「Open Design Specification for .dwg files」5.4.1 (以下 ODA 資料、https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) で、これも非公式のものです。DWG 全体は数百ページになるので、この文書は Qolédé の読み取り (`rust/kernels/src/dwg_*.rs`・`acis.rs`・`proxy_gfx.rs`・`src/cad-engine/dwg-*.ts`) で分かった次のことに絞ります。
 
 1. ODA 資料が**誤っていた・あいまいだった所**を、実物で決めた読み方 (2 章)

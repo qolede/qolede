@@ -1,5 +1,7 @@
 # TIFF (.tif・.tiff) と GeoTIFF
 
+**まだ分かっていないこと・実装していないこと**は 7 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
+
 TIFF は仕様書が公開されている形式です (TIFF Revision 6.0、Technical Note 1・2、BigTIFF、libtiff の「TIFF File Format Specification」と対応表)。この文書は仕様書を写すものではなく、Qolédé の自前のデコーダー (`src/tiff/tiff-decoder.ts`) と PDF に包んで PDFium で描く経路 (`src/tiff/tiff-pdf.ts`) を作るときに分かった、**仕様書だけでは決まらない所・libtiff など実物の扱いに合わせた所・ブラウザーの癖**をまとめたものです (0.6171 時点)。
 
 - TIFF 6.0: https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf
@@ -119,6 +121,7 @@ GeoTIFF は先頭のページのタグだけを読む (ファイル全体は読�
 
 - JPEG XR・T.43 の圧縮は読まない。
 - JBIG2・PNG 圧縮の TIFF は実物が無く、作った見本だけで確かめた。
+- GeoTIFF の扱いは 6 章の範囲だけで、ほかのキーや座標系の変換は実装していない。
 
 ## 8. 確かめ方
 
