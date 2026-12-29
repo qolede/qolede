@@ -45,7 +45,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // wasm
-  ['app/formats/office/ooxml-lib.ts', 'bundled(applyPptScript(f.s, name))'],   // Worker が読む部品 (【変更 0.13281】同梱の本文に台帳の書き換えを当てる)
+  ['app/formats/office/ooxml-lib.ts', 'bundled(applyXlsSmooth(applyPptScript(f.s, name), name))'],   // Worker が読む部品 (【変更 0.13281・0.13701】同梱の本文に台帳の書き換えを当てる)
   ['app/formats/office/ooxml-lib.ts', "bundled('throw new Error(' + JSON.stringify('Qolédé に同梱していない部品です: ' + name) + ');')"],
   ['app/formats/office/ooxml-lib.ts', 'bundled(src)'],
 ];
