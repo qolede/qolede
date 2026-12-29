@@ -1256,7 +1256,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (para) {
           const rg = document.createRange(); rg.setStart(para, 0); rg.setEndBefore(a);
           const rs = [...rg.getClientRects()].filter(r => r.width > 0.5), last = rs[rs.length - 1], ar = a.getBoundingClientRect();
-          if (last && rg.toString().replace(/\u200b/g, '') && Math.abs(last.top - ar.top) < last.height * 0.6) top += parseFloat(getComputedStyle(para).lineHeight) || para.offsetHeight;
+          if (last && rg.toString().replaceAll('\u200b', '') && Math.abs(last.top - ar.top) < last.height * 0.6) top += parseFloat(getComputedStyle(para).lineHeight) || para.offsetHeight;
         }
       }
       const left = leftOf(a, page.el);   // 【追加 0.273】段組なら目印のある段の左端から
