@@ -180,28 +180,48 @@ function bitmaps(data: Part, url: (bmp: Uint8Array<ArrayBuffer>) => string | nul
     return made.get(key) ?? null;
   };
 }
+/* 図形の小片の並びを、1 つずつ <g> に入れて to の後ろに足す。全部を 1 度で読み、読めない小片があれば 1 つずつ読んで、読めたものだけを足す */
+function appendPieces(to: SVGElement, pieces: string[]) {
+  if (!pieces.length) return;
+  const parse = (xml: string) => new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + xml + '</g>', 'image/svg+xml');
+  if (pieces.length > 1) {
+    const d = parse('<g>' + pieces.join('</g><g>') + '</g>'), all = d.documentElement;
+    if (all.localName === 'g' && all.childNodes.length === pieces.length && !d.getElementsByTagName('parsererror').length) {
+      while (all.firstChild) to.appendChild(document.adoptNode(all.firstChild));
+      return;
+    }
+  }
+  for (const s of pieces) {
+    const g = parse(s).documentElement;
+    if (g.localName === 'g') to.appendChild(document.importNode(g, true));
+  }
+}
 /* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
 function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null) {
   const key = 'jhd' + ++serial + '-';
   const open: SVGElement[] = [svg];   // いま足している先 (部品を置く所は入れ子になる)
+  let pieces: string[] = [];   // 続く図形の小片。まとめて 1 度で読む (1 つずつ読むと、図形の多い図面で時間がかかる)
+  const flush = () => { appendPieces(open[open.length - 1]!, pieces); pieces = []; };
   for (const it of items) {
+    if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
+      pieces.push(it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key));
+      continue;
+    }
+    flush();
     const to = open[open.length - 1]!;
-    if (typeof it !== 'string' && 'g' in it) {
+    if ('g' in it) {
       const g = svgEl('g', { transform: it.g });
       to.appendChild(g);
       open.push(g);
-    } else if (typeof it !== 'string' && 'e' in it) {
+    } else if ('e' in it) {
       if (open.length > 1) open.pop();
-    } else if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
-      const s = it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key);
-      const g = new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + s + '</g>', 'image/svg+xml').documentElement;
-      if (g.localName === 'g') to.appendChild(document.importNode(g, true));
     } else if ('t' in it) to.appendChild(textEl(it, fonts));
     else {
       const url = 'b' in it ? bitmap(it.b, it.n) : picture(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
       to.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
     }
   }
+  flush();
 }
 /* 【追加 0.12002】一太郎の文書に貼った花子の図 (base: 埋め込みの格納庫の道) を、中に残っている元データから SVG の図にする。花子の図でなければ null。
  *  図形のある最初の頁を、図形全体の外形で切り出す (一太郎の枠も、図形の外形に合わせてある)。絵は SVG の中に埋め込む (img で見せる SVG は、外の URL を読めないため) */
