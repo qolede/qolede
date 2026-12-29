@@ -24,13 +24,13 @@ Qolédé での扱い: 画像として表示。EMF・WMF は SVG に直して表
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| tif, tiff | TIFF（Tagged Image File Format） | タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。 | TIFF 6.0 仕様、JIS X 9205（派生の TIFF/IT は ISO 12639） | https://ja.wikipedia.org/wiki/Tagged_Image_File_Format https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf https://www.loc.gov/preservation/digital/formats/fdd/fdd000022.shtml https://libtiff.gitlab.io/libtiff/ https://libtiff.gitlab.io/libtiff/specification/bigtiff.html |
+| tif, tiff | TIFF（Tagged Image File Format） | タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。Qolédé では、位置の情報を持つもの（GeoTIFF）を国土地理院の地図に重ねられる。 | TIFF 6.0 仕様、JIS X 9205（派生の TIFF/IT は ISO 12639） | https://ja.wikipedia.org/wiki/Tagged_Image_File_Format https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf https://www.loc.gov/preservation/digital/formats/fdd/fdd000022.shtml https://libtiff.gitlab.io/libtiff/ https://libtiff.gitlab.io/libtiff/specification/bigtiff.html |
 | jpg, jpeg, jpe, jfif, jif, pjpeg, pjp | JPEG | 写真向けの非可逆圧縮の画像形式。ファイルの形は JFIF、デジタルカメラの写真は撮影情報を持つ Exif の形が多い。 | ISO/IEC 10918-1 = ITU-T T.81 = JIS X 4301。ファイル形式は ISO/IEC 10918-5 = ITU-T T.871（JFIF） | https://ja.wikipedia.org/wiki/JPEG https://www.w3.org/Graphics/JPEG/itu-t81.pdf https://www.itu.int/rec/T-REC-T.81 https://www.itu.int/rec/T-REC-T.871 https://github.com/libjpeg-turbo/libjpeg-turbo |
 | webp | WebP | Google が開発した画像形式。非可逆・可逆圧縮と透過・アニメーションに対応し、JPEG/PNG より小さいファイルサイズを狙う。 | RFC 9649（IETF） | https://ja.wikipedia.org/wiki/WebP https://www.rfc-editor.org/rfc/rfc9649 |
 | gif | GIF（Graphics Interchange Format） | 256色までのパレット画像形式。簡易アニメーション（アニメーションGIF）に対応し、Web で長く使われてきた。 | CompuServe GIF89a 仕様 | https://ja.wikipedia.org/wiki/Graphics_Interchange_Format https://www.w3.org/Graphics/GIF/spec-gif89a.txt |
 | png | PNG（Portable Network Graphics） | 可逆圧縮のラスター画像形式。透過（アルファチャンネル）に対応し、Web 画像の標準形式のひとつ。 | ISO/IEC 15948、W3C 勧告（第3版 2025 で APNG・HDR が正式化） | https://ja.wikipedia.org/wiki/Portable_Network_Graphics https://www.w3.org/TR/png-3/ |
 | apng | APNG（Animated PNG） | PNG をアニメーション対応に拡張した形式。PNG の1フレーム目だけ読めるソフトでは静止画として表示される後方互換性を持つ。 | PNG の拡張として策定され、PNG 第3版に取り込まれた | https://ja.wikipedia.org/wiki/APNG https://www.w3.org/TR/png-3/ |
-| svg, svgz | SVG（Scalable Vector Graphics） | XML で図形を記述するベクター画像形式。拡大しても劣化しない。svgz は SVG を gzip 圧縮したもの。 | W3C 勧告 SVG 1.1（SVG 2 は勧告候補）、JIS X 4197 | https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics https://www.w3.org/TR/SVG11/ https://www.w3.org/TR/SVG2/ |
+| svg, svgz | SVG（Scalable Vector Graphics） | XML で図形を記述するベクター画像形式。拡大しても劣化しない。svgz は SVG を gzip 圧縮したもの。レイヤー化工事写真（J-COMSIA）もこの形式で、Qolédé はレイヤーの表示に対応する。 | W3C 勧告 SVG 1.1（SVG 2 は勧告候補）、JIS X 4197 | https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics https://www.w3.org/TR/SVG11/ https://www.w3.org/TR/SVG2/ |
 | emf, emz | EMF（Enhanced Metafile） | Windows の画面・印刷の描画命令（GDI）を並べたベクター画像形式。Office の図やアプリのコピー・貼り付けで使われる。GDI+ の命令を持つ EMF+ もある。emz は EMF を gzip 圧縮したもの。 | Microsoft の公開仕様書 [MS-EMF]・[MS-EMFPLUS] | https://ja.wikipedia.org/wiki/Windows_Metafile https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emf/91c257d7-c39d-4a36-9b1f-63e3f73d30ca https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emfplus/5f92c789-64f2-46b5-9ed4-15a9bb0946c6 |
 | wmf, wmz | WMF（Windows Metafile） | EMF の前の、16 ビットの Windows の描画命令を並べたベクター画像形式。クリップアートなどに広く使われた。wmz は WMF を gzip 圧縮したもの。 | Microsoft の公開仕様書 [MS-WMF] | https://ja.wikipedia.org/wiki/Windows_Metafile https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2 |
 | bmp | BMP（Windows bitmap） | Windows の標準ラスター画像形式。基本的に無圧縮でファイルサイズが大きい。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/Windows_bitmap https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage |
@@ -51,7 +51,7 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| p21 | SXF P21形式（STEP物理ファイル） | 国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。 | ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://www.iso.org/standard/63141.html https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen |
+| p21 | SXF P21形式（STEP物理ファイル） | 国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。Qolédé では、中身が 3D の STEP（AP203・AP214・AP242 など）の .p21 は 3D で開く。 | ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://www.iso.org/standard/63141.html https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen |
 | sfc, sxf | SXF SFC形式（フィーチャコメント形式） | SXF の国内専用の形式。独自に定めたテキストの物理ファイル（フィーチャコメントファイル）で、P21 より小さく扱いやすいが、国際標準ではない。拡張子は SXF Ver.1.0 では .sxf、Ver.2.0（2001 年）から .sfc。 | SXF Ver.3.1 仕様書 附属書 SFC 編（国内専用のテキスト形式）。拡張子の変更は SXF Ver.2.0 の改定 | https://ja.wikipedia.org/wiki/SXF https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen |
 | p2z | SXF P2Z形式 | P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。 | CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z） | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf |
 | sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | https://ja.wikipedia.org/wiki/SXF https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf |
@@ -65,7 +65,7 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 | shp | Shapefile（シェープファイル） | Esri が仕様を公開した GIS のベクター形式。点・線・面の図形（.shp）に、索引（.shx）・属性の表（.dbf）・座標系（.prj）・文字コード（.cpg）の同じ名前のファイルが付く。測量成果の水部・低密度ポリゴンなどで使われる。Qolédé では図形を CAD 図面と同じ画面に描き、同じフォルダの .dbf・.prj・.cpg を読む。図形を押すとその地物の属性を出す。 | Esri Shapefile Technical Description（1998） | https://ja.wikipedia.org/wiki/シェープファイル https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf |
 | sim, sima | SIMA（測量データ共通フォーマット） | 日本測量システム工業会（JSIMA）が定めた、測量の成果を測量機・測量の CAD の間で受け渡す文字の形式。1 行が 1 つの記録（A01 座標、D00〜D99 画地、H01 縦断、I01・I02 横断など）で、文字コードは多くが Shift_JIS。Qolédé では座標の点と点名、画地（面積は座標法）、路線、縦断（高さを拡大）、横断を図にし、点や画地を押すと中身を出す。座標系は書かれていないので、地図に重ねるときは平面直角座標系の系を選ぶ。 | 測量データ共通フォーマット（SIMA）。JSIMA の仕様書 | https://www.jsima.or.jp/sima/index.html |
 | dm | DM（数値地形図データ・拡張 DM） | 公共測量の数値地形図（国土基本図・都市計画図など）のデータファイル。1 レコード 84 バイトの固定長の文字（多くは Shift_JIS）で、図郭（M）・レイヤー（H）・要素（E1 面・E2 線・E3 円・E4 円弧・E5 点・E6 方向・E7 注記・E8 属性）のレコードと座標のレコードが並ぶ。地物は 4 桁の分類コード（取得分類基準）で分ける。Qolédé では図郭と要素を図にし（レイヤーは分類コードごと）、要素を押すと分類コード・要素識別番号・属性数値などを出す。座標系はインデックスの座標系か国土基本図の図郭番号から決め、地図に重ねられる。 | 作業規程の準則 付録 7 公共測量標準図式「数値地形図データファイル仕様」 | https://www.gsi.go.jp/common/000258819.pdf |
-| dcz, bcz, pzd | DynaCAD 図面 | CAD「DynaCAD」の図面ファイル（DynaCAD 7 以降）。bcz は同じ形の控え、pzd は部品 1 つのファイル。営繕工事の電子納品では、オリジナル形式として ORG フォルダに入ることがある。形式は公開されていない。Qolédé では見本を読んで確かめた読み方で、線・折れ線・円・円弧・楕円・楕円弧・傾いた長方形・文字・矢印・点の印・部品の配置を描く（色は図面の中の 256 色の表、レイヤーは図面のレイヤー）。寸法・ハッチング（塗りつぶしと模様の線）も描く。表示の枠での切り取り・複数の用紙は扱わない参考表示。 | 非公開（作者の手元の見本 DynaCAD7・9・12・16・21 で確かめた） | https://dynacad.jp/products/dynacad/ |
+| dcz, bcz, pzd | DynaCAD 図面 | CAD「DynaCAD」の図面ファイル（DynaCAD 7 以降）。bcz は同じ形の控え、pzd は部品 1 つのファイル。営繕工事の電子納品では、オリジナル形式として ORG フォルダに入ることがある。形式は公開されていない。Qolédé では見本を読んで確かめた読み方で、線・折れ線・円・円弧・楕円・楕円弧・傾いた長方形・文字・矢印・点の印・部品の配置を描く（色は図面の中の 256 色の表、レイヤーは図面のレイヤー）。寸法・ハッチング（塗りつぶしと模様の線）も描き、閉じた図形の面を塗り、地は図面の用紙の色にする。表示の枠での切り取り・複数の用紙は扱わない参考表示。 | 非公開（作者の手元の見本 DynaCAD7・9・12・16・21 で確かめた） | https://dynacad.jp/products/dynacad/ |
 
 ## office（オフィス文書）
 
@@ -136,7 +136,7 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| txt, text, log | プレーンテキスト | 装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。 | 形式としての規格なし（文字コードは UTF-8、Shift_JIS 等） | https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88 |
+| txt, text, log | プレーンテキスト | 装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。Qolédé では、青空文庫の書式のテキストは縦書きの本の形で出す（文字のままにも替えられる）。 | 形式としての規格なし（文字コードは UTF-8、Shift_JIS 等） | https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88 |
 | csv | CSV（Comma-Separated Values） | 表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。 | RFC 4180 | https://ja.wikipedia.org/wiki/Comma-Separated_Values https://www.rfc-editor.org/rfc/rfc4180 |
 | tsv, tab | TSV（Tab-Separated Values） | CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。 | CSV（RFC 4180）のタブ区切り版（慣行形式） | https://ja.wikipedia.org/wiki/Comma-Separated_Values https://www.rfc-editor.org/rfc/rfc4180 |
 | md, markdown | Markdown | プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。 | CommonMark 仕様が事実上の標準 | https://ja.wikipedia.org/wiki/Markdown https://spec.commonmark.org/ https://github.com/markdown-it/markdown-it |
@@ -156,7 +156,7 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | https://ja.wikipedia.org/wiki/JSON-LD https://www.w3.org/TR/json-ld11/ |
 | topojson | TopoJSON | GeoJSON の拡張。隣接する図形の共有境界を「弧（arc）」として1回だけ記録し、ファイルサイズを大幅に減らす。 | GeoJSON の拡張（TopoJSON の公開仕様） | https://raw.githubusercontent.com/topojson/topojson-specification/master/README.md |
 | ndjson, jsonl | NDJSON / JSON Lines | 1行に1つの JSON を書く形式。ログや大量データの逐次処理に向く。ndjson と jsonl はほぼ同義。 | 1行1 JSON の慣行（ndjson.org の仕様文書） | https://github.com/ndjson/ndjson-spec |
-| xml | XML（Extensible Markup Language） | タグで構造を記述する汎用マークアップ言語。電子納品の管理ファイル（INDEX_C.XML 等）の基礎形式でもある。 | W3C XML 1.0 | https://ja.wikipedia.org/wiki/XML https://www.w3.org/TR/xml/ |
+| xml | XML（Extensible Markup Language） | タグで構造を記述する汎用マークアップ言語。電子納品の管理ファイル（INDEX_C.XML 等）の基礎形式でもある。Qolédé では、電子納品の管理ファイルの内容をファイルの属性やツリーの分類に使う。LandXML は平面・縦断・横断の図と 3D、ボーリング交換用データ（BED）は柱状図、土質試験結果のデータは表でも見られる。 | W3C XML 1.0 | https://ja.wikipedia.org/wiki/XML https://www.w3.org/TR/xml/ |
 | xsl, xslt | XSLT | XML 文書を別の XML や HTML・テキストに変換するルールを書く言語。xsl はそのスタイルシートの拡張子。 | W3C XSLT（XSL の一部） | https://ja.wikipedia.org/wiki/XSL_Transformations https://www.w3.org/TR/xslt-30/ |
 | xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | https://ja.wikipedia.org/wiki/XML_Schema https://www.w3.org/TR/xmlschema11-1/ |
 | kml | KML（Keyhole Markup Language） | Google Earth 系の地理情報 XML 形式。地点・線・面や説明を記述し、地図上に表示する。 | OGC KML 2.2 / 2.3 | https://ja.wikipedia.org/wiki/Keyhole_Markup_Language https://www.ogc.org/standards/kml/ |
@@ -186,10 +186,10 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 | ogv | Ogg Video（Theora） | Xiph.Org の Ogg コンテナに Theora 映像を格納した形式。オープンでライセンスフリーな動画形式として策定された。 | Xiph.Org の Ogg コンテナ＋Theora 符号化 | https://ja.wikipedia.org/wiki/Theora https://www.theora.org/doc/Theora.pdf https://www.rfc-editor.org/rfc/rfc3533 |
 | mkv | Matroska Video | 映像・音声・字幕・チャプターを自由に格納できるオープンコンテナ形式。ほぼ全ての符号化を内包できる。 | Matroska（RFC 9559） | https://ja.wikipedia.org/wiki/Matroska https://www.rfc-editor.org/rfc/rfc9559 |
 | 3gp | 3GP | 第3世代携帯電話向けに策定された小型コンテナ形式。MP4 を簡略化し、低帯域・低性能端末向けに設計された。 | 3GPP TS 26.244 | https://en.wikipedia.org/wiki/3GP https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=1441 |
-| avi | AVI（Audio Video Interleave） | Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。 | Microsoft RIFF ベースの公開仕様 | https://ja.wikipedia.org/wiki/AVI https://learn.microsoft.com/en-us/windows/win32/directshow/avi-riff-file-reference |
+| avi | AVI（Audio Video Interleave） | Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。Qolédé では、中が Motion JPEG のもの（古いデジタルカメラの動画）は MP4 に作り直して再生する。DivX・Xvid などは再生できない。 | Microsoft RIFF ベースの公開仕様 | https://ja.wikipedia.org/wiki/AVI https://learn.microsoft.com/en-us/windows/win32/directshow/avi-riff-file-reference |
 | wmv, asf | ASF / WMV | Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。 | Microsoft Advanced Systems Format 仕様 | https://ja.wikipedia.org/wiki/Advanced_Systems_Format https://learn.microsoft.com/en-us/windows/win32/wmformat/overview-of-the-asf-format |
 | mpg, mpeg, vob, m2v | MPEG-1 / MPEG-2 プログラムストリーム | DVD などで使われた MPEG のファイル形 (vob は DVD ビデオの中のもの、m2v は映像だけのもの)。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。Qolédé では 1 コマずつ復号して MP4 に作り直してから再生する。 | MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262） | https://en.wikipedia.org/wiki/MPEG_program_stream https://www.iso.org/standard/19180.html https://www.itu.int/rec/T-REC-H.222.0 https://www.itu.int/rec/T-REC-H.262 https://github.com/phoboslab/pl_mpeg https://libmpeg2.sourceforge.io/ |
-| mts, m2ts | MPEG-2 TS（AVCHD / BDAV） | ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。 | MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの | https://en.wikipedia.org/wiki/MPEG_transport_stream https://www.itu.int/rec/T-REC-H.222.0 https://ffmpeg.org/ |
+| mts, m2ts | MPEG-2 TS（AVCHD / BDAV） | ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。Qolédé では、MP4 に詰め替えて再生する（映像が MPEG-2 のものは復号して作り直す）。 | MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの | https://en.wikipedia.org/wiki/MPEG_transport_stream https://www.itu.int/rec/T-REC-H.222.0 https://ffmpeg.org/ |
 
 ## audio（音声）
 
@@ -223,4 +223,4 @@ Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・
 
 ---
 
-出典: 各形式の説明・規格は上記参考URL先および公開仕様に基づく。作成: 2026-11-14。2026-11-21 (0.922) に点検して直した。
+出典: 各形式の説明・規格は上記参考URL先および公開仕様に基づく。作成: 2026-11-14。2026-11-21 (0.922)、2026-12-29 (0.13261) に点検して直した。
