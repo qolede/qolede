@@ -405,6 +405,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     if (c.horizontal) text(px0 - 4, cpos(i) + 3.5, name, 10, 'end');
     else if (n <= 40 || i % Math.ceil(n / 40) === 0) text(cpos(i), py1 + 13, name, 10);
   });
+  const inside = (p: number) => c.horizontal ? Math.max(px0, Math.min(px0 + W, p)) : Math.max(py1 - H, Math.min(py1, p));   // 【追加 0.13331】棒と面は枠の中に切り詰める
   const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
   const base = vy(Math.max(ys.lo, Math.min(ys.hi, 0)));
   const labelParts: string[] = [];   // データラベルは最後に (図の上に) 重ねる
@@ -431,7 +432,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
         if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
         let a0 = 0;
         if (stk(s) && !s.axis2) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
-        const p0 = vv(a0), p1 = vv(a0 + v);
+        const p0 = inside(vv(a0)), p1 = inside(vv(a0 + v));
         const off = c.stacked && !s.axis2 ? -bw / 2 : c.horizontal ? slot * 0.35 - (bi + 1) * bw : -slot * 0.35 + bi * bw;
         if (s.labels) {
           const t = labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name);
@@ -471,7 +472,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     if (!pts.length) return;
     const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
     if (k === 'area') {
-      const back = stk(s) ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
+      const back = stk(s) ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [inside(vy(b)), p[1]] : [p[0], inside(vy(b))]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
       parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
     } else {
       const showLine = s.line ?? c.lines;
