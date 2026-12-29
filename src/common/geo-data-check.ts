@@ -172,3 +172,14 @@ export function geoFindings(list: GeoFile[]): SpecFinding[] {
   for (const f of list) if (nameOf(f.path).toUpperCase() === 'BORING.XML') checkFolder(bag, f, files);
   return bag.list();
 }
+
+/* GRNDTST.XML のボーリング交換用データは、隣の DATA フォルダにある (第 6 編)。管理ファイルの下だけを探す確かめが
+ * 「下にありません」とした指摘のうち、DATA にあるものを外す */
+export function withoutFoundBeds(findings: SpecFinding[], files: string[]): SpecFinding[] {
+  const have = new Set(files.map(f => f.toUpperCase()));
+  return findings.filter(f => {
+    if (!/(^|\/)TEST\/GRNDTST\.XML$/i.test(f.path)) return true;
+    const m = /^<ボーリング交換用データファイル名> に書かれたファイル (BED\d{4}\.XML) が/i.exec(f.msg);
+    return !m || !have.has((dirOf(dirOf(f.path).slice(0, -1)) + 'DATA/' + m[1]).toUpperCase());
+  });
+}

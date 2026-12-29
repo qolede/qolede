@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.17573】地質データの項目の確かめ (common/geo-data-check)
 import { describe, expect, test } from 'vitest';
-import { geoFindings, type GeoFile } from '../../src/common/geo-data-check';
+import { geoFindings, withoutFoundBeds, type GeoFile } from '../../src/common/geo-data-check';
 
 const el = (n: string, v: string | number) => '<' + n + '>' + v + '</' + n + '>';
 const dms = (axis: string, d: number, m: number, s: string) => el(axis + '_度', d) + el(axis + '_分', m) + el(axis + '_秒', s);
@@ -59,5 +59,11 @@ describe('地質データの項目の確かめ', () => {
   test('空の項目と、交換用データが無いときは比べない', () => {
     expect(geoFindings(files(boringInfo({ name: '', elev: '', total: '' }, '')))).toEqual([]);
     expect(geoFindings([{ path: 'X/BORING/PIC/COREPIC.XML', text: xml(el('COREPICTURE', photo('C0001001.JPG', 'B-1', 1, '0', '1'))) }])).toEqual([]);
+  });
+  test('GRNDTST.XML の交換用データは DATA にあれば「ありません」と言わない', () => {
+    const f = (path: string, bed: string) => ({ path, level: 'error' as const, msg: '<ボーリング交換用データファイル名> に書かれたファイル ' + bed + ' が、このフォルダの下にありません' });
+    const r = withoutFoundBeds([f('X/BORING/TEST/GRNDTST.XML', 'BED0001.XML'), f('X/BORING/TEST/GRNDTST.XML', 'BED0002.XML'), f('X/BORING/BORING.XML', 'BED0001.XML')],
+      ['X/BORING/DATA/BED0001.XML']);
+    expect(r.map(x => x.path + ' ' + /BED\d+/.exec(x.msg)![0])).toEqual(['X/BORING/TEST/GRNDTST.XML BED0002', 'X/BORING/BORING.XML BED0001']);
   });
 });
