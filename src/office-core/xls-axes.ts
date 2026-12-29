@@ -6,7 +6,8 @@ import { readCfb } from './cfb';
 export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: boolean;
   catRev?: boolean;    // 【追加 0.13741】項目軸 (棒・折れ線・面の横の軸) を反転する
   xMaxCross?: boolean; // 【追加 0.13741】反転した横の軸の最大の位置で、値の軸が交わる
-  yMaxCross?: boolean; // 【追加 0.13741】反転した値の軸の最大の位置で、横の軸が交わる
+  yMaxCross?: boolean; // 【追加 0.13741】反転した値の軸の最大の位置で、横の軸が交わる (【変更 0.13761】反転の無い時も読む)
+  yCrossAt?: number;   // 【追加 0.13761】横の軸が値の軸と交わる値の指定
   sec?: number[];      // 【追加 0.13751】第 2 軸の系列の番号 (記録の順)。読みは第 2 軸を返さない
   y2?: { min?: number; max?: number; major?: number; rev?: boolean };   // 【追加 0.13751】第 2 の値の軸の指定
 }
@@ -73,15 +74,19 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
           if (!(flags & 2) && Number.isFinite(val(1))) a.max = val(1);
           if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) a.major = val(2);
           if (flags & 0x40) a.rev = true;   // 【追加 0.13721】軸を反転する
-          if (flags & 0x40 && flags & 0x80) a.xMaxCross = true;
+          if (flags & 0x80) a.xMaxCross = true;
           if (Object.keys(a).length) charts[charts.length - 1] = a;
         }
         else if (id === VALUE_RANGE && n >= 42 && primary && axis === 1) {
           const flags = dv.getUint16(d + 40, true);
-          if (flags & 0x40 && flags & 0x80) charts[charts.length - 1] = { ...charts[charts.length - 1], yMaxCross: true };
+          if (flags & 0x80) charts[charts.length - 1] = { ...charts[charts.length - 1], yMaxCross: true };
+          else if (!(flags & 0x10)) {   // 【追加 0.13761】交わる値の指定 (numCross)
+            const v = dv.getFloat64(d + 32, true), at = flags & 0x20 ? 10 ** v : v;
+            if (Number.isFinite(at) && at !== 0) charts[charts.length - 1] = { ...charts[charts.length - 1], yCrossAt: at };
+          }
         } else if (id === CAT_SER_RANGE && n >= 8 && primary && axis === 0) {
           const flags = dv.getUint16(d + 6, true);
-          if (flags & 4) charts[charts.length - 1] = { ...charts[charts.length - 1], catRev: true, ...(flags & 2 ? { xMaxCross: true } : {}) };
+          if (flags & 6) charts[charts.length - 1] = { ...charts[charts.length - 1], ...(flags & 4 ? { catRev: true } : {}), ...(flags & 2 ? { xMaxCross: true } : {}) };
         }
       }
       p = d + n;
