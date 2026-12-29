@@ -59,6 +59,12 @@ describe('.xls の散布図の横軸', () => {
     expect(undocked(1696, 3595, 0x02)).toEqual({ Sheet: [{ legend: 'b' }] });
     expect(undocked(3651, 2001, 0x12)).toEqual({ Sheet: [null] });
   });
+  test('【追加 0.13781】値の札の位置を読む', () => {
+    const text = (dlp: number) => rec(0x1025, [...new Array<number>(28).fill(0), ...u16(dlp), 0, 0]);
+    const link = (k: number) => rec(0x1027, [...u16(4), ...u16(k), ...u16(0xFFFF)]);
+    const s = book([...bof(0x10), ...bof(0x20), ...text(2), ...link(0), ...text(0), ...link(1), ...rec(0x000A), ...rec(0x000A)]);
+    expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ labelPos: [[0, 'inEnd']] }] });
+  });
   test('暗号化されたものは読まない', () => {
     const s = new Uint8Array([...bof(5), ...rec(0x002F, [0, 0])]);
     expect(xlsAxesFromStream(s)).toEqual({});
