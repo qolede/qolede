@@ -296,7 +296,7 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
-/* 【追加 0.13391】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
+/* 【追加 0.13501】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
    返すのは「シートの番号:物の番号」から k への対応 (シートの番号は WorkSheetN を番号の順に並べて 0 から) */
 function jsdEmbeds(cfb: Cfb): Map<string, number> {
   const b = cfb.at?.('EmbedItems', 'EmbeddingInfo'), map = new Map<string, number>();
@@ -312,7 +312,7 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   }
   return map;
 }
-/* 【追加 0.13391】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
+/* 【追加 0.13501】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
    同じ印が何度もある時は、始めの欄を全体に使う */
 function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
   const u16 = (p: number) => b[p]! | b[p + 1]! << 8;

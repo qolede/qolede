@@ -938,7 +938,7 @@ export class SheetView {
       if (d.text !== undefined) {   // 【追加 0.13361】文字の枠
         const e = htmlEl('div', 'oc-shape ocs-text', d.text);
         e.style.cssText = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px';
-        if (d.box) {   // 【追加 0.13391】塗りは指定があるときだけ。字の色・大きさ・書体も指定に合わせる
+        if (d.box) {   // 【追加 0.13501】塗りは指定があるときだけ。字の色・大きさ・書体も指定に合わせる
           const t = d.box;
           e.classList.add('ocs-tbox');
           Object.assign(e.style, { background: t.fill || '', color: t.color || '#000000', fontSize: t.sz ? t.sz + 'pt' : '', fontWeight: t.b ? 'bold' : '', fontStyle: t.i ? 'italic' : '', fontFamily: t.font ? JSON.stringify(t.font) + ', sans-serif' : '' });

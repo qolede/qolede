@@ -539,14 +539,14 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
             let focus = c.pi(ps, 0x18C).unwrap_or(0);
             let mut stops: Vec<(f64, u32)> = array_vals(c, ps, 0x197).as_chunks::<2>().0.iter().map(|p| (p[1] as f64 / 65536.0, c.color(p[0] as u32, col, 0))).collect();
             if stops.len() < 2 {
-                // 【追加 0.13391】角度が負なら、前の色と後ろの色を入れ替える (線の形のグラデーション)
+                // 【追加 0.13501】角度が負なら、前の色と後ろの色を入れ替える (線の形のグラデーション)
                 let (col, back) = if (ft == 4 || ft == 7) && ang < 0.0 { (back, col) } else { (col, back) };
                 stops = match focus { 100 => vec![(0.0, back), (1.0, col)], 50 => vec![(0.0, col), (0.5, back), (1.0, col)], -50 => vec![(0.0, back), (0.5, col), (1.0, back)], _ => vec![(0.0, col), (1.0, back)] };
                 if focus == 100 || focus == -100 { stops = vec![(0.0, back), (1.0, col)]; }
                 if focus == 0 { stops = vec![(0.0, col), (1.0, back)]; }
             }
             if ft == 4 || ft == 7 {
-                // 【変更 0.13391】前の色の側は画面の (−sin θ, −cos θ) の向き (θ = 0 は上、90 度は左)
+                // 【変更 0.13501】前の色の側は画面の (−sin θ, −cos θ) の向き (θ = 0 は上、90 度は左)
                 let t = ang.to_radians();
                 let (dx, dy) = (t.sin() * 0.5, t.cos() * 0.5);
                 let _ = write!(c.o, "<defs><linearGradient id=\"qf{}\" x1=\"{:.4}\" y1=\"{:.4}\" x2=\"{:.4}\" y2=\"{:.4}\">", id, 0.5 + dx, 0.5 + dy, 0.5 - dx, 0.5 - dy);
