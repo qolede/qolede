@@ -84,6 +84,12 @@ pub(crate) fn utf8_prefix(b: &[u8]) -> i64 {
     b.len() as i64
 }
 
+/// 全体が UTF-8 として正しく、かな・漢字・全角の字が 1 つ以上ある文字列なら、その字 (Shift-JIS の半角カナが偶然 UTF-8 の形になったものは外れる)
+fn mixed_utf8(b: &[u8]) -> Option<&str> {
+    if b.iter().all(|&x| x < 0x80) { return None; }
+    let s = std::str::from_utf8(b).ok()?;
+    s.chars().any(|c| matches!(c as u32, 0x3000..=0x30FF | 0x4E00..=0x9FFF | 0xFF00..=0xFF9F)).then_some(s)
+}
 /// 字を UTF-16 の単位にして trimNul (終わりの NUL を除く)
 fn trim_nul(mut u: Vec<u16>) -> Vec<u16> { while u.last() == Some(&0) { u.pop(); } u }
 /// TextDecoder('utf-8') (壊れた所は U+FFFD、頭の BOM は除く)
@@ -112,6 +118,7 @@ struct Rd<'a> {
     utf8: bool,          // ANSI の文字列を UTF-8 で読む (2 回目の読み)
     ev: Ev,              // CP932 で読む間に集める、UTF-8 らしさの証拠
     flag: u32,           // 直前に読んだ図形の属性のフラグ (lastFlag)
+    reread: bool,        // 直前の cstring を、混じった UTF-8 として読み直した
 }
 impl<'a> Rd<'a> {
     fn len(&self) -> i64 { self.b.len() as i64 }   // バイト列の長さ
@@ -135,6 +142,7 @@ impl<'a> Rd<'a> {
     fn count(&mut self) -> R<u32> { let w = self.u16()?; if w == 0xFFFF { Ok(self.i32()? as u32) } else { Ok(w) } }
     /// readCString。長さは MFC の AfxReadStringLength の規則。system は Jw_cad が自分の表から写す文字列 (書体名など。証拠にしない)
     fn cstring(&mut self, system: bool) -> R<Vec<u16>> {
+        self.reread = false;
         let mut unicode = false;
         let mut len = self.u8()? as u64;
         if len == 0xFF {
@@ -164,6 +172,11 @@ impl<'a> Rd<'a> {
                 for &c in &b[..n as usize] { if (0xC2..=0xF4).contains(&c) { self.ev.seq += 1; } }
             }
             if text.chars().any(|c| matches!(c as u32, 0x80..=0x9F | 0xE000..=0xF8FF | 0xFFFD)) { self.ev.anomalies += 1; }
+        }
+        // 【追加 0.13681】図面全体は Shift-JIS でも、混じった UTF-8 の文字列は UTF-8 で読む (Jw_cad では化けて出る。作者の決定)。上の手掛かりの数えは変えない
+        if !system && self.b.starts_with(b"JwwData.") && let Some(s) = mixed_utf8(b) {
+            self.reread = true;
+            return Ok(trim_nul(s.encode_utf16().collect()));
         }
         // 【追加 0.13271】返す字は Jw_cad の数え方 (textdec.rs の jw_sjis)。上の UTF-8 の見分けは前のとおりの字で数える
         Ok(trim_nul(crate::textdec::jw_sjis(b).encode_utf16().collect()))
@@ -229,7 +242,7 @@ struct Hdr {
 
 fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) -> Hdr {   // 見出しを読む (壊れていれば警告を warns に足す)
     let mut info = Hdr { end: -1, ..Default::default() };
-    let mut r = Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 };
+    let mut r = Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false };
     if let Err(e) = header_body(&mut r, &mut info) { warn(warns, "JwwReader.readHeader", &e, false); }
     info
 }
@@ -563,6 +576,8 @@ impl<'a> Doc<'a> {
         for i in 5..9 { nums[i] = self.r.f64()?; }
         let mut font = self.r.cstring(true)?;
         let text = self.r.cstring(false)?;
+        // 【追加 0.13681】読み直した文字は、記録の終点 (化けた字の長さに合っている) まで広げず、字の自然な長さで描く
+        let reread = self.r.reread;
         let [sx, sy, ex, ey, kind, size_x, size_y, spacing, rot] = nums;
         // 縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱い、書体名からは外す)
         let vert = flag & 0x20 != 0 || font.first() == Some(&0x40);
@@ -578,7 +593,7 @@ impl<'a> Doc<'a> {
         let st = ((kind as i32 as u32) / 10000) as f64;
         let style = if (1.0..=3.0).contains(&st) { st } else { 0.0 };
         // 均等割付 (末尾を「・」で埋めた文字。縦字では使わない)。始点と終点が同じなら使わない
-        let fit = if vert { None } else { even_spread(&text) };
+        let fit = if vert || reread { None } else { even_spread(&text) };
         let fit = if fit.is_some() && (ex != sx || ey != sy) { fit } else { None };
         let wf = if ax > 0.0 && ax / h > 0.1 && ax / h < 10.0 { ax / h } else { 1.0 };
         // jw_cad が y=-1000 に置く設定の文字 (「Printer_Orientation = 0」など) は図形の一覧から除く (描かない・範囲に入れない)
@@ -610,7 +625,7 @@ impl<'a> Doc<'a> {
                 &|p| screen.get(p as usize).cloned(), &mut push);
         }
         if by_flag { sets.push(SET_UPRIGHT); n += 1; }
-        if fit.is_none() && dist > 0.0 { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
+        if fit.is_none() && dist > 0.0 && !reread { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
         // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
         let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::jww_image::has_embed(&text) { 2.0 } else { 0.0 };
         self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
@@ -884,7 +899,7 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
 fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {   // バイト列 b から空の Doc を作る
-    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false }
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false }
 }
 fn err_of(e: E) -> (&'static str, String) {   // エラーを (JS の種類名, メッセージ) にする
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
