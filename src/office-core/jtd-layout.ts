@@ -862,8 +862,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
       dest.appendChild(node);
     }
+    // 【変更 0.13651】下線のための箱 (.jtd-ultail) は流れの外なので、ほかに字が無い行は行の高さと基準線が無くなる。空の行と同じ幅の無い字を先に置く
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
-    else if (ps) { trimMarks(el); if (el.querySelector('.jtd-w')) westGaps(el); }
+    else if (el.querySelector('.jtd-ultail') && [...el.querySelectorAll('.jtd-ultail')].reduce((n, z) => n - z.textContent!.length, el.textContent.length) === 0) el.prepend('\u200b');
+    if (el.textContent !== '\u200b' && ps) { trimMarks(el); if (el.querySelector('.jtd-w')) westGaps(el); }
     return el;
   };
   // 【追加 0.1025】脚注 1 つの段落 (頭に番号)
