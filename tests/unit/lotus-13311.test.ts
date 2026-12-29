@@ -23,6 +23,14 @@ describe('.wk4 のグラフ', () => {
     expect(c.series.map(s => [s.name, s.values, s.axis2])).toEqual([['x', [10, 20], false], ['系列 2', [3, null], true]]);
     expect([c.yMin, c.yMax, c.y2Min]).toEqual([0, 100, undefined]);
   });
+  test('軸の見出しは項目 9〜11 に単位 (6〜8) を付け、凡例はセル (0x46〜) からも読む (0.13601)', async () => {
+    const { wb } = book(str(0, 0, 'a'), num(0, 1, 10), num(0, 2, 3), str(1, 0, 'sales'), str(1, 1, 'profit'),
+      def(1, 7), text(1, 9, 'month'), text(1, 10, 'amount'), text(1, 7, '(x1000)'), text(1, 8, '(%)'),
+      range(1, 0x39, 0, 1, 0, 1), range(1, 0x3A, 0, 2, 0, 2), range(1, 0x46, 1, 0, 1, 0), range(1, 0x47, 1, 1, 1, 1));
+    const c = (await wb.sheets[1]!.chart!())!;
+    expect([c.xTitle, c.yTitle, c.y2Title]).toEqual(['month', 'amount (x1000)', '(%)']);
+    expect(c.series.map(s => s.name)).toEqual(['sales', 'profit']);
+  });
   test('値の範囲が無いグラフは出さない', () => {
     expect(book(num(0, 0, 1), def(1, 0)).wb.sheets.length).toBe(1);
   });

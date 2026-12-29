@@ -161,7 +161,7 @@ type Span = (usize, usize, u8, u8, Option<usize>);
 
 /// 【追加 0.13311】.wk4 のグラフ。定義 (0x11)・文字 (0x12)・データの範囲 (0x0A の名前 [0x19][番号]G[末尾]) の記録を集める
 #[derive(Default)]
-struct Charts { fixed: HashMap<u8, [[f64; 2]; 2]>, defs: Vec<(u8, (usize, usize), u8, [u8; 6])>, texts: HashMap<(u8, u8), (usize, usize)>, ranges: HashMap<(u8, u8), [(usize, usize, usize); 2]> }   // 定義: (番号, 名前, 種類, 系列の縦軸)。範囲: (行, シート, 列) の始点と終点
+struct Charts { fixed: HashMap<u8, [[f64; 2]; 2]>, defs: Vec<(u8, (usize, usize), u8, [u8; 6], [u8; 6])>, texts: HashMap<(u8, u8), (usize, usize)>, ranges: HashMap<(u8, u8), [(usize, usize, usize); 2]> }   // 定義: (番号, 名前, 種類, 系列の縦軸, 系列の描き方 (0.13601))。範囲: (行, シート, 列) の始点と終点
 const CHARTS: usize = 256;       // グラフの数の上限
 const POINTS: usize = 4000;      // 系列 1 つの値の数の上限
 impl Charts {
@@ -170,7 +170,8 @@ impl Charts {
         match id {
             0x11 if len >= 66 && self.defs.len() < CHARTS => {
                 let name = b[p + 1..p + 17].iter().position(|&c| c == 0).unwrap_or(16);
-                self.defs.push((at(0), (p + 1, name), at(44), [at(60), at(61), at(62), at(63), at(64), at(65)]));
+                let draw = if len >= 72 { [at(66), at(67), at(68), at(69), at(70), at(71)] } else { [0; 6] };
+                self.defs.push((at(0), (p + 1, name), at(44), [at(60), at(61), at(62), at(63), at(64), at(65)], draw));
                 if len >= 178 {   // 【追加 0.13321】縦軸・第 2 軸の目盛りの手指定 (45〜47 が 0xFF。最小は 118〜、最大は 148〜 の 80 ビット実数)
                     let f = |i: usize, o: usize| if at(45 + i) == 0xFF { f80_at(b, p + o + i * 10).filter(|v| v.is_finite()).unwrap_or(f64::NAN) } else { f64::NAN };
                     self.fixed.insert(at(0), [[f(1, 118), f(1, 148)], [f(2, 118), f(2, 148)]]);
@@ -182,6 +183,8 @@ impl Charts {
             }
             0x0A if len >= 26 && u16_at(b, p) == 0 && at(2) == 0x19 && at(4) == b'G' && self.ranges.len() < CHARTS * 16 => {
                 let end = |o: usize| (u16_at(b, p + o), at(o + 2) as usize, at(o + 3) as usize);
+                // 【追加 0.13601】凡例のセル (末尾 0x46〜0x4B) は 1 字で終わる名前だけ (0x47 で始まる 2 字の名前は系列 7 以降で、別のもの)
+                if (0x46..=0x4B).contains(&at(5)) && at(6) != 0 { return; }
                 self.ranges.insert((at(3), at(5)), [end(18), end(22)]);
             }
             _ => {}
@@ -634,21 +637,27 @@ fn charts_json(b: &[u8], bk: &Book, ja: bool, j: &mut Json) {
     let label = |v: Option<Val>| match v { Some(Val::Text(a, l)) => word(a, l), Some(Val::Num(n)) => format!("{n}"), _ => String::new() };
     let ch = &bk.charts;
     let mut room = RULED;
-    for &(no, name, kind, axis) in &ch.defs {
+    for &(no, name, kind, axis, draw) in &ch.defs {
         let series: Vec<(usize, Vec<(usize, usize, usize)>)> = (0..6).map(|i| (i, ch.cells(no, 0x39 + i as u8))).filter(|s| !s.1.is_empty()).collect();
         let cats = ch.cells(no, 0x3F);
         let size = cats.len() + series.iter().map(|s| s.1.len()).sum::<usize>();
         if series.is_empty() || size > room { continue; }
         room -= size;
         let title = |item: u8, suffix: u8| ch.texts.get(&(no, item)).map_or_else(|| ch.cells(no, suffix).first().map_or_else(String::new, |&k| label(find(k))), |&(a, l)| word(a, l));
+        // 【変更 0.13601】軸の見出しは項目 9〜11 (無ければセル)。項目 6〜8 は単位の添え書きで、後ろに付ける (0.13591 までは 6〜8 を見出しにした)
+        let axis_title = |item: u8, unit: u8, suffix: u8| {
+            let (a, u) = (title(item, suffix), ch.texts.get(&(no, unit)).map_or_else(String::new, |&(a, l)| word(a, l)));
+            if a.is_empty() { u } else if u.is_empty() { a } else { format!("{a} {u}") }
+        };
         j.sep().raw("{").k("name").str(&word(name.0, name.1)).k("type").num(kind as f64).k("title").str(&title(12, 0x52)).k("subtitle").str(&title(13, 0x53))
-            .k("x").str(&title(6, 0x4F)).k("y").str(&title(7, 0x50)).k("y2").str(&title(8, 0x51));
+            .k("x").str(&axis_title(9, 6, 0x4F)).k("y").str(&axis_title(10, 7, 0x50)).k("y2").str(&axis_title(11, 8, 0x51));
         for (key, v) in ["yMin", "yMax", "y2Min", "y2Max"].iter().zip(ch.fixed.get(&no).map_or([f64::NAN; 4], |f| [f[0][0], f[0][1], f[1][0], f[1][1]])) { if v.is_finite() { j.k(key).num(v); } }
         j.k("categories").raw("[");
         for &k in &cats { j.sep().str(&label(find(k))); }
         j.raw("]").k("series").raw("[");
         for (i, cells) in series {
-            j.sep().raw("{").k("name").str(&ch.texts.get(&(no, i as u8)).map_or_else(String::new, |&(a, l)| word(a, l))).k("axis2").raw(if axis[i] == 2 { "true" } else { "false" }).k("values").raw("[");
+            // 【変更 0.13601】凡例の文字 (0x12) が無ければ、凡例のセル (0x0A の末尾 0x46〜0x4B)
+            j.sep().raw("{").k("name").str(&title(i as u8, 0x46 + i as u8)).k("draw").num(draw[i] as f64).k("axis2").raw(if axis[i] == 2 { "true" } else { "false" }).k("values").raw("[");
             for k in cells { j.sep(); match find(k) { Some(Val::Num(n)) => { j.num(n); } _ => { j.raw("null"); } } }
             j.raw("]}");
         }

@@ -31,7 +31,7 @@ interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
 }
 interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
   name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
-  series: { name: string; axis2: boolean; values: (number | null)[] }[];
+  series: { name: string; axis2: boolean; draw: number; values: (number | null)[] }[];
   yMin?: number; yMax?: number; y2Min?: number; y2Max?: number;   // 目盛りの手指定
 }
 
@@ -203,7 +203,8 @@ function lotusChart(c: RawLotusChart): OdfChart {
     title: c.title, subtitle: c.subtitle, xTitle: c.x, yTitle: c.y, y2Title: c.y2,
     yMin: c.yMin, yMax: c.yMax, y2Min: c.y2Min, y2Max: c.y2Max,
     legend: kind === 'circle' || c.series.some(s => s.name) || c.series.length > 1 ? 'end' : null,
-    categories, series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, kind: null, axis2: s.axis2 })), w: 0, h: 0
+    categories, w: 0, h: 0,
+    series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, kind: null, axis2: s.axis2 }))
   };
 }
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
