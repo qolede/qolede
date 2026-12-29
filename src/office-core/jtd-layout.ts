@@ -737,6 +737,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【追加 0.13211】表の欄の右寄せ・中央寄せは、末尾の半角の空白も幅に数える (一太郎の PDF では、空白のぶん字が左に出る。半角の空白は幅を決めた箱 .jtd-sp になる)
     const keepTail = !wrapLines.has(p) && ((p.align === 'right' && /[^ 　]　+$/.test(all)) || ((p.align === 'right' || p.align === 'center') && (p.boxed !== undefined || !!p.inCell) && /[^ 　] +$/.test(all)));
     const runs = p.runs.slice();
+    let ulTail = false;   // 【追加 0.13331】下線のある末尾の空白は、線を出すために残す (幅を持たない箱に入れて、行は増やさない)
     for (let k = keepTail ? -1 : runs.length - 1; k >= 0; k--) {
       const r = runs[k];
       if (r.anchor !== undefined) continue;
@@ -744,6 +745,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const t = r.text.replace(/[ 　]+$/, '');
       if (t === r.text) break;
       runs[k] = { ...r, text: t };
+      ulTail ||= !!r.style?.underline;
+      if (ulTail) runs.splice(k + 1, 0, { ...r, text: r.text.slice(t.length), tail: true });
       if (t) break;
     }
     // 【追加 0.351】LineMark の行で改行するとき (fm.blocks.lineMark) は、段落の中で自分では折り返さず (CSS の .jtd-lm)、
@@ -839,6 +842,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.old) oldFace(sp, st.old);   // 【追加 0.12151】
         node = sp;
       }
+      // 右寄せ・中央寄せでは、空白の幅もそのまま数える
+      if (r.tail && p.align !== 'right' && p.align !== 'center') { const z = htmlEl('span', 'jtd-ultail'); z.appendChild(node); node = z; }
       // 【追加 0.1021】均等割付の幅。字をその幅に広げて並べる (ezpzfile-jtd 0.5.12。CSS の .jtd-fit)。
       // タブの桁は、広げた幅のぶん進める
       if (r.fit && !r.ruby && r.text.trim()) {
