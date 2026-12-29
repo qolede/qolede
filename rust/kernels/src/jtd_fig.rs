@@ -139,9 +139,9 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
 }
 
 /// 花子の線種の番号の stroke-dasharray の属性。1〜4 は一太郎の図形と同じ升目の並び (1 升は 1.016 mm と線の太さの大きい方)。
-/// 5 (短めの一点鎖線)・6 (短めの二点鎖線)・8 (空きの広い破線) は形だけが分かっていて、升の数は近く見える値を置いている。0・7・9 ほかは実線
+/// 5 (短めの一点鎖線)・6 (短めの二点鎖線)・8 (2 と同じ破線) は花子ビューアの画面の点の長さを測った並び (0.13581。0.13571 までは近く見える値)。0・7・9 ほかは実線
 pub(crate) fn hana_kind(kind: i64, lw: i64) -> String {
-    let seq: &[i64] = match kind { 5 => &[7, 1, 1, 1], 6 => &[5, 1, 1, 1, 1, 1], 8 => &[2, 4], _ => return dash_of(kind, lw) };
+    let seq: &[i64] = match kind { 5 => &[9, 1, 1, 1], 6 => &[7, 1, 1, 1, 1, 1], 8 => &[2, 2], _ => return dash_of(kind, lw) };
     dash_attr(seq, lw)
 }
 /// 升の数の並びを stroke-dasharray の属性にする

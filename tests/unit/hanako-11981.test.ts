@@ -120,7 +120,7 @@ describe('花子の図面', () => {
   });
   test('線種 5・6・8 は破線、7・9 は実線', () => {
     const dash = (kind: number) => /dasharray="([^"]*)"/.exec(svgOf(read([[line(1, 0, 0, 100, 0, { flag: kind << 8, width: 32 })]])))?.[1];
-    expect([5, 6, 8].map(dash)).toEqual(['284.2 40.6 40.6 40.6', '203.0 40.6 40.6 40.6 40.6 40.6', '81.2 162.4']);
+    expect([5, 6, 8].map(dash)).toEqual(['365.4 40.6 40.6 40.6', '284.2 40.6 40.6 40.6 40.6 40.6', '81.2 81.2']);
     expect([7, 9].map(dash)).toEqual([undefined, undefined]);
   });
   test('線種 1〜4 は 1 升 40.6 の並び', () => {
