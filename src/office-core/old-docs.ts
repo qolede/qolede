@@ -12,7 +12,7 @@ import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
 import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from './jtdx';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing } from './xlsx';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing, XlTextBox } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
@@ -239,7 +239,7 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number][];
-  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
+  sheets: { no: number; name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
     merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; objs: number[][] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
@@ -282,12 +282,13 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
   const xfs = r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt }));
   xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
+  const order = parts.slice(1).map(p => p[0]).sort((a, z) => a - z), embeds = jsdEmbeds(cfb);
   const wb: XlWorkbook = {
     format: 'jsd', fitGeneral: true, date1904: false, active: 0, defaultFont: base,
     xfs,
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1, cfb, urls) };
+      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1, cfb, urls, embeds, order.indexOf(s.no)) };
     })
   };
   return { wb, cut: r.cut };
@@ -295,12 +296,51 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
-/* 【追加 0.13361】貼り付けた物 1 つ。中身は EmbedItems/Embedding (番号+1)/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
-function jsdObject(cfb: Cfb, urls: OfficeUrls, [no, c1, r1, c2, r2, x1, y1, x2, y2]: number[]): XlDrawing {
+/* 【追加 0.13391】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
+   返すのは「シートの番号:物の番号」から k への対応 (シートの番号は WorkSheetN を番号の順に並べて 0 から) */
+function jsdEmbeds(cfb: Cfb): Map<string, number> {
+  const b = cfb.at?.('EmbedItems', 'EmbeddingInfo'), map = new Map<string, number>();
+  if (!b || b.length < 4) return map;
+  const u16 = (p: number) => b[p]! | b[p + 1]! << 8, u32 = (p: number) => (u16(p) | u16(p + 2) << 16) >>> 0;
+  const count = u32(0);
+  for (let p = 4, k = 1; k <= count && p + 20 <= b.length; p++) {
+    if (u32(p) !== 0xFFFFFFFF) continue;   // 項目の中の並び: FFFFFFFF・u32・名前のバイト数・名前・物の番号・u16・シートの番号
+    const n = u32(p + 8), at = p + 12 + n;
+    if (n < 2 || n > 200 || n % 2 || at + 8 > b.length || u16(at - 2) !== 0 || u16(p + 12) < 0x20 || u16(p + 12) > 0x7E) continue;
+    map.set(u16(at + 6) + ':' + u32(at), k++);
+    p = at + 7;
+  }
+  return map;
+}
+/* 【追加 0.13391】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
+   同じ印が何度もある時は、始めの欄を全体に使う */
+function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
+  const u16 = (p: number) => b[p]! | b[p + 1]! << 8;
+  const utf16 = (a: number, z: number) => new TextDecoder('utf-16le').decode(b.subarray(a, z));
+  const end = 10 + (Math.min(u16(8), b.length - 10) & ~1);
+  const rgb = (p: number) => rgbHex(b[p]! << 16 | b[p + 1]! << 8 | b[p + 2]!);
+  const box: XlTextBox = {};
+  for (let p = end; p + 4 <= b.length;) {
+    const tag = u16(p), len = u16(p + 2), d = p + 4;
+    p = d + len;
+    if (tag === 0xFFFF || p > b.length) break;
+    if (tag === 0x4001 && len === 4) box.fill ??= rgb(d);
+    else if (tag === 0x8005 && len === 4) box.color ??= rgb(d);
+    else if (tag === 0x8000 && len === 2) box.sz ??= u16(d) * 72 / 2540;
+    else if (tag === 0x0003 && len >= 32 && box.font === undefined) {
+      box.font = utf16(d + 30, d + len - (len - 30) % 2).split('\0')[0]!;
+      box.b = (u16(d + 18) | u16(d + 20) << 16) >= 600;
+      box.i = !!b[d + 22];
+    }
+  }
+  return { text: utf16(10, end).replace(/\0+$/, '').replace(/\r/g, ''), box };
+}
+/* 【追加 0.13361】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
+function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2]: number[]): XlDrawing {
   const emu = (v: number) => v * 360;
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
-  const dir = ['EmbedItems', 'Embedding ' + (no! + 1)];
-  const b = cfb.at?.(...dir, 'Contents');
+  const dir = ['EmbedItems', 'Embedding ' + k];
+  const b = k === undefined ? null : cfb.at?.(...dir, 'Contents');
   if (b && b.length >= 17 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: +16 が元の場所の文字列の長さ、文字列の後ろ 21 バイトに u32 の大きさ、その後ろが画像そのもの
     const end = 17 + b[16]!, at = end + 25;
     const size = at <= b.length ? (b[end + 21]! | b[end + 22]! << 8 | b[end + 23]! << 16 | b[end + 24]! << 24) >>> 0 : 0;
@@ -308,13 +348,12 @@ function jsdObject(cfb: Cfb, urls: OfficeUrls, [no, c1, r1, c2, r2, x1, y1, x2, 
     // GIF・JPEG・PNG でないもの (中身が 0 だけなど) は名前だけの枠にする
     if ((img[0] === 0x47 && img[1] === 0x49 && img[2] === 0x46) || (img[0] === 0xFF && img[1] === 0xD8) || (img[0] === 0x89 && img[1] === 0x50)) d.pic = mediaFromBytes(img.slice(), urls, null);
     else d.text = '(画像)';
-  } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠: 字数と UTF-16LE
-    const n = Math.min(b[8]! | b[9]! << 8, (b.length - 10) >> 1);
-    d.text = new TextDecoder('utf-16le').decode(b.subarray(10, 10 + n * 2)).replace(/\r/g, '');
-  } else d.text = cfb.at?.(...dir, 'Cel') ? '(グラフ)' : '(貼り付けた物)';
+  } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠
+    Object.assign(d, jsdTextBox(b));
+  } else d.text = k !== undefined && cfb.at?.(...dir, 'Cel') ? '(グラフ)' : '(貼り付けた物)';
   return d;
 }
-function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls): XlSheet {
+function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls, embeds: Map<string, number>, index: number): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
   for (const [r, c, , , runs] of s.cells) if (runs) {
     const cell = sheet.rows.get(r + 1)?.cells.get(c + 1);
@@ -328,7 +367,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank
     return { kind: 'line', from: at(Math.min(c1!, c2!), Math.min(r1!, r2!)), to: at(Math.max(c1!, c2!), Math.max(r1!, r2!)), ext: null, pos: null,
       line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
   });
-  sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, o)));
+  sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, embeds.get(index + ':' + o[0]), o)));
   // 【追加 0.13301】セルのコメント。値の無いセルに付くものは、表がそこまで広がるように空のセルを置く
   for (const [r, c, text] of s.notes) {
     (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });

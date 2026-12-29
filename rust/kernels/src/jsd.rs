@@ -198,7 +198,7 @@ fn rule<'a>((at, a, z, value): (usize, usize, usize, u32), up: bool, cells: &mut
 }
 
 /// シート 1 枚を JSON にする。left: 読めるセルの残りの数、cut: 全部は読めなかった
-fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut: &mut bool, j: &mut Json) {
+fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut: &mut bool, j: &mut Json) {
     let mut cells: HashMap<(usize, usize), Cell> = HashMap::new();
     let (mut size, mut face, mut defw, mut defh) = (370usize, 0usize, 1120usize, 140usize);
     let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32))>) = Default::default();
@@ -263,7 +263,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     };
     let plain = pool.font((size, face, 0));
     // 幅は半角の字数 × 100、標準の高さは字の大きさに対する %、行ごとの高さは、最上位のビットがあれば自動で決まった 0.01 mm、無ければ %
-    j.sep().raw("{").k("name").str(name).k("pt").num(base).k("defw").num(defw as f64 / 100.0).k("defh").num(defh as f64 / 100.0 * base).k("cols").raw("[");
+    j.sep().raw("{").k("no").num(no as f64).k("name").str(name).k("pt").num(base).k("defw").num(defw as f64 / 100.0).k("defh").num(defh as f64 / 100.0 * base).k("cols").raw("[");
     for (a, z, w) in cols { j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(w as f64 / 100.0).raw("]"); }
     j.raw("]").k("heights").raw("[");
     for (a, z, h) in heights {
@@ -339,7 +339,7 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
     for (no, name) in &k.sheets {
         if !done.insert(*no) { continue; }
         match parts[1..].iter().find(|p| p.0 == *no) {
-            Some(p) => sheet(name, p.1, &k, &mut pool, &mut left, &mut cut, &mut j),
+            Some(p) => sheet(*no, name, p.1, &k, &mut pool, &mut left, &mut cut, &mut j),
             None => cut = true,
         }
     }
