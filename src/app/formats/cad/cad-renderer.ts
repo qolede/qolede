@@ -3040,12 +3040,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる (cad_draw.rs と同じ)
+      // 【追加 0.13271】字間が負のときは、重ねずに字の高さを送りに縮める (cad_draw.rs と同じ)
+      const k = ent.halfUpright && cell < fontSize * 0.999 ? cell / fontSize : 1;
+      const stood = (ch: string, x: number, y: number) => {
+        if (k === 1) { fillT(ch, x, y); return; }
+        ctx.save(); ctx.translate(x, y); ctx.scale(1, k); fillT(ch, 0, 0); ctx.restore();
+      };
       let left = false;
       s.forEach((ch, i) => {
         const adv = cell * units[i];
         if (ent.halfUpright && half(ch) && !CadRenderer.JWW_LIES.includes(ch)) {
           const right = left || ch === ',';
-          if (ch !== ' ') fillT(ch, cxOff + (right ? fontSize / 4 : -fontSize / 4), cy + cell / 2);
+          if (ch !== ' ') stood(ch, cxOff + (right ? fontSize / 4 : -fontSize / 4), cy + cell / 2);
           left = !right;
           if (right || i === s.length - 1) cy += cell + sp;
           return;
@@ -3056,13 +3062,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
             ctx.save();
             ctx.translate(cxOff, cy + adv / 2);
             ctx.rotate(Math.PI / 2);
+            if (k !== 1) ctx.scale(k, 1);
             fillT(ch, 0, 0);
             ctx.restore();
           } else {
             // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 全角の句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ (cad_draw.rs と同じ)
             let dx = 0, dy = 0;
             if (ent.halfUpright && CadRenderer.JWW_PUNCT.includes(ch)) { dx += 0.6 * fontSize; dy -= 0.6 * cell; }
-            fillT(ch, cxOff + dx, cy + adv / 2 + dy);
+            stood(ch, cxOff + dx, cy + adv / 2 + dy);
           }
         }
         cy += adv + gaps[i];
