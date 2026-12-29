@@ -38,7 +38,7 @@ type Part = Uint8Array | null;   // 流れの中身 (無ければ null)
 /* 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
 export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, style: Part, page: Part = null, pane: Part = null): RawJhd {
   const parts = [index, vector, ...[text, style, page, pane].map(p => p ?? new Uint8Array(0))];
-  const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_PICTURE_PIXELS, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
   const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) { data.set(p, at); at += p.length; }
@@ -287,7 +287,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
 export const isOldHanako = (b: Uint8Array) => b.length > 0x100 && b[0] === 0x44 && b[1] === 0x4F && b[2] === 0x43 && b[3] === 0 && String.fromCharCode(...b.subarray(0x80, 0x88)) === 'HANA.JEX';
 /* 花子 8 までの図面を読む。版 2 (.jah)・版 3 (.jbh) でなければ null (試験も使う) */
 export function readOldHanako(bytes: Uint8Array): RawJhd | null {
-  const lim = new Uint32Array([JHD_FIGURES, JHD_PICTURE_PIXELS, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const lim = new Uint32Array([JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
   const r = withKernels((k, put) => { const n = put(new Uint8Array(lim.buffer)), d = put(bytes); return k.hanako_old(n.ptr, d.ptr, d.len) === 0 ? takeResult(k) : null; });
   return r && JSON.parse(new TextDecoder().decode(r)) as RawJhd;
 }
