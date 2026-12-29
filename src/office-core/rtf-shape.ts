@@ -47,6 +47,7 @@ const num = (p: Record<string, string>, k: string, d: number) => {   // 図形�
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : d;
 };
+// 図形の性質の真偽の値 (無ければ d)
 const bool = (p: Record<string, string>, k: string, d: boolean) => (p[k] === undefined ? d : p[k] !== '0' && p[k].toLowerCase() !== 'false');
 // 色 (0x00BBGGRR)。上の 1 バイトが 0 でないもの (配色の番号など) は分からないので d
 const color = (p: Record<string, string>, k: string, d: string) => {

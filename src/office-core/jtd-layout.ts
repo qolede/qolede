@@ -236,11 +236,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // シートの案内と、読み取れなかった物の知らせ (model.warnings) だけを出す
   const noteText = [sheetNote, ...model.warnings].filter(Boolean).join(' ');
   if (noteText) host.appendChild(htmlEl('div', 'oc-note jtd-note', noteText));
-  // 【追加 0.12211】用紙のスタイル (/PageLayoutStyle) が途中で変わる文書: これから組む用紙のスタイルを no にして、寸法を決め直す。
-  // 段組・縦書きの文書では使わない (readJtd が sheets を付けない)
   // 【追加 0.12881】先頭の印が違う形の字の大きさ (fontAlt) は、この用紙のスタイルの /PageMark の字の大きさと同じ時だけ使う
   const altFont = <T extends JtdxPageSetup | null | undefined>(p: T, no: number): T =>
     p && p.fontAlt && fm?.blocks.pitches?.some(x => (x[2] ?? 0) === no && Math.abs(x[0] - p.fontAlt!) <= 2) ? { ...p, fontPt: p.fontAlt / 35.2778 } as T : p;
+  // 【追加 0.12211】用紙のスタイル (/PageLayoutStyle) が途中で変わる文書: これから組む用紙のスタイルを no にして、寸法を決め直す。
+  // 段組・縦書きの文書では使わない (readJtd が sheets を付けない)
   const useStyle = (no: number | undefined) => {
     const sheets = fm?.sheets;
     if (!sheets || no === undefined || no === styleNo) return false;
@@ -1079,7 +1079,6 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     return sp;
   };
   const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null; figs: [object, HTMLElement][] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
-  // 【追加 0.1023】図形を用紙に置く。x0・y0・w・hh は用紙の上の px。用紙より大きいものは縦横比を保って収め、左右・上下も用紙の中に寄せる (frameUp と同じ)
   // 【追加 0.12381】回して貼った写真 (向きは画像の後ろの記録)。w・hh は置く枠の px。90・270 度は、縦横を入れ替えた大きさの絵を枠のまん中で回す。
   // 位置 (left・top) は枠のままにする。JPEG の EXIF の向きは使わない (記録の角度に含まれていて、使うと 2 重に回る。PDF と 38 個で照合)
   const turnImage = (img: HTMLElement, o: { turn?: number }, w: number, hh: number) => {
@@ -1094,6 +1093,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   0.12561 までは、余白ごと枠の大きさに押し込んでいたので、小さい図形ほど縮んで出た (PDF と比べた 71 個で、高さが 0.91 倍)。
   //   余白のぶん外へ広げて置く。貼った図の控え (EMF・WMF) の絵には余白が無いので、そのまま
   const figPad = (v: { svg?: string }, k: number) => v.svg && /^<svg xmlns="[^"]+" viewBox="[-\d ]+" width="\d+" height="\d+" preserveAspectRatio="none">/.test(v.svg.slice(0, 200)) ? 0.5 * MM * k : 0;
+  // 【追加 0.1023】図形を用紙に置く。x0・y0・w・hh は用紙の上の px。用紙より大きいものは縦横比を保って収め、左右・上下も用紙の中に寄せる (frameUp と同じ)
   const putFigure = (v: JtdVector, x0: number, y0: number, w: number, hh: number) => {
     if (![w, hh, x0, y0].every(Number.isFinite)) return null;
     const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
@@ -1388,12 +1388,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       o.y2 = Math.max(o.y1, y);
     }
   };
-  // 【追加 0.12201】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
   // 【追加 0.13101】組み終えた所より後ろの切り替えで作る用紙は、前の用紙に本文が無ければ増やさない (柱だけの白い用紙を出さない)
   let lateFresh = false;
   const lateTurn = () => lateDoc() && turned > knownTurns();
   const blankPage = () => !page.cols && !page.body.textContent?.replace(/[\s\u200b]/g, '') && !page.body.querySelector('img,svg,canvas,table');
   const remakePage = () => { pages.pop()?.el.remove(); newPage(); keep = []; };
+  // 【追加 0.12201】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
   const turnPage = (n: number | undefined) => {
     for (let k = 0; k < (n || 0); k++) {
       turned++;
@@ -1539,9 +1539,6 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
   };
   let n = 0;
-  // 【追加 0.351】LineMark の行で改行する段落 (lineBreak の印がある段落) は、1 行ずつの段落に分けて置く。一太郎と同じく段落の途中で
-  // 次の用紙・段へ送れるようにするため (1 つの段落のままだと、用紙に入りきらない長い段落が丸ごと次の用紙へ送られる)。
-  // 2 行目からは 1 行目の字下げを使わず、改ページ・罫線は 1 行目にだけ付ける
   // 【追加 0.12421】一太郎の折り返しの決まりで、段落を行に分ける (/LineMark の行が届かない段落だけ)。一太郎の PDF と比べて分かったこと:
   //   - 行の頭に来ないのは句読点と閉じの括弧など、行の終わりに来ないのは開きの括弧。小さい仮名・長音・中黒は行の頭に来る
   //   - 右端をそろえる文書では、行に句読点か括弧があれば、入り切らない幅が半角以下の字を、句読点と括弧の空きを同じだけ詰めて入れる。
@@ -1623,6 +1620,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     });
     return { ...b, runs, free: false };
   };
+  // 【追加 0.351】LineMark の行で改行する段落 (lineBreak の印がある段落) は、1 行ずつの段落に分けて置く。一太郎と同じく段落の途中で
+  // 次の用紙・段へ送れるようにするため (1 つの段落のままだと、用紙に入りきらない長い段落が丸ごと次の用紙へ送られる)。
+  // 2 行目からは 1 行目の字下げを使わず、改ページ・罫線は 1 行目にだけ付ける
   const wrapLines = new WeakSet<JtdxPara>();   // 【追加 0.6901】一太郎が折り返した行 (両端揃えにする)
   const lineParts = (b: JtdxPara): JtdxPara[] => {   // 行の区切りの印で段落を分ける
     if (!useLineMark || b.free) { const c = wrapFree(b); if (c) { b = c; ours.add(b); } else if (!useLineMark) return [b]; }   // 【追加 0.12421】

@@ -96,11 +96,11 @@ function lowerIdx(a: number[], v: number): number {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
   return lo;
 }
-// Excel 形式のシート 1 枚を表 (table) で出す。行は見えている辺りだけ作り (仮想化)、
-// 固定した行と列・結合・条件付き書式・図・グラフ・印刷を受け持つ
 // 【追加 0.12971】.xls の標準の表示形式は、列が広くても 11 文字まで (Excel と同じ)。負の数の「−」は数えないので 12 文字まで
 export const xlsGeneralWidth = (v: number, chars: number) => (v < 0 ? 12 : Math.min(chars, 11));
 
+// Excel 形式のシート 1 枚を表 (table) で出す。行は見えている辺りだけ作り (仮想化)、
+// 固定した行と列・結合・条件付き書式・図・グラフ・印刷を受け持つ
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;

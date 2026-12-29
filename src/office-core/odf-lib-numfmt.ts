@@ -135,7 +135,7 @@ function notInLib(code: string): boolean {
 
 /*
  * 描き手 (@silurus/ooxml の number-format) の書式の計算の入口から呼ばれる (src/common/lib-patches.mjs の ooxml-numfmt-hook)。
- * 印のある書式、[DBNum1]〜[DBNum3]・午前/午後 を持つ書式だけを内蔵の計算で出し、それ以外は undefined (描き手の計算のまま)。
+ * 印のある書式、[DBNum1]〜[DBNum3]・午前/午後 を持つ書式と、描き手が出せない分数・地域の指定の無い和暦 (notInLib) だけを内蔵の計算で出し、それ以外は undefined (描き手の計算のまま)。
  * divisors: 区画ごとの割る数 (百万単位など)。1 以外があれば、内蔵の計算では区画を選べないので描き手に任せる (印の書式には付かない)
  */
 export function odfLibFormat(value: number, formatCode: string, date1904?: boolean, divisors?: number[]): { text: string; color?: string } | undefined {

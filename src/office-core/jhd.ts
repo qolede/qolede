@@ -180,7 +180,7 @@ function bitmaps(data: Part, url: (bmp: Uint8Array<ArrayBuffer>) => string | nul
     return made.get(key) ?? null;
   };
 }
-/* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
+/* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL、bitmap: 貼った絵 (FDMBitmap) の位置と長さから URL (どちらも絵にできなければ null) */
 function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null) {
   const key = 'jhd' + ++serial + '-';
   const open: SVGElement[] = [svg];   // いま足している先 (部品を置く所は入れ子になる)
