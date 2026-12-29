@@ -126,6 +126,14 @@ export function* findAllSteps(text: string, query: string, max = 1000): Generato
   return out;
 }
 
+/* 【追加 0.17571】字をそのままの形で探す (全角・半角などをそろえない)。返り値は findAll と同じ [位置, 長さ] */
+export function findExact(text: string, query: string, max = 200): [number, number][] {
+  const out: [number, number][] = [];
+  if (!query) return out;
+  for (let i = text.indexOf(query); i >= 0 && out.length < max; i = text.indexOf(query, i + query.length)) out.push([i, query.length]);
+  return out;
+}
+
 /* 見つけた所の前後 ctx 文字を添えた抜き出し。改行・続く空白は 1 つの空白にし、切った側に … を付ける */
 export function snippet(text: string, start: number, len: number, ctx = 24): { before: string; hit: string; after: string } {
   const flat = (v: string) => v.replace(/\s+/g, ' ');   // 続く空白を 1 つにする

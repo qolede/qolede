@@ -17,7 +17,7 @@ import { failText, errorKind } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 import { pageEl, safeSanitizeEpub } from '../../base/prelude';
-import { findAll } from '../../../common/fulltext';   // 【追加 0.1141】
+import { findAll, findExact } from '../../../common/fulltext';   // 【追加 0.1141】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { showUnsupported } from '../../shell/unsupported';
@@ -701,7 +701,7 @@ const EpubView_ = {
    * 【追加 0.1141】本文で探す (delivery/fulltext-search) から: 今の章で query の n 番目 (0 始まり) を見つけて送り、色を付ける。
    * 文字の 1 つの塊 (テキストノード) の中だけで探す。見つかれば true
    */
-  reveal(query: string, n: number): boolean {
+  reveal(query: string, n: number, exact = false): boolean {
     const sh = EpubView.shadow;
     if (!sh || !EpubView.scroller) return false;
     const w = document.createTreeWalker(EpubView.scroller, NodeFilter.SHOW_TEXT, {
@@ -709,7 +709,7 @@ const EpubView_ = {
     });
     let k = 0, hit: Range | null = null, first: Range | null = null;
     for (let t = w.nextNode() as Text | null; t && !hit; t = w.nextNode() as Text | null) {
-      for (const [start, len] of findAll(t.data, query, 200)) {
+      for (const [start, len] of (exact ? findExact : findAll)(t.data, query, 200)) {
         const r = document.createRange();
         r.setStart(t, start); r.setEnd(t, start + len);
         if (!first) first = r;
