@@ -482,7 +482,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 };
             }
             0x0802 if len >= 2 => pending = Some(row as u16),
-            0x0803 if len >= 2 => if let (Some(f), Some(n)) = (stack.last_mut(), defs.get(&(row as u16))) { if f.items.len() < RANGES { let span = f.span; f.items.push((span, Item::Sub(n.clone()))); } },
+            0x0803 if len >= 2 => if let (Some(f), Some(n)) = (stack.last_mut(), defs.get(&(row as u16))) && f.items.len() < RANGES { let span = f.span; f.items.push((span, Item::Sub(n.clone()))); },
             0x0106 => if stack.len() < LEVELS { stack.push(Frame { span: (0, 0), items: Vec::new(), def: pending.take() }); },
             0x0107 => if let Some(f) = stack.pop() {
                 let node = Rc::new(f.items);

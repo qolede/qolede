@@ -37,7 +37,7 @@ impl J {
             match c {
                 0x22 => self.s("\\\""),
                 0x5c => self.s("\\\\"),
-                0..=0x1f | 0xd800..=0xdfff => { let _ = self.s(&format!("\\u{c:04x}")); }
+                0..=0x1f | 0xd800..=0xdfff => { self.s(&format!("\\u{c:04x}")); }
                 0x20..=0x7f => self.0.push(c as u8),
                 _ => { let ch = char::from_u32(c as u32).unwrap(); let mut buf = [0u8; 4]; self.0.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes()); }
             }
@@ -313,7 +313,7 @@ fn page_pitches(b: &[u8], pages: &[(i64, i64, usize)], lines: i64) -> Vec<(u32, 
         let sty = b.get(p.2 + 6).copied().unwrap_or(0);
         let mut at = p.2 + 16;
         while at + 28 <= end {
-            let w = |k: usize| be16(b, at + k * 2).unwrap_or(0) as u32;
+            let w = |k: usize| be16(b, at + k * 2).unwrap_or(0);
             if w(12) == 0xff && w(11) > 0 && w(13) == w(11) + w(6) {
                 match out.iter_mut().find(|x| x.0 == w(11) && x.1 == w(13) && x.3 == sty) { Some(x) => x.2 += 1, None => out.push((w(11), w(13), 1, sty)) }
                 at += 28;
@@ -585,7 +585,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             b.sect = b.para.runs.is_empty();
             let q = payload;
             // 【追加 0.13061】/LineMark が途中までの文書は、組み終えた所より後ろでは、種類 0x10 の記録 (値はスタイルの番号) の所で用紙を改めてスタイルを切り替える
-            if q.len() > 2 && q[1] == 0x10 && b.breaks.is_some_and(|l| l.part && l.starts.last().is_some_and(|&s| start as i64 > s)) {
+            if q.len() > 2 && q[1] == 0x10 && b.breaks.is_some_and(|l| l.part && l.starts.last().is_some_and(|&s| start > s)) {
                 b.turn += 1;
                 b.g.late_styles.push(q[2].min(255) as u8);
             }
@@ -1561,7 +1561,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 if m & 1 != 0 { if let Some(a) = d.get(k).and_then(|&a| ALIGNS.get(a as usize)) { j.s(",\"align\":\""); j.s(a); j.s("\""); } k += 1; }
                 let mut v = [0u16; 4];
                 if m & 2 != 0 { if let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[0] = t as u16; v[1] = x; } k += 3; }
-                if m & 4 != 0 { if let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[2] = t as u16; v[3] = x; } }
+                if m & 4 != 0 && let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[2] = t as u16; v[3] = x; }
                 if m & 6 != 0 { let f = feed_from(&v); if f.is_some() { j.s(",\"feed\":"); w_feed(j, &f); } }
             } else if tag == 9 && !d.is_empty() && d[0] & 0x83 == 0 {
                 // 【追加 0.12431】字下げ。頭の印 (04・10・40 が 1 バイト、08・20 が BE16) を飛ばし、次の印の 01 が単位 (0 半角の数、1 が 1/100 mm)、

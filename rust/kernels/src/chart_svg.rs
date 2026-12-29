@@ -425,10 +425,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         while i < n {
             let mut v = x.v(i);
             if v.is_none() && blanks == 2 { v = Some(0.0); }
-            let raw = match v {
-                Some(r) => r,
-                None => { if blanks == 1 && !runs.last().unwrap().is_empty() { runs.push(vec![]); } i += stepu; continue; }
-            };
+            let Some(raw) = v else { if blanks == 1 && !runs.last().unwrap().is_empty() { runs.push(vec![]); } i += stepu; continue; };
             let mut v = raw;
             if percent && stk(x) { let tot = stack_tot(i, is_bar(x)); v = if tot != 0.0 { v / tot * 100.0 } else { 0.0 }; }
             let val = if st { acc[i] + v } else { v };

@@ -309,7 +309,7 @@ fn unplaced_views(rs: &Rows, recs: &[Rec], defs: &[Def], defs_end: usize, by_no:
 /// 【追加 0.13051】部分図 "Viewport-…" が 2 つの図面で、ファイルで先にある方の中身の行の範囲。DynaCAD Viewer はこれを上に描く (3 つ以上の順は不明)
 fn front_view(rs: &Rows, recs: &[Rec], views: &[(u64, u64, u64)]) -> Option<(u64, u64)> {
     let v: Vec<&(u64, u64, u64)> = views.iter()
-        .filter(|v| (0..8).all(|k| rs.b(v.0, 8 + k) == Some(b"Viewport"[k as usize])))
+        .filter(|v| (0..8).all(|k| rs.b(v.0, 8 + k) == Some(b"Viewport"[k])))
         .filter(|v| recs.iter().any(|x| !x.part && (x.r as u64) >= v.1 && (x.r as u64) < v.2)).collect();
     if v.len() == 2 { Some((v[0].1, v[0].2)) } else { None }
 }
