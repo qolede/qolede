@@ -14,6 +14,7 @@ import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import { SPEC_FOLDER_NAMES } from './class-tree';
+import { geoCheck } from './geo-check';
 import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】
@@ -89,6 +90,8 @@ export const SpecCheck = {
     // 【追加 0.1044】PDF (#21) の簡易整合確認。ファイルを読むので、管理ファイルの簡易整合確認の後に続けて行う (写真の #6 は 0.1062 から checkPhotos)
     try { res.findings.push(...await SpecCheck.contentChecks(recs, alive)); }
     catch (e) { ignored('中身の簡易整合確認が失敗しても、管理ファイルの簡易整合確認は出す', e); }
+    try { res.findings.push(...await geoCheck(recs, xmls, alive)); }   // 【追加 0.17573】地質データの項目の確かめ
+    catch (e) { ignored('地質データの確かめが失敗しても、ほかの指摘は出す', e); }
     if (!alive()) return;
     const per = new Map<string, SpecFinding[]>();
     for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }
