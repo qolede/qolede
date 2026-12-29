@@ -167,6 +167,7 @@ class DgnV8Reader extends DgnReplay {
     }
   }
   storage = '';
+  // モデルの区切りが来たら、そのモデルの読み取りを始める
   override onBegin(f: { kind: number; label: string }) {
     if (f.kind !== 6) return;
     this.storage = f.label.slice('DGN V8 '.length);

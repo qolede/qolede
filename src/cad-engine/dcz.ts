@@ -620,7 +620,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
   // 【追加 0.13051】塗り (0x94) は、前にある線と字の下に描く (S-8)。それより前の図形の面よりは上。下に置く位置ごとに控えて最後に混ぜる
   const fills: { at: number; e: CadEntity }[] = [];
   let floor = 0;
-  let face = 0;   // 【追加 DCZ-S】次の輪郭の面の段 (0 = 面なし)
+  let face = 0;   // 【追加 0.13051】次の輪郭の面の段 (0 = 面なし)
   /* 輪郭の下に面を置く。2〜5 は濃さ、6・7 は用紙の色で隠す */
   const addFace = (vs: Point2D[]) => {
     const fp = EntityProperties.of(pr.handle, pr.layerName, pr.color, '', EntityProperties.LW_BY_LAYER);
