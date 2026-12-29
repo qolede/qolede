@@ -745,7 +745,7 @@ fn odd_emf(e: &[u8]) -> bool {
     let mut p = 0usize;
     while p + 8 <= e.len() {
         let size = crate::metafile_canvas::u32at(e, p + 4) as usize;
-        if size < 8 || size % 4 != 0 || size > e.len() - p { break; }
+        if size < 8 || !size.is_multiple_of(4) || size > e.len() - p { break; }
         match crate::metafile_canvas::u32at(e, p) { 59 => return true, 14 => break, _ => {} }
         p += size;
     }

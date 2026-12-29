@@ -226,14 +226,11 @@ fn face(s: &mut Obj, line: &[u8]) -> Option<u32> {
     }
     let bits = |x: f64| if x.is_nan() { u64::MAX } else { x.to_bits() };
     let key = (s.cur, col.map_or([0; 3], |c| [bits(c[0]), bits(c[1]), bits(c[2])]), col.is_some());
-    let ci = match s.chunk_of.get(&key) {
-        Some(&i) => i,
-        None => {
-            let uvxf = s.mtls.get(s.cur as usize).copied().flatten();
-            s.chunks.push(Chunk { col, uvxf, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new(), map: OpenMap::new(), smap: OpenMap::new(), flat: Vec::new(), flat_uv: Vec::new() });
-            s.chunk_of.insert(key, s.chunks.len() - 1);
-            return Some(3);
-        }
+    let Some(&ci) = s.chunk_of.get(&key) else {
+        let uvxf = s.mtls.get(s.cur as usize).copied().flatten();
+        s.chunks.push(Chunk { col, uvxf, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new(), map: OpenMap::new(), smap: OpenMap::new(), flat: Vec::new(), flat_uv: Vec::new() });
+        s.chunk_of.insert(key, s.chunks.len() - 1);
+        return Some(3);
     };
     s.faces += 1.0;
     if s.cv.len() > 4 { s.ngons += 1.0; }

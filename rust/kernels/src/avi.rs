@@ -334,7 +334,7 @@ pub unsafe extern "C" fn pcm_downmix(data: *const u8, len: usize, ch: u32) { uns
     let s = bytes(data, len);
     let ch = ch as usize;
     let count = len / 2;
-    let n = if ch == 0 { 0 } else { count / ch };
+    let n = count.checked_div(ch).unwrap_or(0);
     let mut o = Vec::with_capacity(n * 4);
     for i in 0..n {
         o.extend_from_slice(&s[i * ch * 2..i * ch * 2 + 2]);

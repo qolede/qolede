@@ -65,7 +65,7 @@ fn unstuff(c: &mut Cur, n: usize, bits: u32, ver: i32) -> R<Vec<u32>> {
         }
     } else {
         let mut words: Vec<u32> = s.chunks(4).map(|w| { let mut a = [0u8; 4]; a[..w.len()].copy_from_slice(w); u32::from_le_bytes(a) }).collect();
-        if used % 4 != 0 { if let Some(l) = words.last_mut() { *l <<= 8 * (4 - used % 4) as u32; } }
+        if !used.is_multiple_of(4) && let Some(l) = words.last_mut() { *l <<= 8 * (4 - used % 4) as u32; }
         for i in 0..n {
             let at = i as u64 * bits as u64;
             let (w, sh) = ((at / 32) as usize, (at % 32) as u32);
@@ -107,7 +107,7 @@ fn bit32(s: &[u8], at: u64) -> u32 {
 impl Huff {
     fn read(c: &mut Cur, ver: i32) -> R<Huff> {
         let (hv, size, i0, i1) = (c.i32()?, c.i32()?, c.i32()?, c.i32()?);
-        if hv < 2 || i0 < 0 || i0 >= i1 || size < 0 || size > 1 << 15 || i1 - i0 > size || i0 >= size { return Err(ERR); }
+        if hv < 2 || i0 < 0 || i0 >= i1 || !(0..=1 << 15).contains(&size) || i1 - i0 > size || i0 >= size { return Err(ERR); }
         let n = (i1 - i0) as usize;
         let lens = stuffed(c, n, ver)?;
         if lens.len() != n { return Err(ERR); }
@@ -168,7 +168,7 @@ fn fletcher32(b: &[u8]) -> u32 {
     let (mut s1, mut s2) = (0xffffu32, 0xffffu32);
     let even = b.len() & !1;
     for block in b[..even].chunks(718) {
-        for w in block.chunks_exact(2) { s1 += (w[0] as u32) << 8; s1 += w[1] as u32; s2 += s1; }
+        for w in block.as_chunks::<2>().0 { s1 += (w[0] as u32) << 8; s1 += w[1] as u32; s2 += s1; }
         s1 = (s1 & 0xffff) + (s1 >> 16);
         s2 = (s2 & 0xffff) + (s2 >> 16);
     }

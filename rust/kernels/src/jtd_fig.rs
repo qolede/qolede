@@ -333,7 +333,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         if out.hana {   // 花子の模様は、番号の表が別 (hana_fill.rs)
             out.ids += 1;
             let (defs, paint) = (pat == 256).then(|| crate::hana_fill::gradient(b, o, end, out.ids, &fill0, &line0)).flatten()
-                .unwrap_or_else(|| crate::hana_fill::fill(pat as i64, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground)));
+                .unwrap_or_else(|| crate::hana_fill::fill(pat, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground)));
             out.s.push_str(&defs);
             fill = paint;
         } else if pat == 5 {
@@ -540,7 +540,7 @@ fn text_rec(b: &B, o: i64, out: &mut Out) {
         let rec = lines + 24 * i;
         let (Some(a), Some(z), Some(right)) = (b.be16(rec), b.be16(rec + 24), b.be16(rec + 22)) else { return };
         if a > z || z > n { return; }
-        let i16at = |q: i64| b.be16(q).map(|v| if v >= 0x8000 { v - 0x10000 } else { v }).unwrap_or(0);
+        let i16at = |q: i64| b.be16(q).map_or(0, |v| if v >= 0x8000 { v - 0x10000 } else { v });
         let (top, left) = (i16at(rec + 6), i16at(rec + 10));
         let first = (a..z).find(|&k| !ctl[k as usize]).unwrap_or(a);
         let run = runs.iter().find(|x| first < x.0);
@@ -557,7 +557,7 @@ fn text_rec(b: &B, o: i64, out: &mut Out) {
         let wide = right - left;
         let fit = if count >= 2 && wide > 0 { format!(" textLength=\"{wide}\"") } else { String::new() };
         let _ = write!(s, "<text x=\"{}\" y=\"{}\" font-size=\"{size}\" fill=\"{}\"{fit} xml:space=\"preserve\">{body}</text>",
-            x1 + left, js_to_fixed((y1 + top + gap) as f64 + 0.86 * size as f64, 1), run.map(|x| x.1.as_str()).unwrap_or("#000000"));
+            x1 + left, js_to_fixed((y1 + top + gap) as f64 + 0.86 * size as f64, 1), run.map_or("#000000", |x| x.1.as_str()));
         out.cmds += 1; any = true;
     }
     if !any { return; }

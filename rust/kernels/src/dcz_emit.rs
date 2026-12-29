@@ -128,7 +128,7 @@ impl Em<'_> {
     fn fill_level(&self, h0: usize, ly: f64) -> f64 {
         match self.b(h0, 11) {
             Some(0) | None => {
-                if !(ly >= 1.0 && ly <= 4096.0) { return -1.0; }
+                if !(1.0..=4096.0).contains(&ly) { return -1.0; }
                 let r = (ly as usize - 1) * 3;
                 if self.u(r, 0).ok() != Some(0) || self.u(r, 4).ok() != Some(3) { return -1.0; }
                 self.b(r, 11).map_or(-1.0, |v| v as f64)
