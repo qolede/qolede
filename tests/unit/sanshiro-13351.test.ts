@@ -38,3 +38,13 @@ test('貼り付けた文字の枠 (0x40 と EmbedItems)', async () => {
   const s = await readSanshiro(cfb).wb.sheets[0]!.load!();
   expect(s.drawings).toEqual([{ kind: 'twoCellAnchor', from: { c: 1, cOff: 36000, r: 2, rOff: 0 }, to: { c: 3, cOff: 0, r: 4, rOff: 0 }, ext: null, pos: null, text: 'あい' }]);
 });
+
+test('画像は +16 の長さの場所の後ろから、大きさの分', async () => {
+  const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)])];
+  const obj = new Array(126).fill(0); obj[94] = 2; obj[96] = 2;
+  const gif = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 2];
+  const pic = new Uint8Array([9, 0, 1, 0, ...new Array(12).fill(0), 2, 97, 98, ...new Array(21).fill(0), gif.length, 0, 0, 0, ...gif, ...new Array(48).fill(0)]);
+  const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : [...rec(0x1000, w(2, 0, 0, 0, 7)), ...rec(0x40, obj)]), sub: () => ['Book', 'WorkSheet1'], at: () => pic } as unknown as Cfb;
+  const s = await readSanshiro(cfb).wb.sheets[0]!.load!();
+  expect([s.drawings[0]!.text, !!s.drawings[0]!.pic]).toEqual([undefined, true]);
+});
