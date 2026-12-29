@@ -48,8 +48,10 @@ class MobiBook extends MemBook {   // MOBI 6・PalmDOC の本 (HTML 3.2 くら�
     legacyToStyle(from);
   }
 }
+// 著作権保護のかかった本の知らせ
 const drm = () => new UserError('この本は著作権保護 (DRM) がかかっているため表示できません。購入したストアのアプリで開いてください。');
 
+// Kindle・Mobipocket の本を開き、電子書籍の表示で見せる形にする
 export async function openMobi(file: Blob): Promise<EpubBook> {
   if (file.size > MOBI_FILE_BYTES) throw new UserError('大きすぎるため表示しません (' + mbText(MOBI_FILE_BYTES) + ' まで)。');
   const u8 = new Uint8Array(await file.arrayBuffer());

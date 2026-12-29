@@ -60,6 +60,7 @@ function withDoc<T>(file: Blob, f: (d: DjvuOpened) => T): Promise<T> {
     }
   });
 }
+// ページの番号が範囲の外なら知らせる
 const inRange = (d: DjvuOpened, page: number) => { if (!d.pages[page]) throw new FormatError('ページの番号が範囲の外です (' + (page + 1) + ' / ' + d.pages.length + ')。'); };
 
 /* 文書のページの一覧 */

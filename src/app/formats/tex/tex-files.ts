@@ -5,6 +5,7 @@
 import { AppState } from '../../base/app-state';
 import { findDeliveryFile } from '../../base/delivery-file';
 
+// 見つけたファイル (目録の中の名前と中身)
 export type FoundFile = { id: string; file: File };
 export const RASTER_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];   // ブラウザーが描ける図
 const EXT = /\.([a-z0-9]+)$/i;

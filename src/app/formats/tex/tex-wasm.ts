@@ -50,6 +50,7 @@ function put(m: TexMod, ...parts: Uint8Array[]): number {   // 入力の置き�
   for (const x of parts) { all.set(x, at); at += x.length; }
   return n;
 }
+// 文字を UTF-8 のバイト列に
 const utf8 = (s: string) => new TextEncoder().encode(s);
 function infoOf(m: TexMod): TexInfo {   // お知らせの行 (種類 タブ 値) を表にする
   const o: TexInfo = {};

@@ -103,6 +103,7 @@ export class TinGl {
     }
     gl.bindVertexArray(null);
   }
+  // WebGL の準備ができたか
   get ok() { return !!this.gl && !!this.prog; }
   // 次の描き直しまでにまとめる (動かしている間に何度も描かない)
   later(f: () => void) {

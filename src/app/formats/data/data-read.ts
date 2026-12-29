@@ -69,6 +69,7 @@ export interface JsonScan {
   top: boolean;                               // その数が入れ物の外 (一番上の値) にある
   recs: Float64Array; text: (p: number, n: number) => string;   // 字面どおりに戻らない数の場所 (同じ名前のキーがあれば空)
 }
+// JSON の文字を部品で調べる (同じキー・長い数・形の誤り・一番上の形と、数の置き換えに要る記録)
 export function jsonScan(text: string): JsonScan {
   return withText(text, (k, p, n) => {
     const r = k.json_scan(p, n);
