@@ -1,8 +1,9 @@
-// 【追加 0.13281】.ppt の上付き・下付きの控え。中身は作りもの
+// 【追加 0.13281】.ppt の上付き・下付きの控えと、番号の形の欄が無い自動の番号の手直し。中身は作りもの
 import fs from 'node:fs';
 import { expect, test } from 'vitest';
 import { buildCfb } from '../fixtures/msg-make.mjs';
 import { pptRepair } from '../../src/app/formats/office/ppt-wasm';
+import { readCfb } from '../../src/office-core/cfb';
 import { PPT_SCRIPT, applyPptScript } from '../../src/common/lib-patches.mjs';
 import { decodePack } from '../../tools/pack-codec.mjs';
 
@@ -25,10 +26,22 @@ function make(text: string, runs: [number, number][], pf9: number[]) {
 }
 const repair = async (f: Buffer) => Buffer.from(await pptRepair(new Uint8Array(f).slice().buffer, false));
 const marks = (f: Buffer) => f.subarray(-4).toString() === 'QDPS' ? JSON.parse(f.subarray(f.length - 8 - f.readUInt32LE(f.length - 8), -8).toString()) : null;
+/* 番号の形の欄が無い組 (自動の番号を使う) と、欄のある組 */
+const bare = [...u32(0x0200_0000), ...u16(1), ...u32(0), ...u32(0)];
+const full = [...u32(0x0300_0000), ...u16(1), ...u16(1), ...u16(5), ...u32(0), ...u32(0)];
+
 test('上付き・下付きの段落の控えを、文書の後ろに付ける', async () => {
   const out = await repair(make('m3\rH2O', [[1, 0], [1, 30], [2, 0], [1, -25], [2, 0]], []));
   expect(marks(out)).toEqual({ H2O: [[1, 2, -25]], m3: [[1, 2, 30]] });
   expect(marks(await repair(make('m3', [[3, 0]], [])))).toBeNull();
+});
+
+test('番号の形の欄が無い自動の番号には、算用数字とピリオドの欄を足す', async () => {
+  const d = Buffer.from(readCfb(new Uint8Array(await repair(make('a', [[2, 0]], [...bare, ...full]))).buffer).stream('PowerPoint Document')!);
+  const want = rec(0, 0x0FAC, [...u32(0x0300_0000), ...u16(1), ...u16(3), ...u16(1), ...u32(0), ...u32(0), ...full]);
+  expect(d.indexOf(Buffer.from(want))).toBeGreaterThan(0);
+  // 長さが変わった分だけ、外側の記録の長さと編集の位置も直る
+  expect(d.readUInt32LE(4) + 8).toBe(d.indexOf(Buffer.from([...u16(0), ...u16(0x1772)])));
 });
 
 test('変換の入口は控えを外して渡し、段落を分けて baseline を付ける', async () => {

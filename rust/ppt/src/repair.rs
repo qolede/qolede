@@ -8,7 +8,8 @@
 //     コネクタの調整値を外す。
 // 【追加 0.13271】台形 (種類 8) は上の辺が長い形なので、同じ形の自由な形にする (ライブラリの台形は下の辺が長く、逆さになる)。
 //   識別子を 2 つ持つ PNG (記録の版の印 0x6E1) は、識別子を 1 つにする (ライブラリは読めずに空白にする)。大きさは変えない。
-// 【追加 0.13281】上付き・下付きの字はライブラリの変換が落とすので、段落の文字と範囲の控えを複合文書の後ろに付ける (【JSON】[長さ u32]"QDPS"。
+// 【追加 0.13281】番号の形の欄が無い自動の番号は、算用数字とピリオド・始まり 1 の欄を足す (ライブラリは「•」にする)。
+//   上付き・下付きの字はライブラリの変換が落とすので、段落の文字と範囲の控えを複合文書の後ろに付ける (【JSON】[長さ u32]"QDPS"。
 //   表示用ライブラリの変換の入口 (src/common/lib-patches.mjs の PPT_SCRIPT) が外して、描く前の型に当てる)。
 //   暗号化された文書は触らない。
 use crate::cfb::Cfb;
@@ -22,6 +23,8 @@ const RT_FSP: u16 = 0xF00A;
 const RT_OPT: u16 = 0xF00B;
 const RT_FOPT: [u16; 3] = [RT_OPT, 0xF121, 0xF122];
 const DEPTH: u32 = 32;
+const RT_STYLE_PROP9: u16 = 0x0FAC;
+const RT_TAG_BLOB: u16 = 0x138B;
 const RT_TEXT_HEADER: u16 = 0x0F9F;
 
 #[derive(Default, Clone, Copy)]
@@ -141,6 +144,42 @@ fn marked(text: &[u16], runs: &[(u32, Cf)], seen: &mut HashMap<Vec<u16>, Vec<(us
     }
 }
 
+// StyleTextProp9Atom: 自動の番号を使うのに番号の形の欄が無い組へ、形 3 (算用数字とピリオド)・始まり 1 を足す
+fn schemes(d: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(d.len());
+    let (mut done, mut p) = (0, 0);
+    let u16_at = |p: usize| if p + 2 <= d.len() { u16le(d, p) } else { 0 };
+    let u32_at = |p: usize| if p + 4 <= d.len() { u32le(d, p) } else { 0 };
+    while p + 12 <= d.len() {
+        let start = p;
+        let m = u32_at(p);
+        p += 4;
+        if m & 0x80_0000 != 0 { p += 2; }
+        let mut auto = false;
+        if m & 0x200_0000 != 0 { auto = u16_at(p) == 1; p += 2; }
+        let at = p;
+        if m & 0x100_0000 != 0 { p += 4; }
+        let cm = u32_at(p);
+        p += 4;
+        if cm & 0x10_0000 != 0 { p += 4; }
+        let sm = u32_at(p);
+        p += 4;
+        for b in [0x1, 0x2, 0x4] { if sm & b != 0 { p += 2; } }
+        if sm & 0x20 != 0 { p += 4; }
+        if sm & 0x40 != 0 { p += 2; }
+        if sm & 0x200 != 0 { p = p.saturating_add(4 + (u32_at(p) as usize).min(10_000) * 4); }
+        if p > d.len() { break; }
+        if auto && m & 0x100_0000 == 0 {
+            out.extend_from_slice(&d[done..start]);
+            out.extend_from_slice(&(m | 0x100_0000).to_le_bytes());
+            out.extend_from_slice(&d[start + 4..at]);
+            out.extend_from_slice(&[3, 0, 1, 0]);
+            done = at;
+        }
+    }
+    out.extend_from_slice(&d[done..]);
+    out
+}
 
 // 識別子が 2 つの PNG の記録を、識別子 1 つの形にする。後ろの画像の位置が変わらないように、記録の長さは変えず末尾を 0 で埋める
 fn one_uid_png(d: &mut [u8]) -> bool {
@@ -336,7 +375,16 @@ fn opt(s: &[u8], r: &Rec, kind: Option<u16>, ctx: Ctx, out: &mut Vec<u8>) {
 
 fn rewrite(s: &[u8], r: &Rec, depth: u32, ctx: Ctx, out: &mut Vec<u8>) {
     if RT_FOPT.contains(&r.typ) && r.ver == 3 { opt(s, r, None, ctx, out); return; }
-    if r.ver != 0xF || depth >= DEPTH || r.cut { out.extend_from_slice(&s[r.pos..r.end]); return; }
+    if r.typ == RT_STYLE_PROP9 && !r.cut {
+        let at = out.len();
+        out.extend_from_slice(&s[r.pos..r.start]);
+        out.extend_from_slice(&schemes(&s[r.start..r.end]));
+        let len = (out.len() - at - 8) as u32;
+        out[at + 4..at + 8].copy_from_slice(&len.to_le_bytes());
+        return;
+    }
+    // 追加の情報の塊 (0x138B) の中も記録の並び
+    if r.ver != 0xF && r.typ != RT_TAG_BLOB || depth >= DEPTH || r.cut { out.extend_from_slice(&s[r.pos..r.end]); return; }
     let at = out.len();
     out.extend_from_slice(&s[r.pos..r.start]);
     let kind = if r.typ == RT_SP { kids(s, r).find(|k| k.typ == RT_FSP).map(|k| k.inst) } else { None };
