@@ -1,0 +1,33 @@
+# 送るたびに型の検査と単体試験を走らせる。見本の要る試験は飛ばされる。
+name: test
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+  unit:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3] }
+    env: { LANG: C.UTF-8, LC_ALL: C.UTF-8 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      # 記録 (__snapshots__) はリポジトリに入れないので、無ければ作る
+      - run: npm test -- --update=new --shard=${{ matrix.shard }}/3
