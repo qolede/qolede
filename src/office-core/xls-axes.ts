@@ -7,11 +7,14 @@ export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: bo
   catRev?: boolean;    // 【追加 0.13741】項目軸 (棒・折れ線・面の横の軸) を反転する
   xMaxCross?: boolean; // 【追加 0.13741】反転した横の軸の最大の位置で、値の軸が交わる
   yMaxCross?: boolean; // 【追加 0.13741】反転した値の軸の最大の位置で、横の軸が交わる
+  sec?: number[];      // 【追加 0.13751】第 2 軸の系列の番号 (記録の順)。読みは第 2 軸を返さない
+  y2?: { min?: number; max?: number; major?: number; rev?: boolean };   // 【追加 0.13751】第 2 の値の軸の指定
 }
 /** シートの名前 → そのシートのグラフ (記録の順) の横軸の指定。指定の無いグラフは null */
 export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
 
 const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F, CAT_SER_RANGE = 0x1020;
+const CHART_FORMAT = 0x1014, SER_TO_CRT = 0x1045;
 
 /** Workbook (BIFF8) か Book (BIFF5) の流れから読む。暗号化されたものは読まない */
 export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
@@ -34,18 +37,34 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
   for (const sh of sheets) {
     const charts: (XlsXAxis | null)[] = [];
     let depth = 0, chartDepth = 0, primary = true, axis = -1;
+    // 【追加 0.13751】グラフごとの、系列の属するグループの番号と、第 2 軸のグループの番号・値の軸の指定
+    let crts: number[] = [], sec = new Set<number>(), y2: NonNullable<XlsXAxis['y2']> = {};
+    const closeChart = () => {
+      const list = crts.flatMap((c, i) => sec.has(c) ? [i] : []);
+      if (list.length && list.length < crts.length) charts[charts.length - 1] = { ...charts[charts.length - 1], sec: list, y2 };
+    };
     for (let p = sh.at; p + 4 <= s.length;) {
       const id = dv.getUint16(p, true), n = dv.getUint16(p + 2, true), d = p + 4;
       if (d + n > s.length) break;
       if (id === BOF && n >= 4) {
         depth++;
-        if (!chartDepth && dv.getUint16(d + 2, true) === 0x0020) { chartDepth = depth; charts.push(null); primary = true; axis = -1; }
+        if (!chartDepth && dv.getUint16(d + 2, true) === 0x0020) { chartDepth = depth; charts.push(null); primary = true; axis = -1; crts = []; sec = new Set(); y2 = {}; }
       } else if (id === EOF) {
-        if (depth === chartDepth) chartDepth = 0;
+        if (depth === chartDepth) { closeChart(); chartDepth = 0; }
         if (--depth <= 0) break;
       } else if (chartDepth) {
         if (id === AXIS_PARENT && n >= 2) primary = dv.getUint16(d, true) === 0;
         else if (id === AXIS && n >= 2) axis = dv.getUint16(d, true);
+        else if (id === SER_TO_CRT && n >= 2) crts.push(dv.getUint16(d, true));
+        else if (id === CHART_FORMAT && n >= 20 && !primary) sec.add(dv.getUint16(d + 18, true));
+        else if (id === VALUE_RANGE && n >= 42 && !primary && axis === 1) {
+          const flags = dv.getUint16(d + 40, true);
+          const val = (i: number) => { const v = dv.getFloat64(d + i * 8, true); return flags & 0x20 ? 10 ** v : v; };
+          if (!(flags & 1) && Number.isFinite(val(0))) y2.min = val(0);
+          if (!(flags & 2) && Number.isFinite(val(1))) y2.max = val(1);
+          if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) y2.major = val(2);
+          if (flags & 0x40) y2.rev = true;
+        }
         else if (id === VALUE_RANGE && n >= 42 && primary && axis === 0) {
           const flags = dv.getUint16(d + 40, true);
           const val = (i: number) => { const v = dv.getFloat64(d + i * 8, true); return flags & 0x20 ? 10 ** v : v; };   // 対数の軸は指数で入っている

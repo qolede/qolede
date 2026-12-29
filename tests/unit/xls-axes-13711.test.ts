@@ -39,6 +39,18 @@ describe('.xls の散布図の横軸', () => {
   test('【追加 0.13721】軸の反転 (0x40) を読む', () => {
     expect(xlsAxesFromStream(book([...bof(0x10), ...chart(0x15F), ...rec(0x000A)]))).toEqual({ Sheet: [{ rev: true }] });
   });
+  test('【追加 0.13751】第 2 軸の系列と値の軸を読み、複合グラフに入れる', () => {
+    const fmt = (crt: number) => rec(0x1014, [...new Array<number>(16).fill(0), ...u16(0), ...u16(crt)]);
+    const s = book([...bof(0x10), ...bof(0x20), ...rec(0x1045, u16(0)), ...rec(0x1045, u16(1)),
+      ...rec(0x1041, u16(0)), ...fmt(0), ...rec(0x1041, u16(1)), ...rec(0x101D, u16(1)), ...range(0, 12, 0x5C), ...fmt(1), ...rec(0x000A), ...rec(0x000A)]);
+    const axes = xlsAxesFromStream(s);
+    expect(axes).toEqual({ Sheet: [{ sec: [1], y2: { min: 0, max: 12, rev: true } }] });
+    const { qdMarkSmooth } = new Function(XLS_SMOOTH.helpers + 'return{qdMarkSmooth}')() as { qdMarkSmooth: (b: Uint8Array, max: number, axes: unknown) => Uint8Array };
+    const msg = new TextEncoder().encode(JSON.stringify({ kind: 'finished', worksheet: { name: 'Sheet', charts: [{ chart: { chartType: 'clusteredBar', series: [{}, { seriesType: 'line' }] } }] } }));
+    const chart = JSON.parse(new TextDecoder().decode(qdMarkSmooth(msg, 1e6, axes))).worksheet.charts[0].chart;
+    expect(chart.series[1].useSecondaryAxis).toBe(true);
+    expect(chart.secondaryValAxis).toMatchObject({ min: 0, max: 12, orientation: 'maxMin' });
+  });
   test('暗号化されたものは読まない', () => {
     const s = new Uint8Array([...bof(5), ...rec(0x002F, [0, 0])]);
     expect(xlsAxesFromStream(s)).toEqual({});
