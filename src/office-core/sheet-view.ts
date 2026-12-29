@@ -679,6 +679,7 @@ export class SheetView {
     const rh = this.rowPx(r);
     tr.style.height = rh + 'px';
     const th = htmlEl('th', 'ocs-rh', String(r));
+    if (this.wb.format === 'jsd' && rh < 11) th.style.fontSize = Math.max(1, rh - 1) + 'px';   // 【追加 0.13321】行の番号の字で行が高くならないように
     if (r <= this.frozenR) { th.classList.add('ocs-fz'); th.style.top = this.fzTop.get(r) + 'px'; }
     tr.appendChild(th);
     const K = this.K;
@@ -779,10 +780,12 @@ export class SheetView {
     if (ha === 'general') ha = cell.t === 's' ? 'left' : (cell.t === 'b' || cell.t === 'e' ? 'center' : 'right');
     if (ha === 'centerContinuous') ha = 'center';
     if (ha === 'fill') ha = 'left';
-    const va = al.v || 'bottom';
+    const va = al.v || (merge && this.wb.format === 'jsd' ? 'center' : 'bottom');   // 【変更 0.13321】三四郎の結合したセルは縦の中央
     const wrap = !!al.wrap || ha === 'justify' || ha === 'distributed' || va === 'justify' || va === 'distributed';
     const div = htmlEl('div', 'cv');
-    div.style.height = Math.max(0, hPx - 1) + 'px';
+    // 【変更 0.13321】三四郎: 太い罫線の分だけ中身を低くして、行が決めた高さより高くならないようにする (高くなると、直線の位置が行とずれる)
+    const bw = this.wb.format === 'jsd' ? Math.max(1, parseFloat(td.style.borderBottomWidth) || 1) + (parseFloat(td.style.borderTopWidth) || 0) : 1;
+    div.style.height = Math.max(0, hPx - bw) + 'px';
     div.style.alignItems = va === 'top' ? 'flex-start' : (va === 'center' ? 'center' : (va === 'bottom' ? 'flex-end' : 'stretch'));
     div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
     const span = htmlEl('span', wrap ? 'w' : null);
@@ -862,9 +865,9 @@ export class SheetView {
       }
     }
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
-    if (!across && !wrap && !merge && cell.t === 's' && !rot) {
+    if (!across && !wrap && (!merge || this.wb.format === 'jsd') && cell.t === 's' && !rot) {   // 【変更 0.13321】三四郎は結合したセルもはみ出す
       const avail = (dir: number) => {   // dir の側に続く空きのセルの幅の合計
-        let w = 0, cc = c;
+        let w = 0, cc = merge && dir > 0 ? merge.cl : c;
         for (let k = 0; k < 64; k++) {
           const vi = this.vcIdx.get(cc);
           if (vi === undefined) break;

@@ -277,12 +277,14 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
   const round = (v: number) => Math.round(v * 4) / 4;   // 字の大きさは 0.01 mm の単位なので、0.25 pt 刻みに直す (10.5 pt が 10.49 pt などになる)
   const fonts = r.fonts.map(([name, pt, b, i, color]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: color ? rgbHex(color) : null, va: null }));
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
+  const xfs = r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt }));
+  xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
   const wb: XlWorkbook = {
     format: 'jsd', fitGeneral: true, date1904: false, active: 0, defaultFont: base,
-    xfs: r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt })),
+    xfs,
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt) };
+      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1) };
     })
   };
   return { wb, cut: r.cut };
@@ -290,7 +292,7 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
-function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSheet {
+function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
   for (const [r, c, , , runs] of s.cells) if (runs) {
     const cell = sheet.rows.get(r + 1)?.cells.get(c + 1);
@@ -309,7 +311,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
     (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });
     let row = sheet.rows.get(r + 1);
     if (!row) sheet.rows.set(r + 1, row = { ht: null, hidden: false, s: null, cells: new Map() });
-    if (!row.cells.has(c + 1)) row.cells.set(c + 1, { v: null, t: 'n', s: 0, rich: null });
+    if (!row.cells.has(c + 1)) row.cells.set(c + 1, { v: null, t: 'n', s: blank, rich: null });
   }
   sheet.defRowHt = s.defh;
   // 高さは続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す

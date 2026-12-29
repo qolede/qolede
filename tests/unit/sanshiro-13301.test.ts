@@ -23,6 +23,11 @@ describe('三四郎のブック (0.13301)', () => {
     expect(s.notes!.get('6,3')).toEqual({ author: '', text: 'あ\nい' });
     expect(s.rows.get(6)!.cells.has(3)).toBe(true);
   });
+  test('コメントだけのセルは、書式なしの番号を使う (0.13321)', async () => {
+    const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : [...cell(0, 0, 1), ...rec(0x38, [...w(2, 5, 0, 10), ...u('あ'), 0, 0])]), sub: () => ['Book', 'WorkSheet1'] } as unknown as Cfb;
+    const wb = readSanshiro(cfb).wb, s = await wb.sheets[0]!.load!();
+    expect(wb.xfs[s.rows.get(6)!.cells.get(3)!.s!]).toMatchObject({ fill: null, border: null });
+  });
   test('直線 (色・種類・半分の印)。始めの列が後ろでも、囲む範囲は小さい方から', async () => {
     const s = await read([...cell(0, 0, 1), ...rec(0x33, [...w(5, 4, 2, 8), 0x12, 0x34, 0x56, 0, 4, 0, 1, 0, 0, 1, ...new Array(10).fill(0)])]);
     expect(s.drawings).toEqual([{ kind: 'line', from: { c: 2, cOff: 0, r: 4, rOff: 0 }, to: { c: 5, cOff: 0, r: 8, rOff: 0 }, ext: null, pos: null,
