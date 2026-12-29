@@ -109,7 +109,8 @@ fn book(b: &[u8]) -> Book {
             0x11 if d.len() > 6 => { k.fmts.insert(id, code(&utf16(&d[6..]))); }
             0x12 if d.len() >= 34 => { k.faces.insert(id, Face { name: utf16(&d[32..d.len().min(96)]), bold: u32_at(d, 20) >= 600, italic: d[24] != 0 }); }   // Windows の LOGFONT
             0x13 if d.len() >= 6 => {   // 【変更 0.12911】塗り・列をまたいで中央 (+7)・折り返し (+8) も読む
-                let flags = (d.get(8) == Some(&1)) as u8 | if d.get(7) == Some(&1) { 2 } else { 0 };
+                // 【追加 0.13351】+4 = 1 は縦書き (flags の 4)、+6 は縦の寄せ (1 上・2 中央・3 下・4 均等。flags の 8 倍の所)
+                let flags = (d.get(8) == Some(&1)) as u8 | if d.get(7) == Some(&1) { 2 } else { 0 } | if d[4] == 1 { 4 } else { 0 } | match d.get(6) { Some(&v @ 1..=4) => v << 3, _ => 0 };
                 k.decos.insert(id, Deco { align: match d[5] { 1 => 1, 2 => 3, 3 => 2, _ => 0 }, flags, fill: fill_of(d) });
             }
             0x14 if d.len() >= 8 => { k.looks.insert(id, (u16_at(d, 4), u16_at(d, 6), rgb_at(d, 20))); }
@@ -301,7 +302,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
