@@ -104,6 +104,22 @@ export const DATE_FORMAT = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.13281】.ppt の上付き・下付き。変換 (WASM) が落とすので、rust/ppt の repair が文書の後ろに付けた控え
+// ([JSON][長さ u32]"QDPS") を外してから変換に渡し、返るスライドの型 (JSON) の段落を、文字が同じ所で分けて baseline を付ける
+export const PPT_SCRIPT = {
+  id: 'ooxml-ppt-script', lib: OOXML, part: 'legacy-ppt-source-module.mjs',
+  find: 'let a=await W.open(e,r,n);return Object.freeze({archive:a.archive,',
+  replace: 'let q=qdMarks(e);let a=await W.open(q?q.bytes:e,r,n);return Object.freeze({archive:q?qdWrap(a.archive,q.map):a.archive,',
+  helpers: `function qdMarks(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==80||u[L-1]!==83)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;let map=new Map(Object.entries(JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8))))),b=u.subarray(0,L-8-n);return{bytes:e instanceof Uint8Array?b:b.slice().buffer,map}}catch{return null}}
+function qdSplit(p,map){let t=p.runs.map(r=>r.type===\`text\`?r.text:\`\`).join(\`\`),v=map.get(t);if(!v)return!1;let at=0,out=[];for(let r of p.runs){if(r.type!==\`text\`){out.push(r);continue}let a=at,z=a+r.text.length,i=a;at=z;for(let[s,e,pos]of v){if(e<=i||s>=z)continue;if(s>i)out.push({...r,text:r.text.slice(i-a,s-a)}),i=s;let m=Math.min(e,z);out.push({...r,text:r.text.slice(i-a,m-a),baseline:pos*1000}),i=m}if(i<z)out.push({...r,text:r.text.slice(i-a)})}p.runs=out;return!0}
+function qdWalk(o,map){let hit=!1;if(Array.isArray(o))for(let v of o)hit=qdWalk(v,map)||hit;else if(o&&typeof o===\`object\`){if(Array.isArray(o.runs))return qdSplit(o,map);for(let k in o)hit=qdWalk(o[k],map)||hit}return hit}
+function qdSlide(b,map,max){try{let j=JSON.parse(new TextDecoder().decode(b));if(!qdWalk(j,map))return b;let o=new TextEncoder().encode(JSON.stringify(j));return o.length<=max?o:b}catch{return b}}
+function qdWrap(x,map){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);return k===\`pull_slide\`&&typeof v===\`function\`?(...a)=>qdSlide(v(...a),map,a[3]):v}})}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (PowerPoint 97〜2003 の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
 export const GEOKERNEL_EXPORT = {
   id: 'webifc-geokernel-export', lib: WEBIFC,
@@ -113,6 +129,7 @@ export const GEOKERNEL_EXPORT = {
 
 // 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
 export const RUNTIME_PATCHES = [
+  PPT_SCRIPT,
   LINK_GUARD,
   MATH_ENGINE_URL,
   BUILTIN_NUMFMT,
@@ -336,6 +353,19 @@ export function applyTimeFormat(src, name) {
     src = src.replace(e.find, () => e.replace);
   }
   return src;
+}
+
+/**
+ * 【追加 0.13281】.ppt の上付き・下付きの控えを読む所を足す。対象の部品 (PPT_SCRIPT.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyPptScript(src, name) {
+  if (name !== PPT_SCRIPT.part) return src;
+  const n = src.split(PPT_SCRIPT.find).length - 1;
+  if (n !== PPT_SCRIPT.expected) throw new Error('.ppt の控えを読む所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return PPT_SCRIPT.helpers + src.replace(PPT_SCRIPT.find, () => PPT_SCRIPT.replace);
 }
 
 /**

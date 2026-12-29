@@ -8,16 +8,21 @@
 //     コネクタの調整値を外す。
 // 【追加 0.13271】台形 (種類 8) は上の辺が長い形なので、同じ形の自由な形にする (ライブラリの台形は下の辺が長く、逆さになる)。
 //   識別子を 2 つ持つ PNG (記録の版の印 0x6E1) は、識別子を 1 つにする (ライブラリは読めずに空白にする)。大きさは変えない。
+// 【追加 0.13281】上付き・下付きの字はライブラリの変換が落とすので、段落の文字と範囲の控えを複合文書の後ろに付ける (【JSON】[長さ u32]"QDPS"。
+//   表示用ライブラリの変換の入口 (src/common/lib-patches.mjs の PPT_SCRIPT) が外して、描く前の型に当てる)。
 //   暗号化された文書は触らない。
 use crate::cfb::Cfb;
 use crate::rec::{kids, rec_at, u16le, u32le, Rec, RT_CURRENT_USER_ATOM, RT_PERSIST_DIRECTORY_ATOM, RT_SLIDE, RT_USER_EDIT_ATOM};
+use crate::text::{body_from, text_json, Cf};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 const RT_SP: u16 = 0xF004;
 const RT_FSP: u16 = 0xF00A;
 const RT_OPT: u16 = 0xF00B;
 const RT_FOPT: [u16; 3] = [RT_OPT, 0xF121, 0xF122];
 const DEPTH: u32 = 32;
+const RT_TEXT_HEADER: u16 = 0x0F9F;
 
 #[derive(Default, Clone, Copy)]
 struct Ctx { rescue: bool, map: bool, arrows: bool }
@@ -52,14 +57,15 @@ pub fn repair(file: &[u8], rescue: bool) -> Option<Vec<u8>> {
     out.extend_from_slice(&s[p.min(s.len())..]);
     let mut pic = c.stream("Pictures");
     let pic_fixed = pic.as_mut().is_some_and(|p| one_uid_png(p));
-    if out == s && !pic_fixed { return None; }
+    let marks = scripts(&s);
+    if out == s && !pic_fixed { return marks.map(|m| trail(file.to_vec(), &m)); }
     if !pic_fixed && out.len() == s.len() && moved.iter().all(|(a, b)| a == b) {   // 大きさが変わらなければ、元の複合文書の中でその場で書き換える
         let (ssz, map) = c.sector_map("PowerPoint Document")?;
         let mut f = file.to_vec();
         for (at, (&a, &b)) in out.iter().zip(&s).enumerate() {
             if a != b { *f.get_mut(map.get(at / ssz)? + at % ssz)? = a; }
         }
-        return Some(f);
+        return Some(match marks { Some(m) => trail(f, &m), None => f });
     }
     {
         relocate(&mut out, &moved);
@@ -68,8 +74,73 @@ pub fn repair(file: &[u8], rescue: bool) -> Option<Vec<u8>> {
     }
     let mut streams = vec![("Current User", user.unwrap_or_default()), ("PowerPoint Document", out)];
     if let Some(pic) = pic { streams.insert(0, ("Pictures", pic)); }
-    Some(write_cfb(streams))
+    let f = write_cfb(streams);
+    Some(match marks { Some(m) => trail(f, &m), None => f })
 }
+
+fn trail(mut f: Vec<u8>, json: &str) -> Vec<u8> {   // 上付き・下付きの控えを後ろに付ける
+    f.extend_from_slice(json.as_bytes());
+    f.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    f.extend_from_slice(b"QDPS");
+    f
+}
+
+// 上付き・下付きのある段落: {"段落の文字": [[始め, 終わり, 行の高さに対する %], …]}。文字は行の区切り (0x0B) を除いて数える。無ければ None
+fn scripts(s: &[u8]) -> Option<String> {
+    let mut seen: HashMap<Vec<u16>, Vec<(usize, usize, i16)>> = HashMap::new();
+    let mut p = 0;
+    while let Some(r) = rec_at(s, p) { texts(s, &r, 0, &mut seen); p = r.end.max(p + 8); }
+    if seen.is_empty() { return None; }
+    let mut all: Vec<_> = seen.into_iter().collect();
+    all.sort();
+    let mut o = String::from("{");
+    for (i, (t, v)) in all.iter().enumerate() {
+        if i > 0 { o.push(','); }
+        text_json(&mut o, t);
+        o.push(':');
+        o.push('[');
+        for (j, (a, z, pos)) in v.iter().enumerate() { let _ = write!(o, "{}[{a},{z},{pos}]", if j > 0 { "," } else { "" }); }
+        o.push(']');
+    }
+    o.push('}');
+    Some(o)
+}
+
+fn texts(s: &[u8], r: &Rec, depth: u32, seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {
+    if r.ver != 0xF || depth >= DEPTH || r.cut { return; }
+    let ks: Vec<Rec> = kids(s, r).filter(|k| !k.cut).collect();
+    let starts: Vec<usize> = (0..ks.len()).filter(|&i| ks[i].typ == RT_TEXT_HEADER).collect();
+    for (n, &a) in starts.iter().enumerate() {
+        let b = body_from(s, &ks[a..starts.get(n + 1).copied().unwrap_or(ks.len())]);
+        marked(&b.text, &b.runs, seen);
+    }
+    for k in &ks { texts(s, k, depth + 1, seen); }
+}
+
+fn marked(text: &[u16], runs: &[(u32, Cf)], seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {
+    if runs.iter().all(|(_, cf)| cf.pos.unwrap_or(0) == 0) { return; }
+    let mut at = 0usize;
+    let pos: Vec<i16> = runs.iter().flat_map(|(n, cf)| {
+        let k = (*n as usize).min(text.len().saturating_sub(at));
+        at += k;
+        std::iter::repeat_n(cf.pos.unwrap_or(0).clamp(-100, 100), k)
+    }).collect();
+    let mut start = 0;
+    for para in text.split(|&c| c == 0x0D) {
+        let (mut t, mut v): (Vec<u16>, Vec<(usize, usize, i16)>) = Default::default();
+        for (i, &c) in para.iter().enumerate() {
+            if c == 0x0B { continue; }
+            let p = pos.get(start + i).copied().unwrap_or(0);
+            if p != 0 {
+                match v.last_mut() { Some(l) if l.1 == t.len() && l.2 == p => l.1 += 1, _ => v.push((t.len(), t.len() + 1, p)) }
+            }
+            t.push(c);
+        }
+        if !v.is_empty() { seen.insert(t, v); }
+        start += para.len() + 1;
+    }
+}
+
 
 // 識別子が 2 つの PNG の記録を、識別子 1 つの形にする。後ろの画像の位置が変わらないように、記録の長さは変えず末尾を 0 で埋める
 fn one_uid_png(d: &mut [u8]) -> bool {
