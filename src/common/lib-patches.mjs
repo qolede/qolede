@@ -109,8 +109,10 @@ export const DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 68 項目)', replace: '(下の edits)',
+  find: '(下の edits の 69 項目)', replace: '(下の edits)',
   edits: [
+    // 【追加 0.13821】円グラフのプロットの塗りがグラフの枠の線にかからないように、枠の内側に縮める
+    { find: "Kn(e,t,b,S,C,w,i,a);let T=_.center.cx", replace: "Kn(e,t,Math.max(b,o+2*i),Math.max(S,s+2*i),Math.min(b+C,o+c-2*i)-Math.max(b,o+2*i),Math.min(S+w,s+l-2*i)-Math.max(S,s+2*i),i,a);let T=_.center.cx" },
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
     { find: 'E(e,t,T));e.stroke()}});let A=e=>O(c,e);', replace: 'E(e,t,T));e.stroke()}}),e.restore();let A=e=>O(c,e);' },
