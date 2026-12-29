@@ -222,7 +222,7 @@ fn colspec(s: &[char]) -> String {   // array の列の指定: @{} などを外�
     }
     if o.is_empty() { "c".into() } else { o }
 }
-fn split_dollar(s: &[char]) -> Vec<Vec<char>> {
+fn split_dollar(s: &[char]) -> Vec<Vec<char>> {   // $ で区切る (\$ は区切りにしない)
     let (mut v, mut i) = (vec![Vec::new()], 0);
     while i < s.len() {
         if s[i] == '\\' { let l = v.len() - 1; v[l].push('\\'); if let Some(c) = s.get(i + 1) { v[l].push(*c); } i += 2; continue; }
@@ -245,7 +245,7 @@ fn plain(s: &[char]) -> String {   // \text の中: 書体の命令とかっこ�
 }
 
 impl Math {
-    pub fn new() -> Math {
+    pub fn new() -> Math {   // MathML への変換器を作る (知らない命令は飛ばす)
         let cfg = MathCoreConfig { ignore_unknown_commands: true, allow_unreliable_rendering: true, tags: TaggingStrategy::None, ..Default::default() };
         Math { conv: LatexToMathML::new(cfg, Vec::new()).unwrap_or_default() }
     }

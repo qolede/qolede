@@ -11,7 +11,7 @@ use std::fmt::Write;
 const MAX_PAGES: usize = 20000;
 const MAX_STACK: usize = 4096;
 
-pub struct Image { pub w: u32, pub h: u32, pub comps: u8, pub jpeg: Vec<u8> }
+pub struct Image { pub w: u32, pub h: u32, pub comps: u8, pub jpeg: Vec<u8> }   // DVI に置く画像 (大きさ・色の数・JPEG の中身)
 pub struct Output {
     pub pdf: Vec<u8>,
     pub pages: usize,
@@ -20,28 +20,28 @@ pub struct Output {
     pub flags: u32,                   // 1 途中で切れている、2 PostScript の図がある、4 出せない字がある、8 ページが多すぎて途中まで
 }
 #[derive(Debug, PartialEq)]
-pub enum Error { NotDvi, Xdv, Empty }
+pub enum Error { NotDvi, Xdv, Empty }   // PDF にできない理由 (DVI ではない・XeTeX の出力・ページが無い)
 
-struct Rd<'a> { d: &'a [u8], p: usize }
+struct Rd<'a> { d: &'a [u8], p: usize }   // DVI を前から読む位置
 impl Rd<'_> {
-    fn u(&mut self, n: usize) -> Option<u32> {
+    fn u(&mut self, n: usize) -> Option<u32> {   // n バイトの符号なしの数 (上の桁が先)
         let s = self.d.get(self.p..self.p + n)?;
         self.p += n;
         Some(s.iter().fold(0u32, |a, &b| a << 8 | b as u32))
     }
-    fn s(&mut self, n: usize) -> Option<i64> {
+    fn s(&mut self, n: usize) -> Option<i64> {   // n バイトの符号つきの数
         let v = self.u(n)? as i64;
         let b = 8 * n as u32;
         Some(if v >> (b - 1) & 1 == 1 { v - (1i64 << b) } else { v })
     }
-    fn bytes(&mut self, n: usize) -> Option<&[u8]> { let s = self.d.get(self.p..self.p.checked_add(n)?)?; self.p += n; Some(s) }
+    fn bytes(&mut self, n: usize) -> Option<&[u8]> { let s = self.d.get(self.p..self.p.checked_add(n)?)?; self.p += n; Some(s) }   // n バイトの並び
 }
 
-enum Op<'a> {
+enum Op<'a> {   // DVI の命令 1 つ
     Char(u32, bool), Rule(i64, i64, bool), Nop, Bop, Eop, Push, Pop, Right(i64), Down(i64), W(Option<i64>), X(Option<i64>), Y(Option<i64>), Z(Option<i64>),
     Font(u32), Special(&'a [u8]), FontDef(u32, i64, String), Dir(u8), Post, Bad,
 }
-fn next<'a>(r: &mut Rd<'a>) -> Option<Op<'a>> {
+fn next<'a>(r: &mut Rd<'a>) -> Option<Op<'a>> {   // 次の命令を読む (途中で切れていれば None)
     let o = r.u(1)?;
     Some(match o {
         0..=127 => Op::Char(o, true),
@@ -88,25 +88,25 @@ fn next<'a>(r: &mut Rd<'a>) -> Option<Op<'a>> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum PdfFont { Type1(usize), Base(usize), Kanji { gothic: bool, vertical: bool, unicode: bool }, Cid { gothic: bool, vertical: bool } }
+enum PdfFont { Type1(usize), Base(usize), Kanji { gothic: bool, vertical: bool, unicode: bool }, Cid { gothic: bool, vertical: bool } }   // PDF で使う書体 (同梱の Type 1・標準の書体・日本語の書体)
 
 #[derive(Clone)]
-struct Part { font: PdfFont, code: u32, dx: f64, dy: f64, w: f64, size: f64 }
+struct Part { font: PdfFont, code: u32, dx: f64, dy: f64, w: f64, size: f64 }   // 1 字を作る部品 (書体・番号・ずらし・幅・大きさ)
 #[derive(Clone)]
-struct Glyph { parts: Vec<Part>, w: f64 }
+struct Glyph { parts: Vec<Part>, w: f64 }   // DVI の 1 字の描き方 (部品の並びと送りの幅)
 
-enum Kind { Latin(Latin), Kanji(Kanji), Cid(bool, bool) }
-struct Font { scale: f64, name: String, kind: Kind, glyphs: HashMap<u32, Glyph> }
+enum Kind { Latin(Latin), Kanji(Kanji), Cid(bool, bool) }   // DVI の字体の種類 (欧文・和文・番号で引く和文)
+struct Font { scale: f64, name: String, kind: Kind, glyphs: HashMap<u32, Glyph> }   // DVI で定義された字体 1 つ (大きさ・名前・字の控え)
 
 #[derive(Clone, Copy, Default)]
 struct Pos { h: i64, v: i64, w: i64, x: i64, y: i64, z: i64, dir: u8 }
 
 type Color = Vec<f64>;   // 1 灰色・3 RGB・4 CMYK
-struct Run { font: PdfFont, size: f64, dir: u8, slant: bool, x: f64, y: f64, cross: f64, pen: f64, items: String, open: bool, wide: bool }
+struct Run { font: PdfFont, size: f64, dir: u8, slant: bool, x: f64, y: f64, cross: f64, pen: f64, items: String, open: bool, wide: bool }   // 続けて 1 つの命令で出せる字の並び
 
-struct Page { w: f64, h: f64, body: String, fonts: BTreeSet<PdfFont>, images: BTreeSet<usize> }
+struct Page { w: f64, h: f64, body: String, fonts: BTreeSet<PdfFont>, images: BTreeSet<usize> }   // PDF の 1 ページ (大きさ・内容の命令・使う書体と画像)
 
-pub struct Conv<'a> {
+pub struct Conv<'a> {   // DVI を PDF に組み直す間の状態
     pack: &'a Pack,
     pics: &'a HashMap<String, Image>,
     faces: Vec<Face>,
@@ -143,10 +143,10 @@ pub fn dimen(s: &str) -> Option<f64> {
     Some(v * match u.get(..2).unwrap_or("bp") { "in" => 72.0, "cm" => 72.0 / 2.54, "mm" => 72.0 / 25.4, "bp" | "px" => 1.0, "pt" => 72.0 / 72.27, "pc" => 12.0 * 72.0 / 72.27, "dd" => 1238.0 / 1157.0 * 72.0 / 72.27,
         "cc" => 12.0 * 1238.0 / 1157.0 * 72.0 / 72.27, "sp" => 72.0 / 72.27 / 65536.0, _ => return None })
 }
-fn nums(s: &str) -> Vec<f64> { s.split(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | ',')).filter_map(|t| t.parse().ok()).filter(|v: &f64| v.is_finite()).collect() }
+fn nums(s: &str) -> Vec<f64> { s.split(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | ',')).filter_map(|t| t.parse().ok()).filter(|v: &f64| v.is_finite()).collect() }   // 文字の中の数を拾う
 
 impl<'a> Conv<'a> {
-    fn face(&mut self, name: &str) -> Option<usize> {
+    fn face(&mut self, name: &str) -> Option<usize> {   // 同梱の書体を名前で取り出す (一度出した物は使い回す)
         if let Some(i) = self.face_at.get(name) { return *i; }
         let i = self.pack.face(name).map(|f| { self.faces.push(f); self.faces.len() - 1 });
         self.face_at.insert(name.to_string(), i);
@@ -181,7 +181,7 @@ impl<'a> Conv<'a> {
         let near = match fam.as_str() { "cmbx" | "cmcsc" => 1, "cmti" | "cmmi" | "cmsl" => 2, "cmbxti" => 3, "cmss" => 4, "cmssbx" => 5, "cmtt" => 8, _ => 0 };
         fonts::base_glyph(near, g).map(|(c, w)| vec![Part { font: PdfFont::Base(near), code: c as u32, dx: 0.0, dy: 0.0, w: w / 1000.0, size: 1.0 }])
     }
-    fn latin_glyph(&mut self, l: &Latin, c: u32) -> Option<Glyph> {
+    fn latin_glyph(&mut self, l: &Latin, c: u32) -> Option<Glyph> {   // 欧文の字体の字 1 つを、符号の並び (Enc) に合わせて組む
         let c8 = u8::try_from(c).ok()?;
         let (fam, size) = l.face.clone()?;
         let parts = match l.enc {
@@ -257,10 +257,10 @@ impl<'a> Conv<'a> {
         let _ = writeln!(self.page.body, "{v} {a} {v} {b}");
         self.painted = Some(c);
     }
-    fn out(&mut self, s: &str) { self.flush(); self.page.body.push_str(s); self.page.body.push('\n'); }
-    fn xy(&self, p: &Pos) -> (f64, f64) { (72.0 + p.h as f64 * self.k, self.page.h - 72.0 - p.v as f64 * self.k) }
+    fn out(&mut self, s: &str) { self.flush(); self.page.body.push_str(s); self.page.body.push('\n'); }   // ためた字を出してから、内容に命令を 1 行足す
+    fn xy(&self, p: &Pos) -> (f64, f64) { (72.0 + p.h as f64 * self.k, self.page.h - 72.0 - p.v as f64 * self.k) }   // DVI の位置を PDF の座標に
 
-    fn put(&mut self, p: &Pos, scale: f64, slant: bool, q: &Part) {
+    fn put(&mut self, p: &Pos, scale: f64, slant: bool, q: &Part) {   // 部品 1 つを置く。同じ行の続きなら字の並びにまとめる
         self.paint();
         self.page.fonts.insert(q.font);
         let (mut x, mut y) = self.xy(p);
@@ -291,7 +291,7 @@ impl<'a> Conv<'a> {
         else { let _ = write!(r.items, "{:04x}", q.code & 0xFFFF); }
         r.pen += q.w * size;
     }
-    fn rule(&mut self, p: &Pos, a: i64, b: i64) {
+    fn rule(&mut self, p: &Pos, a: i64, b: i64) {   // 罫線 (高さ a・幅 b の塗りつぶした四角) を引く
         if a <= 0 || b <= 0 { return; }
         self.paint();
         let ((x, y), a, b) = (self.xy(p), a as f64 * self.k, b as f64 * self.k);
@@ -348,13 +348,13 @@ impl<'a> Conv<'a> {
         if w == ["currentpoint", "grestore", "moveto"] { return self.restore(); }
         if w.iter().any(|t| matches!(*t, "lineto" | "curveto" | "rlineto" | "stroke" | "fill" | "show" | "arc" | "eofill" | "Stroke" | "Fill" | "tx@Dict") || t.starts_with("pgf")) { self.flags |= 2; }
     }
-    fn color(&mut self, s: &str) {
+    fn color(&mut self, s: &str) {   // color の special (push・pop・色の指定)
         if s == "pop" { if self.colors.len() > 1 { self.colors.pop(); } return; }
         let (push, s) = match s.strip_prefix("push") { Some(r) => (true, r.trim()), None => (false, s) };
         let Some(c) = parse_color(s) else { if push { let c = self.colors.last().cloned().unwrap_or_else(|| vec![0.0]); self.colors.push(c); } return; };
         if push { if self.colors.len() < MAX_STACK { self.colors.push(c); } } else if let Some(l) = self.colors.last_mut() { *l = c; }
     }
-    fn pdf(&mut self, s: &str, p: &Pos) {
+    fn pdf(&mut self, s: &str, p: &Pos) {   // pdf: の special (回転と拡大・色・図形の命令)
         let (k, r) = s.split_once(|c: char| c.is_whitespace() || c == '[').unwrap_or((s, ""));
         match k {
             "btrans" | "bt" | "begintransform" | "begintrans" | "bgroup" => {
@@ -523,7 +523,7 @@ impl<'a> Conv<'a> {
             _ => {}
         }
     }
-    fn stroke(&mut self, d: &str, dash: &str, shade: Option<f64>, line: bool) {
+    fn stroke(&mut self, d: &str, dash: &str, shade: Option<f64>, line: bool) {   // tpic の道を、線や塗りで描く
         self.paint();
         let pen = if self.tpic.pen > 0.0 { self.tpic.pen } else { 0.36 };
         let g = shade.map_or_default(|g| format!("{} g ", n(g.clamp(0.0, 1.0))));
@@ -594,7 +594,7 @@ fn page_size(d: &[u8], p: usize) -> (Option<(f64, f64)>, bool) {
     (got, land)
 }
 
-fn font_key(f: PdfFont) -> String {
+fn font_key(f: PdfFont) -> String {   // PDF の中の書体の名前
     match f {
         PdfFont::Type1(i) => format!("C{i}"),
         PdfFont::Base(i) => format!("B{i}"),
@@ -603,7 +603,7 @@ fn font_key(f: PdfFont) -> String {
     }
 }
 
-pub fn convert(d: &[u8], pack: &Pack, pics: &HashMap<String, Image>) -> Result<Output, Error> {
+pub fn convert(d: &[u8], pack: &Pack, pics: &HashMap<String, Image>) -> Result<Output, Error> {   // DVI を PDF にする
     let mut r = Rd { d, p: 0 };
     if r.u(1) != Some(247) { return Err(Error::NotDvi); }
     let id = r.u(1).ok_or(Error::NotDvi)?;
@@ -667,11 +667,11 @@ pub fn convert(d: &[u8], pack: &Pack, pics: &HashMap<String, Image>) -> Result<O
     if pages.is_empty() { return Err(Error::Empty); }
     Ok(c.finish(pages))
 }
-fn step(p: &mut Pos, v: i64) { match p.dir { 1 => p.v = p.v.saturating_add(v), 3 => p.v = p.v.saturating_sub(v), _ => p.h = p.h.saturating_add(v) } }
-fn down(p: &mut Pos, v: i64) { match p.dir { 1 => p.h = p.h.saturating_sub(v), 3 => p.h = p.h.saturating_add(v), _ => p.v = p.v.saturating_add(v) } }
+fn step(p: &mut Pos, v: i64) { match p.dir { 1 => p.v = p.v.saturating_add(v), 3 => p.v = p.v.saturating_sub(v), _ => p.h = p.h.saturating_add(v) } }   // 字や罫線の後に、書く向きに v だけ進む
+fn down(p: &mut Pos, v: i64) { match p.dir { 1 => p.h = p.h.saturating_sub(v), 3 => p.h = p.h.saturating_add(v), _ => p.v = p.v.saturating_add(v) } }   // 行の向き (書く向きと直角) に v だけ進む
 
 impl Conv<'_> {
-    fn end_page(&mut self, pages: &mut Vec<Page>) {
+    fn end_page(&mut self, pages: &mut Vec<Page>) {   // 今のページを閉じて控える
         self.flush();
         while self.depth > 0 { self.restore(); }
         self.tpic = Tpic::default();
@@ -740,12 +740,12 @@ fn to_unicode(f: &Face) -> String {
     format!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Q def /CMapType 2 def\n1 begincodespacerange <00> <ff> endcodespacerange\n{} beginbfchar\n{}\nendbfchar endcmap CMapName currentdict /CMap defineresource pop end end", m.len(), m.join("\n"))
 }
 
-struct Pdf { b: Vec<u8>, at: Vec<usize> }
+struct Pdf { b: Vec<u8>, at: Vec<usize> }   // 組み立て中の PDF (中身と、番号ごとの物の位置)
 impl Pdf {
-    fn put(&mut self, id: usize, s: &str) { self.at[id - 1] = self.b.len(); self.b.extend_from_slice(format!("{id} 0 obj\n{s}\nendobj\n").as_bytes()); }
-    fn set(&mut self, id: usize, s: &str) { self.put(id, s); }
-    fn obj(&mut self, s: &str) -> usize { self.at.push(0); let id = self.at.len(); self.put(id, s); id }
-    fn stream(&mut self, dict: &str, parts: &[&[u8]]) -> usize {
+    fn put(&mut self, id: usize, s: &str) { self.at[id - 1] = self.b.len(); self.b.extend_from_slice(format!("{id} 0 obj\n{s}\nendobj\n").as_bytes()); }   // 番号 id の物を書く
+    fn set(&mut self, id: usize, s: &str) { self.put(id, s); }   // 先に番号を取っておいた物を書く
+    fn obj(&mut self, s: &str) -> usize { self.at.push(0); let id = self.at.len(); self.put(id, s); id }   // 新しい番号で物を書き、番号を返す
+    fn stream(&mut self, dict: &str, parts: &[&[u8]]) -> usize {   // 新しい番号で流れ (stream) の物を書き、番号を返す
         self.at.push(self.b.len());
         let id = self.at.len();
         self.b.extend_from_slice(format!("{id} 0 obj\n<< {dict} /Length {} >>\nstream\n", parts.iter().map(|p| p.len()).sum::<usize>()).as_bytes());
@@ -753,7 +753,7 @@ impl Pdf {
         self.b.extend_from_slice(b"\nendstream\nendobj\n");
         id
     }
-    fn end(mut self) -> Vec<u8> {
+    fn end(mut self) -> Vec<u8> {   // 相互参照の表と末尾を付けて、PDF の中身を返す
         let x = self.b.len();
         let mut s = format!("xref\n0 {}\n0000000000 65535 f \n", self.at.len() + 1);
         for a in &self.at { let _ = writeln!(s, "{a:010} 00000 n "); }
