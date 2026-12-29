@@ -953,6 +953,7 @@
       .fts-hit { font-size: 12px; padding-inline-start: 18px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .fts-head:hover, .fts-hit:hover, .fts-head:focus-visible, .fts-hit:focus-visible { background: #e3f2fd; }
       .fts-hit mark { background: #ffeb3b; color: inherit; }
+      .fts-char { display: inline-block; min-width: 11em; margin-inline-end: 8px; font-weight: bold; }
       .fts-where { display: inline-block; min-width: 6em; margin-inline-end: 8px; color: #666; }
       .fts-more { font-size: 12px; color: #666; padding: 2px 18px; }
 

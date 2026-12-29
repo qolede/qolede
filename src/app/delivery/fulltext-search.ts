@@ -8,8 +8,11 @@
 //   ・【追加 0.12341】DjVu は文字の層 (作ったソフトが入れた文字認識の結果) をページごとに探す。押すとそのページへ送る。層の無いページは数えない。
 //   ・【追加 0.3471】「当たったファイルを ZIP に」で、見つかったファイルを成果品のフォルダの形のまま ZIP にする (検査用の書類。delivery/extract-files)。
 //     結果の一覧 (ファイル・場所・前後の文字) の CSV も入れる。
+//   ・【追加 0.13431】「機種依存文字を探す」は、同じ範囲の本文から JIS X 0208 に無い字を拾う (common/dep-chars)。結果はファイルごとに、
+//     字・数・場所 (初めの 1 か所) と前後の文字を出す。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
 import { findAllSteps, normQuery, snippet } from '../../common/fulltext';
+import { codeLabel, depScanSteps, depTotals } from '../../common/dep-chars';   // 【追加 0.13431】
 import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PARSE_AHEAD, FULLTEXT_PDF_PAGES, FULLTEXT_READ_AHEAD, FULLTEXT_READ_AHEAD_BYTES, FULLTEXT_SHOW_FILES } from '../../common/limits';
 import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
@@ -35,7 +38,7 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 
 type Kind = 'pdf' | 'office' | 'text' | 'epub' | 'djvu';   // 本文の取り出し方の区分
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF・DjVu のページ (0 始まり)。ほかは -1。ch: EPUB の章 (読む順の番号)
-interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
+interface Hit { part: Part; start: number; len: number; n: number; ch?: string; count?: number; }   // n: そのページ (部分) の中で何番目か。ch: 機種依存文字を探したときの字、count: そのファイルでの数
 // ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null
 const kindOf = (name: string): Kind | null => /\.(pdf|dvi)$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv|tex|ltx|latex)$/i.test(name) ? 'text' : /\.(epub|mobi|prc|azw|azw3)$/i.test(name) ? 'epub' : /\.(djvu|djv)$/i.test(name) ? 'djvu' : null;
 
@@ -47,6 +50,7 @@ export const FullText = {
   running: false,
   found: [] as { path: string; file: File; hits: Hit[] }[],   // 【追加 0.3471】最後に探した結果 (ZIP に抜き出す)
   foundQuery: '',
+  dep: false,   // 【追加 0.13431】最後に探したのは機種依存文字か
   backFocus: null as HTMLElement | null,
   isOpen() { return !!FullText.el && !FullText.el.hidden; },   // 本文で探す欄が開いているか
   open() {   // 本文で探す欄を開く
@@ -68,7 +72,14 @@ export const FullText = {
     if (b?.isConnected) b.focus();
   },
   toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },   // 本文で探す欄を開く・閉じる
-  syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },   // ボタンの字を「探す」「中止」に合わせる
+  syncBtn() {   // ボタンの字を「探す」「中止」に合わせる (機種依存文字を探す間は、そちらのボタンが「中止」)
+    const b = pageEl('fts-go') as HTMLButtonElement, d = document.getElementById('fts-dep') as HTMLButtonElement | null;
+    b.textContent = FullText.running && !FullText.dep ? '中止' : '探す';
+    b.disabled = FullText.running && FullText.dep;
+    if (!d) return;
+    d.textContent = FullText.running && FullText.dep ? '中止' : '機種依存文字を探す';
+    d.disabled = FullText.running && !FullText.dep;
+  },
   /* 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
   targets(): { path: string; file: File; kind: Kind }[] {
     const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
@@ -88,25 +99,29 @@ export const FullText = {
   /* 【追加 0.12161】探しているかを変える。探す間は一覧の縮小画像づくりを休ませる (同時に走ると検索が何倍も遅くなる) */
   setRunning(on: boolean) { FullText.running = on; ThumbHold.set(on); FullText.syncBtn(); },
   // 本文で探す (もう一度押したら止める)
-  async run() {
+  async run(dep = false) {
     if (FullText.running) { FullText.gen++; FullText.setRunning(false); return; }
     const g = ++FullText.gen;
+    FullText.dep = dep;
     try { await FullText.search(g); }
     finally { if (g === FullText.gen && FullText.running) FullText.setRunning(false); }   // 思わぬ誤りで抜けても縮小画像を休ませたままにしない
   },
   // ファイルを順に読んで当たりを一覧に足す (g: 何回目の検索か。変わっていたら止められた)
   async search(g: number) {
-    const query = (pageEl('fts-q') as HTMLInputElement).value;
+    const dep = FullText.dep, latin = dep && (pageEl('fts-dep-latin') as HTMLInputElement).checked;
+    const query = dep ? '機種依存文字' : (pageEl('fts-q') as HTMLInputElement).value;
+    const totals = new Map<string, number>();
     const sum = pageEl('fts-summary'), list = pageEl('fts-list');
     list.textContent = '';
     FullText.pathIndex = null;   // 【追加 0.5471】成果品を開き直していれば作り直す
     FullText.found = []; FullText.foundQuery = query; FullText.syncZip();
-    if (!normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
+    if (dep) PdfFind.clear();
+    if (!dep && !normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
     FullText.setRunning(true);
     const all = FullText.targets();
     const files = all.slice(0, FULLTEXT_FILES);
     let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
-    const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };   // 探した数・見つかった数を画面に出す
+    const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : '') + (totals.size ? ' ・ ' + depTotals(totals) : ''); };   // 探した数・見つかった数を画面に出す
     tell();
     if (!files.length) { FullText.setRunning(false); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・電子書籍・DjVu)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
@@ -139,9 +154,22 @@ export const FullText = {
       if (!parts) unread++;
       else {
         const hits: Hit[] = [];
+        let found = 0;
+        const inFile = new Map<string, number>();
         // 【変更 0.4881】大きな本文 (文字のファイル 44 MB など) は塊ごとに区切って調べ、120 ms ごとに手を離す (0.4861 までは 1 つの本文を
         //   一息に調べ、当たりの無い 44 MB の文字で 1.3 秒、当たりがあると 5 秒ほど止まった)
         for (const p of parts) {
+          if (dep) {   // 【追加 0.13431】
+            const scan = depScanSteps(p.text, { latin, radicals: t.kind !== 'pdf' && t.kind !== 'djvu' });
+            let s = scan.next();
+            while (!s.done) {
+              if (performance.now() - last > 120) { tell(); await yieldToMain(); last = performance.now(); if (g !== FullText.gen) return; }
+              s = scan.next();
+            }
+            for (const h of s.value.hits) hits.push({ part: p, start: h.start, len: h.len, n: h.n, ch: h.ch });
+            for (const [ch, n] of s.value.counts) { found += n; inFile.set(ch, (inFile.get(ch) || 0) + n); totals.set(ch, (totals.get(ch) || 0) + n); }
+            continue;
+          }
           const it = findAllSteps(p.text, query, 200);
           let r = it.next();
           while (!r.done) {
@@ -149,9 +177,11 @@ export const FullText = {
             r = it.next();
           }
           r.value.forEach(([start, len], n) => hits.push({ part: p, start, len, n }));
+          found += r.value.length;
         }
+        if (dep) for (const h of hits) h.count = inFile.get(h.ch!);
         if (hits.length) {
-          nFiles++; nHits += hits.length;
+          nFiles++; nHits += found;
           FullText.found.push({ path: t.path, file: t.file, hits });
           if (shown < FULLTEXT_SHOW_FILES) { shown++; list.appendChild(FullText.rowsOf(t, hits, query)); }
         }
@@ -183,13 +213,13 @@ export const FullText = {
     const rows: { path: string; place: string; text: string; title: string }[] = [];
     for (const f of found) {
       const tt = title(f.path);
-      for (const h of f.hits) { const sn = snippet(h.part.text, h.start, h.len); rows.push({ path: f.path, place: h.part.label, text: sn.before + '【' + sn.hit + '】' + sn.after, title: tt }); }
+      for (const h of f.hits) { const sn = snippet(h.part.text, h.start, h.len); rows.push({ path: f.path, place: h.ch ? (h.part.label + ' ' + h.ch + ' (' + codeLabel(h.ch) + ')').trim() : h.part.label, text: sn.before + '【' + sn.hit + '】' + sn.after, title: tt }); }
     }
     const z = pageEl('fts-zip') as HTMLButtonElement;
     z.disabled = true;
     try {
       await ExtractFiles.run({
-        what: '本文で「' + query + '」が見つかったファイル', zipHead: '検査用_本文で探した結果',
+        what: (FullText.dep ? '本文に機種依存文字のある' : '本文で「' + query + '」が見つかった') + 'ファイル', zipHead: '検査用_本文で探した結果',
         items: found.map(f => ({ path: f.path, file: f.file })),
         extras: [{ name: '本文で探した結果.csv', text: searchResultCsv(query, rows) }],
         tell: s => { pageEl('fts-summary').textContent = s; }
@@ -292,25 +322,33 @@ export const FullText = {
     const fd = FullText.fileByPath(t.path);
     const head = document.createElement('button');
     head.type = 'button'; head.className = 'fts-head';
-    head.textContent = (fd?.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + hits.length + ')';
+    // 【追加 0.13431】機種依存文字は、字ごとに初めの 1 か所を出す
+    const byChar = new Map<string, Hit>();
+    if (hits[0].ch) for (const h of hits) if (!byChar.has(h.ch!)) byChar.set(h.ch!, h);
+    const rows = byChar.size ? [...byChar.values()] : hits;
+    const total = byChar.size ? rows.reduce((a, h) => a + h.count!, 0) : hits.length;
+    const max = byChar.size ? 20 : 5;
+    head.textContent = (fd?.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + total + ')';
     head.title = t.path;
     head.addEventListener('click', () => void FullText.go(t.path, hits[0], query));
     box.appendChild(head);
-    for (const h of hits.slice(0, 5)) {
+    for (const h of rows.slice(0, max)) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'fts-hit';
       const sn = snippet(h.part.text, h.start, h.len);
+      if (h.ch) { const c = document.createElement('span'); c.className = 'fts-char'; c.textContent = h.ch + ' ' + codeLabel(h.ch) + ' × ' + h.count; b.appendChild(c); }
       if (h.part.label) { const l = document.createElement('span'); l.className = 'fts-where'; l.textContent = h.part.label; b.appendChild(l); }
       const m = document.createElement('mark'); m.textContent = sn.hit;
       b.append(document.createTextNode(sn.before), m, document.createTextNode(sn.after));
       b.addEventListener('click', () => void FullText.go(t.path, h, query));
       box.appendChild(b);
     }
-    if (hits.length > 5) { const more = document.createElement('div'); more.className = 'fts-more'; more.textContent = 'ほか ' + (hits.length - 5) + ' 件'; box.appendChild(more); }
+    if (rows.length > max) { const more = document.createElement('div'); more.className = 'fts-more'; more.textContent = 'ほか ' + (rows.length - max) + (byChar.size ? ' 種類' : ' 件'); box.appendChild(more); }
     return box;
   },
   /* 結果を押したとき: そのファイルを開き、PDF はそのページへ送って印を付ける */
   async go(path: string, h: Hit, query: string) {
+    if (h.ch) query = h.ch;   // 【追加 0.13431】機種依存文字はその字に印を付ける
     const idx = AppState.files.findIndex(f => f?.file && String(f.file.customPath || f.name) === path);
     if (idx < 0) { showToast('このファイルはツリーにありません (管理ファイルなど)', 'warning'); return; }
     const fd = AppState.files[idx];
@@ -319,14 +357,14 @@ export const FullText = {
       const parts = FullText.cache.get(path);
       const texts = new Map<number, string>();
       if (parts) for (const p of parts) if (p.page >= 0) texts.set(p.page, p.text);
-      PdfFind.set(fd.id, query, texts, h.part.page, h.n);
+      PdfFind.set(fd.id, query, texts, h.part.page, h.n, !!h.ch);
     }
     FullText.close();
     if (AppState.currentIndex !== idx) await showPreview(idx);
     // 【追加 0.1141】EPUB はその章へ送り、見つけた所に色を付ける
     if (typeof h.part.ch === 'number') {
       for (let i = 0; i < 100 && AppState.currentIndex === idx; i++) {
-        if (EpubView.book && EpubView.file === fd.file) { await EpubView.go(h.part.ch); await new Promise(r => requestAnimationFrame(r)); EpubView.reveal(query, h.n); return; }
+        if (EpubView.book && EpubView.file === fd.file) { await EpubView.go(h.part.ch); await new Promise(r => requestAnimationFrame(r)); EpubView.reveal(query, h.n, !!h.ch); return; }
         await new Promise(r => setTimeout(r, 100));
       }
       return;
@@ -359,6 +397,7 @@ export const FullText = {
     if (!FullText.el) return;
     pageEl('fts-close').addEventListener('click', () => FullText.close());
     pageEl('fts-go').addEventListener('click', () => void FullText.run());
+    pageEl('fts-dep').addEventListener('click', () => void FullText.run(true));   // 【追加 0.13431】
     pageEl('fts-zip').addEventListener('click', () => void FullText.saveZip());   // 【追加 0.3471】
     pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });   // Enter で探し始める
     FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });

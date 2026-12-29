@@ -2,7 +2,7 @@
 //   本文で探す (delivery/fulltext-search) が、探した文字とファイルを set で渡す。PdfPane (pdf-view) はページを描くたびに draw を呼び、
 //   そのページの印の四角がまだ無ければ PDFium に頼んで (getTextRectsQd)、届いたら描き直す。
 //   印は、ページの上に薄い黄色の四角。「今の所」(結果の一覧で押した所) は橙の枠も付ける。別のファイルを開くと消える (clear)。
-import { findAll } from '../../../common/fulltext';
+import { findAll, findExact } from '../../../common/fulltext';
 import { ignored } from '../../../common/ignore';
 
 type Rect = [number, number, number, number];   // 四角の範囲
@@ -12,15 +12,16 @@ interface FindGeom { x0: number; y0: number; pw: number; ph: number }   // 見�
 export const PdfFind = {
   fileId: '',
   query: '',
+  exact: false,        // 【追加 0.13431】字をそのままの形で探す (機種依存文字。全角・半角をそろえると ① が 1 に当たる)
   focusPage: -1,       // 今の所のページ (0 始まり) と、そのページの何番目の印か
   focusHit: 0,
   texts: new Map<number, string>(),        // ページ → 文字 (探した側が渡したもの。無ければここで読む)
   rects: new Map<number, Rect[][]>(),      // ページ → 見つけた所ごとの四角
   asked: new Set<number>(),
   gen: 0,
-  set(fileId: string, query: string, texts: Map<number, string> | null, page = -1, hit = 0) {   // 探す字と今の所を入れる (字やファイルが替われば覚えた印を消す)
-    if (fileId !== PdfFind.fileId || query !== PdfFind.query) { PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.gen++; }
-    PdfFind.fileId = fileId; PdfFind.query = query;
+  set(fileId: string, query: string, texts: Map<number, string> | null, page = -1, hit = 0, exact = false) {   // 探す字と今の所を入れる (字やファイルが替われば覚えた印を消す)
+    if (fileId !== PdfFind.fileId || query !== PdfFind.query || exact !== PdfFind.exact) { PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.gen++; }
+    PdfFind.fileId = fileId; PdfFind.query = query; PdfFind.exact = exact;
     if (texts) for (const [k, v] of texts) PdfFind.texts.set(k, v);
     PdfFind.focusPage = page; PdfFind.focusHit = hit;
   },
@@ -34,7 +35,7 @@ export const PdfFind = {
     try {
       let text = PdfFind.texts.get(page);
       if (text === undefined) { text = await s.pdf.getPageTextQd(page); PdfFind.texts.set(page, text || ''); }
-      const ranges = findAll(text || '', PdfFind.query, 500);
+      const ranges = (PdfFind.exact ? findExact : findAll)(text || '', PdfFind.query, 500);
       const rects: Rect[][] = ranges.length ? await s.pdf.getTextRectsQd(page, ranges) : [];
       if (g !== PdfFind.gen) return;
       PdfFind.rects.set(page, rects);

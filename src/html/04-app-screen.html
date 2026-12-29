@@ -281,7 +281,7 @@
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)。パネルの「閉じる」またはパネル内の Esc でも閉じる。名前の左の四角はレイヤの色で、今の背景で線を描く色で塗る (白/黒の色番号 7 は、白い背景では黒)。四角にマウスを載せると色の名前と色番号 (番号の無い色は #rrggbb の色コード) が出る</span>
           <span class="help-key">G</span><span>写真地図 (ワールドファイル .tfw・.jgw などの付いた画像・GeoTIFF)・シェープファイル (.shp) を国土地理院の地図に重ねる (右下の操作盤の「地図」と同じ。開けるファイルのときだけ)。左の一覧で同じフォルダの写真地図・.shp を重ねる / 外す。座標系は .prj・GeoTIFF の番号から決め、決まらなければ上の欄で平面直角座標系の系を選ぶ。図形を押すと .dbf の属性を出す。もう一度 G か Esc で元の表示に戻る。背景の地図はインターネットに繋がっているときだけ</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
-          <span class="help-key">S</span><span>成果品の本文で探す (PDF・Word・Excel・PowerPoint・文字のファイルの中の文字。結果を押すとそのページへ送って印を付ける)</span>
+          <span class="help-key">S</span><span>成果品の本文で探す (PDF・Word・Excel・PowerPoint・文字のファイルの中の文字。結果を押すとそのページへ送って印を付ける。同じ窓で本文の機種依存文字も探せる)</span>
           <span class="help-key">O</span><span>写真・PDF を別の窓に出す (2 台目の画面・プロジェクター用。「写真と PDF を追う」なら手元で選ぶたびに替わる。別の窓の ◀ ▶ は手元の前・次と同じ)</span>
           <span class="help-key">W</span><span>写真を 2 枚並べて比べる (今の写真を左に残し、← → で送った写真を右に出す。操作盤の「明るさ」で明るさ・コントラストも変えられる)</span>
           <span class="help-key">Y</span><span>今の表示 (図面・PDF・写真) を左に残し、ほかの書類・図面と並べて見る (左はホイールで拡大・ドラッグで移動。もう一度 Y でやめる)</span>
@@ -419,16 +419,18 @@
       <div class="auth-card fts-card">
         <button type="button" class="readlog-close" id="fts-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>本文で探す</h2>
-        <p class="auth-note">成果品の PDF・DVI・Word・Excel・PowerPoint・文字・電子書籍・DjVu のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
+        <p class="auth-note">成果品の PDF・DVI・Word・Excel・PowerPoint・文字・電子書籍・DjVu のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。「機種依存文字を探す」は、同じファイルの本文から JIS X 0208 に無い字 (①・㈱・㎡・髙 など) を拾います。</p>
         <div class="auth-bar fts-bar">
           <input type="search" id="fts-q" placeholder="探す文字" aria-label="探す文字" maxlength="200">
           <button class="tb-btn" id="fts-go">探す</button>
+          <button class="tb-btn" id="fts-dep" title="本文の中の、JIS X 0208 に無い字 (①・㈱・㎡・髙 など) を拾います">機種依存文字を探す</button>
           <select id="fts-scope" aria-label="探す範囲"><option value="all">成果品のすべて</option><option value="here">今のファイルだけ</option></select>
           <label><input type="checkbox" id="fts-k-pdf" checked> PDF</label>
           <label><input type="checkbox" id="fts-k-office" checked> Word・Excel・PowerPoint</label>
           <label><input type="checkbox" id="fts-k-text" checked> 文字</label>
           <label><input type="checkbox" id="fts-k-epub" checked> 電子書籍</label>
           <label title="文字認識の結果が入っている DjVu だけ"><input type="checkbox" id="fts-k-djvu" checked> DjVu</label>
+          <label title="機種依存文字を探すとき、é・–・• などの欧文の字と記号も拾う"><input type="checkbox" id="fts-dep-latin"> 欧文の記号も</label>
         </div>
         <div class="fts-sumrow"><div id="fts-summary" class="fts-summary" aria-live="polite"></div>
           <button class="tb-btn" id="fts-zip" hidden title="見つかったファイルを、成果品のフォルダの形のまま 1 つの ZIP にして保存します (検査用の書類の抜き出し)">当たったファイルを ZIP に</button></div>

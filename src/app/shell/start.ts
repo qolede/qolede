@@ -833,7 +833,7 @@ window.addEventListener('keydown', (e) => {
       TouchUi.toggleTree(); break;
     case 's':   // 【追加 0.1069】成果品の本文で探す
     case 'S':
-      FullText.open(); break;
+      e.preventDefault(); FullText.open(); break;   // 【変更 0.13431】押した s が「探す文字」の欄に入らないように
     case 'o':   // 【追加 0.1068】写真・PDF を別の窓に出す
     case 'O':
       SecondWindow.toggle(); break;
