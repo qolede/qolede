@@ -1,6 +1,10 @@
 // 【追加 0.12861】JWC の読み方を変えた所 (【追加 0.12991】文字種 0 の文字は描かない、線種 10、ペン 90 以上、用紙 5〜7、見出しの 20・24 バイト目の '.'、文字列の番地は段 × 16) に
 // 当たる入力かを見分ける。前の TypeScript と比べる試験 (wasm-kernels-1600) は、当たる入力を比べない (変えた読み方は jwc-12861.test.ts で確かめる)
 export function jwcChanged(u8: Uint8Array): boolean {
+  // 【追加 0.12991】画像を置く文字の値が幅 1 つだけのもの (高さは幅と同じにして枠を描く。前は描かない)
+  // 【追加 0.12991】重ねる指定 (^b ^B ^n ^o ^O ^w) は前に字が無ければ書いたまま描く。前の読み手は指定として消す
+  if (/\^[bBnoOw]/.test(Array.from(u8, b => String.fromCharCode(b)).join(''))) return true;
+  if (/\^@BM[^,\0]*,[^,\0]*\0/.test(Array.from(u8, b => String.fromCharCode(b)).join(''))) return true;
   if (u8[20] === 0x2E || u8[24] === 0x2E) return true;
   const h = u8[22] === 0x2E ? 1829 : 1861;
   for (let i = 0; i < 272; i++) if ((u8[h + 272 + i] ?? 0) > 1) return true;   // 表示の状態が 0・1 以外
