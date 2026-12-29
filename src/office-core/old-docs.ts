@@ -301,15 +301,13 @@ function jsdObject(cfb: Cfb, urls: OfficeUrls, [no, c1, r1, c2, r2, x1, y1, x2, 
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
   const dir = ['EmbedItems', 'Embedding ' + (no! + 1)];
   const b = cfb.at?.(...dir, 'Contents');
-  if (b && b.length >= 21 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: 元の場所の文字列の後ろ 80 バイト以内に GIF・JPEG・PNG がある
-    const end = 19 + b[18]!;
-    for (let i = end; i < Math.min(b.length - 4, end + 80); i++) {
-      if ((b[i] === 0x47 && b[i + 1] === 0x49 && b[i + 2] === 0x46 && b[i + 3] === 0x38) || (b[i] === 0xFF && b[i + 1] === 0xD8 && b[i + 2] === 0xFF) || (b[i] === 0x89 && b[i + 1] === 0x50 && b[i + 2] === 0x4E && b[i + 3] === 0x47)) {
-        d.pic = mediaFromBytes(b.slice(i), urls, null);
-        return d;
-      }
-    }
-    d.text = '(画像)';
+  if (b && b.length >= 17 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: +16 が元の場所の文字列の長さ、文字列の後ろ 21 バイトに u32 の大きさ、その後ろが画像そのもの
+    const end = 17 + b[16]!, at = end + 25;
+    const size = at <= b.length ? (b[end + 21]! | b[end + 22]! << 8 | b[end + 23]! << 16 | b[end + 24]! << 24) >>> 0 : 0;
+    const img = b.subarray(at, at + size);
+    // GIF・JPEG・PNG でないもの (中身が 0 だけなど) は名前だけの枠にする
+    if ((img[0] === 0x47 && img[1] === 0x49 && img[2] === 0x46) || (img[0] === 0xFF && img[1] === 0xD8) || (img[0] === 0x89 && img[1] === 0x50)) d.pic = mediaFromBytes(img.slice(), urls, null);
+    else d.text = '(画像)';
   } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠: 字数と UTF-16LE
     const n = Math.min(b[8]! | b[9]! << 8, (b.length - 10) >> 1);
     d.text = new TextDecoder('utf-16le').decode(b.subarray(10, 10 + n * 2)).replace(/\r/g, '');
