@@ -7,30 +7,35 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 
 対応する形式の一覧と扱いは [../format-catalog.md](../format-catalog.md) にあります。
 
+どの文書にも、**まだ分からないこと・実装していないこと**の章があり、冒頭にその章の番号を書いています。文中の表の確かさが「不明」「推測」の欄も、これから調べる余地のある所です。
+
 ## 一覧
 
 | ファイル | 形式 | 仕様書 |
 |---|---|---|
 | [ichitaro-jtd.md](ichitaro-jtd.md) | 一太郎 (.jtd・.jtt・.jtdc・.jttc、古い .jfw・.jbw・.jaw・.jsw・.jxw) | 無し |
-| [hanako-jhd.md](hanako-jhd.md) | 花子 9 以降の図面 (.jhd) | 無し |
-| [hanako-old.md](hanako-old.md) | 花子の古い図面 (.jbh・.jah) | 無し |
+| [hanako-jhd.md](hanako-jhd.md) | 花子 9 以降の図面 (.jhd・.jhdc・.jhtc) | 無し |
+| [hanako-old.md](hanako-old.md) | 花子の古い図面 (.jbh・.jah・.jsh) | 無し |
 | [sanshiro-jsd.md](sanshiro-jsd.md) | 三四郎 8 以降のブック (.jsd・.jst) | 無し |
 | [sanshiro-jac.md](sanshiro-jac.md) | 古い三四郎のワークシート (.jac) | セルの見出しだけ libwps (Multiplan) |
 | [lotus-123.md](lotus-123.md) | Lotus 1-2-3 のワークシート (.wks・.wk1・.wj2・.wk3・.wj3・.wk4・.123) | 英語版の記録の並びは libwps、日本語版の所は無し |
 | [jw-cad.md](jw-cad.md) | Jw_cad (.jww・.jwc・.jws・.jwk) | JWW は Jw_cad の作り手の説明 (jwdatafmt) だけ、ほかは無し |
+| [jw-cad-jww.md](jw-cad-jww.md) | Jw_cad Windows 版の図面と図形 (.jww・.jws) | 作り手の説明 (jwdatafmt)、ほかは無し |
+| [jw-cad-dos.md](jw-cad-dos.md) | DOS 版 Jw_cad の図面と図形 (.jwc・.jwk) | 無し |
 | [dynacad-dcz.md](dynacad-dcz.md) | DynaCAD (.dcz・.bcz・.pzd) | 無し |
 | [djvu.md](djvu.md) | DjVu (.djvu・.djv) | 有り (決まっていない細部は DjVuLibre に合わせた) |
 | [dwg.md](dwg.md) | AutoCAD DWG (.dwg) | ODA の資料 (作り手のものではない) |
 | [dxf.md](dxf.md) | AutoCAD DXF (.dxf) | 有り |
 | [sxf.md](sxf.md) | SXF (.sfc・.sfz・.p21・.p2z・.saf) | 有り |
-| [dgn.md](dgn.md) | MicroStation DGN V8 (.dgn) | 無し (V7 は公開の資料あり) |
+| [dgn.md](dgn.md) | MicroStation DGN V8 と V7 の要点 (.dgn) | V8 は無し (V7 は公開の資料あり) |
 | [fbx.md](fbx.md) | FBX (.fbx) | 無し |
 | [3ds.md](3ds.md) | 3D Studio (.3ds) | 無し |
 | [mobi-azw3.md](mobi-azw3.md) | Mobipocket・Kindle の電子書籍 (.mobi・.prc・.azw・.azw3) | 無し (公開の解析資料) |
 | [tiff.md](tiff.md) | TIFF・GeoTIFF (.tif・.tiff) | 有り |
 | [emf-wmf.md](emf-wmf.md) | Windows のメタファイル (.emf・.wmf・.emz・.wmz、EMF+) | 有り |
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
-| [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |
+| [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5)、Word 97 以降と BIFF8 で仕様だけでは表示が合わない所 | 一部のみ |
+| [ppt.md](ppt.md) | PowerPoint 97〜2003 の .ppt で仕様だけでは表示が合わない所 | 有り |
 | [ms-project.md](ms-project.md) | MS Project の計画 (.mpp・.mpt) | 無し (XML は有り) |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
 | [tex-dvi.md](tex-dvi.md) | TeX の DVI・LaTeX の文書 (.dvi・.tex) | 有り (DVI。日本語の拡張は pTeX の資料) |
