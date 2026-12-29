@@ -379,21 +379,41 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     y2.ticks.forEach((v, i) => { const p = vy2(v); if (c.horizontal) text(p, py0 - 4, val2Labels[i], 10); else text(px1 + 4, p + 3.5, val2Labels[i], 10, 'start'); });
     if (c.y2Title && !c.horizontal) { const x = px1 + val2W - 6; text(x, (py0 + py1) / 2, c.y2Title, 11, 'middle', 'transform="rotate(90 ' + f(x) + ' ' + f((py0 + py1) / 2) + ')"'); }
   }
+  // 【追加 0.13601】点と折れ線は描画域で切る (chart_svg.rs の in_box・clip_run と同じ)
+  const inBox = (p: number[]) => p[0] >= px0 - 0.01 && p[0] <= px0 + W + 0.01 && p[1] >= py1 - H - 0.01 && p[1] <= py1 + 0.01;
+  const clipRun = (pts: number[][]): number[][][] => {
+    const out: number[][][] = []; let open = false;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1], q = pts[i]; let t0 = 0, t1 = 1, seen = [...p, ...q].every(Number.isFinite);
+      if (seen && !(inBox(p) && inBox(q))) {
+        const dx = q[0] - p[0], dy = q[1] - p[1];
+        for (const [d, room] of [[-dx, p[0] - px0], [dx, px0 + W - p[0]], [-dy, p[1] - (py1 - H)], [dy, py1 - p[1]]]) {
+          if (d === 0) { if (room < -0.01) seen = false; } else if (d < 0) t0 = Math.max(t0, room / d); else t1 = Math.min(t1, room / d);
+        }
+        if (t0 >= t1) seen = false;
+      }
+      if (!seen) { open = false; continue; }
+      const at = (t: number) => t === 0 ? p : t === 1 ? q : [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      if (open && t0 === 0) out[out.length - 1].push(at(t1)); else out.push([at(t0), at(t1)]);
+      open = t1 === 1;
+    }
+    return out;
+  };
   if (scatter) {
     const sx = (x: number) => px0 + (x - xs.lo) / (xs.hi - xs.lo) * W;
     xs.ticks.forEach(x => { const p = sx(x); parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#e0e0e0" stroke-width="0.6"/>'); text(p, py1 + 13, fmtNum(x, false), 10); });
     c.series.forEach((s, si) => {
       const col = colorOf(si, s);
-      const pts: string[] = [];
+      const pts: number[][] = [];
       s.values.forEach((v, i) => {
         if (i % step) return;   // 【追加 0.900】間引き (R2)
         const x = s.xs ? s.xs[i] : i + 1;
         if (v === null || x === null || x === undefined) return;
         const X = sx(x), Y = vy(v);
-        pts.push(f(X) + ',' + f(Y));
-        if (s.marks !== false) parts.push('<rect x="' + f(X - 3) + '" y="' + f(Y - 3) + '" width="6" height="6" fill="' + col + '"/>');
+        pts.push([X, Y]);
+        if (s.marks !== false && inBox([X, Y])) parts.push('<rect x="' + f(X - 3) + '" y="' + f(Y - 3) + '" width="6" height="6" fill="' + col + '"/>');
       });
-      if ((s.line ?? c.lines) && pts.length > 1) parts.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
+      if (s.line ?? c.lines) for (const r of clipRun(pts)) parts.push('<polyline points="' + r.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
     });
     return wrap(parts, w, h, FONT);
   }
@@ -476,8 +496,8 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
       parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
     } else {
       const showLine = s.line ?? c.lines;
-      if (showLine) for (const r of runs) if (r.length > 1) parts.push('<polyline points="' + r.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
-      if (s.marks ?? (c.symbols || !showLine)) for (const p of pts) parts.push('<rect x="' + f(p[0] - 3) + '" y="' + f(p[1] - 3) + '" width="6" height="6" fill="' + col + '"/>');
+      if (showLine) for (const r of runs.flatMap(clipRun)) parts.push('<polyline points="' + r.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
+      if (s.marks ?? (c.symbols || !showLine)) for (const p of pts.filter(inBox)) parts.push('<rect x="' + f(p[0] - 3) + '" y="' + f(p[1] - 3) + '" width="6" height="6" fill="' + col + '"/>');
     }
   });
   if (ys.lo < 0 && ys.hi > 0) parts.push(c.horizontal ? '<line x1="' + f(base) + '" y1="' + f(py0) + '" x2="' + f(base) + '" y2="' + f(py1) + '" stroke="#666" stroke-width="0.8"/>'

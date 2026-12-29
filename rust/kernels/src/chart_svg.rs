@@ -75,6 +75,35 @@ fn nice_scale(mut min: f64, mut max: f64) -> Scale {   // 最小〜最大を、�
     Scale { lo, hi, ticks: out }
 }
 
+/// 点が四角 [左, 右, 上, 下] の中か (丸めの分の余裕を持たせる)
+fn in_box(p: (f64, f64), b: [f64; 4]) -> bool { p.0 >= b[0] - 0.01 && p.0 <= b[1] + 0.01 && p.1 >= b[2] - 0.01 && p.1 <= b[3] + 0.01 }
+
+/// 折れ線を四角で切る。中に残る部分を、2 点以上の折れ線の並びで返す
+fn clip_run(pts: &[(f64, f64)], b: [f64; 4]) -> Vec<Vec<(f64, f64)>> {
+    let mut out: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut open = false;   // 前の線分の終わりが中にあり、続けて足せる
+    for w in pts.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let (mut t0, mut t1) = (0.0f64, 1.0f64);
+        let mut seen = [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite());
+        if seen && !(in_box(p, b) && in_box(q, b)) {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            for (d, room) in [(-dx, p.0 - b[0]), (dx, b[1] - p.0), (-dy, p.1 - b[2]), (dy, b[3] - p.1)] {
+                if d == 0.0 { if room < -0.01 { seen = false; } }
+                else if d < 0.0 { t0 = t0.max(room / d); }
+                else { t1 = t1.min(room / d); }
+            }
+            if t0 >= t1 { seen = false; }
+        }
+        if !seen { open = false; continue; }
+        let at = |t: f64| if t == 0.0 { p } else if t == 1.0 { q } else { (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t) };
+        if open && t0 == 0.0 && let Some(last) = out.last_mut() { last.push(at(t1)); }
+        else { out.push(vec![at(t0), at(t1)]); }
+        open = t1 == 1.0;
+    }
+    out
+}
+
 struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }   // 系列 1 つ (値・横の値・印と線と積み上げの指定・第 2 軸か・値の札・名前・色・種類)
 impl Ser {
     fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }   // i 番目の値 (無い・NaN は None)
@@ -338,6 +367,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let vy2 = |v: f64| -> f64 { if !has_y2 { vy(v) } else if horizontal { px0 + (v - y2lo) / (y2hi - y2lo) * ww } else { py1 - (v - y2lo) / (y2hi - y2lo) * hh } };
     let vy_of = |x: &Ser, v: f64| -> f64 { if x.axis2 && has_y2 { vy2(v) } else { vy(v) } };
     // 【追加 0.13331】軸の最小・最大を指定すると値が軸の外になることがあるので、棒と面は枠の中に切り詰める
+    // 【追加 0.13601】点と折れ線は描画域で切る (手で決めた最小・最大をはみ出す値がある)
+    let area_box = [px0, px0 + ww, py1 - hh, py1];
     let inside = |p: f64| -> f64 { if horizontal { p.clamp(px0, px0 + ww) } else { p.clamp(py1 - hh, py1) } };
     if let Some(y) = &y2 {
         for (i, &v) in y.ticks.iter().enumerate() {
@@ -358,18 +389,18 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         }
         for (si, x) in sers.iter().enumerate() {
             let col = color_of(si, x);
-            let mut pts: Vec<String> = Vec::new();
+            let mut pts: Vec<(f64, f64)> = Vec::new();
             for i in 0..x.vals.len() {
                 if i % stepu != 0 { continue; }
                 let xv = match &x.xs { Some(v) => v.get(i).copied().unwrap_or(f64::NAN), None => (i + 1) as f64 };
                 let Some(v) = x.v(i) else { continue; };
                 if xv.is_nan() { continue; }
                 let (bx, by) = (sx(xv), vy(v));
-                pts.push(format!("{},{}", f(bx), f(by)));
-                if x.marks != 2 { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(bx - 3.0), f(by - 3.0), col)); }
+                pts.push((bx, by));
+                if x.marks != 2 && in_box((bx, by), area_box) { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(bx - 3.0), f(by - 3.0), col)); }
             }
             let show = if x.line == 0 { lines } else { x.line == 1 };
-            if show && pts.len() > 1 { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pts.join(" "), col)); }
+            if show { for r in clip_run(&pts, area_box) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", r.iter().map(|p| format!("{},{}", f(p.0), f(p.1))).collect::<Vec<_>>().join(" "), col)); } }
         }
         return wrap(&s.parts);
     }
@@ -466,9 +497,9 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             s.parts.push_str(&format!("<polygon points=\"{} {}\" fill=\"{}\" fill-opacity=\"0.85\"/>", pl(&pts), pl(&back), col));
         } else {
             let show_line = if x.line == 0 { lines } else { x.line == 1 };
-            if show_line { for r in &runs { if r.len() > 1 { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pl(r), col)); } } }
+            if show_line { for r in runs.iter().flat_map(|r| clip_run(r, area_box)) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pl(&r), col)); } }
             let marks = if x.marks == 0 { symbols || !show_line } else { x.marks == 1 };
-            if marks { for p in &pts { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(p.0 - 3.0), f(p.1 - 3.0), col)); } }
+            if marks { for p in pts.iter().filter(|&&p| in_box(p, area_box)) { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(p.0 - 3.0), f(p.1 - 3.0), col)); } }
         }
     }
     if ys.lo < 0.0 && ys.hi > 0.0 {
