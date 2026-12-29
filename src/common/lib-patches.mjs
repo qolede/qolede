@@ -192,6 +192,11 @@ export const CHART_CLIP = {
     { find: "u=a===\"low\"?U+Ce+i:a===\"high\"?U-i:He+l+i;e.textBaseline=a===\"high\"?\"bottom\":\"top\"", replace: "u=a===\"low\"?U+Ce+i:a===\"high\"?U-i:qdT?He-l-i:He+l+i;e.textBaseline=a===\"high\"||qdT&&a!==\"low\"?\"bottom\":\"top\"" },
     { find: "\"cat\",He,c,s,o,!1,", replace: "\"cat\",He,c,s,o,qdT," },
     { find: "\"cat\",He,Ne(n),s,o,!1,", replace: "\"cat\",He,Ne(n),s,o,qdT," },
+    // 【追加 0.13751】凡例の順。Excel は、項目軸を反転していない集合の横棒と、凡例が右・左の積み上げの縦棒では、系列を後ろから並べる (元は前から)。棒だけのグラフに限る
+    { find: 'function Pi(e,t,n,r=!1,i=[],a=[],o=!0,s=[],c,l){', replace: 'function Pi(...qa){let q=qdPi(...qa),c=qa[9];if(c&&c.series.length>1&&c.series.every(e=>e.seriesType==null||/bar/i.test(e.seriesType))&&(c.chartType==="clusteredBarH"&&c.catAxisOrientation!=="maxMin"||(c.chartType==="stackedBar"||c.chartType==="stackedBarPct")&&c.legendPos!=="t"&&c.legendPos!=="b"))return q.slice().reverse();return q}function qdPi(e,t,n,r=!1,i=[],a=[],o=!0,s=[],c,l){' },
+    // 【追加 0.13751】集合の棒の群の中の順。Excel は、横棒では系列 1 が下、項目軸を反転した縦棒では系列 1 が右になる (元は逆)
+    { find: 'w=Math.max(0,g.indexOf(f)),', replace: 'w=Math.max(0,p!==Yi?g.length-1-g.indexOf(f):g.indexOf(f)),' },
+    { find: 'r=Math.max(0,n.indexOf(e)),i=O(e),', replace: 'i=O(e),r=Math.max(0,i!==Yi?n.length-1-n.indexOf(e):n.indexOf(e)),', count: 2 },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',
