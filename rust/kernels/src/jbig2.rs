@@ -12,7 +12,7 @@ type Res<T> = Result<T, &'static str>;
 const CUT: &str = "JBIG2 のデータが途中で切れています";
 const BAD: &str = "JBIG2 のデータが壊れています";
 const LIMIT: &str = "JBIG2 の画像が大きすぎます";
-const BUDGET: i64 = 1_200_000_000;   // 1 ページで解く画素の数の合計 (壊れた数でいつまでも終わらないことを防ぐ)
+pub(crate) const BUDGET: i64 = 1_200_000_000;   // 1 ページで解く画素の数の合計 (壊れた数でいつまでも終わらないことを防ぐ)
 const MAX_SIDE: i64 = 1 << 24;   // 絵の 1 辺の上限
 
 // ---- 絵 ------------------------------------------------------------------------------------------
@@ -672,8 +672,8 @@ impl Doc {
 fn size_std() -> Rc<Huff> { Huff::std(1) }
 
 /// 1 ページを解く。壊れた区画は飛ばし、1 つも置けなければ誤りを返す
-pub(crate) fn decode_page(d: &[u8], segs: &[Seg], page: u32) -> Res<Bmp> {
-    let mut doc = Doc { items: HashMap::new(), bud: Budget(Cell::new(BUDGET)) };
+pub(crate) fn decode_page(d: &[u8], segs: &[Seg], page: u32, budget: i64) -> Res<Bmp> {
+    let mut doc = Doc { items: HashMap::new(), bud: Budget(Cell::new(budget)) };
     let mut out: Option<Bmp> = None;
     let (mut fill, mut grow, mut stripe_end, mut placed) = (false, false, 0usize, 0);
     let mut error = None;
