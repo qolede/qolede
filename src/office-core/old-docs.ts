@@ -32,6 +32,7 @@ interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
 interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
   name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
   series: { name: string; axis2: boolean; values: (number | null)[] }[];
+  yMin?: number; yMax?: number; y2Min?: number; y2Max?: number;   // 目盛りの手指定
 }
 
 /* 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
@@ -200,6 +201,7 @@ function lotusChart(c: RawLotusChart): OdfChart {
   return {
     kind, horizontal: false, stacked: c.type === 3, percent: false, lines: kind === 'line', symbols: kind === 'line' || kind === 'scatter',
     title: c.title, subtitle: c.subtitle, xTitle: c.x, yTitle: c.y, y2Title: c.y2,
+    yMin: c.yMin, yMax: c.yMax, y2Min: c.y2Min, y2Max: c.y2Max,
     legend: kind === 'circle' || c.series.some(s => s.name) || c.series.length > 1 ? 'end' : null,
     categories, series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, kind: null, axis2: s.axis2 })), w: 0, h: 0
   };

@@ -161,7 +161,7 @@ type Span = (usize, usize, u8, u8, Option<usize>);
 
 /// 【追加 0.13311】.wk4 のグラフ。定義 (0x11)・文字 (0x12)・データの範囲 (0x0A の名前 [0x19][番号]G[末尾]) の記録を集める
 #[derive(Default)]
-struct Charts { defs: Vec<(u8, (usize, usize), u8, [u8; 6])>, texts: HashMap<(u8, u8), (usize, usize)>, ranges: HashMap<(u8, u8), [(usize, usize, usize); 2]> }   // 定義: (番号, 名前, 種類, 系列の縦軸)。範囲: (行, シート, 列) の始点と終点
+struct Charts { fixed: HashMap<u8, [[f64; 2]; 2]>, defs: Vec<(u8, (usize, usize), u8, [u8; 6])>, texts: HashMap<(u8, u8), (usize, usize)>, ranges: HashMap<(u8, u8), [(usize, usize, usize); 2]> }   // 定義: (番号, 名前, 種類, 系列の縦軸)。範囲: (行, シート, 列) の始点と終点
 const CHARTS: usize = 256;       // グラフの数の上限
 const POINTS: usize = 4000;      // 系列 1 つの値の数の上限
 impl Charts {
@@ -171,6 +171,10 @@ impl Charts {
             0x11 if len >= 66 && self.defs.len() < CHARTS => {
                 let name = b[p + 1..p + 17].iter().position(|&c| c == 0).unwrap_or(16);
                 self.defs.push((at(0), (p + 1, name), at(44), [at(60), at(61), at(62), at(63), at(64), at(65)]));
+                if len >= 178 {   // 【追加 0.13321】縦軸・第 2 軸の目盛りの手指定 (45〜47 が 0xFF。最小は 118〜、最大は 148〜 の 80 ビット実数)
+                    let f = |i: usize, o: usize| if at(45 + i) == 0xFF { f80_at(b, p + o + i * 10).filter(|v| v.is_finite()).unwrap_or(f64::NAN) } else { f64::NAN };
+                    self.fixed.insert(at(0), [[f(1, 118), f(1, 148)], [f(2, 118), f(2, 148)]]);
+                }
             }
             0x12 if len >= 3 && self.texts.len() < CHARTS * 16 => {
                 let n = b[p + 2..p + len].iter().position(|&c| c == 0).unwrap_or(len - 2);
@@ -638,7 +642,9 @@ fn charts_json(b: &[u8], bk: &Book, ja: bool, j: &mut Json) {
         room -= size;
         let title = |item: u8, suffix: u8| ch.texts.get(&(no, item)).map_or_else(|| ch.cells(no, suffix).first().map_or_else(String::new, |&k| label(find(k))), |&(a, l)| word(a, l));
         j.sep().raw("{").k("name").str(&word(name.0, name.1)).k("type").num(kind as f64).k("title").str(&title(12, 0x52)).k("subtitle").str(&title(13, 0x53))
-            .k("x").str(&title(6, 0x4F)).k("y").str(&title(7, 0x50)).k("y2").str(&title(8, 0x51)).k("categories").raw("[");
+            .k("x").str(&title(6, 0x4F)).k("y").str(&title(7, 0x50)).k("y2").str(&title(8, 0x51));
+        for (key, v) in ["yMin", "yMax", "y2Min", "y2Max"].iter().zip(ch.fixed.get(&no).map_or([f64::NAN; 4], |f| [f[0][0], f[0][1], f[1][0], f[1][1]])) { if v.is_finite() { j.k(key).num(v); } }
+        j.k("categories").raw("[");
         for &k in &cats { j.sep().str(&label(find(k))); }
         j.raw("]").k("series").raw("[");
         for (i, cells) in series {

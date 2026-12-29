@@ -9,7 +9,7 @@ const num = (r: number, c: number, v: number) => rec(0x27, [...w(r), 0, c, ...ne
 const str = (r: number, c: number, s: string) => rec(0x16, [...w(r), 0, c, ...z(s)]);
 const range = (chart: number, suffix: number, r1: number, c1: number, r2: number, c2: number) =>
   rec(0x0A, [...w(0), 0x19, chart, 71, suffix, ...new Array(12).fill(0), ...w(r1), 0, c1, ...w(r2), 0, c2]);
-const def = (chart: number, type: number) => { const b = new Array(178).fill(0); b[0] = chart; b.splice(1, 3, ...z('g1')); b[44] = type; b[60] = 1; b[61] = 2; return rec(0x11, b); };
+const def = (chart: number, type: number) => { const b = new Array(178).fill(0); b[0] = chart; b.splice(1, 3, ...z('g1')); b[44] = type; b[60] = 1; b[61] = 2; b[46] = 0xFF; b.splice(128, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); b.splice(158, 10, 0, 0, 0, 0, 0, 0, 0, 0xC8, 0x05, 0x40); return rec(0x11, b); };
 const text = (chart: number, item: number, s: string) => rec(0x12, [chart, item, ...z(s)]);
 const book = (...recs: number[][]) => readLotus(new Uint8Array([...rec(0, [...w(0x1002), ...w(4), ...new Array(22).fill(0)]), ...recs.flat(), ...rec(1, [])]));
 
@@ -21,6 +21,7 @@ describe('.wk4 のグラフ', () => {
     const c = (await wb.sheets[1]!.chart!())!;
     expect([c.kind, c.title, c.categories]).toEqual(['bar', 'T', ['a', 'b']]);
     expect(c.series.map(s => [s.name, s.values, s.axis2])).toEqual([['x', [10, 20], false], ['系列 2', [3, null], true]]);
+    expect([c.yMin, c.yMax, c.y2Min]).toEqual([0, 100, undefined]);
   });
   test('値の範囲が無いグラフは出さない', () => {
     expect(book(num(0, 0, 1), def(1, 0)).wb.sheets.length).toBe(1);

@@ -38,6 +38,7 @@ export interface OdfChart {   // グラフ 1 つ
   yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
+  y2Min?: number; y2Max?: number; // 【追加 0.13321】第 2 軸の最小・最大の指定 (Lotus 1-2-3)
 }
 
 // ---- 読む ---------------------------------------------------------------------------------------
@@ -79,6 +80,7 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
     strs.push(s.name, s.color || '', s.kind || '');
   }
   for (const p of pcs) strs.push(p || '');
+  if (c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
   return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
 /* グラフを SVG の文字列にする。w・h は描く大きさ (px) */

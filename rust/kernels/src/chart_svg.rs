@@ -130,6 +130,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         if kind.is_empty() { kind = ckind.clone(); }
         sers.push(Ser { vals, xs, marks, line, stack, axis2, labels, name, color, kind });
     }
+    let tail = at;
     let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
 
     let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
@@ -264,7 +265,16 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
         for x in &sec { for i in 0..x.vals.len() { if let Some(v) = x.v(i) { a = jmin(a, v); b = jmax(b, v); } } }
         if sec.iter().any(|x| { x.kind == "bar" || x.kind == "area" }) || blanks == 2 { a = jmin(a, 0.0); b = jmax(b, 0.0); }
-        y2 = Some(nice_scale(a, b));
+        // 【追加 0.13321】第 2 軸の最小・最大の指定 (数の並びの末尾の 2 つ)
+        let fix = |i: usize| g.get(tail + i).copied().filter(|v| v.is_finite());
+        let (lo, hi) = (fix(0).unwrap_or(a), fix(1).unwrap_or(b));
+        let mut s = nice_scale(lo, hi);
+        if hi > lo && (fix(0).is_some() || fix(1).is_some()) {
+            if fix(0).is_some() { s.lo = lo; }
+            if fix(1).is_some() { s.hi = hi; }
+            let (l, h) = (s.lo, s.hi); s.ticks.retain(|&t| t >= l - 1e-9 && t <= h + 1e-9);
+        }
+        y2 = Some(s);
     }
     if !vmin.is_finite() && let Some(y) = &y2 { vmin = y.lo; vmax = y.hi; }
     let fix_lo = if y_min.is_finite() { Some(y_min) } else { None };
