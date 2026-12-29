@@ -267,11 +267,22 @@ import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
 import { jwcChanged } from './jwc-changed';
 import { jwkF32, jwkI32, makeJwc, makeJwk } from './jwc-make';
 describe('wasm-kernels-9941 JWC・JWK', () => {
+  // 【追加 0.13271】Shift_JIS として正しくないバイトは Jw_cad の数え方で読むようにしたので、前の読み手が置き換え字を出す入力は比べない (jwc の 0.13271 の試験で確かめる)。単独の 80 (全角の空白になった) も同じ
+  //   前の読み手が中で落ちる入力 (TypeError。文字種が表の外の文字など。今の読み手は描かないだけ) も比べない
+  const badSjis = async (parse: () => Promise<object>) => {
+    try {
+      const doc = await parse() as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }>; _sxfRasters?: Array<{ name?: string }> };
+      if ((doc._sxfRasters ?? []).some(r => String(r.name ?? '').includes('\uFFFD'))) return true;   // 画像の名前
+      return [...(doc._entities ?? []), ...(doc._paperLayouts ?? []).flatMap(l => l.entitiesArr)].some(e => String((e as { txt?: unknown }).txt ?? '').match(/[\uFFFD\u0080]/) !== null);
+    } catch (e) { return e instanceof TypeError; }
+  };
   const sameJwc = async (u8: Uint8Array, tag: string) => {
     if (jwcChanged(u8)) return '';   // 【追加 0.13031】読み方を変えた所 (ペン番号など) に当たる入力は比べない
+    if (await badSjis(() => JwcRef.parse(u8.slice().buffer, 'x.jwc'))) return '';
     // 【変更 0.12991】JWC の文字の置き方 (始点・長さ) は変えたので比べない (jwc-12991.test.ts で確かめる)
     const noPlace = async (p: Promise<object>) => {
-      const doc = await p as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }> };
+      const doc = await p as { _entities?: object[]; _paperLayouts?: Array<{ entitiesArr: object[] }>; _sxfRasters?: Array<{ crop?: object }> };
+      for (const r of doc._sxfRasters ?? []) delete r.crop;   // 【追加 0.12991】全体を出すだけの切り抜きは、縦横の比の印 (比べない) に変えた
       for (const e of [...(doc._entities ?? []), ...(doc._paperLayouts ?? []).flatMap(l => l.entitiesArr)]) {
         if (e.constructor.name.endsWith('CadText')) Object.assign(e, { pos: null, alignPt: null, fitW: null });
       }
@@ -286,6 +297,7 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
   const sameJwk = async (u8: Uint8Array, tag: string) => {
     // 【追加 0.12861】見出しの欄が 9 個より少ない JWK は、7・8 個も読むようにしたので比べない (jwc-12861.test.ts で確かめる)
     if (u8.length >= 400 && String.fromCharCode(...u8.subarray(200, 399)).split('\0')[0].split(',').length < 9) return '';
+    if (await badSjis(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'))) return '';
     const a = await run(() => JwkReader.parse(u8.slice().buffer, 'x.jwk'));
     const b = await run(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'));
     if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
