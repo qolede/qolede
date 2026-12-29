@@ -516,6 +516,12 @@
   "why": "写真の表題・ファイル名。要素を渡し、中身は textContent (0.1066)"
  },
  {
+  "file": "common/geo-data-check.ts",
+  "match": "new DOMParser().parseFromString(bareXml(text, true), 'text/xml')",
+  "method": "parse-only",
+  "why": "地質データの項目の確かめ (0.13451)。管理ファイルと交換用データを解析するだけで、DOM には入れない。読むのは項目の文字の値"
+ },
+ {
   "file": "common/delivery-geo.ts",
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
