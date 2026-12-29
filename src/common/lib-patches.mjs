@@ -153,7 +153,7 @@ export const CHART_CLIP = {
     // 【追加 0.13741】軸を反転した図は、もう一方の軸と目盛りの数字を反対の側に置く (Excel と同じ。元は元の側に残った)。反転の無い図は変えない
     // 棒・複合 (棒の描く部品)、折れ線、面、散布図の順。値の軸の題名の位置は変えない
     { find: "U=!m&&t.chartexPrimaryAxisRight===!0,", replace: "U=!m&&(t.chartexPrimaryAxisRight===!0||(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null)," },
-    { find: "let L=m?{t:0,r:t.valAxisHidden?0:C/2,", replace: "{let qdN=t.catAxisCrossesAt==null&&(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&tr>=0;if(!m&&qdN){let q=Math.min(F.b-4,Dt*1.6);F.t+=q,F.b-=q}let qdP=t.catAxisTickLabelPos??\"nextTo\",qdK=t.valAxisOrientation===\"maxMin\"?qdP!==\"high\":qdP===\"high\";if(m&&qdK&&!t.catAxisHidden&&(qdP!==\"nextTo\"||qdN)){F.l-=Math.max(0,Math.min(F.l-_n-C*(tr<0?3.5:1.5),zn)),F.r+=zn}if(!m&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null)F.l=Math.max(F.l,C);if(m&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null){let q=Math.min(F.b-4,C*1.6);F.t+=q,F.b-=q}}let L=m?{t:0,r:t.valAxisHidden?0:C/2," },
+    { find: "let L=m?{t:0,r:t.valAxisHidden?0:C/2,", replace: "{t.qdTm={v:(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null,c:!1,l:m?F.l:tn+Math.max(_n+E,Kt),b:F.b};let qdN=t.catAxisCrossesAt==null&&(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&tr>=0;if(!m&&qdN){t.qdTm.c=!0;let q=t.catAxisTitle?Math.max(0,F.b-10-un):Math.min(F.b-4,Dt*1.6);F.t+=q,F.b-=q}let qdP=t.catAxisTickLabelPos??\"nextTo\",qdK=t.valAxisOrientation===\"maxMin\"?qdP!==\"high\":qdP===\"high\";if(m&&qdK&&!t.catAxisHidden&&(qdP!==\"nextTo\"||qdN)){t.qdTm.c=!0;F.l-=Math.max(0,Math.min(F.l-_n-C*(tr<0?3.5:1.5),zn)),F.r+=zn}if(!m&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null)F.l=Math.max(F.l,C);if(m&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null){let q=t.valAxisTitle?Math.max(0,F.b-10-un):Math.min(F.b-4,C*1.6);F.t+=q,F.b-=q}}let L=m?{t:0,r:t.valAxisHidden?0:C/2," },
     { find: "R(e,c,r,Q+$+n,ir(Pi))", replace: "R(e,c,r,!H&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null?Q-n:Q+$+n,ir(Pi))" },
     { find: "Bi=m?Q+$:Si(xi),Vi=m?Ti(xi):Z,", replace: "Bi=m?Q+$:Si(xi),Vi=m?Ti(xi):Z,qdT=!m&&t.valAxisOrientation===\"maxMin\"&&(t.catAxisTickLabelPos??\"nextTo\")===\"nextTo\"&&Math.abs(Bi-Q)<.5,qdR=m&&t.valAxisOrientation===\"maxMin\"&&Math.abs(Vi-(Z+Rr))<.5,qdH=m&&!H&&(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null," },
     { find: "zi&&gn(e,Z,Q+$,Z+Rr,Q+$,Li,Ri,t.valAxisLineDash)", replace: "zi&&gn(e,Z,qdH?Q:Q+$,Z+Rr,qdH?Q:Q+$,Li,Ri,t.valAxisLineDash)" },
@@ -167,7 +167,7 @@ export const CHART_CLIP = {
     { find: "{x:o,y:Q,w:l,h:$},f.manualLayout,n,", replace: "n,f.manualLayout,n," },
     { find: "e.textAlign=a.textAlign,e.textBaseline=\"top\";let l=s===0?i:$*.4,", replace: "e.textAlign=a.textAlign,e.textBaseline=qdT?\"bottom\":\"top\";let l=s===0?i:$*.4," },
     { find: ".forEach((t,r)=>{e.fillText(t,o,Hi+u+r*(n+2))}):Tn(e,c,o,Hi+u,s,ir(n),l)", replace: ".forEach((t,r,qdA)=>{e.fillText(t,o,qdT?Bi-u-(qdA.length-1-r)*(n+2):Hi+u+r*(n+2))}):Tn(e,c,o,qdT?Bi-u:Hi+u,s,ir(n),l)" },
-    { find: "let $e={t:Le,r:Ye,b:Re,l:Je}", replace: "let qdR=(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!F&&!t.valAxisHidden,qdT=(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!F&&Ze.min>=0,qdW=qdR?Te*2.2+10:0,qdV=qdT?Pt(we,t.catAxisLabelOffsetPercent):0,$e={t:Le+qdV,r:Ye+qdW,b:qdT?Math.max(Re-qdV,Te):Re,l:qdR?Math.max(Je-qdW,Te):Je}" },
+    { find: "let $e={t:Le,r:Ye,b:Re,l:Je}", replace: "let qdR=(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!F&&!t.valAxisHidden,qdT=(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!F&&Ze.min>=0,qdW=qdR?t.valAxisTitle?Math.max(0,Je-Te-ge):Te*2.2+10:0,qdV=qdT?t.catAxisTitle?Math.max(0,Re-Te-U):Pt(we,t.catAxisLabelOffsetPercent):0,qdTm=t.qdTm={v:qdR,c:qdT,l:Je,b:Re},$e={t:Le+qdV,r:Ye+qdW,b:qdT?Math.max(Re-qdV,Te):Re,l:qdR?Math.max(Je-qdW,Te):Je}" },
     { find: "Le=pe+ve+Te/2+2+G,$e.t=Le,", replace: "Le=pe+ve+Te/2+2+G,$e.t=Le+qdV," },
     { find: "We(e,t.valAxisMajorTickMark,\"val\",q,s,Ct,wt,!1,", replace: "We(e,t.valAxisMajorTickMark,\"val\",qdR?q+Y:q,s,Ct,wt,qdR," },
     { find: "e.textAlign=\"right\";let n=t.valAxisFontSizeHpt==null?6:At(Te);tt(e,Ot(t,i,A),q-n,s,ir(Te))", replace: "e.textAlign=qdR?\"left\":\"right\";let n=t.valAxisFontSizeHpt==null?6:At(Te);tt(e,Ot(t,i,A),qdR?q+Y+n:q-n,s,ir(Te))" },
@@ -177,7 +177,7 @@ export const CHART_CLIP = {
     { find: "\"cat\",mt,n,xt,St,!1,", replace: "\"cat\",mt,n,xt,St,qdT," },
     { find: "\"cat\",mt,q+n.fraction*Y,xt,St,!1,", replace: "\"cat\",mt,q+n.fraction*Y,xt,St,qdT," },
     { find: "Tn(e,s,a,(u===\"nextTo\"?mt:u===\"high\"?J:J+X)+c,l,ir(we))", replace: "Tn(e,s,a,qdT&&u===\"nextTo\"?mt-c:(u===\"nextTo\"?mt:u===\"high\"?J:J+X)+c,l,ir(we))" },
-    { find: ",nt={t:Ie+et,r:ge+s*.05+Ke+Je,b:Le,l:_e+Math.max(s*.12+W,Fe)}", replace: ",qdR=(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!V&&!t.valAxisHidden,qdT=(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!V&&Qe.min>=0,qdW=qdR?Math.max(0,Math.min(G*2.2+10,Math.max(s*.12+W,Fe)-W)):0,qdV=qdT?Pt(pe,t.catAxisLabelOffsetPercent):0,nt={t:Ie+et+qdV,r:ge+s*.05+Ke+Je+qdW,b:qdT?Math.max(Le-qdV,G):Le,l:qdR?Math.max(_e+Math.max(s*.12+W,Fe)-qdW,G):_e+Math.max(s*.12+W,Fe)}" },
+    { find: ",nt={t:Ie+et,r:ge+s*.05+Ke+Je,b:Le,l:_e+Math.max(s*.12+W,Fe)}", replace: ",qdR=(t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!V&&!t.valAxisHidden,qdT=(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!V&&Qe.min>=0,qdW=qdR?t.valAxisTitle?Math.max(0,Math.max(s*.12+W,Fe)):Math.max(0,Math.min(G*2.2+10,Math.max(s*.12+W,Fe)-W)):0,qdV=qdT?t.catAxisTitle?Math.max(0,Le-G-H):Pt(pe,t.catAxisLabelOffsetPercent):0,qdTm=t.qdTm={v:qdR,c:qdT,l:_e+Math.max(s*.12+W,Fe),b:Le},nt={t:Ie+et+qdV,r:ge+s*.05+Ke+Je+qdW,b:qdT?Math.max(Le-qdV,G):Le,l:qdR?Math.max(_e+Math.max(s*.12+W,Fe)-qdW,G):_e+Math.max(s*.12+W,Fe)}" },
     { find: "We(e,t.valAxisMajorTickMark,\"val\",J,a,Ct,wt,!1,", replace: "We(e,t.valAxisMajorTickMark,\"val\",qdR?J+X:J,a,Ct,wt,qdR," },
     { find: "e.textAlign=\"right\";let o=t.valAxisFontSizeHpt==null?6:At(n);tt(e,Ot(t,i,F),J-o,a,ir(n))", replace: "e.textAlign=qdR?\"left\":\"right\";let o=t.valAxisFontSizeHpt==null?6:At(n);tt(e,Ot(t,i,F),qdR?J+X+o:J-o,a,ir(n))" },
     { find: "\"val\",J,mt(n),Ct,wt,!1,", replace: "\"val\",qdR?J+X:J,mt(n),Ct,wt,qdR," },
@@ -187,7 +187,7 @@ export const CHART_CLIP = {
     { find: "\"cat\",vt,ft(i),xt,St,!1,", replace: "\"cat\",vt,ft(i),xt,St,qdT," },
     { find: "e.textAlign=\"center\",e.textBaseline=\"top\",e.font=te(n,I(t,t.catAxisFontFace", replace: "e.textAlign=\"center\",e.textBaseline=qdT?\"bottom\":\"top\",e.font=te(n,I(t,t.catAxisFontFace" },
     { find: "c=s===\"nextTo\"?vt:s===\"high\"?Y:Y+rt;tt(e,i,a?J+a.fraction*X:r.x,c+o,ir(n))", replace: "c=s===\"nextTo\"?vt:s===\"high\"?Y:Y+rt;tt(e,i,a?J+a.fraction*X:r.x,qdT&&s===\"nextTo\"?c-o:c+o,ir(n))" },
-    { find: "pad:{t:k.bandH+ee+N/2+2+ue+ve,r:L+s*.05+le,b:(t.catAxisHidden?c*.04:Pt(M)+ye)+ae+ne,l:(t.valAxisHidden?s*.04:s*.12)+oe+R}", replace: "pad:((qdR,qdT)=>({t:k.bandH+ee+N/2+2+ue+ve+(qdT?Pt(M)+ye:0),r:L+s*(qdR?.12:.05)+le,b:(t.catAxisHidden||qdT?c*.04:Pt(M)+ye)+ae+ne,l:(t.valAxisHidden||qdR?s*.04:s*.12)+oe+R}))((t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!t.valAxisHidden&&!x&&(t.catAxisMin??D.x.min)>=0,(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!S&&(t.valMin??D.y.min)>=0)" },
+    { find: "pad:{t:k.bandH+ee+N/2+2+ue+ve,r:L+s*.05+le,b:(t.catAxisHidden?c*.04:Pt(M)+ye)+ae+ne,l:(t.valAxisHidden?s*.04:s*.12)+oe+R}", replace: "pad:((qdR,qdT)=>(t.qdTm={v:qdR,c:qdT,l:s*.12+oe+R,b:Pt(M)+ye+ae+ne},{t:k.bandH+ee+N/2+2+ue+ve+(qdT?Pt(M)+ye+ae:0),r:L+s*(qdR?.12:.05)+le+(qdR?oe:0),b:(t.catAxisHidden||qdT?c*.04:Pt(M)+ye)+(qdT?0:ae)+ne,l:(t.valAxisHidden||qdR?s*.04:s*.12)+(qdR?0:oe)+R}))((t.catAxisOrientation===\"maxMin\")!==(t.valAxisCrosses===\"max\")&&t.valAxisCrossesAt==null&&!t.valAxisHidden&&!x&&(t.catAxisMin??D.x.min)>=0,(t.valAxisOrientation===\"maxMin\")!==(t.catAxisCrosses===\"max\")&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!S&&(t.valMin??D.y.min)>=0)" },
     { find: "let Ge=qt(t,r);if(!t.valAxisHidden){let n=t.valAxisFontSizeHpt==null?Math.max(8,Math.min(11,Ce/20))", replace: "if(t.catAxisOrientation===\"maxMin\"&&t.valAxisCrossesAt==null)Ue=cn(Ne(t.valAxisCrosses===\"max\"?Te:t.valAxisCrosses===\"min\"?we:cn(0,we,Te)),H,H+xe);if(t.valAxisOrientation===\"maxMin\"&&t.catAxisCrossesAt==null)He=cn(Pe(t.catAxisCrosses===\"max\"?De:t.catAxisCrosses===\"min\"?Ee:cn(0,Ee,De)),U,U+Ce);let qdR=t.catAxisOrientation===\"maxMin\"&&Math.abs(Ue-(H+xe))<.5,qdT=t.valAxisOrientation===\"maxMin\"&&Math.abs(He-U)<.5,Ge=qt(t,r);if(!t.valAxisHidden){let n=t.valAxisFontSizeHpt==null?Math.max(8,Math.min(11,Ce/20))" },
     { find: ":(e.textAlign=\"right\",a=Ue-s-i),", replace: ":qdR?(e.textAlign=\"left\",a=Ue+s+i):(e.textAlign=\"right\",a=Ue-s-i)," },
     { find: "\"val\",Ue,l,a,o,!1,", replace: "\"val\",Ue,l,a,o,qdR," },
@@ -222,6 +222,20 @@ export const CHART_CLIP = {
 // 【追加 0.13701】.xls の読みの部品は、平滑線でない散布図の系列に smooth を付けず、描く側は散布図を曲線にする。
 // 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)。
 // 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/xls-axes.ts の控え ("QDXA") から入れる
+// 【追加 0.13791】軸を反対の側に置いた図は、軸の題も同じ側に置く (CHART_CLIP が t.qdTm に印と元の帯の大きさを置く。置かない図は元のまま)
+export const CHART_TITLE = {
+  id: 'ooxml-chart-title', lib: OOXML, part: 'plot-area-frame-6PNvOArX.js',
+  find: 'h=(f,p,m,h,g,_,v,y,b,x,S)=>{',
+  edits: [
+    { find: 'h=(f,p,m,h,g,_,v,y,b,x,S)=>{', replace: 'h=(f,p,m,h,g,_,v,y,b,x,S,qdV)=>{let qdM=t.qdTm,qdF=qdM&&(qdV?qdM.v:qdM.c);' },
+    { find: 'Po(e,f,n+u+Qe(i)+m/2+w,s+l/2,', replace: 'Po(e,f,qdF?o+c+qdM.l-(u+Qe(i)+m/2+w):n+u+Qe(i)+m/2+w,s+l/2,' },
+    { find: 'Po(e,f,o+c/2,r+a-d-Qe(a)-m/2-w,', replace: 'Po(e,f,o+c/2,qdF?s-qdM.b+(d+Qe(a)+m/2+w):r+a-d-Qe(a)-m/2-w,' },
+    { find: 't.valAxisTitleManualLayout,t.valAxisTitleStyle)', replace: 't.valAxisTitleManualLayout,t.valAxisTitleStyle,1)' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (グラフを描く部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 export const XLS_SMOOTH = {
   id: 'ooxml-xls-smooth', lib: OOXML, part: 'legacy-xls-source-module.mjs',
   find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
@@ -268,6 +282,7 @@ export const RUNTIME_PATCHES = [
   TIME_FORMAT,
   DATE_FORMAT,
   CHART_CLIP,
+  CHART_TITLE,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
@@ -529,6 +544,21 @@ export function applyDateFormat(src, name) {
   return src;
 }
 
+/**
+ * 【追加 0.13791】グラフの軸の題を、軸を置いた側に置く。対象の部品 (CHART_TITLE.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyChartTitle(src, name) {
+  if (name !== CHART_TITLE.part) return src;
+  for (const e of CHART_TITLE.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== CHART_TITLE.expected) throw new Error('グラフの軸の題を置く所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
+}
 /**
  * 【追加 0.13631】グラフの線と印をプロットの枠で切る。対象の部品 (CHART_CLIP.part) で 1 か所でないときは例外にする
  * @param {string} src

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, applyXlsSmooth, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, applyXlsSmooth, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -143,6 +143,13 @@ describe('実行時の書き換え', () => {
     expect(spawnSync(process.execPath, ['--check', '--input-type=module'], { input: out, encoding: 'utf8' }).stderr).toBe('');
     expect(applyChartClip(src, 'other.js')).toBe(src);
     expect(() => applyChartClip('', CHART_CLIP.part)).toThrow();
+  });
+  test('【追加 0.13791】グラフの軸の題を置く所が 1 か所ずつある', () => {
+    const src = packParts()[CHART_TITLE.part]!;
+    const out = applyChartTitle(src, CHART_TITLE.part);
+    for (const e of CHART_TITLE.edits) expect(out.split(e.replace).length - 1, e.find).toBe(1);
+    expect(applyChartTitle(src, 'other.js')).toBe(src);
+    expect(() => applyChartTitle('', CHART_TITLE.part)).toThrow();
   });
   test('.xls の平滑線でない散布図にだけ smooth:0 の印を付ける', () => {
     const src = packParts()[XLS_SMOOTH.part]!;
