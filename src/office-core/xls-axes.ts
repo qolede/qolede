@@ -34,7 +34,13 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
     if (id === EOF) break;
     p = d + n;
   }
+  // 【追加 0.17581】同じ場所を指すシートの記録が多いと、同じ記録を何度もたどる (壊れたファイル)。同じ場所は 1 度だけ、
+  // たどる記録の数は全部でファイルに入る記録の数の 2 倍まで (正しいファイルのシートは重ならない)
+  const seen = new Set<number>();
+  let room = s.length >> 1;
   for (const sh of sheets) {
+    if (seen.has(sh.at)) continue;
+    seen.add(sh.at);
     const charts: (XlsXAxis | null)[] = [];
     let depth = 0, chartDepth = 0, primary = true, axis = -1;
     // 【追加 0.13751】グラフごとの、系列の属するグループの番号と、第 2 軸のグループの番号・値の軸の指定
@@ -43,7 +49,7 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
       const list = crts.flatMap((c, i) => sec.has(c) ? [i] : []);
       if (list.length && list.length < crts.length) charts[charts.length - 1] = { ...charts[charts.length - 1], sec: list, y2 };
     };
-    for (let p = sh.at; p + 4 <= s.length;) {
+    for (let p = sh.at; p + 4 <= s.length && room-- > 0;) {
       const id = dv.getUint16(p, true), n = dv.getUint16(p + 2, true), d = p + 4;
       if (d + n > s.length) break;
       if (id === BOF && n >= 4) {

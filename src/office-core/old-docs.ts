@@ -7,7 +7,7 @@
 import type { OdfChart } from './odf-chart';
 import { takeResult, withKernels } from '../common/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
-import { OfficeError, mediaFromBytes, type OfficeUrls } from './prelude';
+import { OfficeError, mediaFromBytes, type OfficeMediaRef, type OfficeUrls } from './prelude';
 import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
@@ -287,12 +287,13 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
   const xfs = r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt }));
   xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
   const order = parts.slice(1).map(p => p[0]).sort((a, z) => a - z), embeds = jsdEmbeds(cfb);
+  const pics = new Map<number, OfficeMediaRef>();   // 【追加 0.17581】同じ埋め込みの画像は 1 度だけ作る
   const wb: XlWorkbook = {
     format: 'jsd', fitGeneral: true, date1904: false, active: 0, defaultFont: base,
     xfs,
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1, cfb, urls, embeds, order.indexOf(s.no)) };
+      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1, cfb, urls, embeds, order.indexOf(s.no), pics) };
     })
   };
   return { wb, cut: r.cut };
@@ -341,10 +342,12 @@ function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
   return { text: utf16(10, end).replace(/\0+$/, '').replace(/\r/g, ''), box };
 }
 /* 【追加 0.13541】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
-function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
+function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
   const emu = (v: number) => v * 360;
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
   if (behind === 1) d.behind = true;   // 【追加 0.13541】セルの文字の下に置く
+  const made = k === undefined ? undefined : pics.get(k);
+  if (made) { d.pic = made; return d; }   // 【追加 0.17581】同じ番号を指す物が多くても、画像の写しは 1 つ
   const dir = ['EmbedItems', 'Embedding ' + k];
   const b = k === undefined ? null : cfb.at?.(...dir, 'Contents');
   if (b && b.length >= 17 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: +16 が元の場所の文字列の長さ、文字列の後ろ 21 バイトに u32 の大きさ、その後ろが画像そのもの
@@ -352,14 +355,14 @@ function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1,
     const size = at <= b.length ? (b[end + 21]! | b[end + 22]! << 8 | b[end + 23]! << 16 | b[end + 24]! << 24) >>> 0 : 0;
     const img = b.subarray(at, at + size);
     // GIF・JPEG・PNG でないもの (中身が 0 だけなど) は名前だけの枠にする
-    if ((img[0] === 0x47 && img[1] === 0x49 && img[2] === 0x46) || (img[0] === 0xFF && img[1] === 0xD8) || (img[0] === 0x89 && img[1] === 0x50)) d.pic = mediaFromBytes(img.slice(), urls, null);
+    if ((img[0] === 0x47 && img[1] === 0x49 && img[2] === 0x46) || (img[0] === 0xFF && img[1] === 0xD8) || (img[0] === 0x89 && img[1] === 0x50)) { d.pic = mediaFromBytes(img.slice(), urls, null); pics.set(k!, d.pic); }
     else d.text = '(画像)';
   } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠
     Object.assign(d, jsdTextBox(b));
   } else d.text = k !== undefined && cfb.at?.(...dir, 'Cel') ? '(グラフ)' : '(貼り付けた物)';
   return d;
 }
-function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls, embeds: Map<string, number>, index: number): XlSheet {
+function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls, embeds: Map<string, number>, index: number, pics: Map<number, OfficeMediaRef>): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
   for (const [r, c, , , runs] of s.cells) if (runs) {
     const cell = sheet.rows.get(r + 1)?.cells.get(c + 1);
@@ -373,7 +376,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank
     return { kind: 'line', from: at(Math.min(c1!, c2!), Math.min(r1!, r2!)), to: at(Math.max(c1!, c2!), Math.max(r1!, r2!)), ext: null, pos: null,
       line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
   });
-  sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, embeds.get(index + ':' + o[0]), o)));
+  sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, pics, embeds.get(index + ':' + o[0]), o)));
   // 【追加 0.13301】セルのコメント。値の無いセルに付くものは、表がそこまで広がるように空のセルを置く
   for (const [r, c, text] of s.notes) {
     (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });

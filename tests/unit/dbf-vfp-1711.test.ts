@@ -96,6 +96,12 @@ describe('Visual FoxPro の型と隠しの項目', () => {
     const v = Dbf.values(h, t.subarray(h.headerLen, h.headerLen + h.recordLen), sj).vals;
     expect(v[4]).toBe('(メモ ' + fpt.index[0] + ')');
   });
+  test('【追加 0.17581】1 つの項目だけを読んでも、行ごとに読んだ値と同じ', () => {
+    const h = Dbf.head(t); Dbf.decodeNames(h, sj);
+    const rows = t.subarray(h.headerLen, h.headerLen + 3 * h.recordLen);
+    const all = [0, 1, 2].map(i => Dbf.values(h, rows.subarray(i * h.recordLen, (i + 1) * h.recordLen), sj).vals);
+    h.fields.forEach((_, f) => expect(Dbf.column(h, rows, f, sj)).toEqual(all.map(v => v[f]!.trim())));
+  });
   test('CSV にしても列の数がそろう (隠しの項目を除く)', () => {
     const r = Dbf.toCsv(t, 'utf-8', Dbf.memoReader(fpt.bytes, 'fpt', 0x30));
     const lines = r.csv.trim().split('\r\n');

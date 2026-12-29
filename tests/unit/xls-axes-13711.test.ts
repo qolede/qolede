@@ -25,6 +25,12 @@ describe('.xls の散布図の横軸', () => {
     const s = book([...bof(0x10), ...chart(0x11C), ...chart(0x11F), ...chart(0x11D), ...rec(0x000A)]);
     expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ min: 2, max: 8 }, null, { max: 8 }] });
   });
+  test('【追加 0.17581】同じシートを何度指しても 1 度だけ読む', () => {
+    const name = [...'Sheet'].map(c => c.charCodeAt(0)), sheet = [...bof(0x10), ...chart(0x11C), ...rec(0x000A)];
+    const globals = (at: number) => [...bof(5), ...Array.from({ length: 300 }, () => rec(0x0085, [...u32(at), 0, 0, name.length, 0, ...name])).flat(), ...rec(0x000A)];
+    const s = new Uint8Array([...globals(globals(0).length), ...sheet]);
+    expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ min: 2, max: 8 }] });
+  });
   test('【追加 0.13741】項目軸の反転と、反転した軸の最大で交わる指定を読む', () => {
     const cat = (cf: number, vf: number) => [...bof(0x20), ...rec(0x1041, u16(0)), ...rec(0x101D, u16(0)), ...rec(0x1020, [...u16(1), ...u16(1), ...u16(1), ...u16(cf)]), ...rec(0x101D, u16(1)), ...range(0, 100, vf), ...rec(0x000A)];
     expect(xlsAxesFromStream(book([...bof(0x10), ...cat(5, 0x1F), ...cat(7, 0x1F), ...cat(1, 0xDF), ...cat(1, 0x1F), ...rec(0x000A)])))

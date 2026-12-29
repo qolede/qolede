@@ -125,21 +125,29 @@ export const InspectPanel = {
     InspectPanel.backFocus = null;
     if (b?.isConnected) b.focus();
   },
-  indexOfPath(path: string): number {   // 道筋のファイルの番号 (無ければ -1)
-    for (let i = 0; i < AppState.files.length; i++) if (InspectStore.pathOf(AppState.files[i]) === path) return i;
-    return -1;
+  // 【変更 0.17581】道筋 → ファイルの番号 の表 (同じ道筋は前の番号)。0.13741 までは印 1 件ごとに全部のファイルを探し、
+  //   一覧の書き直しに印の数 × ファイルの数の手間がかかった
+  pathIndex(): Map<string, number> {
+    const at = new Map<string, number>();
+    AppState.files.forEach((fd, i) => { const p = InspectStore.pathOf(fd); if (p && !at.has(p)) at.set(p, i); });
+    return at;
   },
-  titleOf(path: string): string {   // 道筋のファイルの題名 (無ければ空)
-    const i = InspectPanel.indexOfPath(path);
+  titleOf(path: string, at: Map<string, number>): string {   // 道筋のファイルの題名 (無ければ空)
+    const i = at.get(path) ?? -1;
     const fd = i >= 0 ? AppState.files[i] : null;
     return fd?.title ? String(fd.title) : '';
+  },
+  csvText(list: InspectMark[]): string {   // 印の一覧の CSV (題名の列は道筋の表を 1 度だけ作って引く)
+    const at = InspectPanel.pathIndex();
+    return inspectCsv(list, p => InspectPanel.titleOf(p, at));
   },
   /* 一覧の行 (ツリーの並びの順。成果品に無いファイルの印は後ろに) */
   rows(all = false): { m: InspectMark; idx: number }[] {
     const order = new Map<string, number>();
     TreeView.nodes.forEach((n, k) => { const fd = InspectStore.fdOf(n.id); const p = InspectStore.pathOf(fd); if (p && !order.has(p)) order.set(p, k); });
+    const at = InspectPanel.pathIndex();
     const out = InspectStore.marks.values().filter(m => all || !InspectPanel.issueOnly || m.state === 'issue')
-      .map(m => ({ m, idx: InspectPanel.indexOfPath(m.path), k: order.has(m.path) ? order.get(m.path)! : Infinity })).toArray();
+      .map(m => ({ m, idx: at.get(m.path) ?? -1, k: order.has(m.path) ? order.get(m.path)! : Infinity })).toArray();
     out.sort((a, b) => a.k - b.k || (a.m.path < b.m.path ? -1 : a.m.path > b.m.path ? 1 : 0));
     return out.map(({ m, idx }) => ({ m, idx }));
   },
@@ -182,14 +190,14 @@ export const InspectPanel = {
     try {
       await ExtractFiles.run({
         what, zipHead: InspectPanel.issueOnly ? '検査用_指摘あり' : '検査用', items,
-        extras: [{ name: '検査の印.csv', text: inspectCsv(rows.map(r => r.m), p => InspectPanel.titleOf(p)) }],
+        extras: [{ name: '検査の印.csv', text: InspectPanel.csvText(rows.map(r => r.m)) }],
         tell: s => { pageEl('inspect-summary').textContent = s; }
       });
     } finally { if (InspectPanel.listOpen()) InspectPanel.renderList(); else z.disabled = false; }
   },
   saveCsv() {   // 検査の印を CSV で保存する
     const list = InspectPanel.rows(true).map(r => r.m);   // 「指摘ありだけ」で絞っていても全部 (読み戻しで続きから検査するため)
-    const blob = new Blob([inspectCsv(list, p => InspectPanel.titleOf(p))], { type: 'text/csv' });
+    const blob = new Blob([InspectPanel.csvText(list)], { type: 'text/csv' });
     const pi = (AppState as any).projectInfo || {};
     downloadBlob(blob, '検査の印_' + String(pi.folder || '成果品').replace(/[\\/:*?"<>|]/g, '_') + '.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
@@ -207,7 +215,8 @@ export const InspectPanel = {
     const r = mergeMarks(InspectStore.marks, list);
     const ok = InspectStore.save();
     InspectStore.changed();
-    const gone = list.filter(m => InspectPanel.indexOfPath(m.path) < 0).length;
+    const at = InspectPanel.pathIndex();
+    const gone = list.filter(m => !at.has(m.path)).length;
     showToast('CSV から印を読みました: 新しく ' + r.added + ' 件・更新 ' + r.updated + ' 件' + (r.kept ? '・こちらが新しいので残した ' + r.kept + ' 件' : '') +
       (gone ? '。この成果品に無いファイルが ' + gone + ' 件あります' : '') + (ok ? '' : '。ブラウザーには残せませんでした'), ok ? 'info' : 'warning');
   },

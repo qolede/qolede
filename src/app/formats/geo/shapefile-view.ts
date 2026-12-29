@@ -93,6 +93,8 @@ export interface DbfMemo { bytes: Uint8Array; kind: 'fpt' | 'dbt'; version: numb
 const DBF_ROWS_I32 = 1 << 20;
 /* 【追加 0.9431】dbf_head の結果の並びの、項目の欄の始まりと 1 項目の数 (dbf.rs の HEAD と同じ) */
 const DBF_HEAD = 16, DBF_FIELD = 10;
+/* 【追加 0.17581】部品に渡す項目の定義の、1 項目のバイト数 (i32 が 5 つ) */
+const DBF_DESC = 20;
 /* 【追加 0.9431】部品に渡す項目の並び (項目ごとに i32 が 5 つ: 型の番号・行の中の場所・長さ・値なしのビット・長さのビット)。Dbf.head が作る */
 const dbfDesc = new WeakMap<DbfHead, Uint8Array>();
 function descOf(h: DbfHead): Uint8Array {   // Dbf.head が覚えた項目の定義を引く
@@ -109,11 +111,12 @@ const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply
  * start から count 行。値の種類 (dbf.rs の K_*): 0 空・1 1 バイト 1 文字・2 文字コードで読み後ろの NUL・空白を除く・3 それと前後の空白も・
  * 4 部品が作った文・5 メモのファイルを文字コードで読み後ろの NUL・0x1A を除く
  */
-function dbfRows(h: DbfHead, data: Uint8Array, start: number, count: number, dec: TextDecoder, memo: DbfMemo | null | undefined, each: (deleted: boolean, vals: string[]) => void) {
-  const nf = h.fields.length, per = Math.max(1, Math.floor(DBF_ROWS_I32 / (1 + 3 * nf)));
+// 【変更 0.17581】only: その番号の項目だけを読む (値の並びは 1 つになる。塗り分けで、使わない項目まで字にしない)
+function dbfRows(h: DbfHead, data: Uint8Array, start: number, count: number, dec: TextDecoder, memo: DbfMemo | null | undefined, each: (deleted: boolean, vals: string[]) => void, only?: number) {
+  const nf = only === undefined ? h.fields.length : 1, per = Math.max(1, Math.floor(DBF_ROWS_I32 / (1 + 3 * nf)));
   const mb = memo ? memo.bytes : null;
   withKernels((k, put) => {
-    const d = put(data), fd = put(descOf(h)), m = mb ? put(mb) : { ptr: 0, len: 0 };
+    const d = put(data), fd = put(only === undefined ? descOf(h) : descOf(h).subarray(only * DBF_DESC, (only + 1) * DBF_DESC)), m = mb ? put(mb) : { ptr: 0, len: 0 };
     const ascii = ASCII_SAME(dec.encoding) ? 1 : 0;
     for (let i0 = 0; i0 < count; i0 += per) {
       const n = Math.min(per, count - i0);
@@ -195,7 +198,7 @@ export const Dbf = {
   column(h: DbfHead, rows: Uint8Array, i: number, dec: TextDecoder): string[] {
     const out: string[] = [];
     const count = Math.min(h.records, Math.max(0, Math.floor(rows.length / h.recordLen)));
-    dbfRows(h, rows, 0, count, dec, null, (del, vals) => { out.push(del ? '' : vals[i].trim()); });
+    dbfRows(h, rows, 0, count, dec, null, (del, vals) => { out.push(del ? '' : vals[0].trim()); }, i);
     return out;
   },
   /* 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイル */
