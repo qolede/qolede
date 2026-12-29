@@ -161,7 +161,7 @@ export class SheetView {
   declare styleEl: HTMLElement;
   declare tbody: HTMLElement;
   declare draw: HTMLElement;
-  declare back: HTMLElement | undefined;   // 【追加 0.13511】セルの後ろの物の層
+  declare back: HTMLElement | undefined;   // 【追加 0.13541】セルの後ろの物の層
   declare root: HTMLElement;
   declare wrap: HTMLElement;
   declare fzLeft: Map<number, number>;
@@ -370,7 +370,7 @@ export class SheetView {
     tbl.appendChild(thead);
     this.tbody = htmlEl('tbody');
     tbl.appendChild(this.tbody);
-    if (sh.drawings.some(d => d.behind)) {   // 【追加 0.13511】セルの後ろの物の層。表の地は透かし、塗りの無いセルから見える
+    if (sh.drawings.some(d => d.behind)) {   // 【追加 0.13541】セルの後ろの物の層。表の地は透かし、塗りの無いセルから見える
       wrap.classList.add('ocs-hasback');
       this.back = htmlEl('div', 'ocs-draw ocs-back');
       wrap.appendChild(this.back);
@@ -942,10 +942,10 @@ export class SheetView {
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
       const layer = d.behind && this.back || this.draw;
-      if (d.text !== undefined) {   // 【追加 0.13361】文字の枠
+      if (d.text !== undefined) {   // 【追加 0.13541】文字の枠
         const e = htmlEl('div', 'oc-shape ocs-text', d.text);
         e.style.cssText = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px';
-        if (d.box) {   // 【追加 0.13391】塗りは指定があるときだけ。字の色・大きさ・書体も指定に合わせる
+        if (d.box) {   // 【追加 0.13541】塗りは指定があるときだけ。字の色・大きさ・書体も指定に合わせる
           const t = d.box;
           e.classList.add('ocs-tbox');
           Object.assign(e.style, { background: t.fill || '', color: t.color || '#000000', fontSize: t.sz ? t.sz + 'pt' : '', fontWeight: t.b ? 'bold' : '', fontStyle: t.i ? 'italic' : '', fontFamily: t.font ? JSON.stringify(t.font) + ', sans-serif' : '' });

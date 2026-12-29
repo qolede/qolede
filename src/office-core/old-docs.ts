@@ -296,7 +296,7 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
-/* 【追加 0.13391】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
+/* 【追加 0.13541】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
    返すのは「シートの番号:物の番号」から k への対応 (シートの番号は WorkSheetN を番号の順に並べて 0 から) */
 function jsdEmbeds(cfb: Cfb): Map<string, number> {
   const b = cfb.at?.('EmbedItems', 'EmbeddingInfo'), map = new Map<string, number>();
@@ -308,12 +308,12 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
     const n = u32(p + 8), at = p + 12 + n;
     const named = n >= 2 && n <= 200 && n % 2 === 0 && at + 8 <= b.length && u16(at - 2) === 0 && u16(p + 12) >= 0x20 && u16(p + 12) <= 0x7E;
     if (named) map.set(u16(at + 6) + ':' + u32(at), k);
-    k++;   // 【変更 0.13511】名前の無い項目も数える (数えないと後ろの物がずれる)
+    k++;   // 【変更 0.13541】名前の無い項目も数える (数えないと後ろの物がずれる)
     p = named ? at + 7 : p + 7;
   }
   return map;
 }
-/* 【追加 0.13391】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
+/* 【追加 0.13541】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
    同じ印が何度もある時は、始めの欄を全体に使う */
 function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
   const u16 = (p: number) => b[p]! | b[p + 1]! << 8;
@@ -336,11 +336,11 @@ function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
   }
   return { text: utf16(10, end).replace(/\0+$/, '').replace(/\r/g, ''), box };
 }
-/* 【追加 0.13361】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
+/* 【追加 0.13541】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
 function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
   const emu = (v: number) => v * 360;
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
-  if (behind === 1) d.behind = true;   // 【追加 0.13511】セルの文字の下に置く
+  if (behind === 1) d.behind = true;   // 【追加 0.13541】セルの文字の下に置く
   const dir = ['EmbedItems', 'Embedding ' + k];
   const b = k === undefined ? null : cfb.at?.(...dir, 'Contents');
   if (b && b.length >= 17 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: +16 が元の場所の文字列の長さ、文字列の後ろ 21 バイトに u32 の大きさ、その後ろが画像そのもの
