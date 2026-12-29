@@ -22,7 +22,7 @@ pub struct Doc {
 }
 
 #[derive(Clone, PartialEq, Default)]
-struct Style { b: bool, i: bool, tt: bool, sf: bool, sc: bool, ul: bool, st: bool, gt: bool, size: i8, color: Option<String>, bg: Option<String>, shift: i8 }
+struct Style { b: bool, i: bool, tt: bool, sf: bool, sc: bool, ul: bool, st: bool, gt: bool, size: i8, color: Option<String>, bg: Option<String>, shift: i8 }   // 今の字の書体 (太字・斜体・大きさ・色など)
 #[derive(Clone)]
 struct Group { style: Style, align: &'static str, env: Option<String>, close: String }
 #[derive(Clone)]
@@ -33,7 +33,7 @@ struct Theorem { title: String, counter: Option<String> }
 struct List { kind: u8, n: usize, label: Option<String>, open: bool }   // kind 0 記号・1 番号・2 見出し付き
 
 #[derive(Default, Clone)]
-struct Known { labels: HashMap<String, (String, usize)>, cites: HashMap<String, String>, toc: Vec<(u8, String, String, usize)>, figs: Vec<(bool, String, String, usize)> }
+struct Known { labels: HashMap<String, (String, usize)>, cites: HashMap<String, String>, toc: Vec<(u8, String, String, usize)>, figs: Vec<(bool, String, String, usize)> }   // 1 回目で集めた番号と目次 (2 回目の参照に使う)
 
 pub struct Tex<'a> {
     files: &'a HashMap<String, String>,
@@ -109,10 +109,10 @@ const FONTS: &[&str] = &["em", "bf", "bfseries", "it", "itshape", "tt", "ttfamil
 const COLORS: &[(&str, [u8; 3])] = &[("black", [0, 0, 0]), ("white", [255, 255, 255]), ("red", [255, 0, 0]), ("green", [0, 255, 0]), ("blue", [0, 0, 255]), ("cyan", [0, 255, 255]), ("magenta", [255, 0, 255]), ("yellow", [255, 255, 0]), ("gray", [128, 128, 128]),
     ("lightgray", [191, 191, 191]), ("darkgray", [64, 64, 64]), ("brown", [191, 128, 64]), ("lime", [191, 255, 0]), ("olive", [128, 128, 0]), ("orange", [255, 128, 0]), ("pink", [255, 191, 191]), ("purple", [191, 0, 64]), ("teal", [0, 128, 128]), ("violet", [128, 0, 128])];
 
-fn wide(c: char) -> bool { matches!(c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF) }
-fn esc(s: &str) -> String { let mut o = String::with_capacity(s.len()); for c in s.chars() { esc_c(&mut o, c); } o }
-fn esc_c(o: &mut String, c: char) { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), '\0'..='\u{8}' | '\u{b}'..='\u{1f}' => {} _ => o.push(c) } }
-fn roman(mut n: i64) -> String {
+fn wide(c: char) -> bool { matches!(c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF) }   // 全角の字 (漢字・仮名・全角の記号) か
+fn esc(s: &str) -> String { let mut o = String::with_capacity(s.len()); for c in s.chars() { esc_c(&mut o, c); } o }   // HTML の特別な字を置き換える
+fn esc_c(o: &mut String, c: char) { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), '\0'..='\u{8}' | '\u{b}'..='\u{1f}' => {} _ => o.push(c) } }   // 1 字を置き換えて足す
+fn roman(mut n: i64) -> String {   // ローマ数字 (範囲の外は数字のまま)
     const R: [(i64, &str); 13] = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
     if !(0..5000).contains(&n) { return n.to_string(); }
     let mut o = String::new();
@@ -159,9 +159,9 @@ fn uncomment(s: &str) -> Vec<char> {
     }
     o
 }
-fn is_verbatim(n: &str) -> bool { matches!(n.trim_end_matches('*'), "verbatim" | "Verbatim" | "lstlisting" | "minted" | "alltt" | "comment" | "BVerbatim" | "LVerbatim" | "verbatimtab") }
+fn is_verbatim(n: &str) -> bool { matches!(n.trim_end_matches('*'), "verbatim" | "Verbatim" | "lstlisting" | "minted" | "alltt" | "comment" | "BVerbatim" | "LVerbatim" | "verbatimtab") }   // 中身をそのまま出す環境か
 
-pub fn convert(main: &str, files: &HashMap<String, String>) -> Doc {
+pub fn convert(main: &str, files: &HashMap<String, String>) -> Doc {   // LaTeX の文書を HTML にする (番号と参照のために 2 回読む)
     let math = Math::new();
     let mut a = Tex::new(files, &math, Known::default());
     a.run(main);
@@ -172,12 +172,12 @@ pub fn convert(main: &str, files: &HashMap<String, String>) -> Doc {
 }
 
 impl<'a> Tex<'a> {
-    fn new(files: &'a HashMap<String, String>, math: &'a Math, known: Known) -> Tex<'a> {
+    fn new(files: &'a HashMap<String, String>, math: &'a Math, known: Known) -> Tex<'a> {   // 読み始める前の状態を作る
         Tex { files, math, src: Vec::new(), out: String::new(), open: None, para: false, last: ' ', st: Style::default(), align: "", groups: Vec::new(), macros: HashMap::new(), envs: HashMap::new(), theorems: HashMap::new(),
             ifs: HashMap::new(), colors: HashMap::new(), counters: HashMap::new(), within: HashMap::new(), lists: Vec::new(), notes: Vec::new(), known, found: Known::default(), cur_ref: String::new(), ids: 0, doc: Doc::default(),
             needs: BTreeSet::new(), unknown: BTreeMap::new(), expands: 0, depth: 0, book: false, ja: false, appendix: false, title: [None, None, None], subeq: None, float: "" }
     }
-    fn run(&mut self, main: &str) {
+    fn run(&mut self, main: &str) {   // 文書を読む (\begin{document} があれば、前書きは命令の決まりだけ読む)
         let s = uncomment(main.trim_start_matches('\u{feff}'));
         self.ja = main.chars().filter(|c| wide(*c)).take(20).count() >= 10;
         let t = text(&s);
@@ -199,8 +199,8 @@ impl<'a> Tex<'a> {
         self.par();
         self.flush_notes();
     }
-    fn reset_out(&mut self) { self.out.clear(); self.open = None; self.para = false; self.last = ' '; self.notes.clear(); }
-    fn finish(mut self) -> Doc {
+    fn reset_out(&mut self) { self.out.clear(); self.open = None; self.para = false; self.last = ' '; self.notes.clear(); }   // 出力を空に戻す
+    fn finish(mut self) -> Doc {   // 結果をまとめる (知らない命令は多く出た順)
         self.doc.html = std::mem::take(&mut self.out);
         self.doc.needs = self.needs.into_iter().collect();
         let mut u: Vec<_> = self.unknown.into_iter().collect();
@@ -228,15 +228,15 @@ impl<'a> Tex<'a> {
             self.open = Some(s);
         }
     }
-    fn unspan(&mut self) { if self.open.take().is_some() { self.out.push_str("</span>"); } }
-    fn begin_par(&mut self) {
+    fn unspan(&mut self) { if self.open.take().is_some() { self.out.push_str("</span>"); } }   // 開いている span を閉じる
+    fn begin_par(&mut self) {   // 段落の中でなければ段落を始める
         if !self.para {
             let _ = write!(self.out, "<p{}>", if self.align.is_empty() { String::new() } else { format!(" class=\"tx-{}\"", self.align) });
             self.para = true;
             self.last = ' ';
         }
     }
-    fn chr(&mut self, c: char) {
+    fn chr(&mut self, c: char) {   // 本文の字を 1 つ出す (続く空白は 1 つに)
         if c == ' ' && (self.last == ' ' || !self.para) { return; }
         self.begin_par();
         self.span();
@@ -350,7 +350,7 @@ impl<'a> Tex<'a> {
         match t.strip_prefix("<p>").and_then(|t| t.strip_suffix("</p>")) { Some(i) if !i.contains("<p") && !i.contains("</p>") => i.to_string(), _ => t.to_string() }
     }
 
-    fn go(&mut self) {
+    fn go(&mut self) {   // 残りの文字を読み切る (出力か命令の開きが多すぎれば打ち切る)
         while let Some(c) = self.src.pop() {
             if self.out.len() > MAX_OUT || self.expands > MAX_EXPAND { self.doc.flags |= 4; self.src.clear(); return; }
             match c {
@@ -377,7 +377,7 @@ impl<'a> Tex<'a> {
             }
         }
     }
-    fn pop_group(&mut self) {
+    fn pop_group(&mut self) {   // { } の組を閉じて、書体と揃えを戻す
         if let Some(g) = self.groups.pop() {
             if !g.close.is_empty() { if g.close.starts_with('<') { self.unspan(); } let c = g.close; self.out.push_str(&c); }
             self.st = g.style;
@@ -519,14 +519,14 @@ impl<'a> Tex<'a> {
             _ => n.to_string(),
         }
     }
-    fn the_eq(&mut self) -> String { match &self.subeq { Some(p) => format!("{p}{}", alph(self.num("equation"))), None => self.the("equation") } }
-    fn label(&mut self, l: &str) -> String {
+    fn the_eq(&mut self) -> String { match &self.subeq { Some(p) => format!("{p}{}", alph(self.num("equation"))), None => self.the("equation") } }   // 今の数式の番号 (subequations の中は英字を付ける)
+    fn label(&mut self, l: &str) -> String {   // \label の番号を控え、飛び先の印を返す
         self.ids += 1;
         let id = self.known.labels.get(l).map_or(self.ids, |k| k.1);
         self.found.labels.insert(l.to_string(), (self.cur_ref.clone(), self.ids));
         format!("<span id=\"tex-{id}\"></span>")
     }
-    fn link(&mut self, l: &str, t: Option<String>, paren: bool) {
+    fn link(&mut self, l: &str, t: Option<String>, paren: bool) {   // \ref などの参照を出す (番号が分からなければ ??)
         let (n, id) = self.known.labels.get(l.trim()).cloned().unwrap_or_else(|| ("??".into(), 0));
         let n = t.unwrap_or_else(|| esc(&n));
         let n = if paren { format!("({n})") } else { n };
@@ -587,7 +587,7 @@ impl<'a> Tex<'a> {
         if n.is_empty() || keep && (self.macros.contains_key(&n)) { return; }
         self.macros.insert(n, Macro { args, opt, body: body.chars().collect(), delims: Vec::new() });
     }
-    fn color(&self, model: Option<&str>, v: &str) -> Option<String> {
+    fn color(&self, model: Option<&str>, v: &str) -> Option<String> {   // 色の指定 (モデルと値、または名前) を CSS の色に
         let v = v.trim();
         if let Some(m) = model {
             let n: Vec<f64> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
@@ -614,7 +614,7 @@ impl<'a> Tex<'a> {
         }
         Some(format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
     }
-    fn heading(&mut self, kind: &str) {
+    fn heading(&mut self, kind: &str) {   // 章・節の見出し (番号を進めて目次に足す)
         let star = self.star();
         let short = self.opt();
         let t = self.arg();
@@ -649,13 +649,13 @@ impl<'a> Tex<'a> {
         self.notes.push(format!("<div class=\"tx-note\" id=\"texf-{k}\"><a href=\"#texr-{k}\"><sup>{0}</sup></a> {h}</div>", esc(&n)));
         format!("<sup id=\"texr-{k}\"><a href=\"#texf-{k}\">{}</a></sup>", esc(&n))
     }
-    fn flush_notes(&mut self) {
+    fn flush_notes(&mut self) {   // ためた脚注をまとめて出す
         if self.notes.is_empty() { return; }
         self.par();
         let s = std::mem::take(&mut self.notes).join("\n");
         let _ = writeln!(self.out, "<div class=\"tx-notes\">{s}</div>");
     }
-    fn picture(&mut self, opt: &str, name: &str) {
+    fn picture(&mut self, opt: &str, name: &str) {   // \includegraphics の図の置き場を出す (大きさの指定は CSS に)
         let k = self.doc.images.len();
         self.doc.images.push(name.trim().to_string());
         let mut css = String::new();
@@ -673,7 +673,7 @@ impl<'a> Tex<'a> {
         let s = format!("<span class=\"tx-nofig\">{}</span>", esc(what));
         self.raw(&s);
     }
-    fn include(&mut self, f: &str, ext: &str) -> Option<String> {
+    fn include(&mut self, f: &str, ext: &str) -> Option<String> {   // \input などで読むファイルの中身 (まだ無ければ名前を控える)
         let f = f.trim().trim_matches('"').trim_start_matches("./").to_string();
         if f.is_empty() || f.contains('\\') { return None; }
         let name = if f.rsplit('/').next().is_some_and(|n| n.contains('.')) { f } else { format!("{f}{ext}") };
@@ -681,7 +681,7 @@ impl<'a> Tex<'a> {
         match self.files.get(&name) { Some(s) => Some(s.clone()), None => { self.needs.insert(name); None } }
     }
 
-    fn command(&mut self, n: &str) {
+    fn command(&mut self, n: &str) {   // 命令 1 つ (文書の中で決めた命令は開いて読み直す)
         self.expands += 1;
         if n.starts_with(|c: char| c.is_ascii_alphabetic()) || n.starts_with('@') {
             if let Some(m) = self.macros.get(n).cloned() {
@@ -973,7 +973,7 @@ impl<'a> Tex<'a> {
         for u in ["truemm", "truecm", "truept", "truein", "zw", "zh", "pt", "cm", "mm", "in", "em", "ex", "bp", "sp", "dd", "pc", "Q", "H"] { let l = self.src.len(); let k = u.len(); if l >= k && self.src[l - k..].iter().rev().collect::<String>() == u { self.src.truncate(l - k); break; } }
         for w in ["plus", "minus"] { let sp = self.src.iter().rev().take_while(|c| **c == ' ').count(); let l = self.src.len() - sp; if l >= w.len() && self.src[l - w.len()..l].iter().rev().collect::<String>() == w { self.src.truncate(l - w.len()); self.dimen(); } }
     }
-    fn accent(&mut self, n: &str) {
+    fn accent(&mut self, n: &str) {   // アクセントの命令 (結合文字を付ける)
         let m = match n { "'" => '\u{301}', "`" => '\u{300}', "^" => '\u{302}', "\"" => '\u{308}', "~" => '\u{303}', "=" => '\u{304}', "." => '\u{307}', "c" => '\u{327}', "v" => '\u{30C}', "u" => '\u{306}', "H" => '\u{30B}', "r" => '\u{30A}', "k" => '\u{328}', "d" => '\u{323}', "b" => '\u{331}', _ => '\u{361}' };
         let a = self.arg();
         let a = match a.trim() { "\\i" => "i".to_string(), "\\j" => "j".to_string(), t => t.to_string() };
@@ -1121,8 +1121,8 @@ impl<'a> Tex<'a> {
         self.pop_group();
         if known { self.space1(); }
     }
-    fn enum_depth(&self) -> usize { self.lists.iter().filter(|l| l.kind == 1).count().saturating_sub(1) }
-    fn item(&mut self) {
+    fn enum_depth(&self) -> usize { self.lists.iter().filter(|l| l.kind == 1).count().saturating_sub(1) }   // 番号の箇条書きの深さ (0 始まり)
+    fn item(&mut self) {   // \item (箇条書きの種類ごとの印と番号を出す)
         if self.src.last() == Some(&'<') { self.until(">"); }
         let o = self.opt();
         self.par();
@@ -1156,7 +1156,7 @@ impl<'a> Tex<'a> {
         self.lists[i] = l;
         self.space();
     }
-    fn bibitem(&mut self) {
+    fn bibitem(&mut self) {   // \bibitem (文献の番号か指定の印を出す)
         let o = self.opt();
         let k = self.arg();
         self.par();
@@ -1172,7 +1172,7 @@ impl<'a> Tex<'a> {
         let _ = write!(self.out, "<li id=\"texb-{}\"><span class=\"tx-mark\">[{}]</span><div>", anchor(k.trim()), t);
         self.space();
     }
-    fn table(&mut self, env: &str, b: &str, star: bool) {
+    fn table(&mut self, env: &str, b: &str, star: bool) {   // 表の環境を HTML の表にする
         let s: Vec<char> = self.expand_table(b).chars().collect();
         let mut i = 0;
         let skip_opt = |i: usize| { let mut j = i; while s.get(j).is_some_and(|c| c.is_whitespace()) { j += 1; } if s.get(j) == Some(&'[') { s[j..].iter().position(|c| *c == ']').map_or(i, |k| j + k + 1) } else { i } };
@@ -1309,4 +1309,4 @@ fn strip_ids(h: &str) -> String {   // 目次に写すとき、id と脚注の�
     while let Some(i) = o.find("<a ") { let k = o[i..].find('>').map_or(o.len(), |k| i + k + 1); o.replace_range(i..k, ""); }
     o.replace("</a>", "")
 }
-fn length(s: &str) -> Option<f64> { let s = s.trim(); if s.ends_with("zw") || s.ends_with("em") { return s[..s.len() - 2].trim().parse::<f64>().ok().map(|v| v * 10.0); } if s.parse::<f64>().is_ok() { return s.parse().ok(); } crate::dvi::dimen(s).filter(|v| *v > 0.0 && *v < 5000.0) }
+fn length(s: &str) -> Option<f64> { let s = s.trim(); if s.ends_with("zw") || s.ends_with("em") { return s[..s.len() - 2].trim().parse::<f64>().ok().map(|v| v * 10.0); } if s.parse::<f64>().is_ok() { return s.parse().ok(); } crate::dvi::dimen(s).filter(|v| *v > 0.0 && *v < 5000.0) }   // LaTeX の長さを CSS の長さに

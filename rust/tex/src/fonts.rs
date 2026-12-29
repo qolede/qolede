@@ -17,7 +17,7 @@ pub struct Face {
     pub width: Vec<f64>,                    // 字の番号 → 幅 (1/1000)
 }
 
-fn crypt(b: &mut [u8], mut r: u16, encode: bool) {
+fn crypt(b: &mut [u8], mut r: u16, encode: bool) {   // Type 1 の暗号 (eexec・charstring) を解く・掛ける
     for x in b.iter_mut() {
         let c = *x;
         *x = c ^ (r >> 8) as u8;
@@ -53,7 +53,7 @@ fn string_width(cs: &[u8]) -> Option<f64> {
 }
 
 impl Face {
-    fn new(name: &str, clear: &[u8], plain: &[u8]) -> Option<Face> {
+    fn new(name: &str, clear: &[u8], plain: &[u8]) -> Option<Face> {   // Type 1 の字体の平文の頭と解いた中身から、字の名前・番号・幅を読む
         let text = String::from_utf8_lossy(clear);
         let mut enc: Vec<Option<String>> = vec![None; 256];
         let mut code = HashMap::new();
@@ -116,7 +116,7 @@ impl Pack {
         }
         Some(Pack { data, dir })
     }
-    pub fn face(&self, name: &str) -> Option<Face> {
+    pub fn face(&self, name: &str) -> Option<Face> {   // 名前の書体を同梱の束から取り出す
         let (n, p, a, b) = self.dir.iter().find(|d| d.0 == name)?;
         Face::new(n, &self.data[*p..p + a], &self.data[p + a..p + a + b])
     }
@@ -166,7 +166,7 @@ pub fn face_pair(family: &str, size: u16) -> Option<(String, String, f64)> {
     Some((format!("{family}{lo}"), format!("{family}{hi}"), t))
 }
 
-pub fn latin(name: &str) -> Latin {
+pub fn latin(name: &str) -> Latin {   // 欧文の字体の名前から、使う同梱の書体 (無ければ標準の書体) と符号の並びを決める
     let n = name.to_ascii_lowercase();
     let own = |f: &str, z: Option<u16>, enc, slant, exact| Latin { face: Some((f.to_string(), z.unwrap_or(1000))), base: None, enc, slant, exact };
     if n.starts_with("lcircle") { return own(if n.starts_with("lcirclew") { "lcirclew" } else { "lcircle" }, None, Enc::Own, false, true); }
@@ -240,10 +240,10 @@ const ASCII: [&str; 95] = ["visiblespace", "exclam", "quotedbl", "numbersign", "
     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
     "bracketleft", "backslash", "bracketright", "asciicircum", "underscore", "quoteleft",
     "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "braceleft", "bar", "braceright", "asciitilde"];
-pub fn t1_name(c: u8) -> &'static str {
+pub fn t1_name(c: u8) -> &'static str {   // T1 の符号の番号の字の名前
     match c { 0..=31 => T1_LOW[c as usize], 127 => "hyphen", 128.. => T1_HIGH[c as usize - 128], _ => ASCII[c as usize - 32] }
 }
-pub fn ts1_name(c: u8) -> &'static str {
+pub fn ts1_name(c: u8) -> &'static str {   // TS1 の符号の番号の字の名前 (扱わない番号は空)
     match c {
         0..=12 => T1_LOW[c as usize], 36 => "dollar", 39 => "quotesingle", 42 => "asterisk", 44 => "comma", 45 => "hyphen", 46 => "period", 47 => "fraction", 48..=57 => ASCII[c as usize - 32],
         61 => "minus", 77 => "mho", 79 => "circlecopyrt", 91 => "bracketleft", 93 => "bracketright", 132 => "dagger", 133 => "daggerdbl", 134 => "bardbl", 135 => "perthousand", 136 => "bullet",
@@ -281,7 +281,7 @@ pub enum Metric { Min, Jis, Tate, Up, Full }   // 字の幅の流儀: min10・ji
 #[derive(Clone, PartialEq, Debug)]
 pub struct Kanji { pub gothic: bool, pub vertical: bool, pub unicode: bool, pub metric: Metric, pub em: f64 }
 
-pub fn kanji(name: &str) -> Option<Kanji> {
+pub fn kanji(name: &str) -> Option<Kanji> {   // 和文の字体の名前から、明朝かゴシック・横か縦・幅の決まりを決める (和文でなければ None)
     let n = name.to_ascii_lowercase();
     let v = n.ends_with("-v") || n.ends_with("mlv") || n.ends_with("bmv") || n.starts_with("tmin") || n.starts_with("tgoth") || n.starts_with("utmin") || n.starts_with("utgoth");
     let g = n.contains("goth") || n.contains("gbm") || n.contains("jisg") || n.contains("mgr") || n.contains("jgr") || n.contains("jgb") || n.contains("jge") || n.contains("hgr") || n.contains("pgr");

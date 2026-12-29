@@ -201,7 +201,7 @@ fn one_uid_png(d: &mut [u8]) -> bool {
 #[derive(Default)]
 struct Seen { bent: bool, short: bool, shade: bool }   // 折れ線のコネクタ・1 点 4 バイトの頂点・角度つきの濃淡 (fillType 7) があるか
 
-fn scan(s: &[u8], r: &Rec, depth: u32, o: &mut Seen) {
+fn scan(s: &[u8], r: &Rec, depth: u32, o: &mut Seen) {   // 記録の木をたどり、手直しに要る特徴があるかを調べる
     if r.typ == RT_FSP && r.inst == 33 { o.bent = true; }
     if RT_FOPT.contains(&r.typ) && r.ver == 3 {
         for q in props(s, r).unwrap_or_default() {
@@ -244,13 +244,13 @@ fn props(s: &[u8], r: &Rec) -> Option<Vec<Prop>> {
     Some(v)
 }
 
-fn head(out: &mut Vec<u8>, ver_inst: u16, typ: u16, len: usize) {
+fn head(out: &mut Vec<u8>, ver_inst: u16, typ: u16, len: usize) {   // 記録の頭 (版と instance・種類・長さ) を書く
     out.extend_from_slice(&ver_inst.to_le_bytes());
     out.extend_from_slice(&typ.to_le_bytes());
     out.extend_from_slice(&(len as u32).to_le_bytes());
 }
 
-fn put_props(out: &mut Vec<u8>, typ: u16, v: &[Prop]) {
+fn put_props(out: &mut Vec<u8>, typ: u16, v: &[Prop]) {   // 性質の表と複合の値を、1 つの記録として書く
     let len = v.len() * 6 + v.iter().map(|p| p.data.as_ref().map_or(0, |d| d.len())).sum::<usize>();
     head(out, 3 | (v.len() as u16) << 4, typ, len);
     for p in v {
@@ -262,7 +262,7 @@ fn put_props(out: &mut Vec<u8>, typ: u16, v: &[Prop]) {
     for p in v { if let Some(d) = &p.data { out.extend_from_slice(d); } }
 }
 
-fn zero_hints(d: &mut [u8]) {
+fn zero_hints(d: &mut [u8]) {   // 輪郭の命令のうち、塗りや線の扱いだけを指定するもの (0xAA00〜0xAD00) を「頂点 0 個の直線」にする
     if u16le(d, 4) != 2 { return; }
     for k in 0..u16le(d, 0) as usize {
         let q = 6 + k * 2;
@@ -271,7 +271,7 @@ fn zero_hints(d: &mut [u8]) {
     }
 }
 
-fn set(v: &mut Vec<Prop>, id: u16, val: u32, data: Option<Vec<u8>>) {
+fn set(v: &mut Vec<Prop>, id: u16, val: u32, data: Option<Vec<u8>>) {   // 性質 id の値を入れる (あれば置き換え、無ければ番号の順の所に足す)
     let op = id | if data.is_some() { 0x8000 } else { 0 };
     let val = data.as_ref().map_or(val, |d| d.len() as u32);
     match v.iter().position(|p| p.op & 0x3FFF == id) {
@@ -279,7 +279,7 @@ fn set(v: &mut Vec<Prop>, id: u16, val: u32, data: Option<Vec<u8>>) {
         None => { let i = v.iter().position(|p| p.op & 0x3FFF > id).unwrap_or(v.len()); v.insert(i, Prop { op, val, data }); }
     }
 }
-fn array(elem: u16, n: usize, body: &[u8]) -> Vec<u8> {
+fn array(elem: u16, n: usize, body: &[u8]) -> Vec<u8> {   // 性質の配列の値 (数・数・要素の大きさ・中身) を作る
     let mut d = Vec::with_capacity(6 + body.len());
     for x in [n as u16, n as u16, elem] { d.extend_from_slice(&x.to_le_bytes()); }
     d.extend_from_slice(body);
@@ -373,7 +373,7 @@ fn opt(s: &[u8], r: &Rec, kind: Option<u16>, ctx: Ctx, out: &mut Vec<u8>) {
     put_props(out, r.typ, &v);
 }
 
-fn rewrite(s: &[u8], r: &Rec, depth: u32, ctx: Ctx, out: &mut Vec<u8>) {
+fn rewrite(s: &[u8], r: &Rec, depth: u32, ctx: Ctx, out: &mut Vec<u8>) {   // 記録を手直ししながら写し、入れ物の長さを書き直す
     if RT_FOPT.contains(&r.typ) && r.ver == 3 { opt(s, r, None, ctx, out); return; }
     if r.typ == RT_STYLE_PROP9 && !r.cut {
         let at = out.len();
@@ -415,7 +415,7 @@ fn shift(d: &mut [u8], at: usize, moved: &HashMap<usize, usize>) {   // at の�
     if let Some(&to) = moved.get(&(u32le(d, at) as usize)) { d[at..at + 4].copy_from_slice(&(to as u32).to_le_bytes()); }
 }
 
-fn relocate(d: &mut [u8], moved: &HashMap<usize, usize>) {
+fn relocate(d: &mut [u8], moved: &HashMap<usize, usize>) {   // 保存の記録と持続オブジェクトの表が指す位置を、動いた先に直す
     let mut p = 0;
     while let Some(r) = rec_at(d, p) {
         if r.typ == RT_USER_EDIT_ATOM { shift(d, r.start + 8, moved); shift(d, r.start + 12, moved); }

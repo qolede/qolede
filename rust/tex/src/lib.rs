@@ -13,11 +13,11 @@ pub mod math;
 use std::collections::HashMap;
 
 #[derive(Default)]
-struct State { input: Vec<u8>, out: Vec<u8>, info: Vec<u8>, pack: Option<fonts::Pack>, files: HashMap<String, String>, images: HashMap<String, dvi::Image> }
+struct State { input: Vec<u8>, out: Vec<u8>, info: Vec<u8>, pack: Option<fonts::Pack>, files: HashMap<String, String>, images: HashMap<String, dvi::Image> }   // 呼び出しの間で持つ状態 (入力・結果・知らせ・字体・読んだファイルと画像)
 static mut STATE: Option<State> = None;
-fn state() -> &'static mut State { unsafe { (*(&raw mut STATE)).get_or_insert_with(State::default) } }
-fn take(n: usize) -> Vec<u8> { let mut v = std::mem::take(&mut state().input); v.truncate(n); v }
-fn info(l: &[(&str, Vec<String>)]) {
+fn state() -> &'static mut State { unsafe { (*(&raw mut STATE)).get_or_insert_with(State::default) } }   // 状態を返す (初回に作る)
+fn take(n: usize) -> Vec<u8> { let mut v = std::mem::take(&mut state().input); v.truncate(n); v }   // 入力の置き場の頭 n バイトを取り出す
+fn info(l: &[(&str, Vec<String>)]) {   // 知らせを「種類 タブ 値」の行にする
     let mut s = String::new();
     for (k, v) in l { for v in v { s.push_str(k); s.push('\t'); s.push_str(&v.replace(['\n', '\r', '\t'], " ")); s.push('\n'); } }
     state().info = s.into_bytes();
@@ -70,10 +70,10 @@ pub extern "C" fn latex_to_html(n: usize) {   // 置いた LaTeX の文書を HT
     state().out = d.html.into_bytes();
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn out_ptr() -> *const u8 { state().out.as_ptr() }
+pub extern "C" fn out_ptr() -> *const u8 { state().out.as_ptr() }   // 結果の先頭
 #[unsafe(no_mangle)]
-pub extern "C" fn out_len() -> usize { state().out.len() }
+pub extern "C" fn out_len() -> usize { state().out.len() }   // 結果の長さ
 #[unsafe(no_mangle)]
-pub extern "C" fn info_ptr() -> *const u8 { state().info.as_ptr() }
+pub extern "C" fn info_ptr() -> *const u8 { state().info.as_ptr() }   // 知らせの先頭
 #[unsafe(no_mangle)]
-pub extern "C" fn info_len() -> usize { state().info.len() }
+pub extern "C" fn info_len() -> usize { state().info.len() }   // 知らせの長さ
