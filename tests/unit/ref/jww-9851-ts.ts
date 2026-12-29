@@ -261,6 +261,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * MFC の CString を読む: 頭が長さのバイト、または 0xFF の印と WORD の長さ。
    * Shift_JIS で読む (取り違えたファイルのために、先に UTF-8 として正しいかを見る)
    */
+  reread = false;   // 【追加 0.13681】直前の文字列を UTF-8 に読み直した
   readCString(system = false) {
     // 【変更 0.759】長さは MFC の AfxReadStringLength の規則で読む: BYTE (0xFF 未満ならそれが長さ)、0xFF なら WORD、
     // WORD が 0xFFFE なら Unicode の印で、続けて長さを最初から (BYTE → WORD) 読み直す。WORD が 0xFFFF なら DWORD が長さ。
@@ -295,6 +296,13 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     }
     const text = sjisDecode(bytes);
     if (!system) observeText(this.ev, bytes, text);
+    // 【追加 0.13681】混じった UTF-8 の文字列は UTF-8 で読む (jww.rs の mixed_utf8 と同じ)
+    if (!system && this.view.byteLength >= 8 && this.view.getUint32(0, true) === 0x4477774a && this.view.getUint32(4, true) === 0x2e617461 && bytes.some(x => x >= 0x80)) {
+      try {
+        const u = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (/[\u3000-\u30ff\u4e00-\u9fff\uff00-\uff9f]/.test(u)) { this.reread = true; return trimNul(u); }
+      } catch { /* UTF-8 ではない */ }
+    }
     return trimNul(jwSjis(bytes));   // 【変更 0.13271】正しくないバイトは Jw_cad の数え方で返す (見分けの証拠は前のとおり)
   }
   // -------------------------------------------------------------------------------------------------
@@ -1191,7 +1199,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const spacing = reader.readDouble();   // 文字間隔
     const rot = reader.readDouble(); // 度 (CDataEnko・CDataBlock はラジアン)
     let fontName = reader.readCString(true);   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
+    reader.reread = false;
     const text = reader.readCString();
+    const reread = reader.reread;
     // 【追加 0.1263】縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱う)。0.1262 までは縦字も横書きで描いていた
     const vert = (flag & 0x20) !== 0 || fontName.startsWith('@');
     if (fontName.startsWith('@')) fontName = fontName.slice(1);
@@ -1219,7 +1229,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
     // 【追加 0.1234】末尾を「・」で埋めた文字 (均等割付) は、「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)。
     //   jww-tools (MIT) が Jw_cad 自身の DXF 出力と同じにしている扱い。残りが空白だけ・始点と終点が同じなら今までどおり
-    const fit = vert ? null : JwwReader.evenSpread(text);
+    const fit = vert || reread ? null : JwwReader.evenSpread(text);
     if (fit !== null && (ex !== sx || ey !== sy)) {
       t.txt = fit;
       t.ha = 5;
