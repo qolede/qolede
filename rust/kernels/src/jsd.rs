@@ -93,10 +93,15 @@ fn code(f: &str) -> String {
         match ch {
             '"' => { quoted = !quoted; out.push(ch); }
             '!' | '\\' if !quoted => { out.push('\\'); escaped = true; }
+            // 【追加 0.13491】j は和暦の年 (Excel の e)、www・wwww は英語の曜日 (ddd・dddd)。引用符の中は字のまま
+            'j' if !quoted => out.push('e'),
+            'w' if !quoted => out.push('\u{1}'),
+            // 大文字の W は日本語の曜日 1 字 (Excel の aaa)
+            'W' if !quoted => out.push_str("aaa"),
             _ => out.push(ch),
         }
     }
-    out.replace("jj", "ee")
+    out.replace("\u{1}\u{1}\u{1}\u{1}", "dddd").replace("\u{1}\u{1}\u{1}", "ddd").replace('\u{1}', "w")
 }
 
 /// 「Book」を読む
