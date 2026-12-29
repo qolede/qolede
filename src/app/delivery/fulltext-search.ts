@@ -39,7 +39,7 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 type Kind = 'pdf' | 'office' | 'text' | 'epub' | 'djvu';   // 本文の取り出し方の区分
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF・DjVu のページ (0 始まり)。ほかは -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; ch?: string; count?: number; }   // n: そのページ (部分) の中で何番目か。ch: 機種依存文字を探したときの字、count: そのファイルでの数
-// ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null
+// ファイル名から、本文を探せる種類 (PDF と DVI・Office・文字と TeX・電子書籍・DjVu) を決める。探せなければ null
 const kindOf = (name: string): Kind | null => /\.(pdf|dvi)$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv|tex|ltx|latex)$/i.test(name) ? 'text' : /\.(epub|mobi|prc|azw|azw3)$/i.test(name) ? 'epub' : /\.(djvu|djv)$/i.test(name) ? 'djvu' : null;
 
 export const FullText = {

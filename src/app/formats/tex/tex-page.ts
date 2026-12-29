@@ -45,6 +45,7 @@ pre { background: #f6f6f6; padding: 0.6em 0.8em; overflow-x: auto; line-height: 
 .tx-toc { margin: 1em 0; } .tx-t3 { padding-inline-start: 1.5em; } .tx-t4 { padding-inline-start: 3em; } .tx-t0, .tx-t1 { font-weight: bold; } .tx-margin { font-size: 0.85em; color: #555; }
 .mml-page { margin: 1em 0; font-size: 1.3em; overflow-x: auto; overflow-y: hidden; }
 `;
+// 表示に使う HTML の文書 1 枚を組む
 const page = (title: string, body: string) => '<!DOCTYPE html><html lang="ja"><head><title>' + escapeHtml(title) + '</title><style>' + CSS + '</style></head><body>' + body + '</body></html>';
 const list = (a: string[], n: number) => a.slice(0, n).join('、') + (a.length > n ? ' ほか ' + (a.length - n) + ' 件' : '');   // 先頭の n 件と残りの数
 

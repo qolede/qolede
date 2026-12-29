@@ -71,6 +71,7 @@ export class MeshTools {   // 切り口と、押した所の面を求める Work
       this.w?.postMessage({ t: 'ray', seq, o, dir, planes: new Float64Array(planes.flat()), flags: flags.slice() });
     });
   }
+  // Worker からの知らせ (縁の線・ぶつかった点・切り口・失敗) を受ける
   private onMsg(d: { t: string; seq: number; key?: number; lines?: Float32Array; caps?: Float32Array; cols?: Uint8Array; hit?: RayHit | null; message?: string }) {
     if (d.t === 'full') { this.full = true; return; }
     if (d.t === 'edges') { this.onEdges?.(d.key ?? 0, d.lines as Float32Array); return; }

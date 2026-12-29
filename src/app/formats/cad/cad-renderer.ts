@@ -30,7 +30,7 @@ export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
 /* 【追加 0.5501】色の物 (CadColor・構造化複製の後の素の物) ごとの覚え。値 (aciIndex・r・g・b) が変わっていれば使わない */
 const COLOR_FACTS = new WeakMap<object, { a: unknown; r: unknown; g: unknown; b: unknown; byLayer: boolean; hex: string; asIs: boolean }>();
-/* 【追加 0.5501】CadColor.of(v) の isByLayer() と toHex() (物の色は覚えて使う) */
+/* 【追加 0.5501】CadColor.of(v) の isByLayer()・toHex() と asIs (用紙の色が分かる図面の色。濃くしない印)。物の色は覚えて使う */
 export function colorFacts(v: unknown): { byLayer: boolean; hex: string; asIs: boolean } {
   const obj = v !== null && typeof v === 'object' ? v as { aciIndex?: unknown; r?: unknown; g?: unknown; b?: unknown } : null;
   if (obj) {
@@ -1838,8 +1838,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static _dispOnlySets = new WeakMap<object, Set<string>>();
   /* 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
   static JWW_CELL_DESCENT = 0.14;
-  /** 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。cad_draw.rs の lies と同じ) */
+  // 【追加 0.12871】Jw_cad の縦字で欄の右上に寄せる句読点
   static readonly JWW_PUNCT = '、。，．,.､｡';
+  // 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。cad_draw.rs の lies と同じ)
   static readonly JWW_LIES = '()<>[]{}｢｣《》「」『』【】〔〕ー〜～（）［］｛｝';
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
@@ -2386,12 +2387,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return px && dpr !== 1 ? px.map((v) => v / dpr) : px;
   }
   static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
-  // 全角 (字の幅が 2) の文字か
   // 【追加 0.12991】JWW・JWC の字幅は Shift_JIS のバイト数 (英数字と半角カナが半分、ほかは全角)
   static isJwwFullChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     return (c >= 0x100 && !(c >= 0xFF61 && c <= 0xFF9F)) || '§¨°±´¶×÷'.includes(ch);
   }
+  // 全角 (字の幅が 2) の文字か
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -2678,7 +2679,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   /* 【変更 0.1673】円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintArc(ent: CadArc, dashSegEnd: Point2D | null, dashSegLenPx: number, ltName: string | undefined) {
     const ctx = this.ctx;
-    // 【修正箇所3】Y軸反転アルゴリズムの堅牢化 (局所的な AffineTransform の活用)
     const c = this.toScreen(ent.center().x, ent.center().y);
     const r = Math.abs(ent.radius() * this.view.scale);
     // 【変更 0.2161】上下を返した座標 (toScreen) の上で、角度の符号と回る向きを返して描く。0.2141 までは図形ごとに save・translate・scale(1, -1)・restore
@@ -2692,16 +2692,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._dashLastPoint = dashSegEnd;
       this._dashLastLineType = ltName;
     }
-    //              const c = this.toScreen(ent.center().x, ent.center().y);
-    //              const r = Math.abs(ent.radius() * this.view.scale);
-    //              let sa = -ent.startAngle() * Math.PI / 180;
-    //              let ea = -ent.endAngle() * Math.PI / 180;
-    //              let canvasCcw = !ent.isCw;
-    //              if (canvasCcw && sa > ea) ea += Math.PI * 2;
-    //              if (!canvasCcw && sa < ea) sa += Math.PI * 2;
-    //              ctx.beginPath();
-    //              ctx.arc(c[0], c[1], r, sa, ea, canvasCcw);
-    //              ctx.stroke();
   }
   /* 【変更 0.1673】ポリライン (ふくらみのある頂点は円弧)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintPolyline(ent: CadPolyline) {
@@ -3483,8 +3473,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     return g;
   }
-  // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
-  /* 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   /* 【追加 0.13051】DynaCAD の面と大きな塗りの印刷。下の線と字が隠れないように透けさせる。
      白黒は黒を薄く (元の色が暗いほど濃く 0.08〜0.28)、カラーは元の色を 0.35。どちらも塗りの段の濃さを掛ける (白黒の下限は 0.06) */
   _fillPrintTint(ent: CadHatch, path: Path2D, mono: boolean) {
@@ -3500,6 +3488,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.fill(path, 'evenodd');
     ctx.restore();
   }
+  // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
+  /* 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。

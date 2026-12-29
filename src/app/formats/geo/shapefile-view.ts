@@ -28,6 +28,7 @@ import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { trimEndChars } from '../../../common/text-clip';
 
+// 属性の欄の 1 行の HTML
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 // -------------------------------------------------------------------------------------------------
 // 文字コード

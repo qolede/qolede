@@ -690,9 +690,6 @@ const TextView_ = {
     TextView.wrapChk.disabled = mode !== 'text';
     try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
   },
-  // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
-  // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。
-  // 塊に分けても、文字の選択・コピー・ページ内検索 (Ctrl+F) はそのまま使える。
   hasLongLine(text: string): boolean {   // TEXT_CHUNK_CHARS 字を超える行があるか
     for (let a = 0; a < text.length;) {
       const k = text.indexOf('\n', a), e = k < 0 ? text.length : k;
@@ -701,6 +698,9 @@ const TextView_ = {
     }
     return false;
   },
+  // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
+  // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。
+  // 塊に分けても、文字の選択・コピー・ページ内検索 (Ctrl+F) はそのまま使える。
   fill(text: string) {
     const el = TextView.el;
     el.textContent = '';
