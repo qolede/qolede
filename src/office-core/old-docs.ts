@@ -214,7 +214,7 @@ type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か�
 interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number][];
   sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
-    merges: [number, number, number, number][]; lines: number[][] }[];
+    merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
 /* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
@@ -280,6 +280,13 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
     return { kind: 'line', from: at(Math.min(c1!, c2!), Math.min(r1!, r2!)), to: at(Math.max(c1!, c2!), Math.max(r1!, r2!)), ext: null, pos: null,
       line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
   });
+  // 【追加 0.13301】セルのコメント。値の無いセルに付くものは、表がそこまで広がるように空のセルを置く
+  for (const [r, c, text] of s.notes) {
+    (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });
+    let row = sheet.rows.get(r + 1);
+    if (!row) sheet.rows.set(r + 1, row = { ht: null, hidden: false, s: null, cells: new Map() });
+    if (!row.cells.has(c + 1)) row.cells.set(c + 1, { v: null, t: 'n', s: 0, rich: null });
+  }
   sheet.defRowHt = s.defh;
   // 高さは続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
   const runs: NonNullable<XlSheet['rowRuns']> = [];

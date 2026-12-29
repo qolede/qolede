@@ -18,6 +18,11 @@ describe('三四郎のブック (0.13301)', () => {
     const s = await read([...cell(1, 2, 7), ...rec(0x4E, w(1, 2, 3, 2)), ...rec(0x4E, w(5, 5, 4, 4))]);   // 2 つ目は逆向きなので読まない
     expect(s.merges).toEqual([{ r1: 3, c1: 2, r2: 3, c2: 4 }]);
   });
+  test('セルのコメント。値の無いセルにも付く', async () => {
+    const s = await read([...cell(0, 0, 1), ...rec(0x38, [...w(2, 5, 0, 10), ...u('あ\r\nい'), 0, 0])]);
+    expect(s.notes!.get('6,3')).toEqual({ author: '', text: 'あ\nい' });
+    expect(s.rows.get(6)!.cells.has(3)).toBe(true);
+  });
   test('直線 (色・種類・半分の印)。始めの列が後ろでも、囲む範囲は小さい方から', async () => {
     const s = await read([...cell(0, 0, 1), ...rec(0x33, [...w(5, 4, 2, 8), 0x12, 0x34, 0x56, 0, 4, 0, 1, 0, 0, 1, ...new Array(10).fill(0)])]);
     expect(s.drawings).toEqual([{ kind: 'line', from: { c: 2, cOff: 0, r: 4, rOff: 0 }, to: { c: 5, cOff: 0, r: 8, rOff: 0 }, ext: null, pos: null,

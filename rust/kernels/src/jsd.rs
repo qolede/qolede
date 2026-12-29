@@ -197,6 +197,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     let (mut size, mut face, mut defw, mut defh) = (370usize, 0usize, 1120usize, 140usize);
     let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32))>) = Default::default();
     let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
+    let mut notes: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13301】コメント
     let span = |d: &[u8]| (u16_at(d, 0), u16_at(d, 2).max(u16_at(d, 0)));
     let mut it = Recs::new(b);
     for (t, d) in it.by_ref() {
@@ -219,6 +220,12 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
                     let h = |i: usize| (d[i] == 1) as u32;
                     strokes.push([c1 as u32, r1 as u32, c2 as u32, r2 as u32, h(14), h(15), h(16), h(17), line_value(d[12], 0) >> 24, rgb_at(d, 8)]);
                 }
+            }
+            // 【追加 0.13301】セルのコメント (0x38): [列][行][0][文字のバイト数][UTF-16LE の文字]
+            0x38 if d.len() > 8 && notes.len() < SHAPES => {
+                let c = u16_at(d, 0);
+                let text = utf16(&d[8..d.len().min(8 + u16_at(d, 6))]).replace('\r', "");
+                if c < COLS && !text.is_empty() { notes.push((u16_at(d, 2), c, text)); }
             }
             0x30 | 0x31 => if let Some(l) = line_rec(d, t == 0x30) { lines.push((t == 0x30, l)); },
             0x1000 if d.len() >= 8 => {
@@ -287,12 +294,14 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     for m in merges { j.sep().raw("["); for v in m { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]").k("lines").raw("[");
     for l in strokes { j.sep().raw("["); for v in l { j.sep().num(v as f64); } j.raw("]"); }
+    j.raw("]").k("notes").raw("[");
+    for (r, c, t) in notes { j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().str(&t).raw("]"); }
     j.raw("]}");
 }
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
