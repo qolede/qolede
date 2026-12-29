@@ -1618,6 +1618,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
         if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
+        if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.13271】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
         entities[i] = nt;

@@ -516,6 +516,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * k;
         if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * k;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
+        if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.13271】字の枠と %%c の扱いを写しにも残す
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
