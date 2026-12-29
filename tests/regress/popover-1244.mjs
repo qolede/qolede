@@ -53,7 +53,9 @@ for (const [pop, btn] of [['settings-pop', 'tb-settings'], ['more-pop', 'tb-more
     ok(await exp(btn) === 'false', 'aria-expanded=false');
     await press(); await tick();
   }
-  await page.mouse.click(640, 500); await tick();
+  // 【修正】決まった位置 (640, 500) を押すと、縦横に大きい設定の欄はその中に当たって閉じない。欄の外側を欄の位置から選ぶ
+  const x = await page.evaluate(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.left > 40 ? r.left / 2 : (r.right + innerWidth) / 2; }, pop);
+  await page.mouse.click(x, 500); await tick();
   ok(await isClosed(pop), '外を押すと閉じる');
   ok(await exp(btn) === 'false', '外を押した後 aria-expanded=false');
   await press(); await tick();

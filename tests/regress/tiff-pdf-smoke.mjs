@@ -120,7 +120,7 @@ for (const name of names) {
 }
 
 // ---- 縮めて描く: 細い線が消えないか (本体の formats/image/tiff-queue と同じく pdfRenderScale の倍率で描いてから、キャンバスで縮める) ----
-// 比べる相手は、自前で原寸に展開してキャンバスで縮めたもの。行ごと・列ごとの明るさの平均の差の最大と、全体の濃さの比を見る。
+// 比べる相手は、自前で原寸に展開して面積の平均で縮めたもの。行ごと・列ごとの明るさの平均の差の最大と、全体の濃さの比を見る。
 // 「そのまま」は pdfRenderScale を使わずに目標の倍率で直に描いたもの (参考に出す。1 行ストリップでは線が消え、濃さが 89% まで落ちた)。
 // 許しは、差の最大 45 (1 画素の線が縮めた先のどの行に落ちるかの違いで、1 枚のストリップでも 41 まで出る) と、濃さ 93〜108%。
 for (const name of ['g4-lines.tif', 'rgb-lines.tif', 'rgb-lines-rows1.tif']) {
@@ -144,9 +144,30 @@ for (const name of ['g4-lines.tif', 'rgb-lines.tif', 'rgb-lines-rows1.tif']) {
       const ia = rowsA.reduce((p, v) => p + v, 0), ib = rowsB.reduce((p, v) => p + v, 0);
       return { worst: Math.max(worstOf(rowsA, rowsB, cw), worstOf(colsA, colsB, ch)), ink: ib ? ia / ib : 1 };
     };
+    // 【修正】比べる相手は面積の平均で縮めて作る。キャンバスの縮小はブラウザーや描画の仕組みで画素が変わり、
+    // それを相手にすると ×0.5 の差が 41 前後から 45.9 になって許しを超えた
+    const areaShrink = (rgba, w, h, cw, ch) => {
+      const o = new Uint8ClampedArray(cw * ch * 4), kx = w / cw, ky = h / ch;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const sum = [0, 0, 0];
+        let area = 0;
+        for (let v = Math.floor(y * ky); v < Math.min(h, (y + 1) * ky); v++) {
+          const hy = Math.min(v + 1, (y + 1) * ky) - Math.max(v, y * ky);
+          for (let u = Math.floor(x * kx); u < Math.min(w, (x + 1) * kx); u++) {
+            const a = hy * (Math.min(u + 1, (x + 1) * kx) - Math.max(u, x * kx)), i = (v * w + u) * 4;
+            area += a;
+            for (let c = 0; c < 3; c++) sum[c] += rgba[i + c] * a;
+          }
+        }
+        const j = (y * cw + x) * 4;
+        for (let c = 0; c < 3; c++) o[j + c] = sum[c] / area;
+        o[j + 3] = 255;
+      }
+      return o;
+    };
     for (const scale of [0.5, 0.21, 0.1, 0.05]) {
       const cw = Math.round(W * scale), ch = Math.round(H * scale);
-      const ref = window.__shrink(own.rgba, W, H, cw, ch);
+      const ref = areaShrink(own.rgba, W, H, cw, ch);
       const r = T.pdfRenderScale(w, scale);
       const t0 = performance.now();
       const big = await window.__render(w.pdf, Math.round(W * r), Math.round(H * r));
