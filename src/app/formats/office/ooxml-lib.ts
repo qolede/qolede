@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
-import { applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, applyXlsSmooth, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -120,7 +120,7 @@ export const OoxmlLib = {
       // 【追加 0.1115】OpenDocument の読みの本体 (odt・ods・odp-source-module) も同じ形 (他の部品を読まない 1 本。Worker から読む)
       // 【追加 0.485】旧形式の読みの本体 (legacy-*-source-module) と、それを開く Worker が読み込む本体側の窓口 (*-source-worker)。どちらも他の部品を読まない自己完結の 1 本で、data: URL で渡す。file:// のページから起こした
       // Worker (data: URL) は Blob URL を読めない (tools/ooxml-pack.mjs の説明を参照)
-      const u = bundledDataUrl(bundled(applyPptScript(f.s, name)));   // 【追加 0.13281】.ppt の上付き・下付き
+      const u = bundledDataUrl(bundled(applyXlsSmooth(applyPptScript(f.s, name), name)));   // 【追加 0.13281】.ppt の上付き・下付き。【追加 0.13701】.xls の直線の散布図
       OoxmlLib.urls.set(name, u);
       f.s = '';
       return u;

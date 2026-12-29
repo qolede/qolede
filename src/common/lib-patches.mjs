@@ -109,7 +109,7 @@ export const DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 21 か所)', replace: '(下の edits)',
+  find: '(下の edits の 23 か所)', replace: '(下の edits)',
   edits: [
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
@@ -138,9 +138,26 @@ export const CHART_CLIP = {
     { find: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;', replace: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;if(v(y(s))<Q-1||v(y(s))>Q+$+1)continue;' },
     { find: 'ma(e,n,l,r,i,a,u,d,', replace: 'ma(e,f?n:{...n,values:n.values.map((z,q)=>{const x=la(l,q,r);return z!=null&&x!=null&&(i(x)<s-1||i(x)>s+l+1||a(z)<c-1||a(z)>c+u+1)?null:z})},l,r,i,a,u,d,' },
     { find: 'ba(e,c,u,p,ft,y,C,rt,r,t.date1904??!1,!1,', replace: 'ba(e,{...c,sourceHidden:Array.from({length:p},(z,q)=>c.sourceHidden?.[q]===!0||y(C(q))<Y-1||y(C(q))>Y+rt+1)},u,p,ft,y,C,rt,r,t.date1904??!1,!1,' },
+    // 【追加 0.13701】.xls の直線の散布図を直線で描く。smooth:0 は XLS_SMOOTH が付ける印 (OOXML の読み手は 0 を出さないので、ほかの形式は変わらない)
+    // 元の部品は、マーカーの形の散布図の線を「曲線にする」時にだけ引くので、線を引くかどうかは変えず、曲げるかどうかと、軸の範囲に曲線のふくらみを入れるかどうかだけを変える
+    { find: 'b=Oa(n,p,f);if(v||b){', replace: 'b=Oa(n,p,f);if(v||b){n.smooth===0&&(b=!1);' },
+    { find: 'Oa(t,a,o)))return null', replace: 't.smooth!==0&&Oa(t,a,o)))return null' },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
+// 【追加 0.13701】.xls の読みの部品は、平滑線でない散布図の系列に smooth を付けず、描く側は散布図を曲線にする。
+// 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)
+export const XLS_SMOOTH = {
+  id: 'ooxml-xls-smooth', lib: OOXML, part: 'legacy-xls-source-module.mjs',
+  find: 'return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
+  replace: 'return Object.freeze({archive:qdSmooth(a.archive),close:()=>a.closeArchive()})',
+  helpers: `function qdMarkSmooth(b,max){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"scatter"'))return b;let j=JSON.parse(t),hit=!1;for(let c of j.worksheet?.charts??[])for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
+function qdSmooth(x){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if(typeof v!=="function")return v;return k==="pull_sheet_cursor"?(...a)=>qdMarkSmooth(v.apply(t,a),a[0]):v.bind(t)}})}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel 97〜2003 の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
 // 【追加 0.13281】.ppt の上付き・下付き。変換 (WASM) が落とすので、rust/ppt の repair が文書の後ろに付けた控え
@@ -169,6 +186,7 @@ export const GEOKERNEL_EXPORT = {
 // 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
 export const RUNTIME_PATCHES = [
   PPT_SCRIPT,
+  XLS_SMOOTH,
   LINK_GUARD,
   MATH_ENGINE_URL,
   BUILTIN_NUMFMT,
@@ -406,6 +424,19 @@ export function applyPptScript(src, name) {
   const n = src.split(PPT_SCRIPT.find).length - 1;
   if (n !== PPT_SCRIPT.expected) throw new Error('.ppt の控えを読む所が ' + n + ' か所あります (部品 ' + name + ')。');
   return PPT_SCRIPT.helpers + src.replace(PPT_SCRIPT.find, () => PPT_SCRIPT.replace);
+}
+
+/**
+ * 【追加 0.13701】.xls の平滑線でない散布図に印を付ける所を足す。対象の部品 (XLS_SMOOTH.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyXlsSmooth(src, name) {
+  if (name !== XLS_SMOOTH.part) return src;
+  const n = src.split(XLS_SMOOTH.find).length - 1;
+  if (n !== XLS_SMOOTH.expected) throw new Error('.xls の散布図に印を付ける所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return XLS_SMOOTH.helpers + src.replace(XLS_SMOOTH.find, () => XLS_SMOOTH.replace);
 }
 
 /**

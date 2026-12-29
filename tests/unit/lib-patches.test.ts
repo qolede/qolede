@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, applyXlsSmooth, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -143,6 +143,19 @@ describe('実行時の書き換え', () => {
     expect(spawnSync(process.execPath, ['--check', '--input-type=module'], { input: out, encoding: 'utf8' }).stderr).toBe('');
     expect(applyChartClip(src, 'other.js')).toBe(src);
     expect(() => applyChartClip('', CHART_CLIP.part)).toThrow();
+  });
+  test('.xls の平滑線でない散布図にだけ smooth:0 の印を付ける', () => {
+    const src = packParts()[XLS_SMOOTH.part]!;
+    expect(applyXlsSmooth(src, XLS_SMOOTH.part)).toContain(XLS_SMOOTH.replace);
+    expect(applyXlsSmooth(src, 'other.js')).toBe(src);
+    expect(() => applyXlsSmooth('', XLS_SMOOTH.part)).toThrow();
+    const mark = new Function(XLS_SMOOTH.helpers + 'return qdMarkSmooth')() as (b: Uint8Array, max?: number) => Uint8Array;
+    const enc = (o: object) => new TextEncoder().encode(JSON.stringify(o));
+    const chart = (chartType: string, series: object[]) => ({ chart: { chartType, series } });
+    const out = JSON.parse(new TextDecoder().decode(mark(enc({ kind: 'finished', worksheet: { charts: [chart('scatter', [{}, { smooth: true }]), chart('line', [{}])] } }), 1e6)));
+    expect(out.worksheet.charts.map((c: { chart: { series: object[] } }) => c.chart.series)).toEqual([[{ smooth: 0 }, { smooth: true }], [{}]]);
+    const rows = enc({ kind: 'rows', rows: [] });
+    expect(mark(rows, 1e6)).toBe(rows);
   });
   test('台帳の宣言は、対象・期待する数・失敗時の扱いを持つ', () => {
     for (const p of [...RUNTIME_PATCHES, ...BUILD_PATCHES]) {
