@@ -333,7 +333,7 @@ impl Em<'_> {
             let m = self.u(q, 4)?;
             if self.u(q, 0)? == b0 && m >= 1 && m as usize <= n - k && self.b(q, 8) != Some(0) { body = Some(q); body_rows = m; break; }
         }
-        // 【追加 0.13521 の次】版 7 の形は書体名の行 (14 行目) の頭も本文と同じ。値では見分けられないので、空の行をはさんだ次 (16 行目) を本文にする
+        // 【追加 0.13571】版 7 の形は書体名の行 (14 行目) の頭も本文と同じ。値では見分けられないので、空の行をはさんだ次 (16 行目) を本文にする
         if body == Some(h0 + 14) && body_rows == 1 && 16 < n && self.b(h0 + 15, 8) == Some(0) && self.u(h0 + 16, 0)? == b0 {
             let m = self.u(h0 + 16, 4)?;
             if m >= 1 && m as usize <= n - 16 { body = Some(h0 + 16); body_rows = m; }
