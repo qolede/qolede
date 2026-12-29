@@ -6,6 +6,8 @@
 //   ・ライブラリが断ったときだけ (rescue): 図形の DrawingML 版 (metroBlob) を外す。折れ線のコネクタと 1 点 4 バイトの自由な形が
 //     両方ある用紙は、コネクタを自由な形にして、文字の折り返しを止める。コネクタも角度つきの濃淡も無い文書は、矢印と曲線・直線の
 //     コネクタの調整値を外す。
+// 【追加 0.13271】台形 (種類 8) は上の辺が長い形なので、同じ形の自由な形にする (ライブラリの台形は下の辺が長く、逆さになる)。
+//   識別子を 2 つ持つ PNG (記録の版の印 0x6E1) は、識別子を 1 つにする (ライブラリは読めずに空白にする)。大きさは変えない。
 //   暗号化された文書は触らない。
 use crate::cfb::Cfb;
 use crate::rec::{kids, rec_at, u16le, u32le, Rec, RT_CURRENT_USER_ATOM, RT_PERSIST_DIRECTORY_ATOM, RT_SLIDE, RT_USER_EDIT_ATOM};
@@ -48,8 +50,10 @@ pub fn repair(file: &[u8], rescue: bool) -> Option<Vec<u8>> {
         p = r.end.max(p + 8);
     }
     out.extend_from_slice(&s[p.min(s.len())..]);
-    if out == s { return None; }
-    if out.len() == s.len() && moved.iter().all(|(a, b)| a == b) {   // 大きさが変わらなければ、元の複合文書の中でその場で書き換える
+    let mut pic = c.stream("Pictures");
+    let pic_fixed = pic.as_mut().is_some_and(|p| one_uid_png(p));
+    if out == s && !pic_fixed { return None; }
+    if !pic_fixed && out.len() == s.len() && moved.iter().all(|(a, b)| a == b) {   // 大きさが変わらなければ、元の複合文書の中でその場で書き換える
         let (ssz, map) = c.sector_map("PowerPoint Document")?;
         let mut f = file.to_vec();
         for (at, (&a, &b)) in out.iter().zip(&s).enumerate() {
@@ -63,8 +67,25 @@ pub fn repair(file: &[u8], rescue: bool) -> Option<Vec<u8>> {
             && u16le(u, 2) as u16 == RT_CURRENT_USER_ATOM { shift(u, 16, &moved); }
     }
     let mut streams = vec![("Current User", user.unwrap_or_default()), ("PowerPoint Document", out)];
-    if let Some(pic) = c.stream("Pictures") { streams.insert(0, ("Pictures", pic)); }
+    if let Some(pic) = pic { streams.insert(0, ("Pictures", pic)); }
     Some(write_cfb(streams))
+}
+
+// 識別子が 2 つの PNG の記録を、識別子 1 つの形にする。後ろの画像の位置が変わらないように、記録の長さは変えず末尾を 0 で埋める
+fn one_uid_png(d: &mut [u8]) -> bool {
+    let (mut p, mut done) = (0, false);
+    while p + 8 <= d.len() {
+        let (vi, typ, len) = (u16le(d, p) as u16, u16le(d, p + 2) as u16, u32le(d, p + 4) as usize);
+        let Some(end) = (p + 8).checked_add(len).filter(|&e| e <= d.len()) else { break };
+        if typ == 0xF01E && vi >> 4 == 0x6E1 && len > 33 {
+            d[p..p + 2].copy_from_slice(&(vi & 0xF | 0x6E0 << 4).to_le_bytes());
+            d.copy_within(p + 40..end, p + 24);
+            d[end - 16..end].fill(0);
+            done = true;
+        }
+        p = end;
+    }
+    done
 }
 
 #[derive(Default)]
@@ -207,6 +228,17 @@ fn bend(v: &mut Vec<Prop>) {
     set(v, 0x01BF, (fill & !0x10) | 0x0010_0000, None);   // コネクタは塗らない
 }
 
+// 上の辺が長い台形 (調整値は下の辺の左右の引っ込み。既定 5400) を自由な形にする。反転は図形の旗のまま効く
+fn trapezoid(v: &mut Vec<Prop>) {
+    let a = v.iter().find(|p| p.op & 0x3FFF == 0x0147).map_or(5400, |p| (p.val as i32).clamp(0, 10800));
+    v.retain(|p| !(0x0147..=0x0150).contains(&(p.op & 0x3FFF)) && p.op & 0x3FFF != 0x03A9);
+    for (id, x) in [(0x0140, 0), (0x0141, 0), (0x0142, 21600), (0x0143, 21600), (0x0144, 4)] { set(v, id, x, None); }
+    let pts: Vec<u8> = [0, 0, 21600, 0, 21600 - a, 21600, a, 21600].iter().flat_map(|x| x.to_le_bytes()).collect();
+    set(v, 0x0145, 0, Some(array(8, 4, &pts)));
+    let cmds: Vec<u8> = [0x4000u16, 0x0003, 0x6001, 0x8000].iter().flat_map(|x| x.to_le_bytes()).collect();
+    set(v, 0x0146, 0, Some(array(2, 4, &cmds)));
+}
+
 // FOPT を書く。kind は図形の種類 (図形の外の表は None)
 fn opt(s: &[u8], r: &Rec, kind: Option<u16>, ctx: Ctx, out: &mut Vec<u8>) {
     let Some(mut v) = props(s, r) else { out.extend_from_slice(&s[r.pos..r.end]); return };
@@ -222,6 +254,7 @@ fn opt(s: &[u8], r: &Rec, kind: Option<u16>, ctx: Ctx, out: &mut Vec<u8>) {
             let drop: &[u16] = match kind { 13 | 67 => &[0x0148], 34 => &[0x0147], 32 => &[0x0147, 0x0148, 0x0149], _ => &[] };
             v.retain(|p| !drop.contains(&(p.op & 0x3FFF)));
         }
+        if kind == 8 && main { trapezoid(&mut v); }
         if ctx.map && main {
             if kind == 33 { bend(&mut v); }
             if !v.iter().any(|p| p.op & 0x3FFF == 0x0085) { set(&mut v, 0x0085, 2, None); }
@@ -237,9 +270,12 @@ fn rewrite(s: &[u8], r: &Rec, depth: u32, ctx: Ctx, out: &mut Vec<u8>) {
     out.extend_from_slice(&s[r.pos..r.start]);
     let kind = if r.typ == RT_SP { kids(s, r).find(|k| k.typ == RT_FSP).map(|k| k.inst) } else { None };
     let mut end = r.start;
+    // 台形は、性質の表が読める時だけ自由な形にする (読めないまま種類を変えると形が無くなる)
+    let trap = kind == Some(8) && kids(s, r).any(|k| k.typ == RT_OPT && k.ver == 3 && !k.cut && props(s, &k).is_some());
+    let kind = if kind == Some(8) && !trap { None } else { kind };
     for k in kids(s, r) {
         if k.cut { break; }
-        if k.typ == RT_FSP && ctx.map && kind == Some(33) {
+        if k.typ == RT_FSP && (trap || ctx.map && kind == Some(33)) {
             let i = out.len();
             out.extend_from_slice(&s[k.pos..k.end]);
             out[i] &= 0x0F; out[i + 1] = 0;   // 種類 0 (自由な形)

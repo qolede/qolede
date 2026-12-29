@@ -413,6 +413,8 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
         let cs = match &st.font { Some(f) => f.cs, None => 1 };
         if cs == 128 || cs == 1 { return true; }
         if cs != 0 || !a.iter().any(|&x| x >= 0x80) { return false; }
+        // 【追加 0.13271】高いバイトがどれも 0xC0 以上 (欧文のアクセント付きの字) なら欧文。日本語は 0x80〜0xBF のバイトをまず含む
+        if !a.iter().any(|&x| (0x80..0xC0).contains(&x)) { return false; }
         sjis(a, true).is_some()
     };
     let decode = |st: &WState, a: &[u8]| -> String { if is_sjis(st, a) { sjis(a, false).unwrap() } else { latin(a) } };

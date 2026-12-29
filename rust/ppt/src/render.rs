@@ -368,7 +368,12 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
     } else {
         let mut adj = [None; 8];
         for (i, v) in adj.iter_mut().enumerate() { *v = c.pi(ps, 0x147 + i as u16); }
-        geom::preset(t, w, h, &adj)
+        if t == 8 {   // 【追加 0.13271】台形は上の辺が長い
+            let a = adj[0].unwrap_or(5400).clamp(0, 10800) as f64;
+            geom::custom(&[(0.0, 0.0), (21600.0, 0.0), (21600.0 - a, 21600.0), (a, 21600.0)], &[0x4000, 0x0003, 0x6001, 0x8000], [0.0, 0.0, 21600.0, 21600.0], w, h)
+        } else {
+            geom::preset(t, w, h, &adj)
+        }
     };
     let line_shape = matches!(t, 20 | 32..=40);
     let filled = !line_shape && c.flag(ps, 0x1BF, 4, t != 202 && !(t == 0 && false));
