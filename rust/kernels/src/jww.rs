@@ -165,7 +165,8 @@ impl<'a> Rd<'a> {
             }
             if text.chars().any(|c| matches!(c as u32, 0x80..=0x9F | 0xE000..=0xF8FF | 0xFFFD)) { self.ev.anomalies += 1; }
         }
-        Ok(trim_nul(text.encode_utf16().collect()))
+        // 【追加 0.13271】返す字は Jw_cad の数え方 (textdec.rs の jw_sjis)。上の UTF-8 の見分けは前のとおりの字で数える
+        Ok(trim_nul(crate::textdec::jw_sjis(b).encode_utf16().collect()))
     }
 }
 

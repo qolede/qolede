@@ -12,3 +12,21 @@ describe('%%c', () => {
     expect(t.plainText()).toBe('%%c180');
   });
 });
+
+describe('Shift_JIS として正しくないバイト', () => {
+  const read = async (s: number[]) => (await one('CDataMoji', text(s)))[0].plainText();
+  test('第 1 バイトの値は次のバイトが正しくなくても 2 バイトで全角 1 字', async () => {
+    expect(await read([0x41, 0x86, 0x33, 0x42])).toBe('A・B');
+  });
+  test('単独の 80 は全角の空白', async () => {
+    expect(await read([0x41, 0x80, 0x42])).toBe('A　B');
+  });
+  test('正しい並びは前と同じ字', async () => {
+    const sj = new TextDecoder('shift_jis');
+    const bytes = [0x41, 0x20, 0xb1, 0xdf, 0x82, 0xa0, 0x8a, 0xbf, 0x87, 0x40, 0xfa, 0x40, 0x5c, 0x7e];
+    expect(await read(bytes)).toBe(sj.decode(new Uint8Array(bytes)));
+  });
+  test('末尾の第 1 バイトは前のまま', async () => {
+    expect(await read([0x41, 0x86])).toBe('A\uFFFD');
+  });
+});
