@@ -385,6 +385,9 @@ fn warn(warns: &mut Vec<(String, String, bool)>, where_: &str, e: &E, cut: bool)
 
 // ---- 図形 (前の TS の JwwReader.readBody・parseEntityInto・readCDataBase) ----
 /// 図形の属性 (EntityProperties にするもの)
+/// 【追加 0.13261】DOS 版の図面 (JWC・JWK) の「Jw_cad の画面の色」。補助線色 (9) は Windows 版の画面の淡い桃色 (画面で確かめた)。
+/// 見出しに画面の色を持たない形式なので、Windows 版が開いたときの色にする
+fn jwc_screen(k: u32) -> Option<String> { if k == 9 { Some("#ff80ff".into()) } else { SCREEN_COLORS.get(k as usize).map(|s| s.to_string()) } }
 #[derive(Clone, PartialEq)]
 struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32, late: bool }   // late: 画面の色を線色の番号の後に持たせた (ソリッドの任意色。前の TS の欄の順)
 
@@ -1146,7 +1149,7 @@ impl JwcOut {
         let print = PRINT_COLORS.get(color as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
         let lt = if with_type { self.d.line_type_name(style) } else { String::new() };
         let lw = PEN_MM.get(color as usize).copied().unwrap_or(0.18);
-        let screen = SCREEN_COLORS.get(color as usize).map(|s| s.to_string()).filter(|s| *s != print);
+        let screen = jwc_screen(color).filter(|s| *s != print);
         let key = (layer, print.clone(), lt.clone(), lw.to_bits(), screen.clone(), style, color, false);
         if let Some(&i) = self.d.prop_at.get(&key) { return i; }
         let i = self.d.props.len() as u32;
@@ -1163,7 +1166,7 @@ impl JwcOut {
         let (tp, tl) = crate::text_push_u16(line);
         let mut sets: Vec<f64> = Vec::new();
         let print = |k: u32| PRINT_COLORS.get(k as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
-        let screen = |k: u32| SCREEN_COLORS.get(k as usize).map(|s| s.to_string());
+        let screen = jwc_screen;
         let mut push = |u: &[u16]| crate::text_push_u16(u);
         let mut n = crate::jww_text::shape(&mut sets, line, size_x, h, spacing, end, rot, vert, special, &print, &screen, &mut push);
         if vert { sets.push(crate::jww_text::SET_UPRIGHT); n += 1; }   // 【追加 0.12871】

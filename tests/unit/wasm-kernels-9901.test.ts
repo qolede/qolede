@@ -25,6 +25,8 @@ function fingerprint(doc: object, old = false): string {
     if (old && _k === 'lineWeightMm') return undefined;
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
     if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint' || _k === 'screenDash') return undefined;   // 【追加 0.12991】同じ
+    // 【変更 0.13261】JWC・JWK の補助線色の画面の色は変えた (jwc-1481.test.ts で確かめる)。前の灰色と今の桃色は比べない
+    if (_k === 'jwwScreenColor' && ['#c0c0c0', '#ff80ff'].includes(String((v as { toHex?: () => string } | undefined)?.toHex?.()).toLowerCase())) return undefined;
     if (_k === 'penAttr' && typeof v === 'number' && v >= 0x41 && v <= 0x63) return String(v & ~0x40);   // 【追加 0.12991】線種の 0x40 の位は除く
     if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
     if (typeof v === 'bigint') return String(v);

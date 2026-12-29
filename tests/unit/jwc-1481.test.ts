@@ -169,6 +169,12 @@ describe('JWW と同じ描き方の図面にする', () => {
     expect(doc._jww.paper).toBe('A3');
     expect(doc.header().variable('$JWCPROFILE')).toBe('fixed2421_csv32_v1');
   });
+  test('画面の色は、補助線色 (9) が淡い桃色。ほかは Windows 版の画面の色', async () => {
+    const u8 = makeJwc({ lines: [[0, 0, 10, 0, 1, 9, 0x01], [0, 5, 10, 5, 1, 1, 0x01]], paper: 3 });
+    const doc: any = await JwcReader.parse(u8.buffer);
+    const screen = doc._paperLayouts[0].entitiesArr.map((e: any) => e._props.jwwScreenColor?.toHex().toLowerCase());
+    expect(screen).toEqual(['#ff80ff', '#00c0c0']);
+  });
   test('円弧・楕円・文字の種類', async () => {
     const u8 = makeJwc({
       arcs: [{ c: [259, 183], r: 50, fl: 10000, s: 0, e: 0, t: 0 }, { c: [100, 100], r: 20, fl: 10000, s: 30, e: 120, t: 15 }, { c: [200, 100], r: 30, fl: 5000, s: 10, e: 200, t: 30 }],
