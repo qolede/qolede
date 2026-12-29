@@ -76,7 +76,7 @@ pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) { unsafe {
     let ordb = (ord as f32).to_le_bytes();
     let (v0, i0, nv) = (s.v.len(), s.i.len(), s.inv.len() / 6);
     s.v.resize(v0 + nv * VB, 0);
-    for (q, o) in s.inv.as_chunks::<6>().0.iter().zip(s.v[v0..].chunks_exact_mut(VB)) {
+    for (q, o) in s.inv.as_chunks::<6>().0.iter().zip(s.v[v0..].as_chunks_mut::<VB>().0) {
         let (x, y, z, nx, ny, nz) = (q[0] as f64, q[1] as f64, q[2] as f64, q[3] as f64, q[4] as f64, q[5] as f64);
         let p = [t[0] * x + t[4] * y + t[8] * z + t[12], -(t[2] * x + t[6] * y + t[10] * z + t[14]), t[1] * x + t[5] * y + t[9] * z + t[13]];
         let r = [n[0] * nx + n[3] * ny + n[6] * nz, -(n[2] * nx + n[5] * ny + n[8] * nz), n[1] * nx + n[4] * ny + n[7] * nz];
