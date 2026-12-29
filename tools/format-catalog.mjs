@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root } from './assemble.mjs';
 
+// md の誤りを知らせて 1 で終わる
 function fail(msg) { console.error('docs/format-catalog.md: ' + msg); process.exit(1); }
 const md = fs.readFileSync(path.join(root, 'docs', 'format-catalog.md'), 'utf8').replaceAll('\r\n', '\n');
-// 【変更 0.13261 の後】md の表は中身の種類ごとの分類 (人が読む並び)。起動画面の群 (FileTypeConfig と同じ) と群の中の並びは、
+// 【変更 0.13411】md の表は中身の種類ごとの分類 (人が読む並び)。起動画面の群 (FileTypeConfig と同じ) と群の中の並びは、
 // md の末尾の「起動画面のまとまり」の節の「並び」(行の 1 つ目の拡張子) で決める
 const [body, screen, ...rest] = md.split('\n## 起動画面のまとまり\n');
 if (screen === undefined || rest.length) fail('「起動画面のまとまり」の節が 1 つではありません');

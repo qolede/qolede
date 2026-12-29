@@ -8,6 +8,7 @@ import { detectEncodingAndReadText } from './file-kinds';
 
 const BED_FILES = 2000;   // 読む交換用データの数の上限
 
+// 地質データの指摘を返す。xmls の管理ファイルに、BORING フォルダの DATA の交換用データを足して渡す (alive が false になったらやめる)
 export async function geoCheck(recs: { file: File; path: string }[], xmls: GeoFile[], alive: () => boolean): Promise<SpecFinding[]> {
   const roots = xmls.filter(x => /(^|\/)BORING\.XML$/i.test(x.path)).map(x => x.path.slice(0, x.path.lastIndexOf('/') + 1).toUpperCase());
   if (!roots.length) return [];

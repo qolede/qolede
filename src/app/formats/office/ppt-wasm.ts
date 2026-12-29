@@ -6,7 +6,7 @@
 // 段を踏んで作り、2 つの部品が開けるものを全部開けて絵も見劣りしないと確かめてから切り替える (それまでは試験だけが使う)。
 //   段 1 (0.10751): 複合文書・現在の利用者・UserEdit の鎖・持続オブジェクトの表・文書・スライドの一覧・暗号 (RC4 CryptoAPI) → スライドの数と大きさ
 //   段 2 (0.10752): 文字 (図形の本文・一覧の文字・段落と文字の書式・定規・欄・リンク・ヘッダーとフッター・書体の一覧・マスターの書式)。
-//                   描く側はまだ無いので、値は仕様の数のまま返す (色の配色の番号・書体の番号などは描く段で解く)
+//                   値は仕様の数のまま返す (色の配色の番号・書体の番号などは、描くときに解く)
 //   段 4 (0.10754): スライドを SVG にする (pptSvg。形・塗り・線・図・文字。文字は foreignObject の XHTML で、折り返しはブラウザ)。
 //                   図は部品が href="qd-blip:番号" と書き、ここで data: URL に差し替える (EMF・WMF は Qolédé の描き手で SVG に)
 //   段 5 (0.10755〜): 描き足し。PICT は部品が SVG にする (ppt_pict)、TIFF は Qolédé の TIFF の読み (tiff/tiff-decoder) で BMP に
@@ -90,7 +90,7 @@ export function pptWasm(): Promise<PptMod> {
   }
   return modP;
 }
-/* .ppt を開く (部品の中に文書を残す。次の段で描くときに使う)。password が無ければ既定の合言葉 (読み取り専用の暗号化) で試す */
+/* .ppt を開く (部品の中に文書を残し、続けて描くときに使う)。password が無ければ既定の合言葉 (読み取り専用の暗号化) で試す */
 export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string): Promise<PptOpenResult> {
   const m = await pptWasm();
   openedBy = null;

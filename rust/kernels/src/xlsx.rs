@@ -1,7 +1,7 @@
 //! 【追加 0.9914】Excel ブック (xlsx・xlsm) の全体の読み (src/office-core/xlsx.ts の readXlsx・readXlsxStyles・readRichText・xlFont から移した。
 //! 0.9913 までの TypeScript は tests/unit/ref/xlsx-ts.ts)。workbook.xml (シートの一覧・日付の基準・開くシート)・書式 (styles.xml の
 //! 書体・塗り・罫線・揃え・表示形式)・共有文字列 (書式付き文字)・テーマを読み、JSON で返す。ZIP から部品を出すのと、シートの中身の
-//! 読みは JS (シートは次の段で移す)。
+//! 読みは JS が入口 (シートの中身は、このファイルの後ろの xlsx_sheet。0.9915 で移した)。
 
 use crate::ooxml::{all, first, index, kid, kids, oa, onum, rel_get, rel_id, rels_of, root_ok, slice, theme_json, theme_of, xl_color, mix_hex, Theme, S};
 use crate::set_result;

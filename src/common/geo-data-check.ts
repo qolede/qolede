@@ -10,8 +10,10 @@ import type { SpecFinding } from './spec-check';
 import { bareXml } from './xml-prolog';
 import { xmlParserError } from './xml-error';
 
+// 読んだ管理ファイル・交換用データ 1 つ (path は成果品の中の道、text は中身)
 export interface GeoFile { path: string; text: string; }
 
+// 道のフォルダーの部分 (末尾の / まで) と、ファイル名の部分
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const DATUMS = ['00', '01', '02', '03'];
@@ -19,8 +21,10 @@ const SAMPLES = 3;   // 同じ指摘が多いときに並べる例の数
 
 // e の下で最初に現れる要素の値 (無ければ '')
 const val = (e: Element, tag: string) => (e.getElementsByTagName(tag)[0]?.textContent || '').trim();
+// 数の形の文字なら数に、ほかは null
 const num = (s: string) => /^-?(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : null;
 
+// XML を読む (読めなければ null)
 function parse(text: string): Document | null {
   const doc = new DOMParser().parseFromString(bareXml(text, true), 'text/xml');
   return xmlParserError(doc) || !doc.documentElement ? null : doc;
@@ -33,10 +37,12 @@ function seconds(e: Element, axis: '経度' | '緯度'): number | null {
   return (ds.startsWith('-') ? -1 : 1) * (Math.abs(d) * 3600 + m * 60 + s);
 }
 
+// ボーリング 1 本の、比べる項目 (経緯度は秒)
 interface Hole {
   name: string; no: number | null; datum: string;
   lon: number | null; lat: number | null; elev: number | null; total: number | null;
 }
+// 要素からボーリングの項目を拾う
 function hole(e: Element): Hole {
   return {
     name: val(e, 'ボーリング名'), no: num(val(e, 'ボーリング連番')), datum: val(e, '測地系'),
@@ -45,6 +51,7 @@ function hole(e: Element): Hole {
   };
 }
 
+// どちらも値があって、差が tol より大きいか
 const differ = (a: number | null, b: number | null, tol: number) => a !== null && b !== null && Math.abs(a - b) > tol;
 /* 2 つの記録で食い違う項目の名前 */
 function diffItems(a: Hole, b: Hole, items: ('name' | 'no' | 'pos' | 'datum' | 'elev' | 'total')[]): string[] {
@@ -63,6 +70,7 @@ function diffItems(a: Hole, b: Hole, items: ('name' | 'no' | 'pos' | 'datum' | '
 /* 同じ種類の指摘を 1 件にまとめる */
 class Bag {
   private m = new Map<string, { path: string; msg: string; fix: string; ex: string[]; n: number }>();
+  // 指摘を足す (同じファイル・同じ文は数と例をまとめる)
   add(path: string, msg: string, fix: string, example = '') {
     const key = path + '\0' + msg;
     let g = this.m.get(key);
@@ -70,6 +78,7 @@ class Bag {
     g.n++;
     if (example && g.ex.length < SAMPLES && !g.ex.includes(example)) g.ex.push(example);
   }
+  // まとめた指摘 (すべて「注意」)
   list(): SpecFinding[] {
     return [...this.m.values()].map(g => ({
       path: g.path, level: 'warn' as const, fix: g.fix,
@@ -95,6 +104,7 @@ function checkNumber(bag: Bag, path: string, file: string, re: RegExp, no: numbe
   if (m && no !== null && Number(m[1]) !== no) bag.add(path, 'ファイル名の番号がボーリング連番と違います', 'ファイル名の番号はボーリング連番に合わせます', who + ' の連番 ' + no + ' に ' + file);
 }
 
+// BORING フォルダ 1 つ分を確かめる (files は大文字にした道 → ファイル)
 function checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>) {
   const root = dirOf(boring.path);
   const under = (p: string) => files.get((root + p).toUpperCase());

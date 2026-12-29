@@ -109,7 +109,7 @@ fn scripts(s: &[u8]) -> Option<String> {
     Some(o)
 }
 
-fn texts(s: &[u8], r: &Rec, depth: u32, seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {
+fn texts(s: &[u8], r: &Rec, depth: u32, seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {   // 入れ物の中の文字の組を順にたどり、上付き・下付きのある段落を seen に控える
     if r.ver != 0xF || depth >= DEPTH || r.cut { return; }
     let ks: Vec<Rec> = kids(s, r).filter(|k| !k.cut).collect();
     let starts: Vec<usize> = (0..ks.len()).filter(|&i| ks[i].typ == RT_TEXT_HEADER).collect();
@@ -120,7 +120,7 @@ fn texts(s: &[u8], r: &Rec, depth: u32, seen: &mut HashMap<Vec<u16>, Vec<(usize,
     for k in &ks { texts(s, k, depth + 1, seen); }
 }
 
-fn marked(text: &[u16], runs: &[(u32, Cf)], seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {
+fn marked(text: &[u16], runs: &[(u32, Cf)], seen: &mut HashMap<Vec<u16>, Vec<(usize, usize, i16)>>) {   // 文字の組を段落に分け、上付き・下付きの範囲を段落の文字ごとに控える
     if runs.iter().all(|(_, cf)| cf.pos.unwrap_or(0) == 0) { return; }
     let mut at = 0usize;
     let pos: Vec<i16> = runs.iter().flat_map(|(n, cf)| {

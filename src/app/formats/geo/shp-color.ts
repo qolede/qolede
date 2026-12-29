@@ -8,6 +8,7 @@ import { CadPoint, CadPolyline } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { layerShown } from './geo-pick';
 
+// 塗り分けの元になる物 (shapefile-view が渡す)
 export interface ShpColorSource {
   fields: { name: string; numeric: boolean }[];
   byRec: Map<number, CadEntity[]>;                  // 記録の番号 → 図形

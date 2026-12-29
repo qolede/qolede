@@ -3,10 +3,10 @@
 //   ・描く前に 1 度だけ、レイヤごとの図形 (LayerCache) を数の並び (場面) にして部品に置く (sceneFor)。色はテーマなどが変わったら置き直す。
 //   ・1 コマごとに倍率・ずらし・画面の範囲・レイヤの表示を渡し、部品が返す命令を順に canvas に流す (drawGen)。
 //   ・部品はレイヤの順になめ、画面の外の図形を省き、線の太さ・破線の模様と位相・色を決めて、線・円・円弧・折れ線・SOLID・WIPEOUT を
-//     画面の座標の命令にする。まだ移していない図形は「JS で描く」の命令で、renderEntity が今までどおり描く。
+//     画面の座標の命令にする (0.10841 から楕円・点・文字・ハッチング・寸法なども)。部品で扱えない図形は「JS で描く」の命令で、renderEntity が描く。
 //   ・canvas への命令の並びは 0.10731 の _renderGen と同じ (tests/unit/cad-draw-10741.test.ts)。
-//   ・この段で使わない図面 (canDraw が偽): SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種で絞っているとき・Jw_cad・印刷・
-//     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
+//   ・0.10741 では SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種の絞り込み・Jw_cad・印刷を外していたが、後の版で扱うようにした。
+//     今 _renderGen の JS で描くのは、部品が使えないときと、ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。
 import { diffColor } from './cad-diff';   // 【追加 0.11191】
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';

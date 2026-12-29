@@ -2,7 +2,7 @@
 // JS (src/app/formats/cad/cad-draw-kernel.ts) が描く前に 1 度だけ、レイヤごとの図形を数の並び (場面) にして置き、
 // 1 コマごとに表示の倍率・ずらし・画面の範囲・レイヤの表示を渡す。ここはレイヤの順に図形をなめ、画面の外の図形を省き、
 // 線の太さ・破線の模様と位相・色を決め、線・円・円弧・ふくらみのある折れ線・SOLID・WIPEOUT を画面の座標の命令にする。
-// まだ移していない種類の図形 (文字・寸法・ハッチングなど) は「JS で描く」の命令にし、JS の renderEntity が今までどおり描く。
+// 後の版で楕円・点・文字・ハッチング・寸法なども命令にした。部品で扱えない図形は「JS で描く」の命令にし、JS の renderEntity が描く。
 // 手順と数の計算の順は cad-renderer.ts の _renderGen・renderEntity・_paint… (0.10731) と同じで、JS の canvas への命令の並びも同じ
 // (tests/unit/cad-draw-10741.test.ts が命令を記録して比べる)。三角関数・hypot は JS の Math を呼び、値を 1 ビットも同じにする。
 use std::vec::Vec;

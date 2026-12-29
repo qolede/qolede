@@ -1,4 +1,4 @@
-// 【追加 0.10752】スライド・マスターの中の文字の本文を集める (図形の読みは次の段)。
+// 【追加 0.10752】スライド・マスターの中の文字の本文を集める (図形の読みは art.rs)。
 //   PPDrawing (0x040C) → OfficeArtDgContainer (0xF002) の中の図形 (OfficeArtSpContainer 0xF004、グループの中も) ごとに、
 //   OfficeArtFSP (0xF00A) の番号、OfficeArtClientData (0xF011) の PlaceholderAtom (0x0BC3)、OfficeArtClientTextbox (0xF00D) の本文。
 //   本文に OutlineTextRefAtom があれば、スライドの一覧 (SlideListWithText) の同じ番号の組を使う。

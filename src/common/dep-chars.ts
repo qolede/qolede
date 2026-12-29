@@ -6,6 +6,7 @@
 //     PDF・DjVu は、漢字の代わりに部首の字 (U+2E80〜2FDF) が取り出されることがあるので、それも数えない。
 import { machineDependentChar } from './spec-check';
 
+// 機種依存文字の 2 つの分け方 (上の説明)
 export type DepClass = 'main' | 'latin';
 export interface DepHit { start: number; len: number; ch: string; n: number; }   // n: その本文の中で、同じ字の何番目か (0 始まり)
 export interface DepScan { hits: DepHit[]; counts: Map<string, number>; }   // hits は字ごとに DEP_KEEP 件まで。counts は全部の数
@@ -15,6 +16,7 @@ const DEP_SLICE = 65536;  // この字数ごとに手を離せるようにする
 const VENDOR_SYMBOLS = new Set([0x2116, 0x2121, 0x2211, 0x221F, 0x222E, 0x22BF, 0x301D, 0x301F]);   // № ℡ ∑ ∟ ∮ ⊿ 〝 〟
 const memo = new Map<number, DepClass | ''>();
 
+// 本文の取り出しで混じる、数えない見えない字か
 function invisible(c: number): boolean {
   return (c >= 0x80 && c <= 0xA0) || c === 0xAD || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x2064)
     || c === 0xFEFF || c === 0xFFFD || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF) || (c >= 0xF000 && c <= 0xF0FF);

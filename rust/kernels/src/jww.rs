@@ -385,10 +385,10 @@ fn warn(warns: &mut Vec<(String, String, bool)>, where_: &str, e: &E, cut: bool)
 }
 
 // ---- 図形 (前の TS の JwwReader.readBody・parseEntityInto・readCDataBase) ----
-/// 図形の属性 (EntityProperties にするもの)
 /// 【追加 0.13261】DOS 版の図面 (JWC・JWK) の「Jw_cad の画面の色」。補助線色 (9) は Windows 版の画面の淡い桃色 (画面で確かめた)。
 /// 見出しに画面の色を持たない形式なので、Windows 版が開いたときの色にする
 fn jwc_screen(k: u32) -> Option<String> { if k == 9 { Some("#ff80ff".into()) } else { SCREEN_COLORS.get(k as usize).map(|s| s.to_string()) } }
+/// 図形の属性 (EntityProperties にするもの)
 #[derive(Clone, PartialEq)]
 struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32, late: bool }   // late: 画面の色を線色の番号の後に持たせた (ソリッドの任意色。前の TS の欄の順)
 

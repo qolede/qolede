@@ -165,7 +165,7 @@ struct Charts { fixed: HashMap<u8, [[f64; 2]; 2]>, defs: Vec<(u8, (usize, usize)
 const CHARTS: usize = 256;       // グラフの数の上限
 const POINTS: usize = 4000;      // 系列 1 つの値の数の上限
 impl Charts {
-    fn record(&mut self, b: &[u8], id: usize, p: usize, len: usize) {
+    fn record(&mut self, b: &[u8], id: usize, p: usize, len: usize) {   // グラフに要る記録 (定義・文字・データの範囲) を控える (p: 中身の位置、len: 長さ)
         let at = |o: usize| b[p + o];
         match id {
             0x11 if len >= 66 && self.defs.len() < CHARTS => {

@@ -35,7 +35,6 @@ const BORDER_CSS: Record<string, [number, string]> = {
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
-// 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
 /* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
 function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: XlLine) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -57,6 +56,7 @@ function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Xl
   }
   return svg;
 }
+// 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
 function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
   wrap.style.left = box.x + 'px';

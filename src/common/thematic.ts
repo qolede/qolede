@@ -7,6 +7,7 @@ const KIND_COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c
 const STEP_COLORS = ['#ffffb2', '#fecc5c', '#fd8d3c', '#f03b20', '#bd0026'];
 const OTHER_COLOR = '#7f7f7f', NONE_COLOR = '#c7c7c7';
 
+// 凡例の 1 区分 (名前・色・件数)
 export interface ThemeClass { label: string; color: string; count: number; }
 export interface Theme { classes: ThemeClass[]; of: Int16Array; note: string; }   // of[i]: i 番の値の区分 (classes の番号)
 
