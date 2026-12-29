@@ -31,4 +31,15 @@ describe('起動画面の 9 つの欄', () => {
     expect(['ifc', 'las', 'stp', 'shp', 'geojson', 'xlsx', 'csv', 'docx', 'xdw', 'djvu', 'saf', 'mp3', 'mp4', 'zip', 'xml'].map(at))
       .toEqual(['model', 'model', 'model', 'geo', 'geo', 'sheet', 'sheet', 'doc', 'doc', 'doc', 'cad', 'media', 'media', 'archive', 'text']);
   });
+  // 【追加 0.17561】1 形式ずつ畳む。印刷のときだけ全部開く
+  test('形式はどれも畳んであり、印刷の間だけ開く', () => {
+    const items = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('details.qd-fmt-item'));
+    expect(items().length).toBe(document.querySelectorAll('.qd-fmt-list li').length);
+    expect(items().every(d => d.open)).toBe(true);   // beforeAll の beforeprint で開いたまま
+    window.dispatchEvent(new Event('afterprint'));
+    expect(items().some(d => d.open)).toBe(false);
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(items().every(d => d.open)).toBe(true);
+    window.dispatchEvent(new Event('afterprint'));
+  });
 });

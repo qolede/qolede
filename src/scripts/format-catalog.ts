@@ -182,11 +182,13 @@
           for (const g of sections) {
             box.appendChild(el('p', 'qd-fmt-cat-h', g.name + (g.note ? ' ― ' + g.note : '')));
             // カードの幅が狭いので表にせず、1 形式を 1 まとまり (拡張子と形式名・説明・規格と参考) にして縦に並べる
+            // 【変更 0.17561】1 形式ずつ畳む。見出し (拡張子と形式名) だけを出し、押すと説明と規格・参考を開く (作者の依頼)
             const list = el('ul', 'qd-fmt-list');
             for (const r of g.rows) {
               const li = el('li');
-              li.title = r.name + ': ' + r.desc;   // マウスを載せると説明だけを出す
-              const head = el('p', 'qd-fmt-row-h');
+              const item = el('details', 'qd-fmt-item');
+              const head = el('summary', 'qd-fmt-row-h');
+              head.title = r.name + ': ' + r.desc;   // マウスを載せると説明だけを出す
               head.append(el('span', 'qd-fmt-ext', r.ext.map(e => '.' + e).join(' ')), ' ', el('b', '', r.name));
               const spec = el('p', 'qd-fmt-row-spec', '規格・仕様: ' + r.spec);
               // 【変更 0.946】参考の URL は空白で区切って複数書ける (2 つ目からは「参考2」「参考3」…)
@@ -199,7 +201,8 @@
                 a.title = u + ' (外のページを開きます)';
                 spec.append(' ・ ', a);
               });
-              li.append(head, el('p', 'qd-fmt-row-desc', r.desc), spec);
+              item.append(head, el('p', 'qd-fmt-row-desc', r.desc), spec);
+              li.appendChild(item);
               list.appendChild(li);
             }
             box.appendChild(list);
@@ -208,5 +211,12 @@
         };
         const all = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-more[data-qd-cat]'));   // 起動画面の形式の欄すべて
         for (const d of all()) d.addEventListener('toggle', () => { if (d.open) build(d); });
-        window.addEventListener('beforeprint', () => { all().forEach(build); });
+        // 印刷では中身が全部出るように、1 形式ずつの欄も開き、終わったら戻す (欄そのものは landing.ts が開け閉めする)
+        let printOpened: HTMLDetailsElement[] = [];
+        window.addEventListener('beforeprint', () => {
+          all().forEach(build);
+          printOpened = Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-item:not([open])'));
+          printOpened.forEach(d => { d.open = true; });
+        });
+        window.addEventListener('afterprint', () => { printOpened.forEach(d => { d.open = false; }); printOpened = []; });
       })();
