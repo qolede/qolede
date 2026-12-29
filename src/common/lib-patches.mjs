@@ -221,6 +221,10 @@ export const CHART_CLIP = {
     // 【追加 0.13751】集合の棒の群の中の順。Excel は、横棒では系列 1 が下、項目軸を反転した縦棒では系列 1 が右になる (元は逆)
     { find: 'w=Math.max(0,g.indexOf(f)),', replace: 'w=Math.max(0,p!==Yi?g.length-1-g.indexOf(f):g.indexOf(f)),' },
     { find: 'r=Math.max(0,n.indexOf(e)),i=O(e),', replace: 'i=O(e),r=Math.max(0,i!==Yi?n.length-1-n.indexOf(e):n.indexOf(e)),', count: 2 },
+    // 【追加 0.13811】折れ線・面も、項目の軸が 0 の位置に無い図は 0 の目盛線を濃くしない
+    { find: "er(e,q,Y,s,i===0,n)", replace: "er(e,q,Y,s,i===0&&t.catAxisCrosses!==\"max\"&&!t.catAxisCrossesAt,n)" },
+    { find: "er(e,Ge,Je,s,i===0,n)", replace: "er(e,Ge,Je,s,i===0&&t.catAxisCrosses!==\"max\"&&!t.catAxisCrossesAt,n)" },
+    { find: "if(Bn(t))for(let t of lt.majorLines)er(e,J,X,mt(t),t===0,n)", replace: "if(Bn(t)){let qdZ=t.catAxisCrosses!==\"max\"&&!t.catAxisCrossesAt;for(let t of lt.majorLines)er(e,J,X,mt(t),t===0&&qdZ,n)}" },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',
