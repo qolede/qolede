@@ -238,6 +238,9 @@ export const CHART_TITLE = {
   id: 'ooxml-chart-title', lib: OOXML, part: 'plot-area-frame-6PNvOArX.js',
   find: 'h=(f,p,m,h,g,_,v,y,b,x,S)=>{',
   edits: [
+    // 【追加 0.13821】横の値の軸の自動の目盛りの幅は、軸が短い時に Excel と同じく粗くする (目盛りの数の上限は軸の長さ (pt) ÷ 38、5〜10)
+    { find: 'function ua(e){', replace: 'function ua(e){let qdN=e.axisOrientation==="horizontal"&&e.axisLenPt>0?Math.min(10,Math.max(5,Math.round(e.axisLenPt/38))):10;' },
+    { find: 'a=ia(f/10-d/10),r=Math.floor(d/a)*a', replace: 'a=ia((f-d)/qdN),r=Math.floor(d/a)*a' },
     { find: 'h=(f,p,m,h,g,_,v,y,b,x,S)=>{', replace: 'h=(f,p,m,h,g,_,v,y,b,x,S,qdV)=>{let qdM=t.qdTm,qdF=qdM&&(qdV?qdM.v:qdM.c);' },
     { find: 'Po(e,f,n+u+Qe(i)+m/2+w,s+l/2,', replace: 'Po(e,f,qdF?o+c+qdM.l-(u+Qe(i)+m/2+w):n+u+Qe(i)+m/2+w,s+l/2,' },
     { find: 'Po(e,f,o+c/2,r+a-d-Qe(a)-m/2-w,', replace: 'Po(e,f,o+c/2,qdF?s-qdM.b+(d+Qe(a)+m/2+w):r+a-d-Qe(a)-m/2-w,' },
