@@ -487,7 +487,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
       const pt: [number, number] = c.horizontal ? [vv(val), cpos(i)] : [cpos(i), vv(val)];
       pts.push(pt);
       runs[runs.length - 1].push(pt);
-      if (s.labels) label(pt[0], pt[1] - 6, labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name));
+      if (s.labels && (k === 'area' || inBox(pt))) label(pt[0], pt[1] - 6, labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name));
     }
     if (!pts.length) return;
     const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');

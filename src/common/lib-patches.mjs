@@ -109,7 +109,7 @@ export const DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 16 か所)', replace: '(下の edits)',
+  find: '(下の edits の 21 か所)', replace: '(下の edits)',
   edits: [
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
@@ -132,6 +132,12 @@ export const CHART_CLIP = {
     { find: 'b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(J-2*r,Y-2*r,X+4*r,rt+4*r),e.clip(),b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(' },
     { find: 'E(e,t,c.smooth===!0);e.stroke()}});let C=e=>c.values[e]??0;', replace: 'E(e,t,c.smooth===!0);e.stroke()}}),e.restore();let C=e=>c.values[e]??0;' },
     { find: 's=jn(c,o,"circle",w);s!=="none"&&gi(', replace: 's=jn(c,o,"circle",w);s!=="none"&&!(y(a)<Y-1||y(a)>Y+rt+1)&&gi(' },
+    // 【追加 0.13701】値が枠の外の点の値の札は出さない (印と線が無くなり、数だけが軸の近くに残った。Excel は出さない)。枠の中の点の札は変えない
+    { find: 'ba(e,f,u,p,Dt,w,A,X,r', replace: 'ba(e,{...f,sourceHidden:Array.from({length:p},(z,q)=>f.sourceHidden?.[q]===!0||w(A(q))<k.y-1||w(A(q))>k.y+k.h+1)},u,p,Dt,w,A,X,r' },
+    { find: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n),i=H(', replace: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n);if(w(r)<k.y-1||w(r)>k.y+k.h+1)continue;let i=H(' },
+    { find: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;', replace: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;if(v(y(s))<Q-1||v(y(s))>Q+$+1)continue;' },
+    { find: 'ma(e,n,l,r,i,a,u,d,', replace: 'ma(e,f?n:{...n,values:n.values.map((z,q)=>{const x=la(l,q,r);return z!=null&&x!=null&&(i(x)<s-1||i(x)>s+l+1||a(z)<c-1||a(z)>c+u+1)?null:z})},l,r,i,a,u,d,' },
+    { find: 'ba(e,c,u,p,ft,y,C,rt,r,t.date1904??!1,!1,', replace: 'ba(e,{...c,sourceHidden:Array.from({length:p},(z,q)=>c.sourceHidden?.[q]===!0||y(C(q))<Y-1||y(C(q))>Y+rt+1)},u,p,ft,y,C,rt,r,t.date1904??!1,!1,' },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',

@@ -477,7 +477,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             let pt = if horizontal { (vv, cpos(i)) } else { (cpos(i), vv) };
             pts.push(pt);
             runs.last_mut().unwrap().push(pt);
-            if x.labels >= 0 { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name), "middle"); }
+            // 【追加 0.13701】折れ線で値が枠の外の点の札は出さない (Excel と同じ。面は変えない)
+            if x.labels >= 0 && (k == "area" || in_box(pt, area_box)) { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name), "middle"); }
             i += stepu;
         }
         if pts.is_empty() { continue; }
