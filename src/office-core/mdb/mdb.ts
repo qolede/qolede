@@ -70,6 +70,7 @@ export function mdbValueText(v: unknown, type: string): string {
   return String(v);
 }
 
+// 表の表示に使う書体 (太字かどうかだけを指定)
 const font = (b: boolean): XlFont => ({ name: null, sz: null, b, i: false, u: null, strike: false, color: null, va: null });
 // 書式: 0 文字、1 右寄せ (数)、2 折り返し・上揃え (改行のある文字)、3 見出し (太字・灰色の地)
 const XFS: XlXf[] = [

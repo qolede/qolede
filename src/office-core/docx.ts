@@ -565,6 +565,7 @@ export class DocxDoc {
     const e = (R.fET ? this.themeFont(R.fET) : null) || R.fE;
     return [a, e];
   }
+  // 文字の大きさ (ポイント。指定が無ければ 10)
   szOf(R: WRPr) { return (R.sz || 20) / 2; }
   // 行の高さ (pt)。文書グリッド (行数の指定) があれば、その行送りに合わせる。
   lineHeight(szPt: number, P: WPPr, sect: WSectGrid | null | undefined, fonts: (string | null | undefined)[]) {

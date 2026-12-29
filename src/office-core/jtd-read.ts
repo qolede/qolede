@@ -9,7 +9,7 @@ export interface JtdPart { n: number; bytes: Uint8Array; }
 /* 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
 export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: JtdFigStore[]; bg?: Uint8Array | null; note?: Uint8Array | null; lines?: Uint8Array | null; pageStyle?: Uint8Array | null; pageStyleHeader?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
 // 【追加 0.12002】hana: 埋め込みの番号ごとに、その中の花子の元データから図を描く関数 (花子の図でなければ null を返す)
-// 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]
+// 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap, FDMIndex (【追加 0.12581】main_data だけ)]
 /* 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
 export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; app?: string; }   // 【変更 0.477】app: OLE のシートのアプリケーション名

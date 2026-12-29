@@ -32,9 +32,9 @@ export const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 【�
 // 【削除 0.9822】RK の値 (詰めた数) を数にする decodeRk は rust/kernels/src/xls.rs の rk に移した
 // 【削除 0.9827】BIFF5 の XF を BIFF8 の並びに写す biff5Xf は rust/kernels/src/xls_book.rs に移した
 
+const FILL_MIX: Record<number, number> = { 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 };   // 網掛けの模様の番号 → 前景の濃さ
 // Excel 97〜2003 (BIFF8) と 5.0/95 (BIFF5) のブック (xls) を読む。書体・書式・共有文字列・シートの位置を集め、
 // シートごとに readXlsSheet で読む
-const FILL_MIX: Record<number, number> = { 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 };   // 網掛けの模様の番号 → 前景の濃さ
 export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変更 0.8512】password: 利用者が入れたパスワード
   // 【変更 0.1083】Excel 5.0 / 95 (BIFF5) のブックも読む。流れの名前は "Book" (BIFF8 でも "Book" のものがある)。0.1082 までは断っていた
   let wbBytes = cfb.stream('Workbook') || cfb.stream('Book');

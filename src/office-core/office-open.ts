@@ -261,7 +261,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         // 【追加 0.857】取り出す埋め込みの件数と合計の上限 (文書 1 つで数える)。目次の「Embedding n」をどれも同じ 1 本の流れに向けると、
         // その数だけ複写して持つので、1.2 MB のファイル (1,500 件 × 1 MB) で 1.5 GB になった (0.802 のレビューの D3)。超えた分は読まない
         let embedCount = 0, embedBytes = 0;
-        // 【追加 0.1023】図形 (/FigureData/main_data・layout_data n の FDMVector と FDMBitmap)。合計の大きさは埋め込みと同じ上限で数える
+        // 【追加 0.1023】図形 (/FigureData/main_data・layout_data n の FDMVector と FDMBitmap。【追加 0.12581】main_data は FDMIndex も)。合計の大きさは埋め込みと同じ上限で数える
         const figsOf = (...base: string[]) => {
           const out: [number | null, Uint8Array, Uint8Array | null, Uint8Array | null][] = [];
           for (const nm of cfb.sub(...base, 'FigureData')) {
