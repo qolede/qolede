@@ -33,4 +33,5 @@ export function jbigToTiff(buffer: ArrayBuffer, name?: string | null): ArrayBuff
     return out.buffer as ArrayBuffer;
   });
 }
+// TIFF の見出し (II か MM) で始まるか
 const isTiffHead = (b: Uint8Array) => (b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4D && b[1] === 0x4D);

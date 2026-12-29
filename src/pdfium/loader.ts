@@ -387,6 +387,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const scale = opts?.scale || 1;
       return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
+    // ページを canvas に描く
     render(opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) {
       const vp = opts.viewport;
       return this._drawTo(opts.canvasContext, 'render', { width: vp.width, height: vp.height });
