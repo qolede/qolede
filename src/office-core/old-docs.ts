@@ -306,9 +306,10 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   for (let p = 4, k = 1; k <= count && p + 20 <= b.length; p++) {
     if (u32(p) !== 0xFFFFFFFF) continue;   // 項目の中の並び: FFFFFFFF・u32・名前のバイト数・名前・物の番号・u16・シートの番号
     const n = u32(p + 8), at = p + 12 + n;
-    if (n < 2 || n > 200 || n % 2 || at + 8 > b.length || u16(at - 2) !== 0 || u16(p + 12) < 0x20 || u16(p + 12) > 0x7E) continue;
-    map.set(u16(at + 6) + ':' + u32(at), k++);
-    p = at + 7;
+    const named = n >= 2 && n <= 200 && n % 2 === 0 && at + 8 <= b.length && u16(at - 2) === 0 && u16(p + 12) >= 0x20 && u16(p + 12) <= 0x7E;
+    if (named) map.set(u16(at + 6) + ':' + u32(at), k);
+    k++;   // 【変更 0.13511】名前の無い項目も数える (数えないと後ろの物がずれる)
+    p = named ? at + 7 : p + 7;
   }
   return map;
 }
@@ -336,9 +337,10 @@ function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
   return { text: utf16(10, end).replace(/\0+$/, '').replace(/\r/g, ''), box };
 }
 /* 【追加 0.13361】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
-function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2]: number[]): XlDrawing {
+function jsdObject(cfb: Cfb, urls: OfficeUrls, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
   const emu = (v: number) => v * 360;
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
+  if (behind === 1) d.behind = true;   // 【追加 0.13511】セルの文字の下に置く
   const dir = ['EmbedItems', 'Embedding ' + k];
   const b = k === undefined ? null : cfb.at?.(...dir, 'Contents');
   if (b && b.length >= 17 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: +16 が元の場所の文字列の長さ、文字列の後ろ 21 バイトに u32 の大きさ、その後ろが画像そのもの

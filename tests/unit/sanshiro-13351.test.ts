@@ -31,17 +31,17 @@ test('表示形式の j は和暦の年、www と W は曜日', async () => {
 
 const n4 = (v: number) => w(v & 0xFFFF, v >>> 16);
 const item = (no: number, sheet: number) => [255, 255, 255, 255, ...n4(0), ...n4(8), ...u('JS.'), 0, 0, ...n4(no), ...w(0, sheet)];
-const info2 = (no: number) => new Uint8Array([...n4(2), ...item(no + 1, 0), 1, 2, 3, ...item(no, 0)]);
+const info2 = (no: number) => new Uint8Array([...n4(2), 255, 255, 255, 255, ...n4(3), ...n4(0), 1, 2, 3, ...item(no, 0)]);   // 始めは名前の無い項目
 
 test('貼り付けた文字の枠 (0x40 と EmbedItems)', async () => {
   const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)])];
-  const obj = new Array(126).fill(0); obj[90] = 1; obj[92] = 2; obj[94] = 3; obj[96] = 4; obj[98] = 100;
+  const obj = new Array(126).fill(0); obj[114] = 1; obj[90] = 1; obj[92] = 2; obj[94] = 3; obj[96] = 4; obj[98] = 100;
   const box = new Uint8Array([0, 0, 2, 0, 1, 0, 1, 0, 4, 0, ...u('あい'), ...w(0x4001, 4), 255, 255, 204, 0, ...w(0x8005, 4), 0, 0, 255, 0, ...w(0x8000, 2, 353), ...w(0xFFFF, 0)]);
   const info = info2(0);   // 2 番目の項目が物 0
   const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : [...rec(0x1000, w(2, 0, 0, 0, 7)), ...rec(0x40, obj)]), sub: () => ['Book', 'WorkSheet1'],
     at: (...n: string[]) => n.join('/') === 'EmbedItems/Embedding 2/Contents' ? box : n.join('/') === 'EmbedItems/EmbeddingInfo' ? info : null } as unknown as Cfb;
   const s = await readSanshiro(cfb).wb.sheets[0]!.load!();
-  expect(s.drawings).toEqual([{ kind: 'twoCellAnchor', from: { c: 1, cOff: 36000, r: 2, rOff: 0 }, to: { c: 3, cOff: 0, r: 4, rOff: 0 }, ext: null, pos: null, text: 'あい', box: { fill: '#FFFFCC', color: '#0000FF', sz: 353 * 72 / 2540 } }]);
+  expect(s.drawings).toEqual([{ kind: 'twoCellAnchor', from: { c: 1, cOff: 36000, r: 2, rOff: 0 }, to: { c: 3, cOff: 0, r: 4, rOff: 0 }, ext: null, pos: null, behind: true, text: 'あい', box: { fill: '#FFFFCC', color: '#0000FF', sz: 353 * 72 / 2540 } }]);
 });
 
 test('画像は +16 の長さの場所の後ろから、大きさの分', async () => {
