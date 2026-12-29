@@ -935,6 +935,12 @@ export class SheetView {
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
+      if (d.text !== undefined) {   // 【追加 0.13361】文字の枠
+        const e = htmlEl('div', 'oc-shape ocs-text', d.text);
+        e.style.cssText = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px';
+        this.draw.appendChild(e);
+        continue;
+      }
       if (d.pic) { this.draw.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
         if (d.tree === undefined || !d.ctx) continue;

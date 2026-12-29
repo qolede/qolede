@@ -28,3 +28,13 @@ test('表示形式の j は和暦の年、www と W は曜日', async () => {
   const c = s.rows.get(1)!.cells.get(1)!;
   expect(NumFmt.format(c.v as number, wb.xfs[c.s]!.fmt as string)).toHaveProperty('text', 'H20 (Wed)(水)');
 });
+
+test('貼り付けた文字の枠 (0x40 と EmbedItems)', async () => {
+  const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)])];
+  const obj = new Array(126).fill(0); obj[90] = 1; obj[92] = 2; obj[94] = 3; obj[96] = 4; obj[98] = 100;
+  const box = new Uint8Array([0, 0, 2, 0, 1, 0, 1, 0, 2, 0, ...u('あい')]);
+  const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : [...rec(0x1000, w(2, 0, 0, 0, 7)), ...rec(0x40, obj)]), sub: () => ['Book', 'WorkSheet1'],
+    at: (...n: string[]) => n.join('/') === 'EmbedItems/Embedding 1/Contents' ? box : null } as unknown as Cfb;
+  const s = await readSanshiro(cfb).wb.sheets[0]!.load!();
+  expect(s.drawings).toEqual([{ kind: 'twoCellAnchor', from: { c: 1, cOff: 36000, r: 2, rOff: 0 }, to: { c: 3, cOff: 0, r: 4, rOff: 0 }, ext: null, pos: null, text: 'あい' }]);
+});

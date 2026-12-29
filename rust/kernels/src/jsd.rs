@@ -204,6 +204,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32))>) = Default::default();
     let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
     let mut notes: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13301】コメント
+    let mut objs: Vec<[i64; 9]> = Vec::new();   // 【追加 0.13361】貼り付けた物
     let span = |d: &[u8]| (u16_at(d, 0), u16_at(d, 2).max(u16_at(d, 0)));
     let mut it = Recs::new(b);
     for (t, d) in it.by_ref() {
@@ -232,6 +233,12 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
                 let c = u16_at(d, 0);
                 let text = utf16(&d[8..d.len().min(8 + u16_at(d, 6))]).replace('\r', "");
                 if c < COLS && !text.is_empty() { notes.push((u16_at(d, 2), c, text)); }
+            }
+            // 【追加 0.13361】貼り付けた物 (0x40): +0 番号、+90 始めの列・行、終わりの列・行、+98 セル内の位置 x・y (始め、終わり。0.01 mm)
+            0x40 if d.len() >= 114 && objs.len() < 4096 => {
+                let p = |o: usize| u16_at(d, o) as i64;
+                let q = |o: usize| (u32_at(d, o) as i32).clamp(0, 1_000_000) as i64;
+                if (p(90) as usize) < COLS && (p(94) as usize) < COLS { objs.push([p(0), p(90), p(92), p(94), p(96), q(98), q(102), q(106), q(110)]); }
             }
             0x30 | 0x31 => if let Some(l) = line_rec(d, t == 0x30) { lines.push((t == 0x30, l)); },
             0x1000 if d.len() >= 8 => {
@@ -302,12 +309,14 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     for l in strokes { j.sep().raw("["); for v in l { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]").k("notes").raw("[");
     for (r, c, t) in notes { j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().str(&t).raw("]"); }
+    j.raw("]").k("objs").raw("[");
+    for o in objs { j.sep().raw("["); for v in o { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]}");
 }
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301), objs: [[番号, 始めの列, 始めの行, 終わりの列, 終わりの行, x1, y1, x2, y2 (0.01 mm)]] (0.13361) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
