@@ -3041,7 +3041,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const cxOff = (ha === 0) ? fontSize / 2 : (ha === 2 ? -fontSize / 2 : 0);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる (cad_draw.rs と同じ)
+      // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる。相手のいない半角は半分だけ送る (cad_draw.rs と同じ)
       // 【追加 0.13271】字間が負のときは、重ねずに字の高さを送りに縮める (cad_draw.rs と同じ)
       const k = ent.halfUpright && cell < fontSize * 0.999 ? cell / fontSize : 1;
       const stood = (ch: string, x: number, y: number) => {
@@ -3049,16 +3049,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.save(); ctx.translate(x, y); ctx.scale(1, k); fillT(ch, 0, 0); ctx.restore();
       };
       let left = false;
+      const paired = (ch: string | undefined) => ch !== undefined && half(ch) && !CadRenderer.JWW_LIES.includes(ch);
       s.forEach((ch, i) => {
         const adv = cell * units[i];
-        if (ent.halfUpright && half(ch) && !CadRenderer.JWW_LIES.includes(ch)) {
+        if (ent.halfUpright && paired(ch)) {
+          const pairs = !left && ch !== ',' && paired(s[i + 1]);
           const right = left || ch === ',';
-          if (ch !== ' ') stood(ch, cxOff + (right ? fontSize / 4 : -fontSize / 4), cy + cell / 2);
-          left = !right;
-          if (right || i === s.length - 1) cy += cell + sp;
+          if (ch !== ' ') stood(ch, cxOff + (right ? fontSize / 4 : -fontSize / 4), cy + (left || pairs ? cell / 2 : adv / 2));
+          if (left) cy += cell + sp; else if (!pairs) cy += adv + gaps[i];
+          left = pairs;
           return;
         }
-        if (left) { cy += cell + sp; left = false; }
         if (ch !== ' ' && ch !== '　') {
           if (ent.halfUpright ? CadRenderer.JWW_LIES.includes(ch) : half(ch)) {   // 【変更 0.12871】Jw_cad の属性の旗の縦字は半角も立てる
             ctx.save();
