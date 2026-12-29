@@ -7,6 +7,18 @@ import { OFFICE_PART_BYTES } from '../common/limits';
 
 /** 直す形なら直した XML、そうでなければ null。値の軸が 2 本で置き場所が同じ、片方だけが「最大で交差」(第 2 軸) の棒と線の図 */
 export function fixChartAxes(xml: string): string | null {
+  // 【追加 0.13801】横棒は、表示用ライブラリが項目の軸を「下」・値の軸を「左」と書いた図でだけ値の軸の題を出す (Excel が書く「左」「下」の組では出ない)。その組に書き直した写しを渡す
+  if (/<(?:\w+:)?barDir\s+val="bar"/.test(xml) && !/<(?:\w+:)?lineChart\b/.test(xml)) {
+    const cat = [...xml.matchAll(/<((?:\w+:)?(?:catAx|dateAx))>[\s\S]*?<\/\1>/g)], val = [...xml.matchAll(/<((?:\w+:)?valAx)>[\s\S]*?<\/\1>/g)];
+    const pos = /(<(?:\w+:)?axPos\s+val=")([lrtb])"/;
+    const c = cat[0], v = val[0];
+    if (cat.length === 1 && val.length === 1 && c && v && /<(?:\w+:)?title\b/.test(v[0]) && pos.test(c[0]) && pos.test(v[0]) && (pos.exec(c[0])![2] !== 'b' || pos.exec(v[0])![2] !== 'l')) {
+      let out = xml;
+      for (const [a, to] of [[c, 'b'], [v, 'l']].sort((x, y) => (y[0] as RegExpExecArray).index - (x[0] as RegExpExecArray).index) as [RegExpExecArray, string][])
+        out = out.slice(0, a.index) + a[0].replace(pos, `$1${to}"`) + out.slice(a.index + a[0].length);
+      return out;
+    }
+  }
   if (!/<(?:\w+:)?barChart\b/.test(xml) || !/<(?:\w+:)?lineChart\b/.test(xml)) return null;
   const axes = [...xml.matchAll(/<((?:\w+:)?valAx)>[\s\S]*?<\/\1>/g)];
   if (axes.length !== 2) return null;
