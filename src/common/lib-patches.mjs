@@ -136,7 +136,7 @@ export const CHART_CLIP = {
     { find: 'ba(e,f,u,p,Dt,w,A,X,r', replace: 'ba(e,{...f,sourceHidden:Array.from({length:p},(z,q)=>f.sourceHidden?.[q]===!0||w(A(q))<k.y-1||w(A(q))>k.y+k.h+1)},u,p,Dt,w,A,X,r' },
     { find: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n),i=H(', replace: 'f.values[n]==null&&j!=="zero")continue;let r=O(c,n);if(w(r)<k.y-1||w(r)>k.y+k.h+1)continue;let i=H(' },
     { find: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;', replace: 'let c=p.values[s];if(c==null||!pa(t,c,Nr.max))continue;if(v(y(s))<Q-1||v(y(s))>Q+$+1)continue;' },
-    { find: 'ma(e,n,l,r,i,a,u,d,', replace: 'ma(e,f?n:{...n,values:n.values.map((z,q)=>{const x=la(l,q,r);return z!=null&&x!=null&&(i(x)<s-1||i(x)>s+l+1||a(z)<c-1||a(z)>c+u+1)?null:z})},l,r,i,a,u,d,' },
+    { find: 'ma(e,n,l,r,i,a,u,d,', replace: 'ma(e,f?n:{...n,values:n.values.map((z,q)=>{const x=la(l,q,r);return z!=null&&x!=null&&(i(x)<qd[0]||i(x)>qd[1]||a(z)<qd[2]||a(z)>qd[3])?null:z})},l,r,i,a,u,d,' },
     { find: 'ba(e,c,u,p,ft,y,C,rt,r,t.date1904??!1,!1,', replace: 'ba(e,{...c,sourceHidden:Array.from({length:p},(z,q)=>c.sourceHidden?.[q]===!0||y(C(q))<Y-1||y(C(q))>Y+rt+1)},u,p,ft,y,C,rt,r,t.date1904??!1,!1,' },
     // 【追加 0.13701】.xls の直線の散布図を直線で描く。smooth:0 は XLS_SMOOTH が付ける印 (OOXML の読み手は 0 を出さないので、ほかの形式は変わらない)
     // 元の部品は、マーカーの形の散布図の線を「曲線にする」時にだけ引くので、線を引くかどうかは変えず、曲げるかどうかと、軸の範囲に曲線のふくらみを入れるかどうかだけを変える
