@@ -54,7 +54,7 @@
   {"ext":["jbh","jah"],"name":"花子の図面（古い形）","desc":"花子 8 までの図面のうち、jbh と jah。図形と文字を出す（文字の色は jbh だけ。書体は出さない。画像・複数の頁は扱わない）。jsh と dra は表示できない。","spec":"仕様非公開（ジャストシステム）","url":"https://ja.wikipedia.org/wiki/%E8%8A%B1%E5%AD%90_%28%E3%82%B0%E3%83%A9%E3%83%95%E3%82%A3%E3%83%83%E3%82%AF%E3%82%BD%E3%83%95%E3%83%88%29"},
   {"ext":["jsd","jst"],"name":"三四郎のブック","desc":"ジャストシステムの表計算ソフト「三四郎」（8 以降）のブックとテンプレート。セルの値・表示形式・列の幅・行の高さ・罫線・書体を出す（式は保存された結果。グラフ・塗り・文字の色は出さない）。圧縮した jsdc は対象外。","spec":"仕様非公開（ジャストシステム）","url":"https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29"},
   {"ext":["jac"],"name":"三四郎のワークシート（古い形）","desc":"三四郎の古い版のワークシート（一太郎 Ver.4〜6 と同じ入れ物の形と、Multiplan の形の 2 つ）。セルの値・小数の桁・そろえ・列の幅・罫線を出す（式は保存された結果。書体・グラフは出さない）。","spec":"仕様非公開（ジャストシステム）","url":"https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29"},
-  {"ext":["wk1","wks","wj2","wk3","wj3","wk4","wj4","123"],"name":"Lotus 1-2-3 ワークシート","desc":"表計算ソフト Lotus 1-2-3 のワークシート。wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す（wk4 は書体・行の高さも。式は保存された結果。グラフ・塗り・文字の色は出さない）。","spec":"Lotus（リリース 2 までの資料は公開、後の版は非公開）","url":"https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/"},
+  {"ext":["wk1","wks","wj2","wk3","wj3","wk4","wj4","123"],"name":"Lotus 1-2-3 ワークシート","desc":"表計算ソフト Lotus 1-2-3 のワークシート。wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す（wk4 は書体・行の高さと、グラフ（色は既定。シートの後ろのグラフのシートに出す）も。式は保存された結果。塗り・文字の色は出さない）。","spec":"Lotus（リリース 2 までの資料は公開、後の版は非公開）","url":"https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/"},
   {"ext":["rtf"],"name":"RTF（Rich Text Format）","desc":"Microsoft が策定した書式付きテキスト形式。ワープロ間で書式を保って文書を交換するために使われる。","spec":"Microsoft が公開する RTF 1.9.1 仕様","url":"https://ja.wikipedia.org/wiki/Rich_Text_Format https://www.loc.gov/preservation/digital/formats/fdd/fdd000473.shtml"},
   {"ext":["ods","ots","fods"],"name":"OpenDocument スプレッドシート","desc":"LibreOffice Calc 等の表計算形式。XML を ZIP にまとめた構造で、fods は ZIP でない単一 XML（フラット形式）。ots はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html https://github.com/yukiyokotani/office-open-xml-viewer https://github.com/Spuds0588/OpenDocument-Engine-Suite https://github.com/GitHubNewbie0/odf-kit"},
   {"ext":["odt","ott","fodt"],"name":"OpenDocument テキスト","desc":"LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html https://github.com/yukiyokotani/office-open-xml-viewer https://github.com/Spuds0588/OpenDocument-Engine-Suite https://github.com/GitHubNewbie0/odf-kit"},
@@ -182,11 +182,13 @@
           for (const g of sections) {
             box.appendChild(el('p', 'qd-fmt-cat-h', g.name + (g.note ? ' ― ' + g.note : '')));
             // カードの幅が狭いので表にせず、1 形式を 1 まとまり (拡張子と形式名・説明・規格と参考) にして縦に並べる
+            // 【変更 0.13411】1 形式ずつ畳む。見出し (拡張子と形式名) だけを出し、押すと説明と規格・参考を開く (作者の依頼)
             const list = el('ul', 'qd-fmt-list');
             for (const r of g.rows) {
               const li = el('li');
-              li.title = r.name + ': ' + r.desc;   // マウスを載せると説明だけを出す
-              const head = el('p', 'qd-fmt-row-h');
+              const item = el('details', 'qd-fmt-item');
+              const head = el('summary', 'qd-fmt-row-h');
+              head.title = r.name + ': ' + r.desc;   // マウスを載せると説明だけを出す
               head.append(el('span', 'qd-fmt-ext', r.ext.map(e => '.' + e).join(' ')), ' ', el('b', '', r.name));
               const spec = el('p', 'qd-fmt-row-spec', '規格・仕様: ' + r.spec);
               // 【変更 0.946】参考の URL は空白で区切って複数書ける (2 つ目からは「参考2」「参考3」…)
@@ -199,7 +201,8 @@
                 a.title = u + ' (外のページを開きます)';
                 spec.append(' ・ ', a);
               });
-              li.append(head, el('p', 'qd-fmt-row-desc', r.desc), spec);
+              item.append(head, el('p', 'qd-fmt-row-desc', r.desc), spec);
+              li.appendChild(item);
               list.appendChild(li);
             }
             box.appendChild(list);
@@ -208,5 +211,12 @@
         };
         const all = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-more[data-qd-cat]'));   // 起動画面の形式の欄すべて
         for (const d of all()) d.addEventListener('toggle', () => { if (d.open) build(d); });
-        window.addEventListener('beforeprint', () => { all().forEach(build); });
+        // 印刷では中身が全部出るように、1 形式ずつの欄も開き、終わったら戻す (欄そのものは landing.ts が開け閉めする)
+        let printOpened: HTMLDetailsElement[] = [];
+        window.addEventListener('beforeprint', () => {
+          all().forEach(build);
+          printOpened = Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-item:not([open])'));
+          printOpened.forEach(d => { d.open = true; });
+        });
+        window.addEventListener('afterprint', () => { printOpened.forEach(d => { d.open = false; }); printOpened = []; });
       })();

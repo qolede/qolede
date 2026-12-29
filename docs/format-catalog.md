@@ -79,7 +79,7 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 | odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html |
 | jsd, jst | 三四郎のブック | ジャストシステムの表計算ソフト「三四郎」（8 以降）のブックとテンプレート。セルの値・表示形式・列の幅・行の高さ・罫線・書体を出す（式は保存された結果。グラフ・塗り・文字の色は出さない）。圧縮した jsdc は対象外。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29 |
 | jac | 三四郎のワークシート（古い形） | 三四郎の古い版のワークシート（一太郎 Ver.4〜6 と同じ入れ物の形と、Multiplan の形の 2 つ）。セルの値・小数の桁・そろえ・列の幅・罫線を出す（式は保存された結果。書体・グラフは出さない）。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29 |
-| wk1, wks, wj2, wk3, wj3, wk4, wj4, 123 | Lotus 1-2-3 ワークシート | 表計算ソフト Lotus 1-2-3 のワークシート。wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す（wk4 は書体・行の高さも。式は保存された結果。グラフ・塗り・文字の色は出さない）。 | Lotus（リリース 2 までの資料は公開、後の版は非公開） | https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/ |
+| wk1, wks, wj2, wk3, wj3, wk4, wj4, 123 | Lotus 1-2-3 ワークシート | 表計算ソフト Lotus 1-2-3 のワークシート。wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す（wk4 は書体・行の高さと、グラフ（色は既定。シートの後ろのグラフのシートに出す）も。式は保存された結果。塗り・文字の色は出さない）。 | Lotus（リリース 2 までの資料は公開、後の版は非公開） | https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/ |
 
 ### データベース・表
 

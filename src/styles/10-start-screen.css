@@ -1055,13 +1055,29 @@
         }
 
         .qd-fmt-list li {
-          padding: 6px 0;
           border-top: 1px solid var(--qd-line, rgb(127 127 127 / 0.3));
         }
 
         .qd-fmt-list p {
           margin: 0;
         }
+
+        /* 【追加 0.13411】1 形式ずつ畳む。開け閉めの印は欄の「拡張子と詳しい説明」と同じ ▸ */
+        .qd-fmt-item > summary {
+          cursor: pointer;
+          list-style: none;
+          position: relative;
+          padding: 6px 0;
+          padding-inline-start: 1.3em;
+          overflow-wrap: anywhere;
+        }
+
+        .qd-fmt-item > summary::-webkit-details-marker { display: none; }
+        .qd-fmt-item > summary::before { content: "▸"; position: absolute; inset-inline-start: 0; }
+        .qd-fmt-item[open] > summary::before { content: "▾"; }
+        .qd-fmt-item > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 4px; }
+        .qd-fmt-item > p { padding-inline-start: 1.3em; }
+        .qd-fmt-item > p:last-child { padding-bottom: 8px; }
 
         .qd-fmt-ext {
           font-family: ui-monospace, Consolas, monospace;
