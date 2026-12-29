@@ -984,3 +984,38 @@ test('レイヤの表の行がファイルの外でも、図形は落とさな�
   expect(kinds(DczReader.parse(u8.slice().buffer))).toEqual(['CadCircle']);
   expect(kinds(Ref.DczReader.parse(u8.slice().buffer))).toEqual(['CadCircle']);
 });
+
+// 【追加】版 7 の形の文字: 書体名の行 (14 行目) の頭も本文と同じ 0x8e。空の行をはさんだ 16 行目が本文
+test('版 7 の形の文字は、書体の名前ではなく本文を出す (rust と ref)', () => {
+  nextId = 1;
+  const rs = text('本', 10, 20, 3, 8);
+  for (const r of rs.slice(14, 17)) r[0] = 0x8e;   // 書体名・空・本文の行の頭を同じにする
+  rs[14].set([0x8e, 0, 0, 0, 1, 0, 0, 0]);
+  rs[16].set(sj('ABC'), 8);
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...rs]));
+  const texts = (d: unknown) => (d as { _entities: Array<{ txt?: string }> })._entities.map(e => e.txt);
+  expect(texts(DczReader.parse(u8.slice().buffer))).toEqual(['ABC']);
+  expect(texts(Ref.DczReader.parse(u8.slice().buffer))).toEqual(['ABC']);
+});
+
+// 【追加】部品の中身でペン 0・12 バイト目が 0xFF でない記録は、定義した側のレイヤの色。そのレイヤが非表示でも、置いた側が表示なら描く
+test('部品の中の線は、定義した側のレイヤが非表示でも、置いた側のレイヤに載せて定義した側の色で描く (rust と ref)', () => {
+  nextId = 1;
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const def = line([1, 1], [9, 1], 0, 1, true); def[0][12] = 1;
+  const part = [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, def.length), u32(u32(row(), 8, def.length), 12, 2), ...def];
+  const table = layers(['テスト', '図面']); table[0][15] = 0x80; table[3][15] = 0;   // 2 番目のレイヤは非表示
+  const size = [f64(u32(u32(row(), 4, 0), 8, part.length), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))];
+  const body = [...line([0, 50], [1, 50]), ...insert];
+  const rows: Row[] = [...table, u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body, ...size, ...part];
+  const u8 = new Uint8Array(build(rows));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const doc = R.parse(u8.slice().buffer);
+    const ls = doc.entities().filter((e): e is CadLine => e instanceof CadLine);
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    const l = ls.find(x => x.start().x > 50)!;
+    expect(l, R === DczReader ? 'rust' : 'ref').toBeDefined();
+    expect(doc.layer(l.properties().layerName)?.visible).toBe(true);
+    expect(l.properties().color.isByLayer()).toBe(false);
+  }
+});
