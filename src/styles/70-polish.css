@@ -599,7 +599,7 @@
       .pp-slot[data-place$="l"] { inset-inline-start: 12px; }
       .pp-slot[data-place$="r"] { inset-inline-end: 12px; }
       .pp-slot[data-place$="c"] { inset-inline-start: 50%; translate: -50% 0; }
-      #pp-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      #pp-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       #attr-host, #overlay-layers { --pp-side: 15px; }
       .pv-tools { --pp-side: 8px; }
       #content-pane {
