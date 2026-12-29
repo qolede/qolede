@@ -106,10 +106,10 @@ export const DATE_FORMAT = {
 
 // 【追加 0.13631】折れ線・散布図の線は、Excel と同じようにプロットの枠で切る (元は最小・最大の外の値の線が表題や上のグラフに重なる)。
 // 端の値の印と太い線が欠けないように、切る枠は 2 pt 広げ、中心が枠の外の値の印は描かない。
-// 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (誤差範囲は散布図では切らない。株価・レーダーは変えない)
+// 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 11 か所)', replace: '(下の edits)',
+  find: '(下の edits の 16 か所)', replace: '(下の edits)',
   edits: [
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
@@ -122,6 +122,12 @@ export const CHART_CLIP = {
     { find: 'for(let{series:n,seriesIndex:o,fallbackColor:m,cats:h}of S){let g=p==="marker"&&Rn(n)', replace: 'const qd=[s-1,s+l+1,c-1,c+u+1];e.save(),e.beginPath(),e.rect(s-2*d,c-2*d,l+4*d,u+4*d),e.clip();for(let{series:n,seriesIndex:o,fallbackColor:m,cats:h}of S){let g=p==="marker"&&Rn(n)' },
     { find: '}}}for(let{series:n,seriesIndex:o,fallbackColor:s,cats:c,pointOverrides:l}of S){', replace: '}}}e.restore();for(let{series:n,seriesIndex:o,fallbackColor:s,cats:c,pointOverrides:l}of S){' },
     { find: 'let h=la(c,p,r);if(h==null)continue;let g=l.get(p),', replace: 'let h=la(c,p,r);if(h==null)continue;if(!f&&(i(h)<qd[0]||i(h)>qd[1]||a(m)<qd[2]||a(m)>qd[3]))continue;let g=l.get(p),' },
+    // 【追加 0.13661】値が枠の外の点の誤差の線は描かない (印が無くなり、線だけが表題や軸の下に残った。Excel は出さない)。枠の中の点は変えない
+    { find: 'for(let n of f.errBars??[])fa(e,f,rr(t,n),p,Dt,w,A,b);', replace: 'for(let n of f.errBars??[])fa(e,{...f,values:f.values.map((z,q)=>w(A(q))<k.y-1||w(A(q))>k.y+k.h+1?null:z)},rr(t,n),p,Dt,w,A,b);' },
+    { find: 'fa(e,p,rr(t,n),Math.min(c,p.values.length),u,v,y,g)', replace: 'fa(e,{...p,values:p.values.map((z,q)=>v(y(q))<Q-1||v(y(q))>Q+$+1?null:z)},rr(t,n),Math.min(c,p.values.length),u,v,y,g)' },
+    { find: 'for(let n of f.errBars??[])fa(e,f,rr(t,n),p,ft,y,b,v);', replace: 'for(let n of f.errBars??[])fa(e,{...f,values:f.values.map((z,q)=>y(b(q))<Y-1||y(b(q))>Y+rt+1?null:z)},rr(t,n),p,ft,y,b,v);' },
+    { find: 'for(let n of c.errBars??[])fa(e,c,rr(t,n),p,ft,y,C,_);', replace: 'for(let n of c.errBars??[])fa(e,{...c,values:c.values.map((z,q)=>y(C(q))<Y-1||y(C(q))>Y+rt+1?null:z)},rr(t,n),p,ft,y,C,_);' },
+    { find: 'for(let{series:n,fallbackColor:o,cats:s}of S)for(let c of n.errBars??[])da(e,n,rr(t,c),s,r,i,a,o);', replace: 'const qe=[s-1,s+l+1,c-1,c+u+1];for(let{series:n,fallbackColor:o,cats:s}of S)for(let c of n.errBars??[])da(e,{...n,values:n.values.map((z,q)=>{const x=la(s,q,r);return z!=null&&x!=null&&(i(x)<qe[0]||i(x)>qe[1]||a(z)<qe[2]||a(z)>qe[3])?null:z})},rr(t,c),s,r,i,a,o);' },
     // 面グラフに重ねた線
     { find: 'b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(J-2*r,Y-2*r,X+4*r,rt+4*r),e.clip(),b?ye(e,t,c,S,c.smooth===!0,!1,g,Math.max(1,2.25*r),r,{x:J,y:Y,w:X,h:rt},i):Ut(' },
     { find: 'E(e,t,c.smooth===!0);e.stroke()}});let C=e=>c.values[e]??0;', replace: 'E(e,t,c.smooth===!0);e.stroke()}}),e.restore();let C=e=>c.values[e]??0;' },
