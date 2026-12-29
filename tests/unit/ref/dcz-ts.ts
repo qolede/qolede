@@ -1296,7 +1296,15 @@ function dczEmitter(c: {
   const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
     const id = 'R' + h0;
     const own = xf && [0x81, 0x88, 0x8a].includes(t) && B(h0, 12) === 0xff && B(attrRow(h0), 8) > 0 && placedOn >= 1 && placedOn <= 4096;   // 【追加 0.13221】
-    const pr = props(h0, id, own ? placedOn : 0);
+    let pr = props(h0, id, own ? placedOn : 0);
+    // 部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤが非表示でも、置いた側が表示なら描く
+    if (xf && B(attrRow(h0), 8) === 0 && B(h0, 12) !== 0xff && placedOn >= 1 && placedOn <= 4096 && placedOn !== secLayer[attrRow(h0)]) {
+      const def = layers[pr.layerName];
+      if (def?.visible === false) {
+        const host = layerOf(placedOn);
+        if (layers[host].visible !== false) pr = EntityProperties.of(pr.handle, host, pr.color.isByLayer() ? def.color : pr.color, pr.lineTypeName || def.lineTypeName, EntityProperties.LW_BY_LAYER);
+      }
+    }
     if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
     // 【追加 DCZ-S】面の段 (rust/kernels の dcz_emit の FACE と dcz.ts の addFace と同じ)
     const face = [0x83, 0x88, 0x8a, 0x8c].includes(t) ? fillCode(h0) : 0;
@@ -1511,6 +1519,11 @@ function dczEmitter(c: {
     for (let k = 11; k < n; k++) {
       const q = h0 + k, m = U32(q, 4);
       if (U32(q, 0) === B(h0, 0) && m >= 1 && m <= n - k && B(q, 8) !== 0) { body = q; bodyRows = m; break; }
+    }
+    // 版 7 の形は 14 行目が書体名、16 行目が本文 (rust/kernels の emit_text と同じ)
+    if (body === h0 + 14 && bodyRows === 1 && 16 < n && B(h0 + 15, 8) === 0 && U32(h0 + 16, 0) === B(h0, 0)) {
+      const m = U32(h0 + 16, 4);
+      if (m >= 1 && m <= n - 16) { body = h0 + 16; bodyRows = m; }
     }
     // 【追加 0.6491】本文の行の種類 (0〜3 バイト目) が 0 の記録もある (書体名の行と同じ 0。作者の見本の 3 つで 1 字の文字に多い)。
     //   0.6346 までは「文字の本文が見つからない」として描かなかった。種類が 0 の行の 1 つ目は書体名なので、その次のものを本文にする

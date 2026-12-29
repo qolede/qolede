@@ -49,6 +49,7 @@ const ELLIPSE: f64 = 6.0;
 const RASTER: f64 = 7.0;
 const TEXT: f64 = 8.0;
 const HATCH: f64 = 9.0;
+const HOST: f64 = 17.0;
 const FACE: f64 = 16.0;   // 【追加 0.13051】[16, 段]: 次の輪郭 (閉じた折れ線・円・楕円) の面を塗る
 const COUNT: f64 = 10.0;
 const WARN: f64 = 11.0;
@@ -154,6 +155,8 @@ impl Em<'_> {
         if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
         let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);
         self.out.extend_from_slice(&[HEAD, h0 as f64, ly, pen, lt]);
+        // 【追加】部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤの色で、置いた側のレイヤが表示なら描く (HOST で知らせる)
+        if xf.is_some() && pen == 0.0 && self.b(h0, 12) != Some(0xff) && self.host >= 1.0 && self.host <= 4096.0 && self.host != ly { self.out.extend_from_slice(&[HOST, self.host]); }
         if matches!(t, 0x83 | 0x88 | 0x8a | 0x8c) {   // 【追加 0.13051】面の段は塗りと同じ欄。2〜7 だけが面を持つ
             let level = self.fill_level(h0, ly);
             if (2.0..=7.0).contains(&level) { self.out.extend_from_slice(&[FACE, level]); }
@@ -329,6 +332,11 @@ impl Em<'_> {
             let q = h0 + k;
             let m = self.u(q, 4)?;
             if self.u(q, 0)? == b0 && m >= 1 && m as usize <= n - k && self.b(q, 8) != Some(0) { body = Some(q); body_rows = m; break; }
+        }
+        // 【追加 0.13521 の次】版 7 の形は書体名の行 (14 行目) の頭も本文と同じ。値では見分けられないので、空の行をはさんだ次 (16 行目) を本文にする
+        if body == Some(h0 + 14) && body_rows == 1 && 16 < n && self.b(h0 + 15, 8) == Some(0) && self.u(h0 + 16, 0)? == b0 {
+            let m = self.u(h0 + 16, 4)?;
+            if m >= 1 && m as usize <= n - 16 { body = Some(h0 + 16); body_rows = m; }
         }
         if body.is_none() {
             let mut font = false;

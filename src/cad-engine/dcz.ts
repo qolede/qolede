@@ -650,6 +650,17 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         i += 5; break;
       }
       case 16: face = ops[i + 1]; i += 2; break;
+      case 17: {   // HOST。定義した側のレイヤが非表示で置いた側が表示なら、置いた側のレイヤに載せ、色と線種は定義した側のもの
+        const def = layers[pr.layerName];
+        if (def?.visible === false) {
+          const host = layerOf(ops[i + 1]);
+          if (layers[host].visible !== false) {
+            pr = EntityProperties.of(pr.handle, host, pr.color.isByLayer() ? def.color : pr.color, pr.lineTypeName || def.lineTypeName, EntityProperties.LW_BY_LAYER);
+            meta.hiddenLayers--;
+          }
+        }
+        i += 2; break;
+      }
       case 2: ents.push(new CadLine(pt(i + 1), pt(i + 3), pr)); i += 5; break;
       case 3: {   // PLINE
         const n = ops[i + 2], vs = vertices(i + 4, n, ops[i + 3], first);
