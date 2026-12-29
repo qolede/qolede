@@ -12,6 +12,7 @@ export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: bo
   valPos?: 'low' | 'high';   // 【追加 0.13771】縦の軸の同じ指定
   legend?: 'b' | 't' | 'l';   // 【追加 0.13771】凡例の位置 (下・上・左)。読みは凡例の位置を返さず、右に出た
   labelPos?: [number, string][];   // 【追加 0.13781】値の札の位置 (系列の番号と、外側・内側の端・中央・内側の根元)
+  xCrossAt?: number;   // 【追加 0.13801】散布図の、縦軸が交わる横の値
   sec?: number[];      // 【追加 0.13751】第 2 軸の系列の番号 (記録の順)。読みは第 2 軸を返さない
   y2?: { min?: number; max?: number; major?: number; rev?: boolean };   // 【追加 0.13751】第 2 の値の軸の指定
 }
@@ -95,6 +96,10 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
           if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) a.major = val(2);
           if (flags & 0x40) a.rev = true;   // 【追加 0.13721】軸を反転する
           if (flags & 0x80) a.xMaxCross = true;
+          else if (!(flags & 0x10)) {   // 【追加 0.13801】散布図の横の軸の、交わる値の指定
+            const v = dv.getFloat64(d + 32, true), at = flags & 0x20 ? 10 ** v : v;
+            if (Number.isFinite(at) && at !== 0) a.xCrossAt = at;
+          }
           if (Object.keys(a).length) charts[charts.length - 1] = a;
         }
         else if (id === VALUE_RANGE && n >= 42 && primary && axis === 1) {
