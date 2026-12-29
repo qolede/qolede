@@ -37,17 +37,21 @@ pub(crate) fn block(comp: u32, raw: &[u8], bw: usize, bh: usize, bits: usize) ->
     let mut rev = Vec::new();
     let row = (bw * bits).div_ceil(8);
     let mut out = vec![0u8; row * bh];
+    // TIFF のブロックの中の JBIG・JBIG2 は、ブロックの大きさから大きく外れた数を書いた壊れた入力で長く止まらないように、解く画素の数を抑える
+    let limit = (bw as u64).saturating_mul(bh as u64).saturating_mul(bits.max(1) as u64 * 16).max(1 << 26);
     if comp == 34715 {
         if bits != 1 { return Err("白黒でない JBIG2 圧縮の TIFF には対応していません"); }
         let d = best_order(raw, &mut rev, |d| if fx_strip(d).is_some() { 2 } else { jbig2_ok(d) })?;
         let d = if jbig2_ok(d) > 0 { d } else { fx_strip(d).unwrap_or(d) };
         let segs = jbig2::segments(d);
         let page = *jbig2::pages(&segs).first().ok_or("JBIG2 のページがありません")?;
-        let b = jbig2::decode_page(d, &segs, page)?;
+        let b = jbig2::decode_page(d, &segs, page, limit.min(jbig2::BUDGET as u64) as i64)?;
         copy_rows(&b.d, b.bpl, b.w, &mut out, row, bw);
         return Ok(out);
     }
     let d = best_order(raw, &mut rev, |d| jbig1::bih(d).map_or(0, |h| if h.xd as usize == bw { 2 } else { 1 }))?;
+    let (xd, yd, planes) = jbig1::size(d)?;
+    if (xd as u64).saturating_mul(yd as u64).saturating_mul(planes as u64) > limit { return Err("JBIG の画像が TIFF のブロックより大きすぎます"); }
     let img = jbig1::decode(d)?;
     if img.planes.len() != bits { return Err("JBIG の面の数が TIFF のビット数と合いません"); }
     let bpl = img.w.div_ceil(8);
