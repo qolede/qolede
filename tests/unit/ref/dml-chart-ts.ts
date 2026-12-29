@@ -222,6 +222,8 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     categories = categories.toReversed();
     for (const s of series) { s.values = s.values.toReversed(); if (s.pointColors) s.pointColors = s.pointColors.toReversed(); }
   }
+  // 【追加 0.13811】軸の反転の印 (dml_chart.rs と同じ)
+  const rev = (a: typeof yAx) => val(ooxmlChild(a, 'scaling'), 'orientation') === 'maxMin';
   const ysc = ooxmlChild(yAx, 'scaling');
   const yMin = ysc && ooxmlChild(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && ooxmlChild(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
   // 【追加 0.13721】散布図の横軸の最小・最大の指定 (dml_chart.rs と同じ)
@@ -237,6 +239,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     categories, series, w: 0, h: 0,
     ...(seriesAll > series.length ? { seriesAll } : {}),
     ...(!pie && Number.isFinite(yMin) ? { yMin } : {}), ...(!pie && Number.isFinite(yMax) ? { yMax } : {}),
+    ...(!pie && rev(yAx) ? { yRev: true } : {}), ...(kind === 'scatter' && rev(xAx) ? { xRev: true } : {}), ...(!pie && kind !== 'scatter' && rev(xAx) ? { catRev: true } : {}),
     ...(Number.isFinite(xMin) ? { xMin } : {}), ...(Number.isFinite(xMax) ? { xMax } : {}),
     ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),
     ...(y2Ax && axTitle(y2Ax) ? { y2Title: axTitle(y2Ax) } : {})

@@ -233,6 +233,9 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
         categories.reverse();
         for s in series.iter_mut() { s.values.reverse(); if let Some(p) = s.point_colors.as_mut() { p.reverse(); } }
     }
+    // 【追加 0.13811】値の軸の反転、散布図の横軸の反転、項目の軸の反転 (棒の並び・軸の文字の側・凡例の順に使う)
+    let rev = |a: Option<usize>| is(val(d, kid(d, a, "scaling"), "orientation"), "maxMin");
+    let (y_rev, x_rev, cat_rev) = (!pie && rev(y_ax), kind == "scatter" && rev(x_ax), !pie && kind != "scatter" && rev(x_ax));
     let ysc = kid(d, y_ax, "scaling");
     let yv = |n: &str| -> f64 { if ysc.is_some() && kid(d, ysc, n).is_some() { val(d, ysc, n).map_or(0.0, js_number) } else { f64::NAN } };
     let (y_min, y_max) = (yv("min"), yv("max"));
@@ -281,6 +284,9 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     if series_all > series.len() { s.push_str(",\"seriesAll\":"); s.push_str(&series_all.to_string()); }
     if !pie && y_min.is_finite() { s.push_str(",\"yMin\":"); json_num(s, y_min); }
     if !pie && y_max.is_finite() { s.push_str(",\"yMax\":"); json_num(s, y_max); }
+    if y_rev { s.push_str(",\"yRev\":true"); }
+    if x_rev { s.push_str(",\"xRev\":true"); }
+    if cat_rev { s.push_str(",\"catRev\":true"); }
     if x_min.is_finite() { s.push_str(",\"xMin\":"); json_num(s, x_min); }
     if x_max.is_finite() { s.push_str(",\"xMax\":"); json_num(s, x_max); }
     if !pie && (eq(&blanks, "gap") || eq(&blanks, "zero") || eq(&blanks, "span")) { s.push_str(",\"blanks\":"); json_str(s, &blanks); }

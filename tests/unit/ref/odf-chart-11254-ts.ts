@@ -255,8 +255,11 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   if (notes.length) { bottom -= 14; text(left, h - 6, notes.join('。'), 10, 'start', 'fill="#666"'); }
   const pie = c.kind === 'circle' || c.kind === 'ring';
   // 凡例
+  // 【追加 0.13811】軸の反転と凡例の順 (chart_svg.rs と同じ)
+  const yRev = !!c.yRev, xRev = !!c.xRev, catRev = !!c.catRev;
   const items = pie ? c.categories.map((name, i) => ({ name, color: (c.series[0]?.pointColors || [])[i] || PALETTE[i % PALETTE.length] }))
     : c.series.map((s, i) => ({ name: s.name, color: colorOf(i, s) }));
+  if (!pie && c.kind !== 'scatter' && c.kind !== 'bubble' && ((c.horizontal && !c.stacked && !c.catRev && c.series.every(s => (s.kind || c.kind) === 'bar')) || (!c.horizontal && c.stacked && (c.legend === 'start' || c.legend === 'end')))) items.reverse();
   if (c.legend && items.length) {
     const lw = Math.min(w * 0.35, 24 + Math.max(...items.map(it => it.name.length)) * 11);
     if (c.legend === 'bottom' || c.legend === 'top') {
@@ -366,23 +369,26 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const val2Labels = y2 ? y2.ticks.map(v => fmtNum(v, false)) : [];
   const val2W = y2 && !c.horizontal ? Math.max(...val2Labels.map(s => s.length)) * 7 + 8 + (c.y2Title ? 18 : 0) : 0;
   if (y2 && c.horizontal) top += 16;
-  const px0 = left + (c.horizontal ? catW : valW), px1 = right - 4 - val2W, py0 = top + 4, py1 = bottom - (c.horizontal ? 18 : 18);
+  const topX = c.horizontal ? catRev : yRev, rightV = c.horizontal ? yRev : (catRev || xRev) && !y2, vW = c.horizontal ? catW : valW;
+  const px0 = left + (rightV ? 4 : vW), px1 = right - 4 - val2W - (rightV ? vW : 0), py0 = top + (topX ? 22 : 4), py1 = bottom - (topX && !(c.horizontal && y2) ? 0 : 18);
+  const under = topX ? py0 - 6 : py1 + 13;
+  const sideX = rightV ? px1 + 4 : px0 - 4, sideAnchor = rightV ? 'start' : 'end';
   if (c.horizontal && c.yTitle) text((px0 + px1) / 2, bottom + 14, c.yTitle, 11);
   const W = Math.max(10, px1 - px0), H = Math.max(10, py1 - py0);
   // 値 → 位置
-  const vy = (v: number) => c.horizontal ? px0 + (v - ys.lo) / (ys.hi - ys.lo) * W : py1 - (v - ys.lo) / (ys.hi - ys.lo) * H;
+  const vy = (v: number) => { const d = (v - ys.lo) / (ys.hi - ys.lo); return c.horizontal ? (yRev ? px0 + W - d * W : px0 + d * W) : yRev ? py1 - H + d * H : py1 - d * H; };
   // 補助線と目盛り
   ys.ticks.forEach((v, i) => {
     const p = vy(v);
-    if (c.horizontal) { parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(p, py1 + 13, valLabels[i], 10); }
-    else { parts.push('<line x1="' + f(px0) + '" y1="' + f(p) + '" x2="' + f(px1) + '" y2="' + f(p) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(px0 - 4, p + 3.5, valLabels[i], 10, 'end'); }
+    if (c.horizontal) { parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(p, under, valLabels[i], 10); }
+    else { parts.push('<line x1="' + f(px0) + '" y1="' + f(p) + '" x2="' + f(px1) + '" y2="' + f(p) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(sideX, p + 3.5, valLabels[i], 10, sideAnchor); }
   });
   parts.push('<rect x="' + f(px0) + '" y="' + f(py0) + '" width="' + f(W) + '" height="' + f(H) + '" fill="none" stroke="#b3b3b3" stroke-width="0.6"/>');
   // 【追加 0.3486】第 2 軸の目盛り (縦の棒・折れ線は右、横の棒は上)
   const vy2 = (v: number) => !y2 ? vy(v) : c.horizontal ? px0 + (v - y2.lo) / (y2.hi - y2.lo) * W : py1 - (v - y2.lo) / (y2.hi - y2.lo) * H;
   const vyOf = (s: ChartSeries) => (s.axis2 && y2 ? vy2 : vy);
   if (y2) {
-    y2.ticks.forEach((v, i) => { const p = vy2(v); if (c.horizontal) text(p, py0 - 4, val2Labels[i], 10); else text(px1 + 4, p + 3.5, val2Labels[i], 10, 'start'); });
+    y2.ticks.forEach((v, i) => { const p = vy2(v); if (c.horizontal) text(p, topX ? py1 + 13 : py0 - 4, val2Labels[i], 10); else text(px1 + 4, p + 3.5, val2Labels[i], 10, 'start'); });
     if (c.y2Title && !c.horizontal) { const x = px1 + val2W - 6; text(x, (py0 + py1) / 2, c.y2Title, 11, 'middle', 'transform="rotate(90 ' + f(x) + ' ' + f((py0 + py1) / 2) + ')"'); }
   }
   // 【追加 0.13601】点と折れ線は描画域で切る (chart_svg.rs の in_box・clip_run と同じ)
@@ -406,8 +412,8 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     return out;
   };
   if (scatter) {
-    const sx = (x: number) => px0 + (x - xs.lo) / (xs.hi - xs.lo) * W;
-    xs.ticks.forEach(x => { const p = sx(x); parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#e0e0e0" stroke-width="0.6"/>'); text(p, py1 + 13, fmtNum(x, false), 10); });
+    const sx = (x: number) => { const d = (x - xs.lo) / (xs.hi - xs.lo) * W; return xRev ? px0 + W - d : px0 + d; };
+    xs.ticks.forEach(x => { const p = sx(x); parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#e0e0e0" stroke-width="0.6"/>'); text(p, under, fmtNum(x, false), 10); });
     c.series.forEach((s, si) => {
       const col = colorOf(si, s);
       const pts: number[][] = [];
@@ -428,8 +434,8 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   // 横の棒は、最初の項目を下に置く (LibreOffice・Excel と同じ)
   const cpos = (i: number) => c.horizontal ? py1 - slot * (i + 0.5) : px0 + slot * (i + 0.5);
   c.categories.slice(0, n).forEach((name, i) => {
-    if (c.horizontal) text(px0 - 4, cpos(i) + 3.5, name, 10, 'end');
-    else if (n <= 40 || i % Math.ceil(n / 40) === 0) text(cpos(i), py1 + 13, name, 10);
+    if (c.horizontal) text(sideX, cpos(i) + 3.5, name, 10, sideAnchor);
+    else if (n <= 40 || i % Math.ceil(n / 40) === 0) text(cpos(i), under, name, 10);
   });
   const inside = (p: number) => c.horizontal ? Math.max(px0, Math.min(px0 + W, p)) : Math.max(py1 - H, Math.min(py1, p));   // 【追加 0.13331】棒と面は枠の中に切り詰める
   const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
@@ -459,11 +465,12 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
         let a0 = 0;
         if (stk(s) && !s.axis2) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
         const p0 = inside(vv(a0)), p1 = inside(vv(a0 + v));
-        const off = c.stacked && !s.axis2 ? -bw / 2 : c.horizontal ? slot * 0.35 - (bi + 1) * bw : -slot * 0.35 + bi * bw;
+        const at = catRev ? nb - 1 - bi : bi;
+        const off = c.stacked && !s.axis2 ? -bw / 2 : c.horizontal ? slot * 0.35 - (at + 1) * bw : -slot * 0.35 + at * bw;
         if (s.labels) {
           const t = labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name);
-          if (c.horizontal) label(Math.max(p0, p1) + 3, cpos(i) + off + bw / 2 + 3.5, t, 'start');
-          else label(cpos(i) + off + bw / 2, Math.min(p0, p1) - 3, t);
+          if (c.horizontal) { if (yRev) label(Math.min(p0, p1) - 3, cpos(i) + off + bw / 2 + 3.5, t, 'end'); else label(Math.max(p0, p1) + 3, cpos(i) + off + bw / 2 + 3.5, t, 'start'); }
+          else label(cpos(i) + off + bw / 2, yRev ? Math.max(p0, p1) + 11 : Math.min(p0, p1) - 3, t);
         }
         // 【修正 0.964】横の棒は、項目の中でも系列 1 を下に置く (項目と同じ向き。Excel・LibreOffice と同じ。0.963 のレビュー F-6)
         if (c.horizontal) parts.push('<rect x="' + f(Math.min(p0, p1)) + '" y="' + f(cpos(i) + off) + '" width="' + f(Math.abs(p1 - p0)) + '" height="' + f(bw) + '" fill="' + col + '"/>');

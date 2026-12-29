@@ -116,6 +116,8 @@ impl Svg {
     }
 }
 
+fn scatter_kind(k: &str) -> bool { k == "scatter" || k == "bubble" }
+
 fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -> String {   // ラベルの指定 lb に従って値・割合・分類・系列を並べた文字にする
     let mut out: Vec<String> = Vec::new();
     if lb & 8 != 0 && !ser.is_empty() { out.push(ser.to_string()); }
@@ -160,6 +162,9 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         sers.push(Ser { vals, xs, marks, line, stack, axis2, labels, name, color, kind });
     }
     let tail = at;
+    // 【追加 0.13811】軸の反転の印 (数の並びの末尾の 5 番目): 1 値の軸・2 散布図の横軸・4 項目の軸
+    let flags = g.get(tail + 4).copied().filter(|v| v.is_finite()).unwrap_or(0.0) as u8;
+    let (y_rev, x_rev, cat_rev) = (flags & 1 != 0, flags & 2 != 0, flags & 4 != 0);
     let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
 
     let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
@@ -179,12 +184,14 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     if step > 1.0 && !pie { notes.push(format!("点が多いため、{} 個に 1 個だけを描いています", js_num_str(step))); }
     if !notes.is_empty() { bottom -= 14.0; s.text(left, h - 6.0, &notes.join("。"), 10, "start", "fill=\"#666\""); }
     // 凡例
-    let items: Vec<(String, String)> = if pie {
+    let mut items: Vec<(String, String)> = if pie {
         cats.iter().enumerate().map(|(i, name)| {
             let pc = if i < pcs.len() && !pcs[i].is_empty() && !sers.is_empty() { pcs[i].clone() } else { PALETTE[i % 12].to_string() };
             (name.clone(), pc)
         }).collect()
     } else { sers.iter().enumerate().map(|(i, x)| (x.name.clone(), color_of(i, x))).collect() };
+    // 【追加 0.13811】凡例の順を Excel に合わせる: 横棒 (並べる。項目を反転していない) と、縦に並ぶ積み上げは下の系列から上へ
+    if !pie && !scatter_kind(&ckind) && ((horizontal && !stacked && !cat_rev && sers.iter().all(|x| x.kind == "bar")) || (!horizontal && stacked && (legend == 3 || legend == 4))) { items.reverse(); }
     if legend != 0 && !items.is_empty() {
         let lw = jmin(w * 0.35, 24.0 + max_of(items.iter().map(|it| u16len(&it.0))) * 11.0);
         if legend == 1 || legend == 2 {
@@ -348,23 +355,30 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let val2_labels: Vec<String> = match &y2 { Some(y) => y.ticks.iter().map(|&v| fmt_num(v, false)).collect(), None => vec![] };
     let val2_w = if y2.is_some() && !horizontal { max_of(val2_labels.iter().map(|x| u16len(x))) * 7.0 + 8.0 + if !y2_title.is_empty() { 18.0 } else { 0.0 } } else { 0.0 };
     if y2.is_some() && horizontal { top += 16.0; }
-    let px0 = left + if horizontal { cat_w } else { val_w };
-    let px1 = right - 4.0 - val2_w;
-    let py0 = top + 4.0;
-    let py1 = bottom - 18.0;
+    // 【追加 0.13811】軸を反転した図は、Excel と同じく相手の軸の文字の側が替わる: 横に並ぶ文字 (縦棒は項目名、横棒は値の目盛り) を上に、
+    // 縦に並ぶ文字 (縦棒は値の目盛り、横棒は項目名) を右に書く。縦の図で第 2 軸があるときは右に移さない
+    let top_x = if horizontal { cat_rev } else { y_rev };
+    let right_v = if horizontal { y_rev } else { (cat_rev || x_rev) && y2.is_none() };
+    let v_w = if horizontal { cat_w } else { val_w };
+    let px0 = left + if right_v { 4.0 } else { v_w };
+    let px1 = right - 4.0 - val2_w - if right_v { v_w } else { 0.0 };
+    let py0 = top + if top_x { 22.0 } else { 4.0 };
+    let py1 = bottom - if top_x && !(horizontal && y2.is_some()) { 0.0 } else { 18.0 };
+    let under = if top_x { py0 - 6.0 } else { py1 + 13.0 };
+    let (side_x, side_anchor) = if right_v { (px1 + 4.0, "start") } else { (px0 - 4.0, "end") };
     if horizontal && !y_title.is_empty() { s.text((px0 + px1) / 2.0, bottom + 14.0, &y_title, 11, "middle", ""); }
     let ww = jmax(10.0, px1 - px0);
     let hh = jmax(10.0, py1 - py0);
     let (ylo, yhi) = (ys.lo, ys.hi);
-    let vy = |v: f64| -> f64 { if horizontal { px0 + (v - ylo) / (yhi - ylo) * ww } else { py1 - (v - ylo) / (yhi - ylo) * hh } };
+    let vy = |v: f64| -> f64 { let d = (v - ylo) / (yhi - ylo); if horizontal { if y_rev { px0 + ww - d * ww } else { px0 + d * ww } } else if y_rev { py1 - hh + d * hh } else { py1 - d * hh } };
     for (i, &v) in ys.ticks.iter().enumerate() {
         let p = vy(v);
         if horizontal {
             s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(p), f(py0), f(p), f(py1)));
-            s.text(p, py1 + 13.0, &val_labels[i], 10, "middle", "");
+            s.text(p, under, &val_labels[i], 10, "middle", "");
         } else {
             s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(px0), f(p), f(px1), f(p)));
-            s.text(px0 - 4.0, p + 3.5, &val_labels[i], 10, "end", "");
+            s.text(side_x, p + 3.5, &val_labels[i], 10, side_anchor, "");
         }
     }
     s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(px0), f(py0), f(ww), f(hh)));
@@ -379,7 +393,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     if let Some(y) = &y2 {
         for (i, &v) in y.ticks.iter().enumerate() {
             let p = vy2(v);
-            if horizontal { s.text(p, py0 - 4.0, &val2_labels[i], 10, "middle", ""); } else { s.text(px1 + 4.0, p + 3.5, &val2_labels[i], 10, "start", ""); }
+            if horizontal { s.text(p, if top_x { py1 + 13.0 } else { py0 - 4.0 }, &val2_labels[i], 10, "middle", ""); } else { s.text(px1 + 4.0, p + 3.5, &val2_labels[i], 10, "start", ""); }
         }
         if !y2_title.is_empty() && !horizontal {
             let x = px1 + val2_w - 6.0;
@@ -387,11 +401,11 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         }
     }
     if scatter {
-        let sx = |x: f64| -> f64 { px0 + (x - xs.lo) / (xs.hi - xs.lo) * ww };
+        let sx = |x: f64| -> f64 { let d = (x - xs.lo) / (xs.hi - xs.lo) * ww; if x_rev { px0 + ww - d } else { px0 + d } };
         for &x in &xs.ticks {
             let p = sx(x);
             s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#e0e0e0\" stroke-width=\"0.6\"/>", f(p), f(py0), f(p), f(py1)));
-            s.text(p, py1 + 13.0, &fmt_num(x, false), 10, "middle", "");
+            s.text(p, under, &fmt_num(x, false), 10, "middle", "");
         }
         for (si, x) in sers.iter().enumerate() {
             let col = color_of(si, x);
@@ -413,8 +427,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let slot = (if horizontal { hh } else { ww }) / jmax(1.0, n as f64);
     let cpos = |i: usize| -> f64 { if horizontal { py1 - slot * (i as f64 + 0.5) } else { px0 + slot * (i as f64 + 0.5) } };
     for (i, name) in cats.iter().take(n).enumerate() {
-        if horizontal { s.text(px0 - 4.0, cpos(i) + 3.5, name, 10, "end", ""); }
-        else if n <= 40 || (i as f64) % (n as f64 / 40.0).ceil() == 0.0 { s.text(cpos(i), py1 + 13.0, name, 10, "middle", ""); }
+        if horizontal { s.text(side_x, cpos(i) + 3.5, name, 10, side_anchor, ""); }
+        else if n <= 40 || (i as f64) % (n as f64 / 40.0).ceil() == 0.0 { s.text(cpos(i), under, name, 10, "middle", ""); }
     }
     let bar_idx: Vec<usize> = (0..sers.len()).filter(|&i| sers[i].kind == "bar").collect();
     let base = vy(jmax(ys.lo, jmin(ys.hi, 0.0)));
@@ -445,11 +459,13 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                         if v >= 0.0 { a0 = pos_acc[i]; pos_acc[i] = a0 + v; } else { a0 = neg_acc[i]; neg_acc[i] = a0 + v; }
                     }
                     let (p0, p1) = (inside(vy_of(x, a0)), inside(vy_of(x, a0 + v)));
-                    let off = if stacked && !x.axis2 { -bw / 2.0 } else if horizontal { slot * 0.35 - (bi + 1.0) * bw } else { -slot * 0.35 + bi * bw };
+                    // 項目の軸を反転した図は、項目の中の系列の並びも逆 (Excel と同じ)
+                    let at = if cat_rev { nb - 1.0 - bi } else { bi };
+                    let off = if stacked && !x.axis2 { -bw / 2.0 } else if horizontal { slot * 0.35 - (at + 1.0) * bw } else { -slot * 0.35 + at * bw };
                     if x.labels >= 0 {
                         let t = label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name);
-                        if horizontal { label(jmax(p0, p1) + 3.0, cpos(i) + off + bw / 2.0 + 3.5, &t, "start"); }
-                        else { label(cpos(i) + off + bw / 2.0, jmin(p0, p1) - 3.0, &t, "middle"); }
+                        if horizontal { if y_rev { label(jmin(p0, p1) - 3.0, cpos(i) + off + bw / 2.0 + 3.5, &t, "end"); } else { label(jmax(p0, p1) + 3.0, cpos(i) + off + bw / 2.0 + 3.5, &t, "start"); } }
+                        else { label(cpos(i) + off + bw / 2.0, if y_rev { jmax(p0, p1) + 11.0 } else { jmin(p0, p1) - 3.0 }, &t, "middle"); }
                     }
                     if horizontal {
                         s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>", f(jmin(p0, p1)), f(cpos(i) + off), f((p1 - p0).abs()), f(bw), col));

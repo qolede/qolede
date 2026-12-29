@@ -55,6 +55,9 @@ function chart(): OdfChart {
   if (r() < 0.25) c.yMax = pick([100, 500, 5, 0, NaN]);
   if (r() < 0.3) c.blanks = pick(['gap', 'zero', 'span']);
   if (r() < 0.2) c.y2Title = pick(NAMES);
+  if (r() < 0.2) c.yRev = true;
+  if (r() < 0.2) c.xRev = true;
+  if (r() < 0.2) c.catRev = true;
   if ((kind === 'circle' || kind === 'ring') && c.series[0]) c.series[0].pointColors = Array.from({ length: ri(n + 1) }, () => r() < 0.5 ? '#abcdef' : null);
   return c;
 }
