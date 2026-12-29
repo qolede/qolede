@@ -1824,14 +1824,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static jwwVisibility(ent: CadEntity, jw: { dispOnly?: { layers: string[]; screenGray: string; printGray: string; gray: boolean; noPrint: boolean } }, screen: boolean): boolean | string {
     const pr = ent.properties();
     if (!screen && pr.penAttr === 9 && (ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle || ent instanceof CadEllipse || ent instanceof CadPolyline)) return false;
+    // 【追加 0.13271】線色 9 (補助線色) の文字は Jw_cad が印刷しない (印刷の下見で確かめた)。表示のみレイヤにある線色 9 の文字と線は黒で出る
+    const pen9 = pr.penNumber === 9;
     const d = jw.dispOnly;
-    if (!d) return true;
-    let set = CadRenderer._dispOnlySets.get(d);
-    if (!set) { set = new Set(d.layers); CadRenderer._dispOnlySets.set(d, set); }
-    if (!set.has(pr.layerName)) return true;
+    let set = d && CadRenderer._dispOnlySets.get(d);
+    if (d && !set) { set = new Set(d.layers); CadRenderer._dispOnlySets.set(d, set); }
+    if (!d || !set!.has(pr.layerName)) return screen || !pen9 || !(ent instanceof CadText);
     if (screen) return d.screenGray;
     if (d.noPrint) return false;
-    return d.gray ? d.printGray : true;
+    if (d.gray) return d.printGray;
+    return pen9 && (ent instanceof CadText || ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle || ent instanceof CadEllipse || ent instanceof CadPolyline) ? '#000000' : true;
   }
   static _dispOnlySets = new WeakMap<object, Set<string>>();
   /* 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
