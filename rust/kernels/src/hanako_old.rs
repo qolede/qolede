@@ -2,7 +2,7 @@
 // 入れ物は古い一太郎と同じ (「DOC\0」。taro_old の sections で読む)。数はリトルエンディアン、座標は i16 (1/40 mm)。
 use std::fmt::Write;
 use crate::hana_fill::{self, Ground};
-use crate::jtd_fig::{dash_of, json_str, lim_of, lims, Lim, Out};
+use crate::jtd_fig::{hana_kind, json_str, lim_of, lims, Lim, Out};
 use crate::jsutil::{js_to_fixed, sjis_decode_opt};
 use crate::{bytes, set_result, taro_old};
 
@@ -15,11 +15,11 @@ fn u32_at(b: &[u8], o: usize) -> Option<i64> { b.get(o..o + 4).map(|s| u32::from
 /// 位置 o の色 (赤・緑・青・00 の順)。読めなければ黒
 fn color(b: &[u8], o: usize) -> String { b.get(o..o + 3).map_or_else(|| "#000000".to_string(), |s| format!("#{:02x}{:02x}{:02x}", s[0], s[1], s[2])) }
 
-/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 が立っていても線は引く。線種 5 以上は間隔が分かっていないので実線。
+/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 が立っていても線は引く。線種の並びは .jhd と同じ (jtd_fig.rs の hana_kind)。
 /// other は、記録の太さが 0 のときの太さ (塗りの形の +16)
 fn pen(r: &[u8], other: i64) -> String {
     let w = u16_at(r, 8).filter(|w| (1..=400).contains(w)).unwrap_or(other).clamp(HAIR, 400);
-    let dash = dash_of(u16_at(r, 6).unwrap_or(0) & 0xFF, 0);
+    let dash = hana_kind(u16_at(r, 6).unwrap_or(0) & 0xFF, 0);
     format!(" stroke=\"{}\" stroke-width=\"{w}\" stroke-linejoin=\"round\" stroke-linecap=\"{}\"{dash}", color(r, 10), if dash.is_empty() { "round" } else { "butt" })
 }
 /// 点の数の語 (o) と、その後ろの点と曲線の向きから path の d を作る

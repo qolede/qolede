@@ -132,19 +132,28 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
         if !v.len().is_multiple_of(2) { v.push((false, 0)); }   // 並びの終わりと始めがどちらも線なら、つながって見えるようにする
         v.iter().map(|x| x.1).collect()
     } else {
-        // 線種 1〜4 は、一太郎の図形と同じ升目の並び (1 升は 1.016 mm と線の太さの大きい方)
-        return Some(dash_of(f >> 8 & 15, lw));
+        return Some(hana_kind(f >> 8 & 15, lw));
     };
     let k = 1.0f64.max(lw as f64 / 16.0);
     Some(format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 0)).collect::<Vec<_>>().join(" ")))
 }
 
+/// 花子の線種の番号の stroke-dasharray の属性。1〜4 は一太郎の図形と同じ升目の並び (1 升は 1.016 mm と線の太さの大きい方)。
+/// 5 (短めの一点鎖線)・6 (短めの二点鎖線)・8 (空きの広い破線) は形だけが分かっていて、升の数は近く見える値を置いている。0・7・9 ほかは実線
+pub(crate) fn hana_kind(kind: i64, lw: i64) -> String {
+    let seq: &[i64] = match kind { 5 => &[7, 1, 1, 1], 6 => &[5, 1, 1, 1, 1, 1], 8 => &[2, 4], _ => return dash_of(kind, lw) };
+    dash_attr(seq, lw)
+}
+/// 升の数の並びを stroke-dasharray の属性にする
+fn dash_attr(seq: &[i64], lw: i64) -> String {
+    let k = 40.6f64.max(lw as f64);
+    format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))
+}
 /// 【追加 0.12581】一太郎の図形の線種 (0 実線、1 破線 (線 1 升・間 1 升)、2 破線 (2・2)、3 一点鎖線 (17・1・1・1)、4 二点鎖線 (15・1・1・1・1・1)。花子の印と同じ番号) の stroke-dasharray の属性。
 /// PDF の線は 1.016 mm の升を並べた形 (線種 1 が約 850 辺、2 が 57、3 が 78、4 が 8)。1 升は 40.6 と線の太さ lw の大きい方 (太さ 0.8 mm までは長さが変わらず、2 mm では 1 升 2 mm)
 pub(crate) fn dash_of(kind: i64, lw: i64) -> String {
     let seq: &[i64] = match kind { 1 => &[1, 1], 2 => &[2, 2], 3 => &[17, 1, 1, 1], 4 => &[15, 1, 1, 1, 1, 1], _ => return String::new() };
-    let k = 40.6f64.max(lw as f64);
-    format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))
+    dash_attr(seq, lw)
 }
 
 /// 【追加 0.12671】線なしの印 (+6 の 0x80) が立つ線で、記録の終わりの 6 バイトが [0010][線の並び 16 升][0000] のもの (並びの 1 が線)。一太郎の PDF では破線で出る。
