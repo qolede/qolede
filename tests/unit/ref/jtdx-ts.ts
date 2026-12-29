@@ -875,7 +875,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
       }
     } else if (tag === 0x100b) {
       s.byCount = p.length > 0 && (p[0] & 0x81) === 0x81;   // 【追加 0.12111】
-      const g = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]);
+      const g = group(p, 0, [1, 2, 1, 2, 1, 2, 1, 2]);
       if (g && g.f[7] > 0) s.halfChars = g.f[7];
       if (g) s.justify = g.next + 1 < p.length && (p[g.next] & 0x7f) === 0x40 && p[g.next + 1] === 0 ? 0 : g.f[6] === 1 ? 1 : 2;   // 【追加 0.12141】
     } else if (tag === 0x100d) {
