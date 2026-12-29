@@ -1069,7 +1069,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
             if let Some((f, _)) = group(p, 0, [0, 0, 1, 0, 0, 0, 0, 2]) && let Some(v) = f[2] { yk_off = v & 2 == 0; }
         } else if tag == 0x100b || tag == 0x400a {
             by_count = p.first().is_some_and(|m| m & 1 != 0) && p.get(1) == Some(&1);   // 【変更 0.12211】印は初めの値の 1 だけ (字数が既定の 40 字で省かれた文書にも付く)
-            if let Some((f, next)) = group(p, 0, [1, 2, 1, 2, 1, 2, 1, 2]) {   // 【変更 0.13551】印のビット 3・5 にも 2 バイトの値がある (0.13541 までは 0 とみなして記録を読み捨てた)
+            if let Some((f, next)) = group(p, 0, [1, 2, 1, 2, 1, 2, 1, 2]) {   // 【変更 0.13591】印のビット 3・5 にも 2 バイトの値がある (0.13541 までは 0 とみなして記録を読み捨てた)
                 if let Some(v) = f[7] && v > 0 { half_chars = v; }
                 step = f[6] == Some(1);
                 line_gap = if by_count { f[1] } else { None };   // 【追加 0.12251】初めの値が 1 なら、次の値は行間

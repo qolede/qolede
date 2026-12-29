@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.13551】行取りの文書の表は、行の大きさが標準の字より小さい行の送りが詰まる。入力はこの中で組み立てる
+// 【追加 0.13591】行取りの文書の表は、行の大きさが標準の字より小さい行の送りが詰まる。入力はこの中で組み立てる
 import { expect, test } from 'vitest';
 import { renderJtd } from '../../src/office-core/jtd-layout';
 

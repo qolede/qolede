@@ -911,7 +911,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let tight = 0;
     for (const r of t.rows) { const f = r.tight ? feedMm(r.feed) : null; if (f && f < pitchMm) { tight = f; break; } }
     const turns = new Map<HTMLElement, number>();   // 【追加 0.12201】次の用紙から始まる行
-    // 【追加 0.13551】行取りの文書の表の「行の大きさ」(pt): 見える字の最大、無ければ欄の段落の行末の印の字の最大、それも無ければ上の行
+    // 【追加 0.13591】行取りの文書の表の「行の大きさ」(pt): 見える字の最大、無ければ欄の段落の行末の印の字の最大、それも無ければ上の行
     const shrink = !!ps?.lineGrid && !vert && !boxPt && !boxTable && !fm?.oldFigs;
     let rowSize = 0;
     const sizeOf = (r: JtdxRow) => {
@@ -935,7 +935,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       let minMm = rh !== null ? rh : boxTable ? boxTable.pitch + (rowPt - boxPt) * 25.4 / 72 : pitchMm + extraMm(rowPt);
       if (r.tight && minMm < (boxTable ? boxTable.pitch : pitchMm)) tr.classList.add('jtd-tight');
       else if (rh === null && tight && !r.cells.some(c => c.paragraphs.some(pp => pp.runs.some(ru => ru.text)))) { minMm = tight; tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
-      // 【追加 0.13551】行の大きさが標準の字より小さい行は、行の送り = 文書の行の送り − (標準の字 − 行の大きさ)。行の中のどの段落も同じ送り
+      // 【追加 0.13591】行の大きさが標準の字より小さい行は、行の送り = 文書の行の送り − (標準の字 − 行の大きさ)。行の中のどの段落も同じ送り
       const size = shrink ? sizeOf(r) : 0, small = size > 0 && size < ps!.fontPt - 0.01 && rh === null && !r.cells.some(c => c.paragraphs.some(pp => pp.feed));
       const smallMm = small ? pitchMm - (ps!.fontPt - size) * 25.4 / 72 : 0;
       if (smallMm > 0) { minMm = smallMm; tr.classList.add('jtd-tight'); }
