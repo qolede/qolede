@@ -16,7 +16,7 @@ struct Face { em: f64, unit: u32, style: u32, name: String }
 struct Format { flags: u32, align: u32, line: u32, lead: f64, track: f64 }
 enum Node { Op(u32, Box<Node>, Box<Node>), Rect([f64; 4]), Path(Path, bool), Empty, All }   // 領域の木
 #[derive(Clone)]
-enum Obj { Brush(Rc<Brush>), Pen(Rc<Pen>), Path(Rc<(Path, bool)>), Region(Rc<Node>), Image(Rc<Img>), Font(Rc<Face>), Format(Rc<Format>) }
+enum Obj { Brush(Rc<Brush>), Pen(Rc<Pen>), Path(Rc<(Path, bool)>), Region(Rc<Node>), Image(Rc<Img>), Font(Rc<Face>), Format(Rc<Format>) }   // EMF+ のオブジェクトの表に入る物
 
 #[derive(Clone)]
 struct State { world: Mat, unit: u32, scale: f64, base: Mat, clip: Option<usize> }

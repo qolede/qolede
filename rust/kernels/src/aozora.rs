@@ -162,7 +162,7 @@ fn gaiji(n: &str) -> Option<String> { find_mkt(n).or_else(|| find_uni(n)).or_els
 enum Tok { C(char, String), O(String), E(&'static str), X(String) }
 
 fn js(s: &str) -> String { let mut o = String::new(); json_str(&mut o, &s.encode_utf16().collect::<Vec<u16>>()); o }   // JSON の文字列に
-fn esc(c: char, o: &mut String) { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), _ => o.push(c) } }
+fn esc(c: char, o: &mut String) { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), _ => o.push(c) } }   // HTML の特別な字 (& < > ") を置き換えて足す
 fn escs(s: &str) -> String { let mut o = String::with_capacity(s.len()); for c in s.chars() { esc(c, &mut o); } o }
 fn ch(c: char) -> Tok { let mut s = String::new(); esc(c, &mut s); Tok::C(c, s) }
 

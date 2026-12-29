@@ -89,7 +89,7 @@ fn far_pointer(f: &Field, name: &str) -> R<u64> {   // DOS の番地 (段:位置
 /// 【追加 0.12861】文字の記録の番地 (下位 2 バイトが位置、上位 2 バイトが段) を 1 つの数にする
 fn linear(v: u32) -> u32 { (v >> 16) * 16 + (v & 0xFFFF) }
 
-pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
+pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
     lines_at: usize, arcs_at: usize, texts_at: usize, pool_at: usize, pool_len: usize, points_at: usize, names_at: usize, ref_base: u32,
 }

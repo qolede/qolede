@@ -557,9 +557,9 @@ fn code_points(u: &[f64], from: usize, to: usize) -> Vec<(usize, usize, u32)> {
 fn text_op(o: &mut Vec<f64>, idx: f64, a: usize, b: usize, x: f64, y: f64) { o.extend_from_slice(&[O_TEXT, idx, a as f64, b as f64, x, y]); }   // 文字の描画命令を出力に足す
 fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else if va == 3.0 { 3.0 } else { 0.0 } }   // 文字の縦位置の指定を 0〜3 にそろえる (範囲外は 0)
 
-/// 【追加 0.10842】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は
-/// [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
-/// 【追加 0.11311】Jw_cad のランダム線 (_paintJwwRandom と randomWave と同じ)。g は 形 (0 線・1 円弧・2 円)、形 (32 ビット)、振幅、ピッチ、形ごとの値 6 つ
+/// 【追加 0.11311】Jw_cad のランダム線
+/// (_paintJwwRandom と randomWave と同じ)。
+/// g は 形 (0 線・1 円弧・2 円)、形 (32 ビット)、振幅、ピッチ、形ごとの値 6 つ
 fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let (shape, pattern) = (g[0] as i32, g[1]);
     let z = if g[3] < 0.0 { -(r.scale * r.comp) } else { 1.0 };   // 【追加 0.12991】負の振幅・ピッチは用紙の mm
@@ -630,7 +630,7 @@ fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     r.last_pt = None; r.last_lt = -1.0;
 }
 
-fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする
+fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする 【追加 0.10842】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
     let (sx, sy) = to_screen(r, g[0], g[1]);
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
     // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も

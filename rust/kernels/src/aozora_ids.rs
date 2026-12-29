@@ -57,7 +57,7 @@ static T0: LazyLock<Table> = LazyLock::new(|| {
     for (&c, v) in &own { for (i, x) in v.iter().enumerate() { let mut s = String::new(); key(&own, x, &mut s, ' ', 0); let e = k.entry(s).or_default(); if !e.iter().any(|x| x.0 == c) { e.push((c, i == 0)); } } }
     Table { own, key: k }
 });
-fn table() -> &'static Table {
+fn table() -> &'static Table {   // 同梱の字の組み立ての表 (ids.bin) を初回だけ展開して、字 → 部品の並びと、逆引きの表にする
     &T0
 }
 
@@ -138,7 +138,7 @@ impl P<'_> {
         for b in &v[1..] { a = drop1(self.t, &a, &norm(self.t, b), 0)?; }
         Some(a)
     }
-    fn term(&mut self) -> Option<Vec<Ids>> {
+    fn term(&mut self) -> Option<Vec<Ids>> {   // 項 1 つ (字・部首の呼び名・「○のつくり」・（…）) を読んで、当てはまる形の候補を返す
         if self.s.get(self.i) == Some(&'（') {
             self.i += 1;
             let x = if self.s.get(self.i) == Some(&'「') { self.phrase()? } else { self.expr()? };

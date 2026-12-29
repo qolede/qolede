@@ -49,7 +49,7 @@ const ELLIPSE: f64 = 6.0;
 const RASTER: f64 = 7.0;
 const TEXT: f64 = 8.0;
 const HATCH: f64 = 9.0;
-const FACE: f64 = 16.0;   // 【追加 DCZ-S】[16, 段]: 次の輪郭 (閉じた折れ線・円・楕円) の面を塗る
+const FACE: f64 = 16.0;   // 【追加 0.13051】[16, 段]: 次の輪郭 (閉じた折れ線・円・楕円) の面を塗る
 const COUNT: f64 = 10.0;
 const WARN: f64 = 11.0;
 const IGNORED: f64 = 12.0;
@@ -154,7 +154,7 @@ impl Em<'_> {
         if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
         let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);
         self.out.extend_from_slice(&[HEAD, h0 as f64, ly, pen, lt]);
-        if matches!(t, 0x83 | 0x88 | 0x8a | 0x8c) {   // 【追加 DCZ-S】面の段は塗りと同じ欄。2〜7 だけが面を持つ
+        if matches!(t, 0x83 | 0x88 | 0x8a | 0x8c) {   // 【追加 0.13051】面の段は塗りと同じ欄。2〜7 だけが面を持つ
             let level = self.fill_level(h0, ly);
             if (2.0..=7.0).contains(&level) { self.out.extend_from_slice(&[FACE, level]); }
         }

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 type Range = std::ops::Range<usize>;
-struct Page { form: Range, iw: bool, w: usize, h: usize, dpi: u32, gamma: f64, turn: u32, title: String }
+struct Page { form: Range, iw: bool, w: usize, h: usize, dpi: u32, gamma: f64, turn: u32, title: String }   // 1 ページ分の情報 (FORM の範囲、背景の絵だけのページか、大きさ・解像度・ガンマ・回転・題)
 struct Doc { d: &'static [u8], pages: Vec<Page>, files: HashMap<Vec<u8>, usize>, dicts: HashMap<usize, Rc<Dict>> }
 static mut DOC: Option<Doc> = None;
 

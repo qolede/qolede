@@ -270,7 +270,7 @@ struct Line { marks: Vec<(usize, Mark)>, cells: Vec<(usize, usize, Rich)>, below
 impl Line { fn any(&self) -> bool { !self.marks.is_empty() || !self.cells.is_empty() || !self.below.is_empty() } }   // 罫線か欄があるか
 
 /// 本文を段落と行に組み立てる物。run は見た目の同じ続き (Shift_JIS)、now・next は続きの見た目と次の 1 字の見た目、base は標準の大きさ、
-/// above は上の行の、下へ伸びる罫線の桁 (罫線の桁の数え違いを合わせるのに使う)、odd は標準と違う大きさの字が今の欄にあったか
+/// above は上の行の、下へ伸びる罫線の桁 (罫線の桁の数え違いを合わせるのに使う)、odd は標準と違う大きさの字が今の欄にあったか、saved は 1E の記録で行送りを差し替える前の値 (1F か段落の終わりで捨てるか戻す)
 #[derive(Default)]
 struct Build { saved: Option<[usize; 2]>, out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool,
     spots: Vec<usize>,   // 【追加 0.12001】spots: 図を置く本文の位置 (小さい順)

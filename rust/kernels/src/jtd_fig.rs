@@ -715,9 +715,9 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     set_result(o.into_bytes());
     1
 }}
-/// 【追加 0.10731】jtd_frame_figures の本体: [(枠の番号 (frames の何番目), svg, layout)]。stores は (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)、p はその合計 (jtd_read.rs も使う)
 /// 【追加 0.12581】FDMIndex で枠と図形を結ぶ (本文の図形だけ)。index: main_data の FDMIndex、order: 本文の目印の順の枠 (渡した並びの何番目, x, y, w, h。1/100 mm)、
-/// at: 図形の記録の位置 (FDMVector の頭から) → figs の番号。結果は order と同じ並びの figs の番号 (描けない記録は None)。決まりが当てはまらなければ全体が None (前の結び方に任せる)。種類 14 (一番外側の字) の図形は記録の位置が合わないので、当てた枠は絵なし。
+/// at: 図形の記録の位置 (FDMVector の頭から) → figs の番号。結果は order と同じ並びの figs の番号 (描けない記録は None)。
+/// 決まりが当てはまらなければ全体が None (前の結び方に任せる)。種類 14 (一番外側の字) の図形は記録の位置が合わないので、当てた枠は絵なし。
 /// FDMIndex (BE): +4 M = 頁の数 + 1 (u16)、+8 から 6 バイト × M (その頁の記録の始まり u32・図形の数 u16。0 番目は数が 0)、続けて 22 バイト × 図形の数
 ///   (+0 記録の位置 u32 (頁の始まりから)、+4 種類 (上の 1 バイトが記録の種類)、+6 x1・x2・y1・y2 (i32、1/40 mm。本文の領域の左上が −16384))。
 /// 本文の目印の順に並べた枠を頁ごとの数で切り、同じ頁で幅・高さ・横の位置が合う (差 6 まで) 図形を、目印の順に、縦の位置と枠の y の差が小さいものから当てる
@@ -753,7 +753,7 @@ fn index_match(index: &[u8], order: &[(usize, f64, f64, f64, f64)], at: &std::co
 }
 /// 【追加 0.12581】FDMIndex で結ぶための材料: main_data の FDMIndex と、本文の目印の順の枠 (渡した並びの何番目, x, y)
 pub(crate) struct ByIndex<'a> { pub(crate) index: &'a [u8], pub(crate) order: Vec<(usize, f64, f64)> }
-pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim, by: Option<ByIndex>) -> Vec<(usize, String, Option<f64>)> {
+pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim, by: Option<ByIndex>) -> Vec<(usize, String, Option<f64>)> {   // 【追加 0.10731】jtd_frame_figures の本体: [(枠の番号 (frames の何番目), svg, layout)]。stores は (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)、p はその合計 (jtd_read.rs も使う)
     let mut out: Vec<(usize, String, Option<f64>)> = Vec::new();
     let mut k4: Vec<&Fr> = frames.iter().filter(|f| f.kind == 4.0).collect();
     if !k4.is_empty() && p <= d.len() {

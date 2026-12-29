@@ -6,16 +6,16 @@
 type R<T> = Result<T, &'static str>;
 const ERR: &str = "LERC 圧縮のデータが壊れています";
 
-struct Cur<'a> { b: &'a [u8], at: usize }
+struct Cur<'a> { b: &'a [u8], at: usize }   // LERC のデータを前から読む位置
 impl<'a> Cur<'a> {
-    fn take(&mut self, n: usize) -> R<&'a [u8]> {
+    fn take(&mut self, n: usize) -> R<&'a [u8]> {   // n バイト読み進める (足りなければ誤り)
         let s = self.b.get(self.at..self.at.checked_add(n).ok_or(ERR)?).ok_or(ERR)?;
         self.at += n;
         Ok(s)
     }
-    fn u8(&mut self) -> R<u8> { Ok(self.take(1)?[0]) }
-    fn uint(&mut self, n: usize) -> R<u32> { Ok(self.take(n)?.iter().rev().fold(0, |v, &b| v << 8 | b as u32)) }
-    fn i32(&mut self) -> R<i32> { Ok(self.uint(4)? as i32) }
+    fn u8(&mut self) -> R<u8> { Ok(self.take(1)?[0]) }   // 1 バイトを読む
+    fn uint(&mut self, n: usize) -> R<u32> { Ok(self.take(n)?.iter().rev().fold(0, |v, &b| v << 8 | b as u32)) }   // n バイトのリトルエンディアンの数を読む
+    fn i32(&mut self) -> R<i32> { Ok(self.uint(4)? as i32) }   // 32 ビットの符号つきの数を読む
     fn f64(&mut self) -> R<f64> { let mut a = [0u8; 8]; a.copy_from_slice(self.take(8)?); Ok(f64::from_le_bytes(a)) }
 }
 
@@ -36,7 +36,7 @@ fn get(b: &[u8], dt: usize) -> f64 {
         _ => f64::from_le_bytes(a),
     }
 }
-fn put(b: &mut [u8], dt: usize, v: f64) {
+fn put(b: &mut [u8], dt: usize, v: f64) {   // 値 v を型 dt のリトルエンディアンで b の頭に書く
     match dt {
         0 => b[0] = v as i8 as u8,
         1 => b[0] = v as u8,
@@ -105,7 +105,7 @@ fn bit32(s: &[u8], at: u64) -> u32 {
     (u32::from_le_bytes([q[0], q[1], q[2], q[3]]) >> (31 - (at % 32))) & 1
 }
 impl Huff {
-    fn read(c: &mut Cur, ver: i32) -> R<Huff> {
+    fn read(c: &mut Cur, ver: i32) -> R<Huff> {   // ハフマン符号の表を読み、短い符号は引き表、長い符号は木にする
         let (hv, size, i0, i1) = (c.i32()?, c.i32()?, c.i32()?, c.i32()?);
         if hv < 2 || i0 < 0 || i0 >= i1 || !(0..=1 << 15).contains(&size) || i1 - i0 > size || i0 >= size { return Err(ERR); }
         let n = (i1 - i0) as usize;
@@ -164,7 +164,7 @@ impl Huff {
     }
 }
 
-fn fletcher32(b: &[u8]) -> u32 {
+fn fletcher32(b: &[u8]) -> u32 {   // Lerc2 の中身を確かめる値 (Fletcher-32)
     let (mut s1, mut s2) = (0xffffu32, 0xffffu32);
     let even = b.len() & !1;
     for block in b[..even].chunks(718) {

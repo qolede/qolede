@@ -442,7 +442,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
             0x020c => if need(4) && i16(q)? != 0 && i16(q + 2)? != 0 { st.ext = Some([i16(q + 2)?, i16(q)?]); },
             0x020d => if need(4) { st.vorg = [i16(q + 2)?, i16(q)?]; },
             0x020e => if need(4) && i16(q)? != 0 && i16(q + 2)? != 0 { let ve = [i16(q + 2)?, i16(q)?]; st.vext = Some(ve); if vref.is_none() { vref = Some([ve[0].abs(), ve[1].abs()]); } },
-            0x0104 => if need(2) { st.rop = u16(q)?; },
+            0x0104 => if need(2) { st.rop = u16(q)?; },   // 【追加 0.12531】SetROP2
             // 【追加 0.12581】IntersectClipRect (下・右・上・左): 今の切り抜きと重なる所だけを残す。幅か高さが 0 なら何も出ない
             0x0416 => if need(8) && drawable {
                 let (y0, x0, y1, x1) = (yy(&st, &vref, i16(q + 4)?), xx(&st, &vref, i16(q + 6)?), yy(&st, &vref, i16(q)?), xx(&st, &vref, i16(q + 2)?));
@@ -459,7 +459,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
                 let (x0, y0, x1, y1) = (xx(&st, &vref, x), yy(&st, &vref, y), xx(&st, &vref, x + i16(q + 6)?), yy(&st, &vref, y + i16(q + 4)?));
                 let fill = match rop { 0x42 => " fill=\"#000000\"".to_string(), 0x00FF0062 => " fill=\"#ffffff\"".to_string(), _ => fill_attr(&st) };
                 if fill != " fill=\"none\"" { parts.add(format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/>", f2(x0.min(x1)), f2(y0.min(y1)), f2((x1 - x0).abs()), f2((y1 - y0).abs()), fill)); }
-            } else { add(&mut unsupported, fn_); },   // 【追加 0.12531】SetROP2
+            } else { add(&mut unsupported, fn_); },
             0x0103 | 0x0107 | 0x0201 | 0x0102 | 0x0234 | 0x0035 | 0x0626 => {}
             0x00f7 => put!(WObj::Other),
             0x0106 => if need(2) { st.fill = if u16(q)? == 2 { "nonzero" } else { "evenodd" }; },
