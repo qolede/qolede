@@ -326,7 +326,13 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                 if !xv.is_nan() { xmin = jmin(xmin, xv); xmax = jmax(xmax, xv); }
             }
         }
-        xs = nice_scale(xmin, xmax);
+        // 【追加 0.13721】横軸の最小・最大の指定 (数の並びの末尾の、第 2 軸の 2 つの後ろ)
+        let fix = |i: usize| g.get(tail + i).copied().filter(|v| v.is_finite());
+        let (lo, hi) = (fix(2), fix(3));
+        xs = nice_scale(lo.unwrap_or(xmin), hi.unwrap_or(xmax));
+        if let Some(l) = lo && l < hi.unwrap_or(xs.hi) { xs.lo = l; }
+        if let Some(h) = hi && h > xs.lo { xs.hi = h; }
+        let (l, h) = (xs.lo, xs.hi); xs.ticks.retain(|&t| t >= l - 1e-9 && t <= h + 1e-9);
     }
     let val_labels: Vec<String> = ys.ticks.iter().map(|&v| fmt_num(v, percent)).collect();
     let val_w = max_of(val_labels.iter().map(|x| u16len(x))) * 7.0 + 8.0;

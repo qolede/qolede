@@ -224,6 +224,9 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   }
   const ysc = ooxmlChild(yAx, 'scaling');
   const yMin = ysc && ooxmlChild(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && ooxmlChild(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
+  // 【追加 0.13721】散布図の横軸の最小・最大の指定 (dml_chart.rs と同じ)
+  const xsc = kind === 'scatter' ? ooxmlChild(xAx, 'scaling') : null;
+  const xMin = xsc && ooxmlChild(xsc, 'min') ? Number(val(xsc, 'min')) : NaN, xMax = xsc && ooxmlChild(xsc, 'max') ? Number(val(xsc, 'max')) : NaN;
   const leg = ooxmlChild(chart, 'legend');
   const lp = val(leg, 'legendPos') || 'r';
   return {
@@ -234,6 +237,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     categories, series, w: 0, h: 0,
     ...(seriesAll > series.length ? { seriesAll } : {}),
     ...(!pie && Number.isFinite(yMin) ? { yMin } : {}), ...(!pie && Number.isFinite(yMax) ? { yMax } : {}),
+    ...(Number.isFinite(xMin) ? { xMin } : {}), ...(Number.isFinite(xMax) ? { xMax } : {}),
     ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),
     ...(y2Ax && axTitle(y2Ax) ? { y2Title: axTitle(y2Ax) } : {})
   };

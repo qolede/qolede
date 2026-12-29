@@ -37,6 +37,7 @@ export interface OdfChart {
   categories: string[]; series: ChartSeries[];
   w: number; h: number;         // 元の大きさ (px)。無ければ 0
   seriesAll?: number;           // 【追加 0.900】系列を上限で切ったときの、元の系列の数 (切っていなければ無い)
+  xMin?: number; xMax?: number;
   yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
@@ -349,7 +350,12 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   if (scatter) {
     let xmin = Infinity, xmax = -Infinity;
     for (const s of c.series) (s.xs || s.values.map((_, i) => i + 1)).forEach(x => { if (x !== null) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); } });
-    xs = niceScale(xmin, xmax);
+    // 【追加 0.13721】横軸の最小・最大の指定 (chart_svg.rs と同じ)
+    const lo = c.xMin !== undefined && Number.isFinite(c.xMin) ? c.xMin : null, hi = c.xMax !== undefined && Number.isFinite(c.xMax) ? c.xMax : null;
+    xs = niceScale(lo ?? xmin, hi ?? xmax);
+    if (lo !== null && lo < (hi ?? xs.hi)) xs.lo = lo;
+    if (hi !== null && hi > xs.lo) xs.hi = hi;
+    xs.ticks = xs.ticks.filter(t => t >= xs.lo - 1e-9 && t <= xs.hi + 1e-9);
   }
   // 余白: 縦の目盛りの文字・軸の題名・項目名
   const valLabels = ys.ticks.map(v => fmtNum(v, c.percent));

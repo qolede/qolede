@@ -36,6 +36,7 @@ export interface OdfChart {   // グラフ 1 つ
   w: number; h: number;         // 元の大きさ (px)。無ければ 0
   seriesAll?: number;           // 【追加 0.900】系列を上限で切ったときの、元の系列の数 (切っていなければ無い)
   yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
+  xMin?: number; xMax?: number; // 【追加 0.13721】散布図の横軸の最小・最大の指定
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
   y2Min?: number; y2Max?: number; // 【追加 0.13321】第 2 軸の最小・最大の指定 (Lotus 1-2-3)
@@ -80,7 +81,9 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
     strs.push(s.name, s.color || '', s.kind || '');
   }
   for (const p of pcs) strs.push(p || '');
-  if (c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
+  const xFix = c.xMin !== undefined || c.xMax !== undefined;
+  if (xFix || c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
+  if (xFix) nums.push(c.xMin ?? NaN, c.xMax ?? NaN);   // 【追加 0.13721】その後ろに横軸
   return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
 /* グラフを SVG の文字列にする。w・h は描く大きさ (px) */

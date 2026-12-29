@@ -236,6 +236,10 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let ysc = kid(d, y_ax, "scaling");
     let yv = |n: &str| -> f64 { if ysc.is_some() && kid(d, ysc, n).is_some() { val(d, ysc, n).map_or(0.0, js_number) } else { f64::NAN } };
     let (y_min, y_max) = (yv("min"), yv("max"));
+    // 【追加 0.13721】散布図は横軸も値の軸なので、最小・最大の指定を読む
+    let xsc = kid(d, x_ax, "scaling");
+    let xv = |n: &str| -> f64 { if kind == "scatter" && xsc.is_some() && kid(d, xsc, n).is_some() { val(d, xsc, n).map_or(0.0, js_number) } else { f64::NAN } };
+    let (x_min, x_max) = (xv("min"), xv("max"));
     let leg = kid(d, chart, "legend");
     let lp: S = val(d, leg, "legendPos").filter(|v| !v.is_empty()).map_or_else(|| u("r"), |v| v.to_vec());
     // 書き出し
@@ -277,6 +281,8 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     if series_all > series.len() { s.push_str(",\"seriesAll\":"); s.push_str(&series_all.to_string()); }
     if !pie && y_min.is_finite() { s.push_str(",\"yMin\":"); json_num(s, y_min); }
     if !pie && y_max.is_finite() { s.push_str(",\"yMax\":"); json_num(s, y_max); }
+    if x_min.is_finite() { s.push_str(",\"xMin\":"); json_num(s, x_min); }
+    if x_max.is_finite() { s.push_str(",\"xMax\":"); json_num(s, x_max); }
     if !pie && (eq(&blanks, "gap") || eq(&blanks, "zero") || eq(&blanks, "span")) { s.push_str(",\"blanks\":"); json_str(s, &blanks); }
     if y2_ax.is_some() { let t = ax_title(y2_ax)?; if !t.is_empty() { s.push_str(",\"y2Title\":"); json_str(s, &t); } }
     if let Some(f) = &cat_fmt { s.push_str(",\"catFmt\":"); json_str(s, f); }
