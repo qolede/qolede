@@ -591,8 +591,12 @@ function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, ba
 }
 /* 【追加 0.13051】行の範囲 front の図形を、並びの順に最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], front: [number, number][]): CadEntity[] {
-  const at = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return front.findIndex(([from, to]) => r >= from && r < to); };
-  return ents.filter(e => at(e) < 0).concat(front.flatMap((_, k) => ents.filter(e => at(e) === k)));
+  const rest: CadEntity[] = [], groups: CadEntity[][] = front.map(() => []);   // 【変更 0.13851】図形を 1 度だけなめて分ける (0.13051 からは、範囲の数だけなめ直していた)
+  for (const e of ents) {
+    const r = Number(e.properties().handle.slice(1)), k = front.findIndex(([from, to]) => r >= from && r < to);
+    (k < 0 ? rest : groups[k]).push(e);
+  }
+  return rest.concat(groups.flat());
 }
 /* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【0.13051】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
 function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Array | undefined { return images[idx - 1]; }

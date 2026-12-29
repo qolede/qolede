@@ -105,7 +105,7 @@ function checkNumber(bag: Bag, path: string, file: string, re: RegExp, no: numbe
 }
 
 // BORING フォルダ 1 つ分を確かめる (files は大文字にした道 → ファイル)
-function checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>) {
+function* checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>): Generator<void, void> {
   const root = dirOf(boring.path);
   const under = (p: string) => files.get((root + p).toUpperCase());
   const doc = parse(boring.text);
@@ -131,6 +131,7 @@ function checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>) {
     checkNumber(bag, boring.path, val(e, '電子柱状図ファイル名'), /^BRG(\d{4})\./i, h.no, who);
     checkNumber(bag, boring.path, val(e, '電子簡略柱状図ファイル名'), /^BRG(\d{4})\./i, h.no, who);
     const b = bedName ? bed(bedName) : null;
+    yield;
     if (!b) continue;
     const items = diffItems(h, b, ['name', 'no', 'pos', 'datum', 'elev', 'total']);
     if (items.length) bag.add(boring.path, who + ' の項目が ' + bedName + ' と違います: ' + items.join('、'), 'ボーリング交換用データと地質情報管理ファイルのどちらが正しいかを確かめて、そろえます');
@@ -162,6 +163,7 @@ function checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>) {
     const bm = /^BED(\d{4})\.XML$/i.exec(bedName);
     if (fm && bm && fm[1] !== bm[1]) bag.add(test.path, 'フォルダ名の番号とボーリング交換用データの番号が違います', 'どちらもボーリング連番にします', who + ' の ' + folder + ' と ' + bedName);
     const b = bedName ? bed(bedName) : null;
+    yield;
     if (b) {
       const pos = e.getElementsByTagName('位置情報')[0];
       const t: Hole = pos ? { ...hole(pos), name: place, elev: num(val(pos, '標高')) } : { ...hole(e), name: place };
@@ -177,9 +179,16 @@ function checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>) {
 
 /* 地質データの指摘。files は BORING.XML・COREPIC.XML・GRNDTST.XML・BEDnnnn.XML (ほかが混じってもよい) */
 export function geoFindings(list: GeoFile[]): SpecFinding[] {
+  const steps = geoFindingSteps(list);
+  let s = steps.next();
+  while (!s.done) s = steps.next();
+  return s.value;
+}
+// 【追加 0.13851】geoFindings を、交換用データを 1 本読むごとに yield する形で (ボーリングが数百本あると、まとめて読む間は画面が止まる)
+export function* geoFindingSteps(list: GeoFile[]): Generator<void, SpecFinding[]> {
   const files = new Map(list.map(f => [f.path.toUpperCase(), f] as [string, GeoFile]));
   const bag = new Bag();
-  for (const f of list) if (nameOf(f.path).toUpperCase() === 'BORING.XML') checkFolder(bag, f, files);
+  for (const f of list) if (nameOf(f.path).toUpperCase() === 'BORING.XML') yield* checkFolder(bag, f, files);
   return bag.list();
 }
 

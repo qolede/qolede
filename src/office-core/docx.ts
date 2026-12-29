@@ -1,7 +1,7 @@
 import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, readRels, relOfType } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import { TWIPS_PER_PT } from './units';
-import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
+import { takeResult, utf16Bytes, withKernels, u16String } from '../common/kernels';
 /* 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
 // 【変更 0.10781】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を
@@ -250,7 +250,7 @@ function numfmt(kind: 0 | 1 | 2, n: number, t: string): string {
     const p = put(utf16Bytes(t));
     k.docx_numfmt(kind, n, p.ptr, t.length);
     const b = takeResult(k);
-    return String.fromCharCode(...new Uint16Array(b.buffer, b.byteOffset, b.length >> 1));
+    return u16String(new Uint16Array(b.buffer, b.byteOffset, b.length >> 1));   // 【修正 0.13851】長い書式 (十数万字) で呼び出しの上限を超えないように分けて作る
   });
 }
 /* 記号の書体 (Wingdings・Symbol) の文字の番号を、普通の文字に置き換える */
