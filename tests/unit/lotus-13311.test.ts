@@ -29,7 +29,13 @@ describe('.wk4 のグラフ', () => {
       range(1, 0x39, 0, 1, 0, 1), range(1, 0x3A, 0, 2, 0, 2), range(1, 0x46, 1, 0, 1, 0), range(1, 0x47, 1, 1, 1, 1));
     const c = (await wb.sheets[1]!.chart!())!;
     expect([c.xTitle, c.yTitle, c.y2Title]).toEqual(['month', 'amount (x1000)', '(%)']);
-    expect(c.series.map(s => s.name)).toEqual(['sales', 'profit']);
+    expect(c.series.map(s => [s.name, s.kind, s.line])).toEqual([['sales', null, undefined], ['profit', 'line', true]]);
+  });
+  test('散布の描き方 1 は線で結び、印を出さない (0.13601)', async () => {
+    const d = def(1, 2); d[4 + 67] = 1;
+    const { wb } = book(num(0, 0, 1), num(0, 1, 10), num(0, 2, 3), d, range(1, 0x3F, 0, 0, 0, 0), range(1, 0x39, 0, 1, 0, 1), range(1, 0x3A, 0, 2, 0, 2));
+    const c = (await wb.sheets[1]!.chart!())!;
+    expect(c.series.map(s => [s.line, s.marks])).toEqual([[undefined, undefined], [true, false]]);
   });
   test('値の範囲が無いグラフは出さない', () => {
     expect(book(num(0, 0, 1), def(1, 0)).wb.sheets.length).toBe(1);

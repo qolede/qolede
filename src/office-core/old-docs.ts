@@ -204,7 +204,10 @@ function lotusChart(c: RawLotusChart): OdfChart {
     yMin: c.yMin, yMax: c.yMax, y2Min: c.y2Min, y2Max: c.y2Max,
     legend: kind === 'circle' || c.series.some(s => s.name) || c.series.length > 1 ? 'end' : null,
     categories, w: 0, h: 0,
-    series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, kind: null, axis2: s.axis2 }))
+    series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, axis2: s.axis2,
+      // 【追加 0.13601】混合 (種類 7) の第 2 軸の系列は折れ線。散布の描き方 1 は線 (どちらも推測)
+      ...(c.type === 7 && s.axis2 ? { kind: 'line', line: true } : { kind: null }),
+      ...(kind === 'scatter' && s.draw === 1 ? { line: true, marks: false } : {}) }))
   };
 }
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
