@@ -380,6 +380,26 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
     let fill = if filled { fill_attr(c, ps, local) } else { None };
     let line = if c.flag(ps, 0x1FF, 3, t != 202) { line_attr(c, ps) } else { None };
     if fill.is_none() && line.is_none() { c.o.push_str(&img); return; }
+    // 【追加 0.13371】図形の影 (fShadow): 影の色で、右下へずらして先に描く
+    if c.flag(ps, 0x23F, 1, false) {
+        let col = c.color(c.p(ps, 0x201).unwrap_or(0x808080), 0xFFFFFF, 0);
+        let (dx, dy) = (c.pi(ps, 0x205).unwrap_or(25400) as f64 / EMU, c.pi(ps, 0x206).unwrap_or(25400) as f64 / EMU);
+        let op = c.p(ps, 0x204).map_or(1.0, |v| (v as f64 / 65536.0).clamp(0.0, 1.0));
+        let _ = write!(c.o, "<g transform=\"translate({dx:.2} {dy:.2})\" opacity=\"{op:.3}\">");
+        for p in &parts {
+            let (sf, sl) = (fill.is_some() && p.fill, line.is_some() && p.stroke);
+            if !sf && !sl { continue; }
+            c.o.push_str("<path d=\"");
+            c.o.push_str(p.d.trim());
+            c.o.push_str("\" fill=\"");
+            if sf { hex(&mut c.o, col); } else { c.o.push_str("none"); }
+            c.o.push('"');
+            if let (true, Some((_, _, wd))) = (sl, &line) { c.o.push_str(" stroke=\""); hex(&mut c.o, col); let _ = write!(c.o, "\" stroke-width=\"{:.2}\"", wd.max(0.75)); }
+            c.o.push_str(flip);
+            c.o.push_str("/>");
+        }
+        c.o.push_str("</g>");
+    }
     // 絵のあるときは塗り → 絵 → 線の順に重ねる
     let passes: &[(bool, bool)] = if has_img { &[(true, false), (false, true)] } else { &[(true, true)] };
     for (k, &(pf, pl)) in passes.iter().enumerate() {
@@ -410,10 +430,23 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
                 let s = wd.max(4.0) * 3.0;
                 let (bx0, by0) = (qx - ux * s, qy - uy * s);
                 let (nx, ny) = (-uy * s / 2.0, ux * s / 2.0);
-                c.o.push_str("<path d=\"M");
-                f(&mut c.o, qx); c.o.push(','); f(&mut c.o, qy); c.o.push_str(" L"); f(&mut c.o, bx0 + nx); c.o.push(','); f(&mut c.o, by0 + ny);
-                c.o.push_str(" L"); f(&mut c.o, bx0 - nx); c.o.push(','); f(&mut c.o, by0 - ny); c.o.push_str(" Z\" fill=\""); hex(&mut c.o, *col);
-                c.o.push_str("\"/>");
+                // 【追加 0.13371】矢印の形 (MSOLINEEND): 1 三角、2 鋭い三角、3 ひし形、4 丸、5 開いた矢印
+                if k == 4 {
+                    let _ = write!(c.o, "<circle cx=\"{qx:.2}\" cy=\"{qy:.2}\" r=\"{:.2}\" fill=\"", s / 2.0);
+                    hex(&mut c.o, *col);
+                    c.o.push_str("\"/>");
+                    continue;
+                }
+                let pts: Vec<(f64, f64)> = match k {
+                    2 => vec![(qx, qy), (bx0 + nx, by0 + ny), (qx - ux * s * 0.6, qy - uy * s * 0.6), (bx0 - nx, by0 - ny)],
+                    3 => vec![(qx + ux * s / 2.0, qy + uy * s / 2.0), (qx + nx, qy + ny), (qx - ux * s / 2.0, qy - uy * s / 2.0), (qx - nx, qy - ny)],
+                    5 => vec![(bx0 + nx, by0 + ny), (qx, qy), (bx0 - nx, by0 - ny)],
+                    _ => vec![(qx, qy), (bx0 + nx, by0 + ny), (bx0 - nx, by0 - ny)],
+                };
+                c.o.push_str("<path d=\"");
+                for (i, p) in pts.iter().enumerate() { c.o.push(if i == 0 { 'M' } else { 'L' }); f(&mut c.o, p.0); c.o.push(','); f(&mut c.o, p.1); c.o.push(' '); }
+                if k == 5 { c.o.push_str("\" fill=\"none\" stroke=\""); hex(&mut c.o, *col); let _ = write!(c.o, "\" stroke-width=\"{:.2}\"/>", wd.max(0.75)); }
+                else { c.o.push_str("Z\" fill=\""); hex(&mut c.o, *col); c.o.push_str("\"/>"); }
             }
         }
 }
@@ -511,8 +544,8 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
                 if focus == 0 { stops = vec![(0.0, col), (1.0, back)]; }
             }
             if ft == 4 || ft == 7 {
-                // 角度は時計回り (0 = 上から下へ…ではなく左から右)
-                let t = (ang - 90.0).to_radians();
+                // 【変更 0.13371】角度 0 は「上が前の色、下が後ろの色」(0.13361 までは左右になった)
+                let t = ang.to_radians();
                 let (dx, dy) = (t.cos() * 0.5, t.sin() * 0.5);
                 let _ = write!(c.o, "<defs><linearGradient id=\"qf{}\" x1=\"{:.4}\" y1=\"{:.4}\" x2=\"{:.4}\" y2=\"{:.4}\">", id, 0.5 - dy, 0.5 + dx, 0.5 + dy, 0.5 - dx);
                 let _ = id;
