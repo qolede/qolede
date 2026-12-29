@@ -116,6 +116,7 @@ export const SpecCheck = {
       if (!alive()) return;
       SpecCheck.counts.running = false;
     }
+    SpecCheck.counts.running = false;   // 【修正 0.17573】写真も PDF も無い成果品では「調べています」のまま残った
     SpecCheck.update();
   },
   // 【変更 0.1061】start から分けた: 指摘をファイルごとに読み取り結果の記録へ書き、数を数え直す (PDF の分を足すたびに呼ぶ)
