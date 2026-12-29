@@ -161,6 +161,7 @@ export class SheetView {
   declare styleEl: HTMLElement;
   declare tbody: HTMLElement;
   declare draw: HTMLElement;
+  declare back: HTMLElement | undefined;   // 【追加 0.13511】セルの後ろの物の層
   declare root: HTMLElement;
   declare wrap: HTMLElement;
   declare fzLeft: Map<number, number>;
@@ -369,6 +370,11 @@ export class SheetView {
     tbl.appendChild(thead);
     this.tbody = htmlEl('tbody');
     tbl.appendChild(this.tbody);
+    if (sh.drawings.some(d => d.behind)) {   // 【追加 0.13511】セルの後ろの物の層。表の地は透かし、塗りの無いセルから見える
+      wrap.classList.add('ocs-hasback');
+      this.back = htmlEl('div', 'ocs-draw ocs-back');
+      wrap.appendChild(this.back);
+    }
     wrap.appendChild(tbl);
     this.draw = htmlEl('div', 'ocs-draw');
     wrap.appendChild(this.draw);
@@ -935,6 +941,7 @@ export class SheetView {
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
+      const layer = d.behind && this.back || this.draw;
       if (d.text !== undefined) {   // 【追加 0.13361】文字の枠
         const e = htmlEl('div', 'oc-shape ocs-text', d.text);
         e.style.cssText = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px';
@@ -943,10 +950,10 @@ export class SheetView {
           e.classList.add('ocs-tbox');
           Object.assign(e.style, { background: t.fill || '', color: t.color || '#000000', fontSize: t.sz ? t.sz + 'pt' : '', fontWeight: t.b ? 'bold' : '', fontStyle: t.i ? 'italic' : '', fontFamily: t.font ? JSON.stringify(t.font) + ', sans-serif' : '' });
         }
-        this.draw.appendChild(e);
+        layer.appendChild(e);
         continue;
       }
-      if (d.pic) { this.draw.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
+      if (d.pic) { layer.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
         if (d.tree === undefined || !d.ctx) continue;
         // 【変更 0.10672】図は部品が読んだ要素の木の字 (0.10671 までは要素を Dml.render に)
