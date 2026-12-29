@@ -456,7 +456,7 @@
       .tb-order-help { font-size: 12px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--c-line, #b9c3ca);
         border-radius: 5px; padding: 4px 8px; max-height: 40vh; overflow: auto; }
       .tb-order-help p, .tb-order-help ul { margin: 2px 0; } .tb-order-help ul { padding-inline-start: 1.2em; }
-      .tb-order-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .tb-order-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       @media (pointer: coarse) { #tb-order { height: 44px; font-size: 15px; } .tb-order-info { width: 44px; height: 44px; } }
       #sidebar #file-tree { min-height: 0; }
       @media print { #attr-host, #viewer-shelf, #tree-controls { display: none !important; } }
