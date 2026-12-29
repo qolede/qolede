@@ -1,9 +1,9 @@
-// 【追加 0.13711】.xls の散布図の横軸の最小・最大・目盛り間隔。表示用ライブラリの .xls の読みは縦軸の値しか返さないので、
+// 【追加 0.13711】.xls の散布図の横軸の最小・最大・目盛り間隔 (【追加 0.13721】軸の反転)。表示用ライブラリの .xls の読みは縦軸の値しか返さないので、
 // グラフの記録 (MS-XLS の Axis・ValueRange) を自分で読み、ファイルの後ろに控え ([JSON][長さ u32]"QDXA") を付けて渡す。
 // 控えは lib-patches.mjs の XLS_SMOOTH の書き換えが外し、読みの結果の散布図に入れる
 import { readCfb } from './cfb';
 
-export interface XlsXAxis { min?: number; max?: number; major?: number }
+export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: boolean }
 /** シートの名前 → そのシートのグラフ (記録の順) の横軸の指定。指定の無いグラフは null */
 export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
 
@@ -49,6 +49,7 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
           if (!(flags & 1) && Number.isFinite(val(0))) a.min = val(0);
           if (!(flags & 2) && Number.isFinite(val(1))) a.max = val(1);
           if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) a.major = val(2);
+          if (flags & 0x40) a.rev = true;   // 【追加 0.13721】軸を反転する
           if (Object.keys(a).length) charts[charts.length - 1] = a;
         }
       }

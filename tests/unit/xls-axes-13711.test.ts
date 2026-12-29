@@ -25,6 +25,9 @@ describe('.xls の散布図の横軸', () => {
     const s = book([...bof(0x10), ...chart(0x11C), ...chart(0x11F), ...chart(0x11D), ...rec(0x000A)]);
     expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ min: 2, max: 8 }, null, { max: 8 }] });
   });
+  test('【追加 0.13721】軸の反転 (0x40) を読む', () => {
+    expect(xlsAxesFromStream(book([...bof(0x10), ...chart(0x15F), ...rec(0x000A)]))).toEqual({ Sheet: [{ rev: true }] });
+  });
   test('暗号化されたものは読まない', () => {
     const s = new Uint8Array([...bof(5), ...rec(0x002F, [0, 0])]);
     expect(xlsAxesFromStream(s)).toEqual({});
