@@ -560,8 +560,9 @@ export const DczReader = {
     for (const f of fills) { while (at < f.at) merged.push(ents[at++]); merged.push(f.e); }
     while (at < ents.length) merged.push(ents[at++]);
     const inOrder = pasted.concat(under, merged);
-    const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return vp.length === 2 && r >= vp[0].from && r < vp[0].end; };
-    const all = inOrder.filter(e => !front(e)).concat(inOrder.filter(front));
+    const front = vp.slice(0, -1).reverse();   // ファイルの逆順に上へ描く
+    const viewOf = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return front.findIndex(v => r >= v.from && r < v.end); };
+    const all = inOrder.filter(e => viewOf(e) < 0).concat(front.flatMap((_, k) => inOrder.filter(e => viewOf(e) === k)));
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする

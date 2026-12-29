@@ -332,7 +332,7 @@ export const DczReader = {
 
     const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, layerPens });
     const inOrder = under.length ? under.concat(ents) : ents;
-    const all = front ? drawFrontLast(inOrder, front) : inOrder;
+    const all = front.length ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
@@ -403,7 +403,7 @@ function u32View(k: KernelsExports, _call: number): Uint32Array {
 }
 /* 【追加 0.10941】dcz_layout の結果: レイヤ・部品・まとまりの辿り・画像の名前 */
 interface DczLayout {
-  layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[]; layerUnused: boolean[]; front: [number, number] | null;
+  layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[]; layerUnused: boolean[]; front: [number, number][];
   defs: Def[]; byNo: number[] | null; subViews: number; groupsDrawn: number;
   reached: Set<number>; owner: Map<number, number>; members: Map<number, DczRec[]>; imgNames: Map<number, string>;
 }
@@ -411,7 +411,7 @@ interface DczLayout {
 function layoutResult(k: KernelsExports, recs: DczRec[], version: string, partFile: boolean): DczLayout {
   if (k.dcz_layout(version === '7' ? 1 : 0, partFile ? 1 : 0, DCZ_LAYERS, version === '21' ? 1 : 0) === 1) { takeResult(k); throw new RangeError('Offset is outside the bounds of the DataView'); }
   const j = JSON.parse(new TextDecoder().decode(takeResult(k))) as {
-    layers: [string, number, number, number, number][]; front: [number, number] | null; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
+    layers: [string, number, number, number, number][]; front: [number, number][]; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
     sub: number; drawn: number; reached: number[]; owner: [number, number][]; members: [number, number[]][]; img: [number, string][];
   };
   j.flags.forEach((f, i) => {
@@ -589,10 +589,10 @@ function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, ba
   if (level < 1 && !background) fp.alpha = level;
   return { fp, print };
 }
-/* 【追加 0.13051】行の範囲 front の図形を最後に (上に) 描く */
-function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
-  const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return r >= from && r < to; };
-  return ents.filter(e => !front(e)).concat(ents.filter(front));
+/* 【追加 0.13051】行の範囲 front の図形を、並びの順に最後に (上に) 描く */
+function drawFrontLast(ents: CadEntity[], front: [number, number][]): CadEntity[] {
+  const at = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return front.findIndex(([from, to]) => r >= from && r < to); };
+  return ents.filter(e => at(e) < 0).concat(front.flatMap((_, k) => ents.filter(e => at(e) === k)));
 }
 /* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【0.13051】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
 function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Array | undefined { return images[idx - 1]; }

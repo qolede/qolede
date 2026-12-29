@@ -86,13 +86,14 @@ describe('画像の透明度を使わない', () => {
   });
 });
 
-describe('2 つの部分図 "Viewport-…" の順', () => {
-  const two = (names: [string, string]) => {
-    const data = new Uint8Array(60 * ROW), dv = new DataView(data.buffer);
+describe('部分図 "Viewport-…" の順', () => {
+  const two = (names: string[]) => {
+    const first = 4 + 7 * names.length;   // 部品の表 (1 つ 7 行) の後から部分図 (1 つ 14 行)
+    const data = new Uint8Array((first + 14 * names.length + 14) * ROW), dv = new DataView(data.buffer);
     const set = (r: number, o: number, v: number) => dv.setUint32(r * ROW + o, v >>> 0, true);
     const text = (r: number, s: string) => data.set(Array.from(new TextEncoder().encode(s)), r * ROW + 8);
-    set(4, 8, 14); text(10, '1:1'); set(11, 4, 14); set(11, 8, 14); text(17, '1:1');
-    for (const [k, at] of [18, 32].entries()) {
+    names.forEach((_, i) => { set(4 + 7 * i, 4, 14 * i); set(4 + 7 * i, 8, 14); text(10 + 7 * i, '1:1'); });
+    for (const [k, at] of names.map((_, i) => first + 14 * i).entries()) {
       set(at, 4, 1); text(at, names[k]);
       set(at + 1, 4, 3); set(at + 1, 8, 10);
       set(at + 2, 8, 6); set(at + 2, 12, 3);
@@ -102,11 +103,14 @@ describe('2 つの部分図 "Viewport-…" の順', () => {
     return data;
   };
   test('ファイルで先にある方の範囲を返す (上に描く)', () => {
-    expect(dczLayout(two(['Viewport-2', 'Viewport-1']), '16').layout.front).toEqual([22, 32]);
+    expect(dczLayout(two(['Viewport-2', 'Viewport-1']), '16').layout.front).toEqual([[22, 32]]);
+  });
+  test('3 つ以上はファイルの逆順に描く (最後の部分図はその場のまま)', () => {
+    expect(dczLayout(two(['Viewport-3', 'Viewport-2', 'Viewport-1']), '16').layout.front).toEqual([[43, 53], [29, 39]]);
   });
   test('版 7 と、ほかの名前の部分図は順を変えない', () => {
-    expect(dczLayout(two(['Viewport-2', 'Viewport-1']), '7').layout.front).toBeNull();
-    expect(dczLayout(two(['A', 'B']), '16').layout.front).toBeNull();
+    expect(dczLayout(two(['Viewport-2', 'Viewport-1']), '7').layout.front).toEqual([]);
+    expect(dczLayout(two(['A', 'B']), '16').layout.front).toEqual([]);
   });
 });
 
