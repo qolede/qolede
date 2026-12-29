@@ -7,7 +7,7 @@
 import type { OdfChart } from './odf-chart';
 import { takeResult, withKernels } from '../common/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
-import { OfficeError } from './prelude';
+import { OfficeError, mediaFromBytes, type OfficeUrls } from './prelude';
 import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
@@ -240,7 +240,7 @@ type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か�
 interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number][];
   sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
-    merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][] }[];
+    merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; objs: number[][] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
 /* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
@@ -262,7 +262,7 @@ export function isSanshiro(cfb: Cfb): boolean {
   return !!b && b[0] === 0xFF && b[1] === 0xFF && b[2] === 6 && b[3] === 0 && cfb.sub().some(n => SHEET_STREAM.test(n));
 }
 /* 三四郎のブックを読む。cut: 全部は読めなかった (壊れているか、セルが多すぎる) */
-export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
+export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook; cut: boolean } {
   const parts: [number, Uint8Array][] = [[0, cfb.stream('Book') || new Uint8Array(0)]];
   for (const n of cfb.sub()) {
     const m = SHEET_STREAM.exec(n), d = m && cfb.stream(n);
@@ -287,7 +287,7 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
     xfs,
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1) };
+      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt, xfs.length - 1, cfb, urls) };
     })
   };
   return { wb, cut: r.cut };
@@ -295,7 +295,28 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
-function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number): XlSheet {
+/* 【追加 0.13361】貼り付けた物 1 つ。中身は EmbedItems/Embedding (番号+1)/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
+function jsdObject(cfb: Cfb, urls: OfficeUrls, [no, c1, r1, c2, r2, x1, y1, x2, y2]: number[]): XlDrawing {
+  const emu = (v: number) => v * 360;
+  const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
+  const dir = ['EmbedItems', 'Embedding ' + (no! + 1)];
+  const b = cfb.at?.(...dir, 'Contents');
+  if (b && b.length >= 21 && b[0] === 9 && b[1] === 0 && b[2] === 1 && b[3] === 0) {   // 画像: 元の場所の文字列の後ろ 80 バイト以内に GIF・JPEG・PNG がある
+    const end = 19 + b[18]!;
+    for (let i = end; i < Math.min(b.length - 4, end + 80); i++) {
+      if ((b[i] === 0x47 && b[i + 1] === 0x49 && b[i + 2] === 0x46 && b[i + 3] === 0x38) || (b[i] === 0xFF && b[i + 1] === 0xD8 && b[i + 2] === 0xFF) || (b[i] === 0x89 && b[i + 1] === 0x50 && b[i + 2] === 0x4E && b[i + 3] === 0x47)) {
+        d.pic = mediaFromBytes(b.slice(i), urls, null);
+        return d;
+      }
+    }
+    d.text = '(画像)';
+  } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠: 字数と UTF-16LE
+    const n = Math.min(b[8]! | b[9]! << 8, (b.length - 10) >> 1);
+    d.text = new TextDecoder('utf-16le').decode(b.subarray(10, 10 + n * 2)).replace(/\r/g, '');
+  } else d.text = cfb.at?.(...dir, 'Cel') ? '(グラフ)' : '(貼り付けた物)';
+  return d;
+}
+function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
   for (const [r, c, , , runs] of s.cells) if (runs) {
     const cell = sheet.rows.get(r + 1)?.cells.get(c + 1);
@@ -309,6 +330,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank
     return { kind: 'line', from: at(Math.min(c1!, c2!), Math.min(r1!, r2!)), to: at(Math.max(c1!, c2!), Math.max(r1!, r2!)), ext: null, pos: null,
       line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
   });
+  sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, o)));
   // 【追加 0.13301】セルのコメント。値の無いセルに付くものは、表がそこまで広がるように空のセルを置く
   for (const [r, c, text] of s.notes) {
     (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });
