@@ -37,6 +37,13 @@ describe('.wk4 のグラフ', () => {
     const c = (await wb.sheets[1]!.chart!())!;
     expect(c.series.map(s => [s.line, s.marks])).toEqual([[undefined, undefined], [true, false]]);
   });
+  test('見出しのセルは、文字のセル 1 つのときだけ使う (0.13601)', async () => {
+    const title = async (...r: number[][]) => (await book(str(0, 0, 'a'), str(1, 0, 'unit'), num(0, 1, 10), num(1, 1, 0.5),
+      def(1, 1), range(1, 0x39, 0, 1, 1, 1), ...r).wb.sheets[1]!.chart!())!.xTitle;
+    expect(await title(range(1, 0x4F, 1, 0, 1, 0))).toBe('unit');
+    expect(await title(range(1, 0x4F, 0, 0, 1, 0))).toBe('');
+    expect(await title(range(1, 0x4F, 1, 1, 1, 1))).toBe('');
+  });
   test('値の範囲が無いグラフは出さない', () => {
     expect(book(num(0, 0, 1), def(1, 0)).wb.sheets.length).toBe(1);
   });

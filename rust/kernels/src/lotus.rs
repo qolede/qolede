@@ -645,8 +645,11 @@ fn charts_json(b: &[u8], bk: &Book, ja: bool, j: &mut Json) {
         room -= size;
         let title = |item: u8, suffix: u8| ch.texts.get(&(no, item)).map_or_else(|| ch.cells(no, suffix).first().map_or_else(String::new, |&k| label(find(k))), |&(a, l)| word(a, l));
         // 【変更 0.13601】軸の見出しは項目 9〜11 (無ければセル)。項目 6〜8 は単位の添え書きで、後ろに付ける (0.13591 までは 6〜8 を見出しにした)
+        // 見出しのセル (0x4F〜0x51) は、文字のセル 1 つを指すときだけ使う (範囲や数は別のもの)
         let axis_title = |item: u8, unit: u8, suffix: u8| {
-            let (a, u) = (title(item, suffix), ch.texts.get(&(no, unit)).map_or_else(String::new, |&(a, l)| word(a, l)));
+            let cell = || match ch.cells(no, suffix)[..] { [k] => match find(k) { Some(Val::Text(a, l)) => word(a, l), _ => String::new() }, _ => String::new() };
+            let a = ch.texts.get(&(no, item)).map_or_else(cell, |&(a, l)| word(a, l));
+            let u = ch.texts.get(&(no, unit)).map_or_else(String::new, |&(a, l)| word(a, l));
             if a.is_empty() { u } else if u.is_empty() { a } else { format!("{a} {u}") }
         };
         j.sep().raw("{").k("name").str(&word(name.0, name.1)).k("type").num(kind as f64).k("title").str(&title(12, 0x52)).k("subtitle").str(&title(13, 0x53))
