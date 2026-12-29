@@ -181,6 +181,7 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
     let mut vi = 0usize;
     let mut fill = true;
     let mut stroke = true;
+    let mut parts = Vec::new();   // 【追加 0.13371】終わりの命令 (0x8000) までを 1 つの部分にする (塗り・線の指定は部分ごと)
     let put = |o: &mut String, c: char, q: (f64, f64)| { o.push(c); f(o, q.0); o.push(','); f(o, q.1); o.push(' '); };
     let segs: Vec<u16> = if segs.is_empty() {
         // 区切りが無ければ、頂点を順に結んで閉じる
@@ -199,7 +200,10 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
             },
             2 => { if let Some(q) = p(vi) { put(&mut o, 'M', q); } vi += 1; }   // 始め
             3 => o.push_str("Z "),   // 閉じる
-            4 => {}   // 終わり
+            4 => {   // 終わり
+                if !o.is_empty() { parts.push(Part { d: std::mem::take(&mut o), fill, stroke }); }
+                (fill, stroke) = (true, true);
+            }
             5 => {   // 印 (escape): 種類は 8〜12 ビット目。頂点を使う数は種類で決まる
                 let esc = (sg >> 8) & 0x1F;
                 let n = (sg & 0xFF) as usize;
@@ -246,8 +250,8 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
             _ => {}
         }
     }
-    if o.is_empty() { return vec![]; }
-    vec![Part { d: o, fill, stroke }]
+    if !o.is_empty() { parts.push(Part { d: o, fill, stroke }); }
+    parts
 }
 
 /// 【追加 0.10755】形 19 (円弧、msosptArc): 角度 (16.16 の度、画面の向きで時計回り。既定 270→0) の弧を、その弧の外の四角が図形の枠に
@@ -275,4 +279,15 @@ pub fn arc_fit(a0: Option<i32>, a1: Option<i32>, w: f64, h: f64) -> Vec<Part> {
     let mut fd = d.clone();
     fd.push_str(" L"); f(&mut fd, c.0); fd.push(','); f(&mut fd, c.1); fd.push_str(" Z");
     vec![Part { d: fd, fill: true, stroke: false }, Part { d, fill: false, stroke: true }]
+}
+
+#[cfg(test)]
+mod tests_13371 {
+    use super::custom;
+    #[test]
+    fn parts_keep_their_own_flags() {
+        let v = [(0.0, 0.0), (10.0, 0.0), (0.0, 0.0), (10.0, 10.0)];
+        let p = custom(&v, &[0x4000, 0xAB00, 0x0001, 0x8000, 0x4000, 0xAA00, 0x0001, 0x8000], [0.0, 0.0, 10.0, 10.0], 10.0, 10.0);
+        assert_eq!(p.iter().map(|p| (p.fill, p.stroke)).collect::<Vec<_>>(), [(true, false), (false, true)]);
+    }
 }
