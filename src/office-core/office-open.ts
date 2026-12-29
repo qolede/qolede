@@ -225,7 +225,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
       // 【追加 0.11991】三四郎のブック (.jsd・.jst)。Excel 5.0/95 と同じ Book という名前の流れを持つので、先に見分ける
       if (isSanshiro(cfb)) {
-        const { wb, cut } = readSanshiro(cfb);
+        const { wb, cut } = readSanshiro(cfb, urls);
         const d = sheetDoc('jsd', wb, props, destroy);
         return cut || cfb.short?.().length ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
       }
