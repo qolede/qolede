@@ -8,6 +8,9 @@ export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: bo
   xMaxCross?: boolean; // 【追加 0.13741】反転した横の軸の最大の位置で、値の軸が交わる
   yMaxCross?: boolean; // 【追加 0.13741】反転した値の軸の最大の位置で、横の軸が交わる (【変更 0.13761】反転の無い時も読む)
   yCrossAt?: number;   // 【追加 0.13761】横の軸が値の軸と交わる値の指定
+  catPos?: 'low' | 'high';   // 【追加 0.13771】横の軸 (項目の軸・散布の横軸) の目盛りの数字・項目名を、描画域の下端か上端に置く指定
+  valPos?: 'low' | 'high';   // 【追加 0.13771】縦の軸の同じ指定
+  legend?: 'b' | 't' | 'l';   // 【追加 0.13771】凡例の位置 (下・上・左)。読みは凡例の位置を返さず、右に出た
   sec?: number[];      // 【追加 0.13751】第 2 軸の系列の番号 (記録の順)。読みは第 2 軸を返さない
   y2?: { min?: number; max?: number; major?: number; rev?: boolean };   // 【追加 0.13751】第 2 の値の軸の指定
 }
@@ -15,7 +18,7 @@ export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: bo
 export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
 
 const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F, CAT_SER_RANGE = 0x1020;
-const CHART_FORMAT = 0x1014, SER_TO_CRT = 0x1045;
+const CHART_FORMAT = 0x1014, SER_TO_CRT = 0x1045, TICK = 0x101E, LEGEND = 0x1015;
 
 /** Workbook (BIFF8) か Book (BIFF5) の流れから読む。暗号化されたものは読まない */
 export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
@@ -56,6 +59,16 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
       } else if (chartDepth) {
         if (id === AXIS_PARENT && n >= 2) primary = dv.getUint16(d, true) === 0;
         else if (id === AXIS && n >= 2) axis = dv.getUint16(d, true);
+        else if (id === TICK && n >= 3 && primary && (axis === 0 || axis === 1)) {   // 【追加 0.13771】目盛りの数字の位置 (1 下端 / 2 上端)
+          const t = s[d + 2], pos = t === 1 ? 'low' : t === 2 ? 'high' : undefined;
+          if (pos) charts[charts.length - 1] = { ...charts[charts.length - 1], ...(axis === 0 ? { catPos: pos } : { valPos: pos }) };
+        }
+        else if (id === LEGEND && n >= 17) {   // 【追加 0.13771】wType: 0 下・2 上・4 左 (3 右と 1 右上は読みのまま)
+          let pos: 'b' | 't' | 'l' | undefined = ({ 0: 'b', 2: 't', 4: 'l' } as const)[s[d + 16] as 0 | 2 | 4];
+          // 7 = 置き場所を枠で持つ (Excel が保存した本)。横並び (fVert でない) は上下のどちら側か、縦並びは左端かを枠の位置 (グラフの 1/4000 単位) で決める
+          if (s[d + 16] === 7 && n >= 20) pos = !(dv.getUint16(d + 18, true) & 0x10) ? (dv.getUint32(d + 4, true) > 2000 ? 'b' : 't') : dv.getUint32(d, true) < 1000 ? 'l' : undefined;
+          if (pos) charts[charts.length - 1] = { ...charts[charts.length - 1], legend: pos };
+        }
         else if (id === SER_TO_CRT && n >= 2) crts.push(dv.getUint16(d, true));
         else if (id === CHART_FORMAT && n >= 20 && !primary) sec.add(dv.getUint16(d + 18, true));
         else if (id === VALUE_RANGE && n >= 42 && !primary && axis === 1) {

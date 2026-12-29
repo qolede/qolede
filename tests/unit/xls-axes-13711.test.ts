@@ -51,6 +51,14 @@ describe('.xls の散布図の横軸', () => {
     expect(chart.series[1].useSecondaryAxis).toBe(true);
     expect(chart.secondaryValAxis).toMatchObject({ min: 0, max: 12, orientation: 'maxMin' });
   });
+  test('【追加 0.13771】目盛りの数字の位置と凡例の位置を読む', () => {
+    const s = book([...bof(0x10), ...bof(0x20), ...rec(0x1015, [...new Array<number>(16).fill(0), 0, 1, 0, 0]),
+      ...rec(0x1041, u16(0)), ...rec(0x101D, u16(0)), ...rec(0x101E, [2, 0, 2]), ...rec(0x101D, u16(1)), ...rec(0x101E, [2, 0, 1]), ...rec(0x000A), ...rec(0x000A)]);
+    expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ legend: 'b', catPos: 'high', valPos: 'low' }] });
+    const undocked = (x: number, y: number, flags: number) => xlsAxesFromStream(book([...bof(0x10), ...bof(0x20), ...rec(0x1015, [...u32(x), ...u32(y), ...u32(0), ...u32(0), 7, 1, ...u16(flags)]), ...rec(0x000A), ...rec(0x000A)]));
+    expect(undocked(1696, 3595, 0x02)).toEqual({ Sheet: [{ legend: 'b' }] });
+    expect(undocked(3651, 2001, 0x12)).toEqual({ Sheet: [null] });
+  });
   test('暗号化されたものは読まない', () => {
     const s = new Uint8Array([...bof(5), ...rec(0x002F, [0, 0])]);
     expect(xlsAxesFromStream(s)).toEqual({});
