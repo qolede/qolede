@@ -473,7 +473,7 @@ const UNK: u8 = 8;      // この回で値が出るかもしれない
 const IW_PIXELS: usize = 200_000_000;   // 1 面の画素の上限
 
 impl Codec {
-    fn new(w: usize, h: usize) -> Self {
+    fn new(w: usize, h: usize) -> Self {   // w × h の 1 面の IW44 の復号の状態を作る (32 画素の区画ごと。量子化の初めの値は仕様書の表)
         let cols = w.div_ceil(32);
         let nb = cols * h.div_ceil(32);
         let lo = [0x4000, 0x8000, 0x8000, 0x10000, 0x10000, 0x10000, 0x10000, 0x10000, 0x10000, 0x10000, 0x10000, 0x10000, 0x20000, 0x20000, 0x20000, 0x20000];

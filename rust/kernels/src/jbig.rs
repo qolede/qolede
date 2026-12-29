@@ -74,8 +74,8 @@ fn copy_rows(src: &[u8], sb: usize, sw: usize, out: &mut [u8], db: usize, dw: us
     }
 }
 
-struct Page { comp: u32, bits: u32, photo: u32, w: u32, h: u32, res: (u32, u32), data: Vec<u8> }
-fn pages_of(d: &[u8]) -> Res<Vec<Page>> {
+struct Page { comp: u32, bits: u32, photo: u32, w: u32, h: u32, res: (u32, u32), data: Vec<u8> }   // TIFF の 1 ページにする分 (圧縮の番号、深さ、白黒の向き、大きさ、解像度、符号のデータ)
+fn pages_of(d: &[u8]) -> Res<Vec<Page>> {   // JBIG2 のファイルはページごとに、JBIG1 は全体を 1 ページにして並べる
     if d.starts_with(&jbig2::FILE_ID) {
         let segs = jbig2::segments(d);
         let v: Vec<Page> = jbig2::pages(&segs).into_iter().take(MAX_PAGES).filter_map(|p| {

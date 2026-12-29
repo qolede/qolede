@@ -1187,8 +1187,8 @@ fn header_texts(b: &[u8], j: &mut J) {
     }
     j.s("]");
 }
-/// 【変更 0.10731】headerTexts の中身 (サブの番号と組み立て)。page_setup の柱にも使う
-// 【追加 0.12741】柱のページ番号の欄。欄は「前に計算した結果の区間 (例「48」)」と「欄コード %P の区間」の組で、結果の区間の字を
+// 【追加 0.12741】柱のページ番号の欄。
+// 欄は「前に計算した結果の区間 (例「48」)」と「欄コード %P の区間」の組で、結果の区間の字を
 // ページ番号の印 U+FDD0 に替える (後ろの詰め物の 0 は読み飛ばされる。文字の書式の位置は変えない)
 fn page_fields(u: &mut [u16]) {
     for i in 11..u.len().saturating_sub(3) {
@@ -1202,7 +1202,7 @@ fn page_fields(u: &mut [u16]) {
     }
 }
 
-fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
+fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {   // 番号ごとの部分の並びから、中身 (文字か図) のある部分だけを段落の組にする 【変更 0.10731】headerTexts の中身 (サブの番号と組み立て)。page_setup の柱にも使う
     let mut out: Vec<(u32, Graph)> = Vec::new();
     if let Some(list) = subs(b) {
         for (id, data) in list.iter().take(256) {

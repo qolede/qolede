@@ -192,7 +192,7 @@ const JWK_PRESETS: [[f64; 4]; 11] = [[0.0, 0.0, 0.0, 0.0], [1.0, 20.0, 20.0, 0.0
     [3.0, 60.0, 60.0, 5.0], [4.0, 70.0, 70.0, 10.0], [4.0, 80.0, 80.0, 10.0], [5.0, 90.0, 90.0, 10.0], [5.0, 100.0, 100.0, 10.0]];
 struct JwkInfo { name: Vec<u16>, note: Vec<u16>, scale: f64, trailing: usize, no_scale: bool }   // JWK の見出し (図形の名前・説明・尺度・後ろに余ったバイト数)
 
-/// 【追加 0.12861】描く線色の番号 (10 は 1 と同じ水色)
+
 
 /// JWK: 見出しと記録 (readHeader・readRecords)。壊れた記録は飛ばして warns に
 fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warns: &mut Vec<(String, String)>) -> Result<(JwkInfo, Vec<Rec>), Fail> {

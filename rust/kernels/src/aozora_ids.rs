@@ -42,7 +42,7 @@ fn key(own: &HashMap<char, Vec<Ids>>, x: &Ids, o: &mut String, inside: char, dep
         }
     }
 }
-fn table() -> &'static Table {
+fn table() -> &'static Table {   // 同梱の字の組み立ての表 (ids.bin) を初回だけ展開して、字 → 部品の並びと、逆引きの表にする
     static T0: OnceLock<Table> = OnceLock::new();
     T0.get_or_init(|| {
         let raw = crate::inflate::run_cap(include_bytes!("ids.bin"), 8 << 20).map_or_default(|x| x.0);
@@ -138,7 +138,7 @@ impl P<'_> {
         for b in &v[1..] { a = drop1(self.t, &a, &norm(self.t, b), 0)?; }
         Some(a)
     }
-    fn term(&mut self) -> Option<Vec<Ids>> {
+    fn term(&mut self) -> Option<Vec<Ids>> {   // 項 1 つ (字・部首の呼び名・「○のつくり」・（…）) を読んで、当てはまる形の候補を返す
         if self.s.get(self.i) == Some(&'（') {
             self.i += 1;
             let x = if self.s.get(self.i) == Some(&'「') { self.phrase()? } else { self.expr()? };

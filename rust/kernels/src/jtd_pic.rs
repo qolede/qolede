@@ -89,7 +89,7 @@ pub(crate) fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
 fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); o.extend_from_slice(t.as_bytes()); }   // 数を JS と同じ書き方でバイト列に足す
 
 // ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
-/// 画像の中身の始まり。合わなければ None
+/// 画像の中身の始まりの候補。合わなければ空
 fn picture_starts(b: &[u8]) -> Vec<usize> {
     // 【変更 0.12471】先頭のバイトは 4〜10 (0.12421 までは 9 まで。10 で始まる GIF が見本に 1 個)
     if b.len() < 42 || b[0] < 4 || b[0] > 10 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return Vec::new(); }
@@ -138,8 +138,8 @@ fn jpeg_at(b: &[u8], start: usize, pix: f64) -> Option<(u32, u32, usize, usize)>
     if !saw || width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
     Some((width, height, start, end))
 }
-/// 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ)・5 BMP 【追加 0.12381】)
-/// 【追加 0.12381】画像のすぐ後ろの記録にある向き: 右回りの角度 (90・180・270) + 上下の裏返しなら 0x10000。記録が無い・短いときは 0。
+/// 【追加 0.12381】画像のすぐ後ろの記録にある向き: 右回りの角度 (90・180・270) + 上下の裏返しなら 0x10000。
+/// 記録が無い・短いときは 0。
 /// 角度は画像の終わりから 9 バイト目 (u16)、裏返しは 29 バイト目。PNG は記録が 4 バイト短く、その分だけ前 (PNG は実物が無く推測)。
 /// JPEG・GIF の 77 個のうち、PDF のある 70 個で照合した。JPEG の EXIF の向きは足さない (足すと 2 重に回る)
 pub(crate) fn turn_of(b: &[u8], kind: u32, end: usize) -> u32 {
@@ -149,7 +149,7 @@ pub(crate) fn turn_of(b: &[u8], kind: u32, end: usize) -> u32 {
     if !matches!(a, 90 | 180 | 270) { return 0; }
     a | if b[end + 29 - d] == 1 { 0x10000 } else { 0 }
 }
-pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> { picture_starts(b).into_iter().find_map(|at| image_at(b, at, pix)) }
+pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> { picture_starts(b).into_iter().find_map(|at| image_at(b, at, pix)) }   // 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ)・5 BMP 【追加 0.12381】)
 /// start から始まる画像。長さは直前の 4 バイト (0 なら、続く 4 バイトが長さで、画像はその後ろ)
 fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
     if let Some((w, h, s, e)) = jpeg_at(b, start, pix) { return Some((1, w, h, s, e)); }

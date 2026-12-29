@@ -53,7 +53,7 @@ impl<'a> Arith<'a> {
         s
     }
     #[inline]
-    fn shift(&mut self) {
+    fn shift(&mut self) {   // 区間を 2 倍にし、足りなければ符号のバイトを取り込む (終わりを越えた分は 0 として数える)
         while self.ct <= 8 {
             let b = if self.p < self.d.len() {
                 let b = self.d[self.p];
@@ -68,7 +68,7 @@ impl<'a> Arith<'a> {
         self.ct -= 1;
     }
     #[inline]
-    fn bit(&mut self, st: &mut u8) -> u8 {
+    fn bit(&mut self, st: &mut u8) -> u8 {   // 文脈の状態 st で 1 ビットを復号し、状態を次に進める
         while self.a < 0x8000 { self.shift(); }
         let mps = *st >> 7;
         let q = ARITAB[(*st & 0x7F) as usize] as u32;
@@ -181,7 +181,7 @@ fn unpack(src: &[u8], w: usize, out: &mut [u8]) {   // 詰めた行を 1 画素 
     out.fill(0);
     for (i, o) in out[PAD..PAD + w].iter_mut().enumerate() { *o = src[i >> 3] >> (7 - (i & 7)) & 1; }
 }
-fn pack(src: &[u8], w: usize, out: &mut [u8]) {
+fn pack(src: &[u8], w: usize, out: &mut [u8]) {   // 1 画素 1 バイトの行 (左右に余白) を 1 画素 1 ビット (上のビットが左) に詰める
     for (b, px) in out.iter_mut().zip(src[PAD..PAD + w].chunks(8)) { *b = px.iter().fold(0, |v, &x| v << 1 | x) << (8 - px.len()); }
 }
 

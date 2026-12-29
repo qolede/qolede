@@ -70,9 +70,9 @@ impl Budget {
 // ---- 算術符号 (附属書 E・A) ------------------------------------------------------------------------
 const QE: [(u16, u8, u8, u8); 47] = [(0x5601, 1, 1, 1), (0x3401, 2, 6, 0), (0x1801, 3, 9, 0), (0x0AC1, 4, 12, 0), (0x0521, 5, 29, 0), (0x0221, 38, 33, 0), (0x5601, 7, 6, 1), (0x5401, 8, 14, 0), (0x4801, 9, 14, 0), (0x3801, 10, 14, 0), (0x3001, 11, 17, 0), (0x2401, 12, 18, 0), (0x1C01, 13, 20, 0), (0x1601, 29, 21, 0), (0x5601, 15, 14, 1), (0x5401, 16, 14, 0), (0x5101, 17, 15, 0), (0x4801, 18, 16, 0), (0x3801, 19, 17, 0), (0x3401, 20, 18, 0), (0x3001, 21, 19, 0), (0x2801, 22, 19, 0), (0x2401, 23, 20, 0), (0x2201, 24, 21, 0), (0x1C01, 25, 22, 0), (0x1801, 26, 23, 0), (0x1601, 27, 24, 0), (0x1401, 28, 25, 0), (0x1201, 29, 26, 0), (0x1101, 30, 27, 0), (0x0AC1, 31, 28, 0), (0x09C1, 32, 29, 0), (0x08A1, 33, 30, 0), (0x0521, 34, 31, 0), (0x0441, 35, 32, 0), (0x02A1, 36, 33, 0), (0x0221, 37, 34, 0), (0x0141, 38, 35, 0), (0x0111, 39, 36, 0), (0x0085, 40, 37, 0), (0x0049, 41, 38, 0), (0x0025, 42, 39, 0), (0x0015, 43, 40, 0), (0x0009, 44, 41, 0), (0x0005, 45, 42, 0), (0x0001, 45, 43, 0), (0x5601, 46, 46, 0)];   // (Qe, 当たりの次, 外れの次, 入れ替え)
 
-struct Mq<'a> { d: &'a [u8], p: usize, c: u32, a: u32, ct: u32 }
+struct Mq<'a> { d: &'a [u8], p: usize, c: u32, a: u32, ct: u32 }   // MQ 符号の算術復号器 (附属書 E)
 impl<'a> Mq<'a> {
-    fn new(d: &'a [u8]) -> Self {
+    fn new(d: &'a [u8]) -> Self {   // 復号器の始め方 (INITDEC)
         let mut s = Mq { d, p: 0, c: 0, a: 0x8000, ct: 0 };
         s.c = s.at(0) << 16;
         s.byte_in();
@@ -82,7 +82,7 @@ impl<'a> Mq<'a> {
     }
     #[inline]
     fn at(&self, i: usize) -> u32 { if i < self.d.len() { self.d[i] as u32 } else { 0xFF } }   // 終わりの後ろは 1 が続くとみなす
-    fn byte_in(&mut self) {
+    fn byte_in(&mut self) {   // 次のバイトを取り込む (BYTEIN。0xFF の後ろは詰め物か印かを見分ける)
         let n = self.at(self.p + 1);
         if self.at(self.p) == 0xFF {
             if n > 0x8F { self.c += 0xFF00; self.ct = 8; } else { self.p += 1; self.c += n << 9; self.ct = 7; }
@@ -165,7 +165,7 @@ const STD: [&[Line]; 15] = [
 ];
 struct Huff { lines: Vec<Line>, first: Vec<u64>, count: Vec<u64>, start: Vec<usize> }   // lines は符号の長さ・元の順に並べたもの。長さごとの最初の符号・個数・lines の中の位置
 impl Huff {
-    fn new(src: &[Line]) -> Self {
+    fn new(src: &[Line]) -> Self {   // 符号の長さの順に符号を割り当てて表を作る (附属書 B.3)
         let mut lines: Vec<Line> = src.iter().copied().filter(|l| l.0 > 0).collect();
         lines.sort_by_key(|l| l.0);
         let max = lines.last().map_or(0, |l| l.0) as usize;
@@ -220,8 +220,8 @@ const GENERIC: [([usize; 5], &[(u32, i32, i32)], usize); 4] = [
 ];
 const AT_SIZE: [usize; 4] = [4, 1, 1, 1];   // 型ごとの適応画素の数
 
-struct Generic<'a> { w: i64, h: i64, template: usize, tpgd: bool, at: At, skip: Option<&'a Bmp> }
-fn generic(mq: &mut Mq, st: &mut [u8], g: &Generic, bud: &Budget) -> Res<Bmp> {
+struct Generic<'a> { w: i64, h: i64, template: usize, tpgd: bool, at: At, skip: Option<&'a Bmp> }   // 汎用領域の復号の指定 (大きさ・テンプレート・行の繰り返し・適応画素・飛ばす画素)
+fn generic(mq: &mut Mq, st: &mut [u8], g: &Generic, bud: &Budget) -> Res<Bmp> {   // 汎用領域を算術符号で復号する (6.2)
     let (w, h) = bud.size(g.w, g.h)?;
     let mut out = Bmp::new(w, h, false);
     let ([n2, r2, n1, r1, nc], ats, tp) = GENERIC[g.template];
@@ -260,7 +260,7 @@ fn generic(mq: &mut Mq, st: &mut [u8], g: &Generic, bud: &Budget) -> Res<Bmp> {
 }
 
 struct Refine<'a> { w: i64, h: i64, template: u8, of: &'a Bmp, dx: i64, dy: i64, tpgr: bool, at: At }   // of = 元になる絵。その (x - dx, y - dy) が (x, y) に当たる
-fn refine(mq: &mut Mq, st: &mut [u8], r: &Refine, bud: &Budget) -> Res<Bmp> {
+fn refine(mq: &mut Mq, st: &mut [u8], r: &Refine, bud: &Budget) -> Res<Bmp> {   // 改良領域を復号する (6.3。元になる絵を見ながら画素を決め直す)
     let (w, h) = bud.size(r.w, r.h)?;
     if r.dx.abs() > MAX_SIDE || r.dy.abs() > MAX_SIDE { return Err(BAD); }
     let mut out = Bmp::new(w, h, false);
@@ -301,7 +301,7 @@ fn refine(mq: &mut Mq, st: &mut [u8], r: &Refine, bud: &Budget) -> Res<Bmp> {
     Ok(out)
 }
 
-fn mmr(d: &[u8], w: i64, h: i64, bud: &Budget) -> Res<(Bmp, usize)> {
+fn mmr(d: &[u8], w: i64, h: i64, bud: &Budget) -> Res<(Bmp, usize)> {   // 汎用領域の MMR 符号を復号する。返すのは (絵, 使ったバイト数)
     let (w, h) = bud.size(w, h)?;
     let (bits, used) = mmr_bitmap(d, w, h);
     Ok((Bmp { w, h, bpl: w.div_ceil(8), d: bits }, used))
@@ -314,7 +314,7 @@ struct TextTables { fs: Rc<Huff>, ds: Rc<Huff>, dt: Rc<Huff>, rdw: Rc<Huff>, rdh
 enum Coder<'a, 'b> { Ar(&'b mut Mq<'a>, &'b mut IntCx), Hf(&'b mut Bits<'a>, &'b TextTables) }
 struct Text { w: i64, h: i64, n: i64, refine: bool, log_strips: u32, corner: u8, transposed: bool, op: u8, fill: bool, offset: i64, rtemplate: u8, rat: At, id_len: u32 }   // corner: 0 = 左下、1 = 左上、2 = 右下、3 = 右上
 
-fn text(t: &Text, c: &mut Coder, gr: &mut [u8], syms: &[Rc<Bmp>], bud: &Budget) -> Res<Bmp> {
+fn text(t: &Text, c: &mut Coder, gr: &mut [u8], syms: &[Rc<Bmp>], bud: &Budget) -> Res<Bmp> {   // 文字領域を復号する (6.4。辞書の記号を帯ごとに置く)
     let (w, h) = bud.size(t.w, t.h)?;
     let mut out = Bmp::new(w, h, t.fill);
     macro_rules! num { ($cx:ident) => { match c { Coder::Ar(mq, ic) => mq.int(&mut ic.$cx), Coder::Hf(b, tb) => tb.$cx.read(b)? } } }
@@ -445,10 +445,10 @@ pub(crate) fn page_stream(d: &[u8], segs: &[Seg], page: u32) -> Option<(Vec<u8>,
     Some((out, w, if h != u32::MAX { h } else if stripe_end > 0 { stripe_end } else { region_end }, rx, ry))
 }
 
-struct SymDict { syms: Vec<Rc<Bmp>>, gb: Vec<u8>, gr: Vec<u8> }
-enum Item { Sym(SymDict), Pat(Vec<Rc<Bmp>>), Table(Rc<Huff>), Region(Bmp) }
-struct Info { w: i64, h: i64, x: i64, y: i64, op: u8 }
-fn region_info(r: &mut Rd) -> Res<Info> {
+struct SymDict { syms: Vec<Rc<Bmp>>, gb: Vec<u8>, gr: Vec<u8> }   // 記号の辞書 (記号の絵と、次の辞書が引き継ぐ算術符号の状態)
+enum Item { Sym(SymDict), Pat(Vec<Rc<Bmp>>), Table(Rc<Huff>), Region(Bmp) }   // 後のセグメントが参照できる、復号したセグメントの中身
+struct Info { w: i64, h: i64, x: i64, y: i64, op: u8 }   // 領域セグメントの頭 (大きさ・置く位置・重ね方)
+fn region_info(r: &mut Rd) -> Res<Info> {   // 領域セグメントの頭を読む (7.4.1)
     let (w, h, x, y, f) = (r.u32()? as i64, r.u32()? as i64, r.u32()? as i32 as i64, r.u32()? as i32 as i64, r.u8()?);
     if f & 8 != 0 { return Err("色の付いた JBIG2 (拡張) には対応していません"); }
     Ok(Info { w, h, x, y, op: f & 7 })

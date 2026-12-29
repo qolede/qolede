@@ -11,11 +11,11 @@ fn colorref(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, c >> 8 &
 fn paint(c: u32) -> String { format!("=\"{}\"", colorref(c)) }   // COLORREF を塗りの値に
 
 #[derive(Clone)]
-pub(crate) enum Brush { Null, Solid(u32), Hatch(u32, u32), Tile(Rc<Img>) }
+pub(crate) enum Brush { Null, Solid(u32), Hatch(u32, u32), Tile(Rc<Img>) }   // 塗り方 (塗らない・単色・網掛け・模様の画像)
 #[derive(Clone)]
-struct Pen { style: u32, width: f64, brush: Brush, dash: Vec<f64> }
+struct Pen { style: u32, width: f64, brush: Brush, dash: Vec<f64> }   // ペン (型・太さ・塗り方・破線の並び)
 #[derive(Clone)]
-struct Font { h: f64, w: f64, esc: f64, weight: u32, italic: bool, under: bool, strike: bool, charset: u8, face: String }
+struct Font { h: f64, w: f64, esc: f64, weight: u32, italic: bool, under: bool, strike: bool, charset: u8, face: String }   // 書体 (高さ・幅・回転・太さ・斜体などと字体の名前)
 #[derive(Clone)]
 enum Obj { Pen(Pen), Brush(Brush), Font(Rc<Font>), Region(Rc<Path>), Other }
 
