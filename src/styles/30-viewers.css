@@ -767,7 +767,7 @@
       .jtd-page .jtd-ldr-100 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .3333em 100% repeat-x; }
       .jtd-page .jtd-ldr-101 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .5em 100% repeat-x; }
       .jtd-page .jtd-ldr-1 { background: linear-gradient(currentColor, currentColor) left center / 100% max(1px, .05em) no-repeat; }
-      .jtd-page .jtd-ldr-4 { background: linear-gradient(90deg, currentColor 60%, transparent 60%) left center / .4em max(1px, .05em) repeat-x; }   /* 【追加 0.13331】破線 */
+      .jtd-page .jtd-ldr-4 { background: linear-gradient(90deg, currentColor 60%, transparent 60%) left center / .4em max(1px, .05em) repeat-x; }   /* 【追加 0.13531】破線 */
       .jtd-page .jtd-vbody .jtd-ldr-4 { background: linear-gradient(currentColor 60%, transparent 60%) center top / max(1px, .05em) .4em repeat-y; }
       .jtd-page .jtd-vbody .jtd-ldr-100 { background-position: center top; background-size: 100% .3333em; background-repeat: repeat-y; }
       .jtd-page .jtd-vbody .jtd-ldr-101 { background-position: center top; background-size: 100% .5em; background-repeat: repeat-y; }
