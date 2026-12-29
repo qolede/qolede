@@ -496,10 +496,10 @@ pub unsafe extern "C" fn cad_frames_end(max: usize) { unsafe {
     let mut cand = fr.cand;
     if cand.len() < 2 { return; }
     let has = |b: &Bx, q: &[f64]| q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3];
-    cand.retain(|b| fr.centers.chunks_exact(2).filter(|q| has(b, q)).take(12).count() >= 12);   // 中に図形が 12 個以上
+    cand.retain(|b| fr.centers.as_chunks::<2>().0.iter().filter(|&q| has(b, q)).take(12).count() >= 12);   // 中に図形が 12 個以上
     if cand.len() < 2 { return; }
     let tot = fr.centers.len() / 2;
-    let any = fr.centers.chunks_exact(2).filter(|q| cand.iter().any(|b| has(b, q))).count();
+    let any = fr.centers.as_chunks::<2>().0.iter().filter(|&q| cand.iter().any(|b| has(b, q))).count();
     if tot == 0 || (any as f64) / (tot as f64) < 0.6 { return; }
     if cand.len() > 30 {   // 多いときは、縦横比がそろっているときだけ
         let mut rs: Vec<f64> = cand.iter().map(|b| { let (w, h) = (b[2] - b[0], b[3] - b[1]); js_max(w, h) / js_min(w, h) }).collect();

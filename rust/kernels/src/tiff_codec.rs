@@ -119,7 +119,7 @@ pub(crate) fn sgilog(raw: &[u8], bw: usize, bh: usize, comp: u32, gray: bool) ->
         let ok = if comp == 34677 {
             let n = bw * 3;
             match raw.get(at..at + n) {
-                Some(s) => { for (p, b) in px.iter_mut().zip(s.chunks_exact(3)) { *p = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32; } at += n; true }
+                Some(s) => { for (p, b) in px.iter_mut().zip(s.as_chunks::<3>().0) { *p = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32; } at += n; true }
                 None => false,
             }
         } else { sgi_row(raw, &mut at, &mut px, if gray { 2 } else { 4 }) };

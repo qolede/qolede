@@ -828,7 +828,7 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
             let (_, st) = class_items(d, start, end, None, ver, label, &mut ops, &mut nm, &mut pend);
             // クラスの表にはその場で入れる (項目ごとに クラスの表 → 名前の表 の順)
             let mut at = 0usize;
-            for (a, b) in pend.as_chunks::<3>().0.iter().zip(ops.chunks_exact(3)) {
+            for (a, b) in pend.as_chunks::<3>().0.iter().zip(ops.as_chunks::<3>().0) {
                 let n = a[2] as usize;
                 o.extend_from_slice(a); o.extend_from_slice(b);
                 names.extend_from_slice(&nm[at..at + n]); names.extend_from_slice(&nm[at + n..at + 2 * n]);

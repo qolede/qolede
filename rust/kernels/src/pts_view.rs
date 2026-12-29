@@ -61,7 +61,7 @@ pub unsafe extern "C" fn pv_shown(n: usize, pos: *const f32, keep: *const u8, cl
     if any != 0 && let Some(c) = cls { for (d, &x) in o.iter_mut().zip(c) { if tbl[x as usize] != 0 { *d = 0; } } }
     if by_range != 0 {
         if height != 0 {
-            for (d, p) in o.iter_mut().zip(pos.chunks_exact(3)) { let v = p[2] as f64 + oz; if v < lo || v > hi { *d = 0; } }
+            for (d, p) in o.iter_mut().zip(pos.as_chunks::<3>().0) { let v = p[2] as f64 + oz; if v < lo || v > hi { *d = 0; } }
         } else if let Some(t) = inten {
             for (d, &x) in o.iter_mut().zip(t) { let v = x as f64; if v < lo || v > hi { *d = 0; } }
         } else if 0.5 < lo || 0.5 > hi { for d in o.iter_mut() { *d = 0; } }
