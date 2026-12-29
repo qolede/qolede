@@ -109,7 +109,7 @@ export const DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 26 項目)', replace: '(下の edits)',
+  find: '(下の edits の 68 項目)', replace: '(下の edits)',
   edits: [
     // 折れ線グラフ: 線と印
     { find: 'Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(', replace: 'e.save(),e.beginPath(),e.rect(k.x-2*r,k.y-2*r,k.w+4*r,k.h+4*r),e.clip(),Xe(t,c)?ye(e,t,f,D,T,!1,b,Nt,r,k,i):Ut(' },
@@ -147,6 +147,50 @@ export const CHART_CLIP = {
     // 元の部品は、マーカーの形の散布図の線を「曲線にする」時にだけ引くので、線を引くかどうかは変えず、曲げるかどうかと、軸の範囲に曲線のふくらみを入れるかどうかだけを変える
     { find: 'b=Oa(n,p,f);if(v||b){', replace: 'b=Oa(n,p,f);if(v||b){n.smooth===0&&(b=!1);' },
     { find: 'Oa(t,a,o)))return null', replace: 't.smooth!==0&&Oa(t,a,o)))return null' },
+    // 【追加 0.13741】軸を反転した図は、もう一方の軸と目盛りの数字を反対の側に置く (Excel と同じ。元は元の側に残った)。反転の無い図は変えない
+    // 棒・複合 (棒の描く部品)、折れ線、面、散布図の順。値の軸の題名の位置は変えない
+    { find: "U=!m&&t.chartexPrimaryAxisRight===!0,", replace: "U=!m&&(t.chartexPrimaryAxisRight===!0||!H&&t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null)," },
+    { find: "let L=m?{t:0,r:t.valAxisHidden?0:C/2,", replace: "if(!H){let qdN=t.catAxisCrosses!==\"max\"&&t.catAxisCrossesAt==null&&t.valAxisOrientation===\"maxMin\"&&tr>=0;if(!m&&qdN){let q=Math.min(F.b-4,Dt*1.6);F.t+=q,F.b-=q}if(m&&qdN){let q=Math.min(F.l-_n,zn);F.l-=q,F.r+=q}if(m&&t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null){let q=Math.min(F.b-4,C*1.6);F.t+=q,F.b-=q}}let L=m?{t:0,r:t.valAxisHidden?0:C/2," },
+    { find: "R(e,c,r,Q+$+n,ir(Pi))", replace: "R(e,c,r,!H&&t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null?Q-n:Q+$+n,ir(Pi))" },
+    { find: "Bi=m?Q+$:Si(xi),Vi=m?Ti(xi):Z,", replace: "Bi=m?Q+$:Si(xi),Vi=m?Ti(xi):Z,qdT=!m&&!H&&t.valAxisOrientation===\"maxMin\"&&(t.catAxisTickLabelPos??\"nextTo\")===\"nextTo\"&&Math.abs(Bi-Q)<.5,qdR=m&&t.valAxisOrientation===\"maxMin\"&&Math.abs(Vi-(Z+Rr))<.5,qdH=m&&!H&&t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null," },
+    { find: "zi&&gn(e,Z,Q+$,Z+Rr,Q+$,Li,Ri,t.valAxisLineDash)", replace: "zi&&gn(e,Z,qdH?Q:Q+$,Z+Rr,qdH?Q:Q+$,Li,Ri,t.valAxisLineDash)" },
+    { find: "We(e,t.valAxisMajorTickMark,\"cat\",Q+$,Ti(n),Li,Ri,!1,", replace: "We(e,t.valAxisMajorTickMark,\"cat\",qdH?Q:Q+$,Ti(n),Li,Ri,qdH," },
+    { find: "We(e,t.catAxisMajorTickMark,\"val\",Vi,Q+n*$,yr,xr,!1,", replace: "We(e,t.catAxisMajorTickMark,\"val\",Vi,Q+n*$,yr,xr,qdR," },
+    { find: "We(e,t.catAxisMajorTickMark,\"cat\",Bi,Z+n*Rr,yr,xr,!1,", replace: "We(e,t.catAxisMajorTickMark,\"cat\",Bi,Z+n*Rr,yr,xr,qdT," },
+    { find: "We(e,t.valAxisMinorTickMark,\"cat\",Q+$,Ti(n),Li,Ri,!1,", replace: "We(e,t.valAxisMinorTickMark,\"cat\",qdH?Q:Q+$,Ti(n),Li,Ri,qdH," },
+    { find: "We(e,t.catAxisMinorTickMark,\"val\",Vi,Q+n*$,yr,xr,!1,", replace: "We(e,t.catAxisMinorTickMark,\"val\",Vi,Q+n*$,yr,xr,qdR," },
+    { find: "We(e,t.catAxisMinorTickMark,\"cat\",Bi,Z+n*Rr,yr,xr,!1,", replace: "We(e,t.catAxisMinorTickMark,\"cat\",Bi,Z+n*Rr,yr,xr,qdT," },
+    { find: "f=d===\"l\"?l:d===\"ctr\"?(l+u)/2:u;e.textAlign=d===\"l\"?\"left\":d===\"ctr\"?\"center\":\"right\",e.textBaseline=\"middle\",tt(e,c,f,i,ir(n),a)", replace: "f=d===\"l\"?l:d===\"ctr\"?(l+u)/2:u;e.textAlign=qdR?\"left\":d===\"l\"?\"left\":d===\"ctr\"?\"center\":\"right\",e.textBaseline=\"middle\",tt(e,c,qdR?Z+Rr+s:f,i,ir(n),a)" },
+    { find: "e.textAlign=a.textAlign,e.textBaseline=\"top\";let l=s===0?i:$*.4,", replace: "e.textAlign=a.textAlign,e.textBaseline=qdT?\"bottom\":\"top\";let l=s===0?i:$*.4," },
+    { find: ".forEach((t,r)=>{e.fillText(t,o,Hi+u+r*(n+2))}):Tn(e,c,o,Hi+u,s,ir(n),l)", replace: ".forEach((t,r,qdA)=>{e.fillText(t,o,qdT?Bi-u-(qdA.length-1-r)*(n+2):Hi+u+r*(n+2))}):Tn(e,c,o,qdT?Bi-u:Hi+u,s,ir(n),l)" },
+    { find: "let $e={t:Le,r:Ye,b:Re,l:Je}", replace: "let qdR=t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null&&!F&&!t.valAxisHidden,qdT=t.valAxisOrientation===\"maxMin\"&&t.catAxisCrosses!==\"max\"&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!F&&Ze.min>=0,qdW=qdR?Te*2.2+10:0,qdV=qdT?Pt(we,t.catAxisLabelOffsetPercent):0,$e={t:Le+qdV,r:Ye+qdW,b:Re-qdV,l:Je-qdW}" },
+    { find: "Le=pe+ve+Te/2+2+G,$e.t=Le,", replace: "Le=pe+ve+Te/2+2+G,$e.t=Le+qdV," },
+    { find: "We(e,t.valAxisMajorTickMark,\"val\",q,s,Ct,wt,!1,", replace: "We(e,t.valAxisMajorTickMark,\"val\",qdR?q+Y:q,s,Ct,wt,qdR," },
+    { find: "e.textAlign=\"right\";let n=t.valAxisFontSizeHpt==null?6:At(Te);tt(e,Ot(t,i,A),q-n,s,ir(Te))", replace: "e.textAlign=qdR?\"left\":\"right\";let n=t.valAxisFontSizeHpt==null?6:At(Te);tt(e,Ot(t,i,A),qdR?q+Y+n:q-n,s,ir(Te))" },
+    { find: "\"val\",q,ut(n),Ct,wt,!1,", replace: "\"val\",qdR?q+Y:q,ut(n),Ct,wt,qdR," },
+    { find: "gn(e,q,J,q,J+X,yt.color", replace: "gn(e,qdR?q+Y:q,J,qdR?q+Y:q,J+X,yt.color" },
+    { find: "e.textAlign=\"center\",e.textBaseline=\"top\",e.font=te(we,I(t,t.catAxisFontFace", replace: "e.textAlign=\"center\",e.textBaseline=qdT?\"bottom\":\"top\",e.font=te(we,I(t,t.catAxisFontFace" },
+    { find: "\"cat\",mt,n,xt,St,!1,", replace: "\"cat\",mt,n,xt,St,qdT," },
+    { find: "\"cat\",mt,q+n.fraction*Y,xt,St,!1,", replace: "\"cat\",mt,q+n.fraction*Y,xt,St,qdT," },
+    { find: "Tn(e,s,a,(u===\"nextTo\"?mt:u===\"high\"?J:J+X)+c,l,ir(we))", replace: "Tn(e,s,a,qdT&&u===\"nextTo\"?mt-c:(u===\"nextTo\"?mt:u===\"high\"?J:J+X)+c,l,ir(we))" },
+    { find: ",nt={t:Ie+et,r:ge+s*.05+Ke+Je,b:Le,l:_e+Math.max(s*.12+W,Fe)}", replace: ",qdR=t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null&&!V&&!t.valAxisHidden,qdT=t.valAxisOrientation===\"maxMin\"&&t.catAxisCrosses!==\"max\"&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!V&&Qe.min>=0,qdW=qdR?Math.max(0,Math.min(G*2.2+10,Math.max(s*.12+W,Fe)-W)):0,qdV=qdT?Pt(pe,t.catAxisLabelOffsetPercent):0,nt={t:Ie+et+qdV,r:ge+s*.05+Ke+Je+qdW,b:Le-qdV,l:_e+Math.max(s*.12+W,Fe)-qdW}" },
+    { find: "We(e,t.valAxisMajorTickMark,\"val\",J,a,Ct,wt,!1,", replace: "We(e,t.valAxisMajorTickMark,\"val\",qdR?J+X:J,a,Ct,wt,qdR," },
+    { find: "e.textAlign=\"right\";let o=t.valAxisFontSizeHpt==null?6:At(n);tt(e,Ot(t,i,F),J-o,a,ir(n))", replace: "e.textAlign=qdR?\"left\":\"right\";let o=t.valAxisFontSizeHpt==null?6:At(n);tt(e,Ot(t,i,F),qdR?J+X+o:J-o,a,ir(n))" },
+    { find: "\"val\",J,mt(n),Ct,wt,!1,", replace: "\"val\",qdR?J+X:J,mt(n),Ct,wt,qdR," },
+    { find: "gn(e,J,Y,J,Y+rt,Ct", replace: "gn(e,qdR?J+X:J,Y,qdR?J+X:J,Y+rt,Ct" },
+    { find: "\"cat\",vt,J+n.fraction*X,xt,St,!1,", replace: "\"cat\",vt,J+n.fraction*X,xt,St,qdT,", count: 2 },
+    { find: "\"cat\",vt,J+i/p*X,xt,St,!1,", replace: "\"cat\",vt,J+i/p*X,xt,St,qdT," },
+    { find: "\"cat\",vt,ft(i),xt,St,!1,", replace: "\"cat\",vt,ft(i),xt,St,qdT," },
+    { find: "e.textAlign=\"center\",e.textBaseline=\"top\",e.font=te(n,I(t,t.catAxisFontFace", replace: "e.textAlign=\"center\",e.textBaseline=qdT?\"bottom\":\"top\",e.font=te(n,I(t,t.catAxisFontFace" },
+    { find: "c=s===\"nextTo\"?vt:s===\"high\"?Y:Y+rt;tt(e,i,a?J+a.fraction*X:r.x,c+o,ir(n))", replace: "c=s===\"nextTo\"?vt:s===\"high\"?Y:Y+rt;tt(e,i,a?J+a.fraction*X:r.x,qdT&&s===\"nextTo\"?c-o:c+o,ir(n))" },
+    { find: "pad:{t:k.bandH+ee+N/2+2+ue+ve,r:L+s*.05+le,b:(t.catAxisHidden?c*.04:Pt(M)+ye)+ae+ne,l:(t.valAxisHidden?s*.04:s*.12)+oe+R}", replace: "pad:((qdR,qdT)=>({t:k.bandH+ee+N/2+2+ue+ve+(qdT?Pt(M)+ye:0),r:L+s*(qdR?.12:.05)+le,b:(t.catAxisHidden||qdT?c*.04:Pt(M)+ye)+ae+ne,l:(t.valAxisHidden||qdR?s*.04:s*.12)+oe+R}))(t.catAxisOrientation===\"maxMin\"&&t.valAxisCrosses!==\"max\"&&t.valAxisCrossesAt==null&&!t.valAxisHidden&&!x&&(t.catAxisMin??D.x.min)>=0,t.valAxisOrientation===\"maxMin\"&&t.catAxisCrosses!==\"max\"&&t.catAxisCrossesAt==null&&!t.catAxisHidden&&!S&&(t.valMin??D.y.min)>=0)" },
+    { find: "let Ge=qt(t,r);if(!t.valAxisHidden){let n=t.valAxisFontSizeHpt==null?Math.max(8,Math.min(11,Ce/20))", replace: "if(t.catAxisOrientation===\"maxMin\"&&t.valAxisCrossesAt==null)Ue=cn(Ne(t.valAxisCrosses===\"max\"?Te:t.valAxisCrosses===\"min\"?we:cn(0,we,Te)),H,H+xe);if(t.valAxisOrientation===\"maxMin\"&&t.catAxisCrossesAt==null)He=cn(Pe(t.catAxisCrosses===\"max\"?De:t.catAxisCrosses===\"min\"?Ee:cn(0,Ee,De)),U,U+Ce);let qdR=t.catAxisOrientation===\"maxMin\"&&Math.abs(Ue-(H+xe))<.5,qdT=t.valAxisOrientation===\"maxMin\"&&Math.abs(He-U)<.5,Ge=qt(t,r);if(!t.valAxisHidden){let n=t.valAxisFontSizeHpt==null?Math.max(8,Math.min(11,Ce/20))" },
+    { find: ":(e.textAlign=\"right\",a=Ue-s-i),", replace: ":qdR?(e.textAlign=\"left\",a=Ue+s+i):(e.textAlign=\"right\",a=Ue-s-i)," },
+    { find: "\"val\",Ue,l,a,o,!1,", replace: "\"val\",Ue,l,a,o,qdR," },
+    { find: "\"val\",Ue,Pe(n),a,o,!1,", replace: "\"val\",Ue,Pe(n),a,o,qdR," },
+    { find: "u=a===\"low\"?U+Ce+i:a===\"high\"?U-i:He+l+i;e.textBaseline=a===\"high\"?\"bottom\":\"top\"", replace: "u=a===\"low\"?U+Ce+i:a===\"high\"?U-i:qdT?He-l-i:He+l+i;e.textBaseline=a===\"high\"||qdT&&a!==\"low\"?\"bottom\":\"top\"" },
+    { find: "\"cat\",He,c,s,o,!1,", replace: "\"cat\",He,c,s,o,qdT," },
+    { find: "\"cat\",He,Ne(n),s,o,!1,", replace: "\"cat\",He,Ne(n),s,o,qdT," },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (グラフの描画の部品を読まない)。埋め込みは試験が先に確かめる',
@@ -160,7 +204,7 @@ export const XLS_SMOOTH = {
   find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
   replace: 'let q=qdAxes(e);let a=await G.open(q?q.bytes:e,r,n);return Object.freeze({archive:qdSmooth(a.archive,q&&q.axes),close:()=>a.closeArchive()})',
   helpers: `function qdAxes(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==88||u[L-1]!==65)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;return{bytes:u.slice(0,L-8-n),axes:JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8)))}}catch{return null}}
-function qdMarkSmooth(b,max,axes){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"scatter"'))return b;let j=JSON.parse(t),hit=!1,list=j.worksheet?.charts??[],ax=axes&&Object.hasOwn(axes,j.worksheet?.name)?axes[j.worksheet.name]:null;if(ax&&ax.length!==list.length)ax=null;list.forEach((c,i)=>{for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}let x=ax&&ax[i];if(x&&(c.chart.chartType==="scatter"||c.chart.chartType==="bubble")){if(x.min!=null)c.chart.catAxisMin=x.min;if(x.max!=null)c.chart.catAxisMax=x.max;if(x.major!=null)c.chart.catAxisMajorUnit=x.major;if(x.rev)c.chart.catAxisOrientation="maxMin";hit=!0}});if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
+function qdMarkSmooth(b,max,axes){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"chartType"'))return b;let j=JSON.parse(t),hit=!1,list=j.worksheet?.charts??[],ax=axes&&Object.hasOwn(axes,j.worksheet?.name)?axes[j.worksheet.name]:null;if(ax&&ax.length!==list.length)ax=null;list.forEach((c,i)=>{for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}let x=ax&&ax[i];if(x&&(c.chart.chartType==="scatter"||c.chart.chartType==="bubble")){if(x.min!=null)c.chart.catAxisMin=x.min;if(x.max!=null)c.chart.catAxisMax=x.max;if(x.major!=null)c.chart.catAxisMajorUnit=x.major;if(x.rev)c.chart.catAxisOrientation="maxMin";hit=!0}if(x&&(x.catRev||x.xMaxCross||x.yMaxCross)){if(x.catRev)c.chart.catAxisOrientation="maxMin";if(x.xMaxCross)c.chart.valAxisCrosses="max";if(x.yMaxCross)c.chart.catAxisCrosses="max";hit=!0}});if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
 function qdSmooth(x,axes){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if(typeof v!=="function")return v;return k==="pull_sheet_cursor"?(...a)=>qdMarkSmooth(v.apply(t,a),a[0],axes):v.bind(t)}})}
 `,
   expected: 1,

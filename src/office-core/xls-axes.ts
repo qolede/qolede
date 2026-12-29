@@ -3,11 +3,15 @@
 // 控えは lib-patches.mjs の XLS_SMOOTH の書き換えが外し、読みの結果の散布図に入れる
 import { readCfb } from './cfb';
 
-export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: boolean }
+export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: boolean;
+  catRev?: boolean;    // 【追加 0.13741】項目軸 (棒・折れ線・面の横の軸) を反転する
+  xMaxCross?: boolean; // 【追加 0.13741】反転した横の軸の最大の位置で、値の軸が交わる
+  yMaxCross?: boolean; // 【追加 0.13741】反転した値の軸の最大の位置で、横の軸が交わる
+}
 /** シートの名前 → そのシートのグラフ (記録の順) の横軸の指定。指定の無いグラフは null */
 export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
 
-const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F;
+const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F, CAT_SER_RANGE = 0x1020;
 
 /** Workbook (BIFF8) か Book (BIFF5) の流れから読む。暗号化されたものは読まない */
 export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
@@ -45,12 +49,20 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
         else if (id === VALUE_RANGE && n >= 42 && primary && axis === 0) {
           const flags = dv.getUint16(d + 40, true);
           const val = (i: number) => { const v = dv.getFloat64(d + i * 8, true); return flags & 0x20 ? 10 ** v : v; };   // 対数の軸は指数で入っている
-          const a: XlsXAxis = {};
+          const a: XlsXAxis = charts[charts.length - 1] ?? {};
           if (!(flags & 1) && Number.isFinite(val(0))) a.min = val(0);
           if (!(flags & 2) && Number.isFinite(val(1))) a.max = val(1);
           if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) a.major = val(2);
           if (flags & 0x40) a.rev = true;   // 【追加 0.13721】軸を反転する
+          if (flags & 0x40 && flags & 0x80) a.xMaxCross = true;
           if (Object.keys(a).length) charts[charts.length - 1] = a;
+        }
+        else if (id === VALUE_RANGE && n >= 42 && primary && axis === 1) {
+          const flags = dv.getUint16(d + 40, true);
+          if (flags & 0x40 && flags & 0x80) charts[charts.length - 1] = { ...charts[charts.length - 1], yMaxCross: true };
+        } else if (id === CAT_SER_RANGE && n >= 8 && primary && axis === 0) {
+          const flags = dv.getUint16(d + 6, true);
+          if (flags & 4) charts[charts.length - 1] = { ...charts[charts.length - 1], catRev: true, ...(flags & 2 ? { xMaxCross: true } : {}) };
         }
       }
       p = d + n;

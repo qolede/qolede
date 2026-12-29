@@ -25,6 +25,17 @@ describe('.xls の散布図の横軸', () => {
     const s = book([...bof(0x10), ...chart(0x11C), ...chart(0x11F), ...chart(0x11D), ...rec(0x000A)]);
     expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ min: 2, max: 8 }, null, { max: 8 }] });
   });
+  test('【追加 0.13741】項目軸の反転と、反転した軸の最大で交わる指定を読む', () => {
+    const cat = (cf: number, vf: number) => [...bof(0x20), ...rec(0x1041, u16(0)), ...rec(0x101D, u16(0)), ...rec(0x1020, [...u16(1), ...u16(1), ...u16(1), ...u16(cf)]), ...rec(0x101D, u16(1)), ...range(0, 100, vf), ...rec(0x000A)];
+    expect(xlsAxesFromStream(book([...bof(0x10), ...cat(5, 0x1F), ...cat(7, 0x1F), ...cat(1, 0xDF), ...cat(1, 0x1F), ...rec(0x000A)])))
+      .toEqual({ Sheet: [{ catRev: true }, { catRev: true, xMaxCross: true }, { yMaxCross: true }, null] });
+  });
+  test('【追加 0.13741】棒のグラフにも項目軸の反転を入れる', () => {
+    const { qdMarkSmooth } = new Function(XLS_SMOOTH.helpers + 'return{qdMarkSmooth}')() as { qdMarkSmooth: (b: Uint8Array, max: number, axes: unknown) => Uint8Array };
+    const msg = new TextEncoder().encode(JSON.stringify({ kind: 'finished', worksheet: { name: 'Sheet', charts: [{ chart: { chartType: 'clusteredBar', series: [{}] } }] } }));
+    const out = JSON.parse(new TextDecoder().decode(qdMarkSmooth(msg, 1e6, { Sheet: [{ catRev: true, xMaxCross: true }] })));
+    expect(out.worksheet.charts[0].chart).toMatchObject({ catAxisOrientation: 'maxMin', valAxisCrosses: 'max' });
+  });
   test('【追加 0.13721】軸の反転 (0x40) を読む', () => {
     expect(xlsAxesFromStream(book([...bof(0x10), ...chart(0x15F), ...rec(0x000A)]))).toEqual({ Sheet: [{ rev: true }] });
   });
