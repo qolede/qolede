@@ -13,6 +13,7 @@ use crate::{bytes, set_result};
 
 const COLS: usize = 16384;       // 列の数の上限 (これより右のセル・線は読まない)
 const PT: f64 = 72.0 / 2540.0;   // 0.01 mm → pt
+const SHAPES: usize = 100_000;   // 【追加 0.13301】1 枚のシートの結合・線の数の上限
 const RULED: usize = 4_000_000;   // 罫線の記録をセルに広げる回数の合計の上限 (壊れたファイルで同じ広い範囲を何度も指すもの)
 
 fn u16_at(b: &[u8], o: usize) -> usize { b.get(o..o + 2).map_or(0, |s| u16::from_le_bytes([s[0], s[1]]) as usize) }   // 位置 o の 16 ビット (外なら 0)
@@ -195,6 +196,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     let mut cells: HashMap<(usize, usize), Cell> = HashMap::new();
     let (mut size, mut face, mut defw, mut defh) = (370usize, 0usize, 1120usize, 140usize);
     let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32))>) = Default::default();
+    let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
     let span = |d: &[u8]| (u16_at(d, 0), u16_at(d, 2).max(u16_at(d, 0)));
     let mut it = Recs::new(b);
     for (t, d) in it.by_ref() {
@@ -205,6 +207,19 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
             0x20 => for e in d.as_chunks::<8>().0 { let (a, z) = span(e); if a < COLS { cols.push((a, z.min(COLS - 1), u32_at(e, 4) as usize)); } },
             0x28 => for e in d.as_chunks::<8>().0 { let (a, z) = span(e); heights.push((a, z, u32_at(e, 4))); },
             // 0x2F は行を隠す指定ではない (【変更 0.12911】読み飛ばす)
+            // 【追加 0.13301】結合 (0x4E): [始めの列][始めの行][終わりの列][終わりの行]。どれも含む
+            0x4E if d.len() >= 8 && merges.len() < SHAPES => {
+                let (c1, r1, c2, r2) = (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4), u16_at(d, 6));
+                if c1 <= c2 && r1 <= r2 && c1 < COLS && (c1, r1) != (c2, r2) { merges.push([r1, c1, r2, c2.min(COLS - 1)]); }
+            }
+            // 【追加 0.13301】線 (0x33): 2 点 (列の左の境目・行の上の境目の番号) を結ぶ直線。色 (+8)、種類 (+12)、半分の印 (+14〜17)
+            0x33 if d.len() >= 18 && strokes.len() < SHAPES => {
+                let (c1, r1, c2, r2) = (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4), u16_at(d, 6));
+                if c1 <= COLS && c2 <= COLS {
+                    let h = |i: usize| (d[i] == 1) as u32;
+                    strokes.push([c1 as u32, r1 as u32, c2 as u32, r2 as u32, h(14), h(15), h(16), h(17), line_value(d[12], 0) >> 24, rgb_at(d, 8)]);
+                }
+            }
             0x30 | 0x31 => if let Some(l) = line_rec(d, t == 0x30) { lines.push((t == 0x30, l)); },
             0x1000 if d.len() >= 8 => {
                 let (c, r) = (u16_at(d, 4), u16_at(d, 6));
@@ -268,12 +283,16 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
         }
         j.raw("]");
     }
+    j.raw("]").k("merges").raw("[");
+    for m in merges { j.sep().raw("["); for v in m { j.sep().num(v as f64); } j.raw("]"); }
+    j.raw("]").k("lines").raw("[");
+    for l in strokes { j.sep().raw("["); for v in l { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]}");
 }
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]] }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {

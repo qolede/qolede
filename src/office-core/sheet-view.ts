@@ -4,7 +4,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from './xlsx';
 import { fitNumber } from './numfmt';
-import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './xlsx';
+import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf, XlLine } from './xlsx';
 // 【追加 0.320】型。結合したセルの描き方 (左上のセル r0・c0 から rs 行 × cs 列。rl・cl は最後の見える行・列)
 interface SvMerge { rs: number; cs: number; m: XlRange; r0: number; c0: number; rl: number; cl: number; }
 import { Dml } from './dml';
@@ -36,6 +36,27 @@ const BORDER_CSS: Record<string, [number, string]> = {
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
 // 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
+/* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
+function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: XlLine) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const left = Math.min(a.x, b.x), top = Math.min(a.y, b.y);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'ocs-line');
+  svg.setAttribute('width', String(Math.max(1, Math.abs(b.x - a.x))));
+  svg.setAttribute('height', String(Math.max(1, Math.abs(b.y - a.y))));
+  svg.style.cssText = `position:absolute;left:${left}px;top:${top}px;overflow:visible;pointer-events:none`;
+  const width = l.style === 2 ? 2 : l.style === 3 ? 3 : 1;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  for (const k of l.style === 7 ? [-1, 1] : [0]) {   // 二重線は、直角の向きに 1 px ずつ離した 2 本
+    const dx = -(b.y - a.y) / len * k, dy = (b.x - a.x) / len * k;
+    const el = document.createElementNS(NS, 'line');
+    for (const [name, v] of [['x1', a.x - left + dx], ['y1', a.y - top + dy], ['x2', b.x - left + dx], ['y2', b.y - top + dy], ['stroke-width', width]] as const) el.setAttribute(name, String(v));
+    el.setAttribute('stroke', l.color);
+    if (l.style === 4) el.setAttribute('stroke-dasharray', '4 2');
+    svg.appendChild(el);
+  }
+  return svg;
+}
 function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
   wrap.style.left = box.x + 'px';
@@ -893,6 +914,11 @@ export class SheetView {
     const df: Partial<XlWorkbook['defaultFont']> = this.wb.defaultFont || {};
     for (const d of sh.drawings) {
       if (this.dead) return;
+      if (d.line) {   // 【追加 0.13301】直線 (三四郎)。点は列・行の境目と、その半分
+        const at = ([c, r, hx, hy]: XlLine['a']) => ({ x: colX(c, 0) + (hx ? (this.colPx(c + 1) || 0) / 2 : 0), y: rowY(r, 0) + (hy ? (this.rowPx(r + 1) || 0) / 2 : 0) });
+        this.draw.appendChild(lineSvg(at(d.line.a), at(d.line.b), d.line));
+        continue;
+      }
       let box;
       if (d.kind === 'absoluteAnchor' && d.pos && d.ext) {
         box = { x: this.rhW + d.pos.x / EMU_PER_PX, y: this.hdrH + d.pos.y / EMU_PER_PX, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };

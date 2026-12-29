@@ -11,7 +11,7 @@ import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
 import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from './jtdx';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook } from './xlsx';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
@@ -213,7 +213,8 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number][];
-  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][] }[];
+  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
+    merges: [number, number, number, number][]; lines: number[][] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
 /* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
@@ -272,6 +273,13 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
     if (cell) cell.rich = runs.map(([text, f]): XlRun => ({ text, font: fonts[f] ?? null }));
   }
   sheet.cols = s.cols.map(([a, z, w]) => ({ min: a + 1, max: z + 1, width: w * k, hidden: w === 0, s: 0 }));
+  // 【追加 0.13301】結合と、表の上の点を結ぶ線
+  sheet.merges = s.merges.map(([r1, c1, r2, c2]) => ({ r1: r1 + 1, c1: c1 + 1, r2: r2 + 1, c2: c2 + 1 }));
+  sheet.drawings = s.lines.map(([c1, r1, c2, r2, hx1, hy1, hx2, hy2, style, color]): XlDrawing => {
+    const at = (c: number, r: number) => ({ c, cOff: 0, r, rOff: 0 });
+    return { kind: 'line', from: at(Math.min(c1!, c2!), Math.min(r1!, r2!)), to: at(Math.max(c1!, c2!), Math.max(r1!, r2!)), ext: null, pos: null,
+      line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
+  });
   sheet.defRowHt = s.defh;
   // 高さは続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
   const runs: NonNullable<XlSheet['rowRuns']> = [];
