@@ -40,6 +40,9 @@ const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 9481) >>> 0;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
 const pick = <T>(a: readonly T[]): T => a[rnd(a.length)];
+// 【修正 0.17581】数の値も種つきの乱数にする (rnd の並びは変えないよう、別の並び)。0.13751 までは Math.random で、描けた件数が回ごとに変わり、まれに下限を割った
+let seed2 = 9;
+const rand = () => { seed2 = (Math.imul(seed2, 1664525) + 1013904223) >>> 0; return seed2 / 4294967296; };
 
 // ---- 図形の指紋 (数は -0・NaN・Infinity も区別して文字にする) ----
 const rep = (_k: string, v: unknown) => {
@@ -76,7 +79,7 @@ function proxyBoth(u: Uint8Array, base: EntityProperties, opt: object, tag: stri
 type Tok = { k: 'p' | 'n' | 'i' | 's'; v: number | string };
 interface Rec { type: string; toks: Tok[] }
 const NUMS = [0, -0, 1, -1, 2, 0.5, 1e-9, 1e-13, 10, 100, 2 * Math.PI, Math.PI, 1e300, -1e300, Infinity, -Infinity, NaN, 3, 4, 5, 25, 26];
-const num = (): number => rnd(3) ? (rnd(2) ? NUMS[rnd(NUMS.length)] : Math.round((Math.random() * 200 - 100) * 1e3) / 1e3) : rnd(40);
+const num = (): number => rnd(3) ? (rnd(2) ? NUMS[rnd(NUMS.length)] : Math.round((rand() * 200 - 100) * 1e3) / 1e3) : rnd(40);
 const TYPES = ['body', 'transform', 'lump', 'shell', 'face', 'loop', 'coedge', 'edge', 'tedge-edge', 'vertex', 'point', 'straight-curve', 'ellipse-curve',
   'intcurve-curve', 'exact-intcurve-curve', 'sphere-surface', 'torus-surface', 'plane-surface', 'wire', 'x-coedge', 'attrib', 'unknown-thing', 'curve', 'point'];
 function genRecs(): Rec[] {
