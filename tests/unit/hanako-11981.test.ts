@@ -268,6 +268,11 @@ describe('花子の図面', () => {
     expect(r.pages[1][0]).toEqual({ p: 3, x: 1, y: 2, w: 30, h: 40 });
     expect([textsOf(r, 0), textsOf(r, 1)]).toEqual([['甲'], ['乙']]);
   });
+  test('まとめた図形の入れ子は上限の深さまで', () => {
+    const nest = (n: number) => { let c: Item = line(1, 0, 0, 100, 0); for (let i = 0; i < n; i++) c = group([c]); return svgOf(read([[c]])); };
+    expect(nest(10)).toContain('<path');
+    expect(nest(30)).not.toContain('<path');
+  });
   test('まとめた図形の中の文字・貼り付けた物・入れ子も、重なりの順に出す', () => {
     const r = read([[line(1, 0, 0, 1, 0), group([line(0xFF, 0, 1, 1, 1), T('甲', { layer: 0xFF }), line(0xFF, 0, 2, 1, 2), group([T('乙', { layer: 0xFF }), pasted(4, 1, 2, 31, 42)])]), line(1, 0, 3, 1, 3)]]);
     expect(r.pages[0].map(q => typeof q === 'string' ? 's' : 't' in q ? 't' : 'p').join('')).toBe('ststps');

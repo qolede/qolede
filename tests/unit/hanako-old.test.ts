@@ -81,6 +81,14 @@ describe('古い花子の図面', () => {
     expect(s).toMatch(/A30 30 0 0 1[^"]*Z"/);
     expect(s).toContain('L-15984 -16384');
   });
+  test('まとめた図形の入れ子は上限の深さまで。自分を指す組でも止まらない', () => {
+    const group = (child: number[]) => rec(11, 1, [...new Array(28).fill(0), ...w16(38), ...child]);
+    const nest = (n: number) => { let c = line(); for (let i = 0; i < n; i++) c = group(c); return svgOf(readOldHanako(file(3, [[4, c]]))); };
+    expect(nest(10)).toContain('<path');
+    expect(nest(30)).not.toContain('<path');
+    const self = rec(11, 1, [...new Array(28).fill(0), ...w16(0)]);   // 中の記録の位置 0 = 自分
+    expect(() => readOldHanako(file(3, [[4, self]]))).not.toThrow();
+  });
   test('塗りの形: 色 1 が模様、色 2 が地。版 2 は色と点の並び', () => {
     expect(svgOf(readOldHanako(file(3, [[4, area(0)]])))).toContain('fill="#0000ff"');
     const hatch = svgOf(readOldHanako(file(3, [[4, area(9)]])));
