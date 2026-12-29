@@ -14,7 +14,8 @@ import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import { SPEC_FOLDER_NAMES } from './class-tree';
-import { geoCheck, withoutFoundBeds } from './geo-check';
+import { geoCheck } from './geo-check';
+import { withoutFoundBeds } from '../../common/geo-data-check';
 import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】

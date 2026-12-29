@@ -1,5 +1,5 @@
 // 【追加 0.17573】簡易整合確認の続き: 地質データの項目の確かめに要るボーリング交換用データを読み、common/geo-data-check に渡す
-import { geoFindings, withoutFoundBeds, type GeoFile } from '../../common/geo-data-check';
+import { geoFindings, type GeoFile } from '../../common/geo-data-check';
 import { ignored } from '../../common/ignore';
 import { SPEC_XML_BYTES } from '../../common/limits';
 import type { SpecFinding } from '../../common/spec-check';
@@ -30,4 +30,3 @@ export async function geoCheck(recs: { file: File; path: string }[], xmls: GeoFi
   return out;
 }
 
-export { withoutFoundBeds };
