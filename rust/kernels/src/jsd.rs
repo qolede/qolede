@@ -98,6 +98,8 @@ fn code(f: &str) -> String {
             'w' if !quoted => out.push('\u{1}'),
             // 大文字の W は日本語の曜日 1 字 (Excel の aaa)
             'W' if !quoted => out.push_str("aaa"),
+            // 【追加 0.13511】n・nn は分 (Excel では h の後ろの m が分)
+            'n' | 'N' if !quoted => out.push('m'),
             _ => out.push(ch),
         }
     }

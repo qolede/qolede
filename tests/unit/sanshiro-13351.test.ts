@@ -20,13 +20,13 @@ test('縦書きと縦の寄せ', async () => {
 
 test('表示形式の j は和暦の年、www と W は曜日', async () => {
   const d4 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
-  const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)]), ...rec(0x11, [...d4(1), ...w(16), ...u('gjj (www)(W)')])];
+  const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)]), ...rec(0x11, [...d4(1), ...w(16), ...u('gjj (www)(W) h:nn')])];
   const cell = rec(0x1000, [...w(4, 0, 0, 0), ...new Uint8Array(new Float64Array([39813]).buffer), ...rec(2, d4(1))]);
   const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : cell), sub: () => ['Book', 'WorkSheet1'] } as unknown as Cfb;
   const { wb } = readSanshiro(cfb);
   const s = await wb.sheets[0]!.load!();
   const c = s.rows.get(1)!.cells.get(1)!;
-  expect(NumFmt.format(c.v as number, wb.xfs[c.s]!.fmt as string)).toHaveProperty('text', 'H20 (Wed)(水)');
+  expect(NumFmt.format(c.v as number, wb.xfs[c.s]!.fmt as string)).toHaveProperty('text', 'H20 (Wed)(水) 0:00');
 });
 
 const n4 = (v: number) => w(v & 0xFFFF, v >>> 16);
