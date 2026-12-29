@@ -248,10 +248,11 @@ function jsdBorder([l, r, t, b]: number[]): XlBorder {
   const side = (n: number): XlBorderSide | null => n ? { style: ({ 2: 'medium', 3: 'thick', 4: 'dashed', 7: 'double' } as Record<number, string>)[n >>> 24] || 'thin', color: rgbHex(n & 0xFFFFFF) } : null;
   return { l: side(l!), r: side(r!), t: side(t!), b: side(b!) };
 }
-/* 【追加 0.12911】三四郎のそろえ。flags: 1 折り返し、2 列をまたいで中央 */
+/* 【追加 0.12911】三四郎のそろえ。flags: 1 折り返し、2 列をまたいで中央、4 縦書き、8 × 縦の寄せ (1 上・2 中央・3 下・4 均等) */
 function jsdAlign(n: number, flags: number): XlAlign | null {
   if (!flags) return align(n);
-  return { h: flags & 2 ? 'centerContinuous' : align(n)?.h ?? null, v: null, wrap: !!(flags & 1), indent: 0, rot: 0, shrink: false };
+  const v = ([null, 'top', 'center', 'bottom', 'distributed'] as const)[flags >> 3] ?? null;   // 【追加 0.13351】縦書きと縦の寄せ
+  return { h: flags & 2 ? 'centerContinuous' : align(n)?.h ?? null, v, wrap: !!(flags & 1), indent: 0, rot: flags & 4 ? 255 : 0, shrink: false };
 }
 const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
 

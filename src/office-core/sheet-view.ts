@@ -839,7 +839,11 @@ export class SheetView {
     }
     // 文字の向き
     const rot = al.rot || 0;
-    if (rot === 255) { span.style.writingMode = 'vertical-rl'; span.style.textOrientation = 'upright'; }
+    if (rot === 255) {
+      span.style.writingMode = 'vertical-rl'; span.style.textOrientation = 'upright';
+      // 【追加 0.13351】三四郎の均等の縦の寄せ: 字を上の端と下の端まで広げる
+      if (va === 'distributed' && this.wb.format === 'jsd') { span.style.height = '100%'; span.style.textAlignLast = 'justify'; }
+    }
     else if (rot > 0 && rot <= 180) {
       const deg = rot <= 90 ? -rot : rot - 90;
       span.style.transform = 'rotate(' + deg + 'deg)';
