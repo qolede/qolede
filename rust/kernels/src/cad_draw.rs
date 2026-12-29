@@ -704,7 +704,8 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         let mut cy = if va == 3.0 { 0.0 } else if va == 2.0 { -total / 2.0 } else { -total };
         let cx_off = if ha == 0.0 { fs / 2.0 } else if ha == 2.0 { -fs / 2.0 } else { 0.0 };
         o.extend_from_slice(&[O_ALIGN, 1.0, O_BASE, 2.0]);
-        // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる (画面で確かめた形)
+        // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる (画面で確かめた形)。
+        //   相手のいない半角 (次が全角・寝かせる字・無い) は半分だけ送る (記録の長さが半角を半分に数えるため。推測)
         // 【追加 0.13271】字間が負で 1 字の送りが字の高さより小さいときは、重ねずに字の高さを送りに縮める (画面で確かめた)
         let k = if stand && cell < fs * 0.999 { cell / fs } else { 1.0 };
         let stood = |o: &mut Vec<f64>, a: usize, b: usize, x: f64, y: f64| {
@@ -717,13 +718,14 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         for (i, &(a, b, c)) in s.iter().enumerate() {
             let adv = cell * units[i];
             if stand && half[i] && !lies(c) {
+                let pairs = !left && c != 0x2C && i + 1 < m && half[i + 1] && !lies(s[i + 1].2);
                 let right = left || c == 0x2C;   // 「,」は行の頭でも右半分
-                if c != 0x20 { stood(o, a, b, cx_off + if right { fs / 4.0 } else { -fs / 4.0 }, cy + cell / 2.0); }
-                left = !right;
-                if right || i == m - 1 { cy += cell + sp; }
+                let y = cy + if left || pairs { cell / 2.0 } else { adv / 2.0 };
+                if c != 0x20 { stood(o, a, b, cx_off + if right { fs / 4.0 } else { -fs / 4.0 }, y); }
+                if left { cy += cell + sp; } else if !pairs { cy += adv + gaps[i]; }
+                left = pairs;
                 continue;
             }
-            if left { cy += cell + sp; left = false; }   // 半角 1 字だけの行を閉じる
             if c != 0x20 && c != 0x3000 {
                 if (half[i] && !stand) || (stand && lies(c)) {
                     o.extend_from_slice(&[O_SAVE, O_TRANSLATE, cx_off, cy + adv / 2.0, O_ROTATE, PI / 2.0]);

@@ -1,7 +1,9 @@
+// @vitest-environment happy-dom
 // 【追加 0.13271】画面で確かめた文字の描き方 (%%c・縦書きの半角・負の字間・Shift_JIS として正しくないバイト)
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
 import { ascii, base, buf, header, line, newClass, text, w } from './jww-make';
 
 const all = (doc: any): any[] => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;
@@ -51,5 +53,27 @@ describe('線色 9 の文字と印刷', () => {
     expect(await vis(2, only(false, false), false)).toBe(true);
     expect(await vis(9, only(true, false), false)).toBe('#7b7b7b');
     expect(await vis(9, only(false, true), false)).toBe(false);
+  });
+});
+
+describe('縦字の半角の縦の位置', () => {
+  test('半角は次も半角の時だけ 2 字で 1 行。相手のいない半角は半分だけ送る', async () => {
+    const out: [string, number, number][] = [];
+    const st: Record<string, unknown> = {};
+    const ctx: any = new Proxy(st, {
+      get: (t, k: string) => k in t ? t[k] : k === 'fillText' ? (c: string, x: number, y: number) => out.push([c, x, y]) : k === 'getLineDash' ? () => [] : () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }),
+      set: (t, k: string, v) => { t[k] = v; return true; }
+    });
+    const canvas: any = { width: 800, height: 600, clientWidth: 800, clientHeight: 600, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ width: 800, height: 600, left: 0, top: 0 }), addEventListener() {}, removeEventListener() {} };
+    const doc = await JwwReader.parse(buf([...header(), ...w(1), ...newClass('CDataMoji'), ...text([...ascii('2,3'), 0x82, 0xa0, ...ascii('5')], { base: base({ color: 2 }).map((v, i, a) => i === a.length - 2 ? 0x20 : v), x: 0, y: 40, ex: 0, ey: 28, sx: 3, sy: 3, rot: -90 }), ...w(0)]));
+    const was = CadDrawKernel.enabled;
+    CadDrawKernel.enabled = false;
+    try { new CadRenderer(canvas, false).render(doc); } finally { CadDrawKernel.enabled = was; }
+    const g = out.slice(-5);
+    expect(g.map(v => v[0])).toEqual(['2', ',', '3', 'あ', '5']);
+    const cell = (g[3][2] - g[0][2]) / 1.5;   // 「2」の行の中央から「あ」の中央まで 1.5 行
+    expect(g.map(v => +((v[2] - g[0][2]) / cell + 0.5).toFixed(3))).toEqual([0.5, 0.5, 1.25, 2, 2.75]);
+    expect(g[0][1]).toBeLessThan(g[1][1]);
+    expect(g[2][1]).toBe(g[0][1]);
   });
 });
