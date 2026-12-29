@@ -705,12 +705,20 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
         let cx_off = if ha == 0.0 { fs / 2.0 } else if ha == 2.0 { -fs / 2.0 } else { 0.0 };
         o.extend_from_slice(&[O_ALIGN, 1.0, O_BASE, 2.0]);
         // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる (画面で確かめた形)
+        // 【追加 0.13271】字間が負で 1 字の送りが字の高さより小さいときは、重ねずに字の高さを送りに縮める (画面で確かめた)
+        let k = if stand && cell < fs * 0.999 { cell / fs } else { 1.0 };
+        let stood = |o: &mut Vec<f64>, a: usize, b: usize, x: f64, y: f64| {
+            if k == 1.0 { text_op(o, idx, a, b, x, y); return; }
+            o.extend_from_slice(&[O_SAVE, O_TRANSLATE, x, y, O_SCALE, 1.0, k]);
+            text_op(o, idx, a, b, 0.0, 0.0);
+            o.push(O_RESTORE);
+        };
         let mut left = false;   // 行の左半分だけ埋まっている
         for (i, &(a, b, c)) in s.iter().enumerate() {
             let adv = cell * units[i];
             if stand && half[i] && !lies(c) {
                 let right = left || c == 0x2C;   // 「,」は行の頭でも右半分
-                if c != 0x20 { text_op(o, idx, a, b, cx_off + if right { fs / 4.0 } else { -fs / 4.0 }, cy + cell / 2.0); }
+                if c != 0x20 { stood(o, a, b, cx_off + if right { fs / 4.0 } else { -fs / 4.0 }, cy + cell / 2.0); }
                 left = !right;
                 if right || i == m - 1 { cy += cell + sp; }
                 continue;
@@ -719,13 +727,14 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g
             if c != 0x20 && c != 0x3000 {
                 if (half[i] && !stand) || (stand && lies(c)) {
                     o.extend_from_slice(&[O_SAVE, O_TRANSLATE, cx_off, cy + adv / 2.0, O_ROTATE, PI / 2.0]);
+                    if k != 1.0 { o.extend_from_slice(&[O_SCALE, k, 1.0]); }
                     text_op(o, idx, a, b, 0.0, 0.0);
                     o.push(O_RESTORE);
                 } else {
                     // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 全角の句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ
                     let (mut dx, mut dy) = (0.0, 0.0);
                     if stand && punct(c) { dx += 0.6 * fs; dy -= 0.6 * cell; }
-                    text_op(o, idx, a, b, cx_off + dx, cy + adv / 2.0 + dy);
+                    stood(o, a, b, cx_off + dx, cy + adv / 2.0 + dy);
                 }
             }
             cy += adv + gaps[i];
