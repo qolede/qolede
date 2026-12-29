@@ -1,0 +1,79 @@
+// 【追加 0.13711】.xls の散布図の横軸の最小・最大・目盛り間隔。表示用ライブラリの .xls の読みは縦軸の値しか返さないので、
+// グラフの記録 (MS-XLS の Axis・ValueRange) を自分で読み、ファイルの後ろに控え ([JSON][長さ u32]"QDXA") を付けて渡す。
+// 控えは lib-patches.mjs の XLS_SMOOTH の書き換えが外し、読みの結果の散布図に入れる
+import { readCfb } from './cfb';
+
+export interface XlsXAxis { min?: number; max?: number; major?: number }
+/** シートの名前 → そのシートのグラフ (記録の順) の横軸の指定。指定の無いグラフは null */
+export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
+
+const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F;
+
+/** Workbook (BIFF8) か Book (BIFF5) の流れから読む。暗号化されたものは読まない */
+export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
+  const dv = new DataView(s.buffer, s.byteOffset, s.byteLength);
+  const out: XlsXAxes = {};
+  const sheets: { at: number; name: string }[] = [];
+  let biff8 = true;
+  for (let p = 0; p + 4 <= s.length;) {
+    const id = dv.getUint16(p, true), n = dv.getUint16(p + 2, true), d = p + 4;
+    if (d + n > s.length || id === FILEPASS) return out;
+    if (id === BOF && n >= 2) biff8 = dv.getUint16(d, true) === 0x0600;
+    if (id === BOUNDSHEET && n >= 8) {
+      const cch = s[d + 6]!, wide = biff8 && (s[d + 7]! & 1) === 1, a = d + (biff8 ? 8 : 7);
+      const name = new TextDecoder(wide ? 'utf-16le' : biff8 ? 'windows-1252' : 'shift_jis').decode(s.subarray(a, a + cch * (wide ? 2 : 1)));
+      sheets.push({ at: dv.getUint32(d, true), name });
+    }
+    if (id === EOF) break;
+    p = d + n;
+  }
+  for (const sh of sheets) {
+    const charts: (XlsXAxis | null)[] = [];
+    let depth = 0, chartDepth = 0, primary = true, axis = -1;
+    for (let p = sh.at; p + 4 <= s.length;) {
+      const id = dv.getUint16(p, true), n = dv.getUint16(p + 2, true), d = p + 4;
+      if (d + n > s.length) break;
+      if (id === BOF && n >= 4) {
+        depth++;
+        if (!chartDepth && dv.getUint16(d + 2, true) === 0x0020) { chartDepth = depth; charts.push(null); primary = true; axis = -1; }
+      } else if (id === EOF) {
+        if (depth === chartDepth) chartDepth = 0;
+        if (--depth <= 0) break;
+      } else if (chartDepth) {
+        if (id === AXIS_PARENT && n >= 2) primary = dv.getUint16(d, true) === 0;
+        else if (id === AXIS && n >= 2) axis = dv.getUint16(d, true);
+        else if (id === VALUE_RANGE && n >= 42 && primary && axis === 0) {
+          const flags = dv.getUint16(d + 40, true);
+          const val = (i: number) => { const v = dv.getFloat64(d + i * 8, true); return flags & 0x20 ? 10 ** v : v; };   // 対数の軸は指数で入っている
+          const a: XlsXAxis = {};
+          if (!(flags & 1) && Number.isFinite(val(0))) a.min = val(0);
+          if (!(flags & 2) && Number.isFinite(val(1))) a.max = val(1);
+          if (!(flags & 4) && !(flags & 0x20) && val(2) > 0 && Number.isFinite(val(2))) a.major = val(2);
+          if (Object.keys(a).length) charts[charts.length - 1] = a;
+        }
+      }
+      p = d + n;
+    }
+    if (charts.length) out[sh.name] = charts;
+  }
+  return out;
+}
+
+/** 指定があれば控えを後ろに付けた写しを返す。無ければ (読めなければ) 元のまま */
+export function withXlsAxes(buf: ArrayBuffer): ArrayBuffer {
+  let axes: XlsXAxes;
+  try {
+    const cfb = readCfb(buf);
+    const s = cfb.stream('Workbook') || cfb.stream('Book');
+    if (!s) return buf;
+    axes = xlsAxesFromStream(s);
+  } catch { return buf; }
+  if (!Object.values(axes).some(c => c.some(Boolean))) return buf;
+  const json = new TextEncoder().encode(JSON.stringify(axes));
+  const out = new Uint8Array(buf.byteLength + json.length + 8);
+  out.set(new Uint8Array(buf));
+  out.set(json, buf.byteLength);
+  new DataView(out.buffer).setUint32(buf.byteLength + json.length, json.length, true);
+  out.set([0x51, 0x44, 0x58, 0x41], out.length - 4);   // "QDXA"
+  return out.buffer;
+}

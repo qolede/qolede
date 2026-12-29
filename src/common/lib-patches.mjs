@@ -148,13 +148,15 @@ export const CHART_CLIP = {
 };
 
 // 【追加 0.13701】.xls の読みの部品は、平滑線でない散布図の系列に smooth を付けず、描く側は散布図を曲線にする。
-// 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)
+// 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)。
+// 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/xls-axes.ts の控え ("QDXA") から入れる
 export const XLS_SMOOTH = {
   id: 'ooxml-xls-smooth', lib: OOXML, part: 'legacy-xls-source-module.mjs',
-  find: 'return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
-  replace: 'return Object.freeze({archive:qdSmooth(a.archive),close:()=>a.closeArchive()})',
-  helpers: `function qdMarkSmooth(b,max){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"scatter"'))return b;let j=JSON.parse(t),hit=!1;for(let c of j.worksheet?.charts??[])for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
-function qdSmooth(x){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if(typeof v!=="function")return v;return k==="pull_sheet_cursor"?(...a)=>qdMarkSmooth(v.apply(t,a),a[0]):v.bind(t)}})}
+  find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
+  replace: 'let q=qdAxes(e);let a=await G.open(q?q.bytes:e,r,n);return Object.freeze({archive:qdSmooth(a.archive,q&&q.axes),close:()=>a.closeArchive()})',
+  helpers: `function qdAxes(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==88||u[L-1]!==65)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;return{bytes:u.slice(0,L-8-n),axes:JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8)))}}catch{return null}}
+function qdMarkSmooth(b,max,axes){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"scatter"'))return b;let j=JSON.parse(t),hit=!1,list=j.worksheet?.charts??[],ax=axes&&Object.hasOwn(axes,j.worksheet?.name)?axes[j.worksheet.name]:null;if(ax&&ax.length!==list.length)ax=null;list.forEach((c,i)=>{for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}let x=ax&&ax[i];if(x&&(c.chart.chartType==="scatter"||c.chart.chartType==="bubble")){if(x.min!=null)c.chart.catAxisMin=x.min;if(x.max!=null)c.chart.catAxisMax=x.max;if(x.major!=null)c.chart.catAxisMajorUnit=x.major;hit=!0}});if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
+function qdSmooth(x,axes){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if(typeof v!=="function")return v;return k==="pull_sheet_cursor"?(...a)=>qdMarkSmooth(v.apply(t,a),a[0],axes):v.bind(t)}})}
 `,
   expected: 1,
   onMismatch: '実行時に例外 (Excel 97〜2003 の部品を読まない)。埋め込みは試験が先に確かめる',

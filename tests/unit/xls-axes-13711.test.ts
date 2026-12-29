@@ -1,0 +1,47 @@
+// 【追加 0.13711】.xls の散布図の横軸の指定を記録から読み、控えにして読みの部品へ渡す
+import { describe, expect, test } from 'vitest';
+import { xlsAxesFromStream } from '../../src/office-core/xls-axes';
+import { XLS_SMOOTH } from '../../src/common/lib-patches.mjs';
+
+const rec = (id: number, data: number[] = []) => [id & 255, id >> 8, data.length & 255, data.length >> 8, ...data];
+const u16 = (v: number) => [v & 255, v >> 8];
+const u32 = (v: number) => [...u16(v & 0xffff), ...u16(v >>> 16)];
+const bof = (type: number) => rec(0x0809, [...u16(0x0600), ...u16(type), ...new Array<number>(12).fill(0)]);
+const range = (min: number, max: number, flags: number) => {
+  const b = new Uint8Array(42), dv = new DataView(b.buffer);
+  [min, max, 2, 0, 0].forEach((v, i) => dv.setFloat64(i * 8, v, true));
+  dv.setUint16(40, flags, true);
+  return rec(0x101F, [...b]);
+};
+const chart = (xFlags: number) => [...bof(0x20), ...rec(0x1041, u16(0)), ...rec(0x101D, u16(0)), ...range(2, 8, xFlags), ...rec(0x101D, u16(1)), ...range(50, 100, 0), ...rec(0x000A)];
+function book(sheet: number[]): Uint8Array {
+  const name = [...'Sheet'].map(c => c.charCodeAt(0));
+  const globals = (at: number) => [...bof(5), ...rec(0x0085, [...u32(at), 0, 0, name.length, 0, ...name]), ...rec(0x000A)];
+  return new Uint8Array([...globals(globals(0).length), ...sheet]);
+}
+
+describe('.xls の散布図の横軸', () => {
+  test('横軸 (Axis の種類 0) の指定だけを、グラフの順に読む。自動の項は入れない', () => {
+    const s = book([...bof(0x10), ...chart(0x11C), ...chart(0x11F), ...chart(0x11D), ...rec(0x000A)]);
+    expect(xlsAxesFromStream(s)).toEqual({ Sheet: [{ min: 2, max: 8 }, null, { max: 8 }] });
+  });
+  test('暗号化されたものは読まない', () => {
+    const s = new Uint8Array([...bof(5), ...rec(0x002F, [0, 0])]);
+    expect(xlsAxesFromStream(s)).toEqual({});
+  });
+  test('読みの部品は控えを外し、グラフの数が合うシートの散布図にだけ入れる', () => {
+    const { qdAxes, qdMarkSmooth } = new Function(XLS_SMOOTH.helpers + 'return{qdAxes,qdMarkSmooth}')() as {
+      qdAxes: (e: Uint8Array) => { bytes: Uint8Array; axes: unknown } | null;
+      qdMarkSmooth: (b: Uint8Array, max: number, axes: unknown) => Uint8Array;
+    };
+    const json = new TextEncoder().encode('{"Sheet":[{"min":2,"max":8}]}');
+    const q = qdAxes(new Uint8Array([1, 2, 3, ...json, ...u32(json.length), ...[...'QDXA'].map(c => c.charCodeAt(0))]))!;
+    expect([...q.bytes]).toEqual([1, 2, 3]);
+    expect(qdAxes(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toBeNull();
+    const msg = (n: number) => new TextEncoder().encode(JSON.stringify({ kind: 'finished', worksheet: { name: 'Sheet', charts: Array.from({ length: n }, () => ({ chart: { chartType: 'scatter', series: [{ smooth: true }] } })) } }));
+    const out = JSON.parse(new TextDecoder().decode(qdMarkSmooth(msg(1), 1e6, q.axes)));
+    expect(out.worksheet.charts[0].chart).toMatchObject({ catAxisMin: 2, catAxisMax: 8 });
+    const two = msg(2);
+    expect(qdMarkSmooth(two, 1e6, q.axes)).toBe(two);
+  });
+});

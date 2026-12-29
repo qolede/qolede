@@ -14,6 +14,7 @@ import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 �
 import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
+import { withXlsAxes } from '../../../office-core/xls-axes';
 import { pptRepair } from './ppt-wasm';   // 【追加 0.13011】
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
 import { DocFallback } from './doc-fallback';   // 【追加 0.1085】
@@ -517,7 +518,7 @@ const OfficeView_ = {
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    if (legacy !== 'ppt') await v.load(buf.slice(0));
+    if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
     else {
       try { await v.load(await pptRepair(buf)); }   // 【変更 0.13011】.ppt は手直ししてから
       catch (e) {
