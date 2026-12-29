@@ -1298,8 +1298,8 @@ function dczEmitter(c: {
     const id = 'R' + h0;
     const own = xf && [0x81, 0x88, 0x8a].includes(t) && B(h0, 12) === 0xff && B(attrRow(h0), 8) > 0 && placedOn >= 1 && placedOn <= 4096;   // 【追加 0.13221】
     let pr = props(h0, id, own ? placedOn : 0);
-    // 部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤが非表示でも、置いた側が表示なら描く
-    if (xf && B(attrRow(h0), 8) === 0 && B(h0, 12) !== 0xff && placedOn >= 1 && placedOn <= 4096 && placedOn !== secLayer[attrRow(h0)]) {
+    // 部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤが非表示でも、置いた側が表示なら描く (点の印 0x85 は除く。推測)
+    if (xf && t !== 0x85 && B(attrRow(h0), 8) === 0 && B(h0, 12) !== 0xff && placedOn >= 1 && placedOn <= 4096 && placedOn !== secLayer[attrRow(h0)]) {
       const def = layers[pr.layerName];
       if (def?.visible === false) {
         const host = layerOf(placedOn);
