@@ -159,7 +159,42 @@ struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: 
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
 
-struct Book { cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
+/// 【追加 0.13311】.wk4 のグラフ。定義 (0x11)・文字 (0x12)・データの範囲 (0x0A の名前 [0x19][番号]G[末尾]) の記録を集める
+#[derive(Default)]
+struct Charts { defs: Vec<(u8, (usize, usize), u8, [u8; 6])>, texts: HashMap<(u8, u8), (usize, usize)>, ranges: HashMap<(u8, u8), [(usize, usize, usize); 2]> }   // 定義: (番号, 名前, 種類, 系列の縦軸)。範囲: (行, シート, 列) の始点と終点
+const CHARTS: usize = 256;       // グラフの数の上限
+const POINTS: usize = 4000;      // 系列 1 つの値の数の上限
+impl Charts {
+    fn record(&mut self, b: &[u8], id: usize, p: usize, len: usize) {
+        let at = |o: usize| b[p + o];
+        match id {
+            0x11 if len >= 66 && self.defs.len() < CHARTS => {
+                let name = b[p + 1..p + 17].iter().position(|&c| c == 0).unwrap_or(16);
+                self.defs.push((at(0), (p + 1, name), at(44), [at(60), at(61), at(62), at(63), at(64), at(65)]));
+            }
+            0x12 if len >= 3 && self.texts.len() < CHARTS * 16 => {
+                let n = b[p + 2..p + len].iter().position(|&c| c == 0).unwrap_or(len - 2);
+                self.texts.insert((at(0), at(1)), (p + 2, n));
+            }
+            0x0A if len >= 26 && u16_at(b, p) == 0 && at(2) == 0x19 && at(4) == b'G' && self.ranges.len() < CHARTS * 16 => {
+                let end = |o: usize| (u16_at(b, p + o), at(o + 2) as usize, at(o + 3) as usize);
+                self.ranges.insert((at(3), at(5)), [end(18), end(22)]);
+            }
+            _ => {}
+        }
+    }
+    // 範囲のセルを、行の順にたどった (シート, 行, 列)
+    fn cells(&self, no: u8, suffix: u8) -> Vec<(usize, usize, usize)> {
+        let Some(&[a, z]) = self.ranges.get(&(no, suffix)) else { return Vec::new() };
+        let mut v = Vec::new();
+        for s in a.1..=z.1.max(a.1) { for r in a.0..=z.0.max(a.0) { for c in a.2..=z.2.max(a.2) {
+            if v.len() >= POINTS { return v; }
+            v.push((s, r, c));
+        } } }
+        v
+    }
+}
+struct Book { charts: Charts, cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
 impl Book {
     fn sheet(&mut self, i: usize) -> &mut Sheet { while self.sheets.len() <= i { self.sheets.push(Sheet::default()); } &mut self.sheets[i] }   // i 枚目のシート (無ければ足す。i は 255 まで)
     // セルを置く (同じ場所は後のもの)
@@ -419,6 +454,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
         if id == 0x01 && len == 0 { ended = true; }
         let (row, sheet, col) = (u16_at(b, p), b.get(p + 2).copied().unwrap_or(0) as usize, b.get(p + 3).copied().unwrap_or(0) as usize);
         let d = p + 4;
+        if u16_at(b, 4) == 0x1002 && !ended { bk.charts.record(b, id, p, len); }   // 【追加 0.13311】グラフは .wk4 だけ
         match id {
             0x01 if len == 0 && u16_at(b, 4) < 0x1003 => break,   // 終わり。リリース 4・5 は後ろに書式の別の流れが続く (97 以降は後ろの流れに範囲の表示形式がある)
             0x1b if len >= 12 && u16_at(b, p) == 0x0fe6 => {
@@ -587,14 +623,41 @@ pub(crate) fn release(b: &[u8]) -> u8 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lotus_is(p: *const u8, n: usize) -> i32 { unsafe { (release(bytes(p, n)) != 0) as i32 }}
 
+/// 【追加 0.13311】グラフ: { name, type: 定義の種類, title, subtitle, x, y, y2, categories: [文字], series: [{ name, values: [数か null], axis2 }] }。値の範囲が無いグラフは出さない
+fn charts_json(b: &[u8], bk: &Book, ja: bool, j: &mut Json) {
+    let find = |k: (usize, usize, usize)| bk.cells.binary_search_by_key(&k, |c| (c.sheet, c.row, c.col)).ok().map(|i| bk.cells[i].val);
+    let word = |a: usize, l: usize| text(&b[a..a + l], ja);
+    let label = |v: Option<Val>| match v { Some(Val::Text(a, l)) => word(a, l), Some(Val::Num(n)) => format!("{n}"), _ => String::new() };
+    let ch = &bk.charts;
+    let mut room = RULED;
+    for &(no, name, kind, axis) in &ch.defs {
+        let series: Vec<(usize, Vec<(usize, usize, usize)>)> = (0..6).map(|i| (i, ch.cells(no, 0x39 + i as u8))).filter(|s| !s.1.is_empty()).collect();
+        let cats = ch.cells(no, 0x3F);
+        let size = cats.len() + series.iter().map(|s| s.1.len()).sum::<usize>();
+        if series.is_empty() || size > room { continue; }
+        room -= size;
+        let title = |item: u8, suffix: u8| ch.texts.get(&(no, item)).map_or_else(|| ch.cells(no, suffix).first().map_or_else(String::new, |&k| label(find(k))), |&(a, l)| word(a, l));
+        j.sep().raw("{").k("name").str(&word(name.0, name.1)).k("type").num(kind as f64).k("title").str(&title(12, 0x52)).k("subtitle").str(&title(13, 0x53))
+            .k("x").str(&title(6, 0x4F)).k("y").str(&title(7, 0x50)).k("y2").str(&title(8, 0x51)).k("categories").raw("[");
+        for &k in &cats { j.sep().str(&label(find(k))); }
+        j.raw("]").k("series").raw("[");
+        for (i, cells) in series {
+            j.sep().raw("{").k("name").str(&ch.texts.get(&(no, i as u8)).map_or_else(String::new, |&(a, l)| word(a, l))).k("axis2").raw(if axis[i] == 2 { "true" } else { "false" }).k("values").raw("[");
+            for k in cells { j.sep(); match find(k) { Some(Val::Num(n)) => { j.num(n); } _ => { j.raw("null"); } } }
+            j.raw("]}");
+        }
+        j.raw("]}");
+    }
+}
+
 /// Lotus 1-2-3 のワークシートを読む (cap: セルの数の上限)。
 /// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え, [左, 右, 上, 下] の線 か 0, 書体の番号 か -1, 下線 0/1, 太字 0/1, 倍角 0/1/2]], fonts: [[名前, 大きさ pt, 太字 0/1, 斜体 0/1]],
-///   sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], heights: [[行, 高さ pt]], cells: [[行, 列, 書式, 値]] }] }。
+///   sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], heights: [[行, 高さ pt]], cells: [[行, 列, 書式, 値]] }], charts: (0.13311。charts_json) }。
 /// 番号は 0 から。値は 数・文字、null は ERR、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない、2 = 合言葉つき
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 { unsafe {
     let b = bytes(p, n);
-    let mut bk = Book { cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new() };
+    let mut bk = Book { charts: Charts::default(), cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new() };
     let r = match release(b) {
         2 => read_r2(b, &mut bk),
         3 => read_r3(b, &mut bk),
@@ -681,6 +744,8 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
     for (_, f) in &faces {
         j.sep().raw("[").str(&text(&b[f.name.0..f.name.0 + f.name.1], ja)).sep().num(f.size as f64 / 256.0).sep().num(f.bold as u8 as f64).sep().num(f.italic as u8 as f64).raw("]");
     }
+    j.raw("]").k("charts").raw("[");
+    charts_json(b, &bk, ja, &mut j);
     j.raw("]}");
     set_result(j.s.into_bytes());
     0

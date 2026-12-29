@@ -4,6 +4,7 @@
 // ブックの模型 (XlWorkbook) の物にするだけ。描くのは今の一太郎 (jtd-layout) と表 (sheet-view)。
 // 一太郎 7 (.jfw・.jvw) は一太郎 8 以降と同じ複合文書なので、ここは通らず jtd-read で読む。
 // =================================================================================================
+import type { OdfChart } from './odf-chart';
 import { takeResult, withKernels } from '../common/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
 import { OfficeError } from './prelude';
@@ -26,6 +27,11 @@ interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?, [number, number, number, number, number, number, number[]]?][]; fonts: [string, number, number, number][];
   sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][] }[];
+  charts?: RawLotusChart[];
+}
+interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
+  name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
+  series: { name: string; axis2: boolean; values: (number | null)[] }[];
 }
 
 /* 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
@@ -178,7 +184,25 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
       return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s) };
     })
   };
+  // 【追加 0.13311】.wk4 のグラフは、シートの後ろに 1 つずつグラフのシートにする (紙の上の置き場所は分かっていない)
+  (r.charts || []).forEach((c, i) => {
+    const chart = lotusChart(c);
+    wb.sheets.push({ name: c.name || 'グラフ ' + (i + 1), state: 'visible', kind: 'chart', load: null, chart: async () => chart });
+  });
   return { wb, cut: r.cut };
+}
+/* 【追加 0.13311】種類は 0 折れ線、1 棒、2 散布、3 積み上げ棒、4 円、5 高低、6 レーダー、7 混合。高低とレーダーは折れ線、混合とほかの値は棒で描く。色は既定 */
+function lotusChart(c: RawLotusChart): OdfChart {
+  const kind = c.type === 4 ? 'circle' : c.type === 2 ? 'scatter' : c.type === 0 || c.type === 5 || c.type === 6 ? 'line' : 'bar';
+  const n = Math.max(c.categories.length, ...c.series.map(s => s.values.length));
+  const categories = Array.from({ length: n }, (_, i) => c.categories[i] ?? String(i + 1));
+  const xs = kind === 'scatter' && c.categories.length && c.categories.every(t => t !== '' && Number.isFinite(Number(t))) ? c.categories.map(Number) : null;
+  return {
+    kind, horizontal: false, stacked: c.type === 3, percent: false, lines: kind === 'line', symbols: kind === 'line' || kind === 'scatter',
+    title: c.title, subtitle: c.subtitle, xTitle: c.x, yTitle: c.y, y2Title: c.y2,
+    legend: kind === 'circle' || c.series.some(s => s.name) || c.series.length > 1 ? 'end' : null,
+    categories, series: c.series.map((s, i) => ({ name: s.name || '系列 ' + (i + 1), values: s.values, xs, color: null, kind: null, axis2: s.axis2 })), w: 0, h: 0
+  };
 }
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
 // 【追加 0.11961】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
