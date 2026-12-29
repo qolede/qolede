@@ -130,7 +130,7 @@ fn jwc_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32) -> R
             recs.push(Rec::Arc { cx, cy, r, fl, start, end, tilt, full, st });
         } else if kind == 3.0 {
             let (x1, y1, x2, y2, g, l, preset, s_at, n) = (c.next(), c.next(), c.next(), c.next(), c.next() as u32, c.next() as u32, c.next() as usize, c.next() as usize, c.next() as usize);
-            recs.push(Rec::Text { x1, y1, x2, y2, g, l, preset: preset & 255, content: u16s(&sjis_decode(&u8[s_at..s_at + n])), bytes: n, vert: preset >= 256 });
+            recs.push(Rec::Text { x1, y1, x2, y2, g, l, preset: preset & 255, content: u16s(&crate::textdec::jw_sjis(&u8[s_at..s_at + n])), bytes: n, vert: preset >= 256 });
         } else if kind == 5.0 {
             let (a, c) = (c.next(), c.next());
             recs.push(Rec::Skip { at: a, color: c });
@@ -279,7 +279,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         seq = rel + n + 1;
         if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の文字 ({at} バイト目)"), "座標が数でない".into())); continue; }
         let lay = u8[at + 21];
-        let content = if n > 0 { u16s(&sjis_decode(&u8[s_at..s_at + n])) } else { Vec::new() };
+        let content = if n > 0 { u16s(&crate::textdec::jw_sjis(&u8[s_at..s_at + n])) } else { Vec::new() };
         out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n, vert: false });
     }
     Ok((info, out))

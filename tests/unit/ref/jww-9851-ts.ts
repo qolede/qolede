@@ -53,6 +53,19 @@ export function utf8Prefix(b: Uint8Array): number {
   return b.length;
 }
 /** CP932 で読んだ 1 つの文字列から証拠を集める */
+// 【追加 0.13271】第 1 バイトの値は次のバイトが正しくなくても 2 バイトで 1 字 (「・」)、単独の 80 は全角の空白
+function jwSjis(b: Uint8Array): string {
+  const strict = new TextDecoder('shift_jis', { fatal: true });
+  let out = '';
+  for (let i = 0; i < b.length; i++) {
+    const c = b[i];
+    if (((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc)) && i + 1 < b.length) {
+      try { out += strict.decode(b.subarray(i, i + 2)); } catch { out += '\u30fb'; }
+      i++;
+    } else out += c === 0x80 ? '\u3000' : sjisDecode(b.subarray(i, i + 1));
+  }
+  return out;
+}
 function observeText(ev: JwwTextEvidence, b: Uint8Array, cp932: string) {
   if (!b.some(x => x >= 0x80)) return;
   ev.nonAscii++;
@@ -282,7 +295,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     }
     const text = sjisDecode(bytes);
     if (!system) observeText(this.ev, bytes, text);
-    return trimNul(text);
+    return trimNul(jwSjis(bytes));   // 【変更 0.13271】正しくないバイトは Jw_cad の数え方で返す (見分けの証拠は前のとおり)
   }
   // -------------------------------------------------------------------------------------------------
   /**

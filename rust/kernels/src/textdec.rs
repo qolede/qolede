@@ -44,3 +44,22 @@ pub(crate) fn sjis(b: &[u8], fatal: bool) -> Option<String> {
     if fatal { SHIFT_JIS.decode_without_bom_handling_and_without_replacement(b).map(|c| c.into_owned()) }
     else { Some(SHIFT_JIS.decode_without_bom_handling(b).0.into_owned()) }
 }
+
+/// 【追加 0.13271】Jw_cad の図面の文字の Shift_JIS (Jw_cad の画面で確かめた数え方)。第 1 バイトの値 (81〜9F・E0〜FC) は次のバイトが正しくなくても
+/// 2 バイトで全角 1 字 (字にならない組は「・」)、単独の 80 は全角の空白。正しい並びは sjis(b, false) と同じ字になる
+pub(crate) fn jw_sjis(b: &[u8]) -> String {
+    if let Some(s) = sjis(b, true) && !b.contains(&0x80) { return s; }
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if matches!(c, 0x81..=0x9F | 0xE0..=0xFC) && i + 1 < b.len() {
+            match sjis(&b[i..i + 2], true) { Some(t) => out.push_str(&t), None => out.push('\u{30FB}') }
+            i += 2;
+            continue;
+        }
+        if c == 0x80 { out.push('\u{3000}'); } else if let Some(t) = sjis(&b[i..i + 1], false) { out.push_str(&t); }
+        i += 1;
+    }
+    out
+}
