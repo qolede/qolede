@@ -906,6 +906,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let tight = 0;
     for (const r of t.rows) { const f = r.tight ? feedMm(r.feed) : null; if (f && f < pitchMm) { tight = f; break; } }
     const turns = new Map<HTMLElement, number>();   // 【追加 0.12201】次の用紙から始まる行
+    // 【追加 0.13551】行取りの文書の表の「行の大きさ」(pt): 見える字の最大、無ければ欄の段落の行末の印の字の最大、それも無ければ上の行
+    const shrink = !!ps?.lineGrid && !vert && !boxPt && !boxTable && !fm?.oldFigs;
+    let rowSize = 0;
+    const sizeOf = (r: JtdxRow) => {
+      const ps1 = r.cells.flatMap(c => c.paragraphs);
+      if (ps1.some(pp => pp.runs.some(ru => ru.anchor !== undefined))) return rowSize = 0;   // 図のある行は変えない
+      const seen = ps1.flatMap(pp => pp.runs).filter(ru => /[^\s\u0000-\u001f\u200b\ufeff]/.test(ru.text)).map(ru => (ru.style?.sizePt || ps!.fontPt) * (ru.style?.scaleY || 100) / 100);
+      const marks = seen.length ? seen : ps1.map(pp => pp.brPt || pp.look?.sizePt || 0).filter(v => v > 0);
+      return rowSize = marks.length ? Math.max(...marks) : rowSize;
+    };
     const rows = t.rows.map((r, ri) => {
       const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       if (r.page) turns.set(tr, r.page);
@@ -920,6 +930,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       let minMm = rh !== null ? rh : boxTable ? boxTable.pitch + (rowPt - boxPt) * 25.4 / 72 : pitchMm + extraMm(rowPt);
       if (r.tight && minMm < (boxTable ? boxTable.pitch : pitchMm)) tr.classList.add('jtd-tight');
       else if (rh === null && tight && !r.cells.some(c => c.paragraphs.some(pp => pp.runs.some(ru => ru.text)))) { minMm = tight; tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
+      // 【追加 0.13551】行の大きさが標準の字より小さい行は、行の送り = 文書の行の送り − (標準の字 − 行の大きさ)。行の中のどの段落も同じ送り
+      const size = shrink ? sizeOf(r) : 0, small = size > 0 && size < ps!.fontPt - 0.01 && rh === null && !r.cells.some(c => c.paragraphs.some(pp => pp.feed));
+      const smallMm = small ? pitchMm - (ps!.fontPt - size) * 25.4 / 72 : 0;
+      if (smallMm > 0) { minMm = smallMm; tr.classList.add('jtd-tight'); }
       tr.style[vert ? 'width' : 'height'] = minMm.toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは行の幅
       if (r.lines) { tr.classList.add('jtd-ruled'); tr._jtdRow = r; tr._jtdUnit = unit * scale[ri]; }
       let at = 0;
@@ -946,6 +960,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const gapPx = c.right > c.left ? Math.max(0, spans[ri][ci][1] - c.right * scale[ri]) * unit : 0;
         for (const p of c.paragraphs) {   // 【変更 0.261】行の改行幅
           const el = fParaEl({ ...p, inCell: true, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }, wide(p));
+          if (smallMm > 0) { el.style.lineHeight = smallMm.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', smallMm.toFixed(2) + 'mm'); el.style.removeProperty('--jtd-dy'); }
           const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;
           if (back > 0) el.style.translate = vert ? `0 ${(-back).toFixed(1)}px` : `${(-back).toFixed(1)}px 0`;
           td.appendChild(el);
