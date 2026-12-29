@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.13331】下線のある末尾の空白は落とさず、幅を持たない箱に入れる。入力はこの中で組み立てる
+// 【追加 0.13561】下線のある末尾の空白は落とさず、幅を持たない箱に入れる。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
 import { renderJtd } from '../../src/office-core/jtd-layout';
 
