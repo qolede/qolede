@@ -166,6 +166,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/data/data-read・data-state・data-rows・data-open・data-search・data-show | JSON・YAML・XML の木の読み取り (画面を作らない)・状態・行・枝の開閉・検索・画面の組み立て (窓口は formats/data/data-tree)。0.559〜0.561 から |
 | formats/landxml/landxml-summary | LandXML の要約 (LandXml)。ほかのファイルを読まない。0.558 から |
 | formats/geo/shapefile-view | ESRI Shapefile の表示 (ShpView・Dbf・Prj・ShpEncoding。読み取りは cad-engine/shapefile)。0.947 から |
+| formats/geo/shp-color | Shapefile の属性による塗り分けと凡例 (ShpColor。値の分け方は common/thematic)。0.13441 から |
 | formats/geo/geo-overlay | 写真地図 (ワールドファイル・GeoTIFF) とシェープファイルなどを国土地理院の地図に重ねる (GeoOverlay)。0.955 から |
 | formats/geo/sima-view | SIMA の表示 (SimaView。読み取りは cad-engine/sima)。0.956 から |
 | formats/geo/dm-view | 数値地形図データ (DM) の表示 (DmView。読み取りは cad-engine/dm)。0.957 から |

@@ -332,6 +332,16 @@
         .gm-bar select option { color: #222; background: #fff; }
         .gm-bar button:hover { background: rgb(128 128 128 / 0.18); }
       }
+      /* 【追加 0.13441】Shapefile の塗り分けの欄と凡例 */
+      #shp-color { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 5; max-width: min(320px, 60%); max-height: calc(100% - 90px); overflow: auto;
+        padding: 6px 8px; font-size: 12px; color: #222; background: rgba(255,255,255,0.94); border: 1px solid #c8c8c8; border-radius: 6px; }
+      #shp-color select { max-width: 200px; font: inherit; }
+      #view-cad-drawing[style*="display: none"] ~ #shp-color { display: none; }   /* 3D・地図を開いている間は欄も隠す */
+      .shpc-row { display: flex; align-items: center; gap: 6px; margin-block-start: 3px; }
+      .shpc-swatch { flex: 0 0 14px; height: 12px; border: 1px solid #888; }
+      .shpc-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .shpc-count { color: #666; font-variant-numeric: tabular-nums; }
+      .shpc-note { color: #666; margin-block-start: 4px; }
       /* 【追加 0.972】Shapefile の 3D (formats/geo/shapefile-view の ShpView.open3d) */
       #view-shp3d { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); font-size: 13px; text-align: left;
         padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box;
