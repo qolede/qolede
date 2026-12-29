@@ -4,7 +4,7 @@
 /*! 漢字の部品の表 (ids.bin) は CJKVI Database の ids.txt (Copyright (c) 2014-2017 CJKVI Database、CHISE IDS Database をもとにしたもの、
  *  GPL-2.0 以降) から、使う範囲の字だけを tools/ids-pack.mjs で詰めた。 https://github.com/cjkvi/cjkvi-ids https://www.chise.org/ */
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 const RANGES: [(u32, u32); 3] = [(0x4E00, 0x9FFF), (0x3400, 0x4DBF), (0x20000, 0x2A6DF)];   // tools/ids-pack.mjs と同じ並び
 
@@ -42,23 +42,23 @@ fn key(own: &HashMap<char, Vec<Ids>>, x: &Ids, o: &mut String, inside: char, dep
         }
     }
 }
+static T0: LazyLock<Table> = LazyLock::new(|| {
+    let raw = crate::inflate::run_cap(include_bytes!("ids.bin"), 8 << 20).map_or_default(|x| x.0);
+    let txt = String::from_utf8(raw).unwrap_or_default();
+    let mut own: HashMap<char, Vec<Ids>> = HashMap::new();
+    for (n, l) in RANGES.iter().flat_map(|r| r.0..=r.1).zip(txt.split('\n')) {
+        let Some(c) = char::from_u32(n) else { continue };
+        let s: Vec<char> = l.chars().collect();
+        let (mut i, mut v) = (0, Vec::new());
+        while i < s.len() { let Some(x) = parse(&s, &mut i, 0) else { break }; v.push(x); }
+        if !v.is_empty() { own.insert(c, v); }
+    }
+    let mut k: HashMap<String, Vec<(char, bool)>> = HashMap::new();
+    for (&c, v) in &own { for (i, x) in v.iter().enumerate() { let mut s = String::new(); key(&own, x, &mut s, ' ', 0); let e = k.entry(s).or_default(); if !e.iter().any(|x| x.0 == c) { e.push((c, i == 0)); } } }
+    Table { own, key: k }
+});
 fn table() -> &'static Table {
-    static T0: OnceLock<Table> = OnceLock::new();
-    T0.get_or_init(|| {
-        let raw = crate::inflate::run_cap(include_bytes!("ids.bin"), 8 << 20).map_or_default(|x| x.0);
-        let txt = String::from_utf8(raw).unwrap_or_default();
-        let mut own: HashMap<char, Vec<Ids>> = HashMap::new();
-        for (n, l) in RANGES.iter().flat_map(|r| r.0..=r.1).zip(txt.split('\n')) {
-            let Some(c) = char::from_u32(n) else { continue };
-            let s: Vec<char> = l.chars().collect();
-            let (mut i, mut v) = (0, Vec::new());
-            while i < s.len() { let Some(x) = parse(&s, &mut i, 0) else { break }; v.push(x); }
-            if !v.is_empty() { own.insert(c, v); }
-        }
-        let mut k: HashMap<String, Vec<(char, bool)>> = HashMap::new();
-        for (&c, v) in &own { for (i, x) in v.iter().enumerate() { let mut s = String::new(); key(&own, x, &mut s, ' ', 0); let e = k.entry(s).or_default(); if !e.iter().any(|x| x.0 == c) { e.push((c, i == 0)); } } }
-        Table { own, key: k }
-    })
+    &T0
 }
 
 /// 部首の呼び名 → 部品

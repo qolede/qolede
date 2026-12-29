@@ -4,7 +4,7 @@
 // 表はここだけに置く。JS (cad-name.ts・soil-test-codes.ts・spec-check.ts) は spec_probe で引く薄い入口だけ。
 use crate::xml::js_ws;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 
 pub(crate) type S = Vec<u16>;   // UTF-16 の文字
@@ -55,19 +55,19 @@ pub(crate) fn nfkc(v: &[u16]) -> S { w(&String::from_utf16_lossy(v).nfkc().colle
 // ---- 地方公共団体コード (lg_codes.txt。総務省「全国地方公共団体コード」令和 6 年 1 月 1 日現在を加工。政府標準利用規約 第 2.0 版) ----
 // 形: 都道府県ごとに 1 行、「都道府県名|市区町村コードの後ろ 3 桁 + 名前,…」。行の並びがコードの上 2 桁 (01〜47) の順
 pub(crate) const LG_CODES_AS_OF: &str = "令和 6 年 1 月 1 日";
-static LG: OnceLock<HashMap<[u8; 5], (&'static str, &'static str)>> = OnceLock::new();
+static LG: LazyLock<HashMap<[u8; 5], (&'static str, &'static str)>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    for (i, row) in include_str!("lg_codes.txt").lines().enumerate() {
+        let pc = format!("{:02}", i + 1);
+        let (pref, list) = row.split_once('|').unwrap_or((row, ""));
+        let key = |s: &str| -> [u8; 5] { let b = (pc.clone() + s).into_bytes(); [b[0], b[1], b[2], b[3], b[4]] };
+        m.insert(key("000"), (pref, ""));
+        for e in list.split(',') { if e.len() >= 3 { m.insert(key(&e[..3]), (pref, &e[3..])); } }
+    }
+    m
+});
 fn lg_table() -> &'static HashMap<[u8; 5], (&'static str, &'static str)> {   // lg_codes.txt から 5 文字の符号 → 名前の組の表を作る (最初に使うとき)
-    LG.get_or_init(|| {
-        let mut m = HashMap::new();
-        for (i, row) in include_str!("lg_codes.txt").lines().enumerate() {
-            let pc = format!("{:02}", i + 1);
-            let (pref, list) = row.split_once('|').unwrap_or((row, ""));
-            let key = |s: &str| -> [u8; 5] { let b = (pc.clone() + s).into_bytes(); [b[0], b[1], b[2], b[3], b[4]] };
-            m.insert(key("000"), (pref, ""));
-            for e in list.split(',') { if e.len() >= 3 { m.insert(key(&e[..3]), (pref, &e[3..])); } }
-        }
-        m
-    })
+    &LG
 }
 /// 5 桁の住所コード (6 桁なら頭の 5 桁) を都道府県名・市区町村名に。表に無ければ None
 pub(crate) fn lg_name(code: &[u16]) -> Option<(&'static str, &'static str)> {
@@ -435,29 +435,29 @@ pub(crate) fn cad_name_label(file: &[u16], geology: bool) -> S {
 // ---- 機種依存文字 (JIS X 0208 に無い字) ----
 // JIS X 0208 の文字の集まり (Shift_JIS の 1〜8 区・16〜84 区を、ブラウザーの Shift_JIS の読み (WHATWG) で文字にしたもの)。ASCII と半角カナの
 // ほかで、この集まりに無い字を機種依存文字とする。丸数字・ローマ数字・括弧付き・単位の組文字 (IZON の範囲) は先に見る
-static JIS: OnceLock<Vec<u64>> = OnceLock::new();
+static JIS: LazyLock<Vec<u64>> = LazyLock::new(|| {
+    let mut set = vec![0u64; 0x10000 / 64];
+    let add = |set: &mut Vec<u64>, c: u32| set[(c >> 6) as usize] |= 1 << (c & 63);
+    let has = |set: &Vec<u64>, c: u32| set[(c >> 6) as usize] >> (c & 63) & 1 == 1;
+    let leads = (0x81u8..=0x84).chain(0x88..=0x9F).chain(0xE0..=0xEA);
+    for l in leads {
+        for t in 0x40u8..=0xFC {
+            if t == 0x7F { continue; }
+            let pair = [l, t];
+            let (s, _) = encoding_rs::SHIFT_JIS.decode_without_bom_handling(&pair);
+            let u: Vec<u16> = s.encode_utf16().collect();
+            if u.len() == 1 && u[0] != 0xFFFD { add(&mut set, u[0] as u32); }
+        }
+    }
+    // 同じ符号を Unicode の別の字で表す組 (〜 と ～、‖ と ∥、− と －、¢ £ ¬ と全角、— と ―、¥ と \、‾ と ~)
+    for (a, b) in [(0x301C, 0xFF5E), (0x2016, 0x2225), (0x2212, 0xFF0D), (0x00A2, 0xFFE0), (0x00A3, 0xFFE1), (0x00AC, 0xFFE2), (0x2014, 0x2015), (0x00A5, 0x005C), (0x203E, 0x007E)] {
+        if has(&set, a) || has(&set, b) || b < 0x80 { add(&mut set, a); add(&mut set, b); }
+    }
+    set
+});
 fn jis_has(c: u32) -> bool {   // JIS X 0208 にある文字か
     if c > 0xFFFF { return false; }
-    let t = JIS.get_or_init(|| {
-        let mut set = vec![0u64; 0x10000 / 64];
-        let add = |set: &mut Vec<u64>, c: u32| set[(c >> 6) as usize] |= 1 << (c & 63);
-        let has = |set: &Vec<u64>, c: u32| set[(c >> 6) as usize] >> (c & 63) & 1 == 1;
-        let leads = (0x81u8..=0x84).chain(0x88..=0x9F).chain(0xE0..=0xEA);
-        for l in leads {
-            for t in 0x40u8..=0xFC {
-                if t == 0x7F { continue; }
-                let pair = [l, t];
-                let (s, _) = encoding_rs::SHIFT_JIS.decode_without_bom_handling(&pair);
-                let u: Vec<u16> = s.encode_utf16().collect();
-                if u.len() == 1 && u[0] != 0xFFFD { add(&mut set, u[0] as u32); }
-            }
-        }
-        // 同じ符号を Unicode の別の字で表す組 (〜 と ～、‖ と ∥、− と －、¢ £ ¬ と全角、— と ―、¥ と \、‾ と ~)
-        for (a, b) in [(0x301C, 0xFF5E), (0x2016, 0x2225), (0x2212, 0xFF0D), (0x00A2, 0xFFE0), (0x00A3, 0xFFE1), (0x00AC, 0xFFE2), (0x2014, 0x2015), (0x00A5, 0x005C), (0x203E, 0x007E)] {
-            if has(&set, a) || has(&set, b) || b < 0x80 { add(&mut set, a); add(&mut set, b); }
-        }
-        set
-    });
+    let t = &*JIS;
     t[(c >> 6) as usize] >> (c & 63) & 1 == 1
 }
 fn izon(c: u16) -> bool { matches!(c, 0x2460..=0x24FF | 0x2160..=0x217F | 0x3220..=0x325F | 0x3280..=0x33FF) }   // 囲み文字・ローマ数字・単位などの記号の字か
