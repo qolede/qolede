@@ -337,6 +337,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let has_y2 = y2.is_some();
     let vy2 = |v: f64| -> f64 { if !has_y2 { vy(v) } else if horizontal { px0 + (v - y2lo) / (y2hi - y2lo) * ww } else { py1 - (v - y2lo) / (y2hi - y2lo) * hh } };
     let vy_of = |x: &Ser, v: f64| -> f64 { if x.axis2 && has_y2 { vy2(v) } else { vy(v) } };
+    // 【追加 0.13331】軸の最小・最大を指定すると値が軸の外になることがあるので、棒と面は枠の中に切り詰める
+    let inside = |p: f64| -> f64 { if horizontal { p.clamp(px0, px0 + ww) } else { p.clamp(py1 - hh, py1) } };
     if let Some(y) = &y2 {
         for (i, &v) in y.ticks.iter().enumerate() {
             let p = vy2(v);
@@ -405,7 +407,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                     if stk(x) && !x.axis2 {
                         if v >= 0.0 { a0 = pos_acc[i]; pos_acc[i] = a0 + v; } else { a0 = neg_acc[i]; neg_acc[i] = a0 + v; }
                     }
-                    let (p0, p1) = (vy_of(x, a0), vy_of(x, a0 + v));
+                    let (p0, p1) = (inside(vy_of(x, a0)), inside(vy_of(x, a0 + v)));
                     let off = if stacked && !x.axis2 { -bw / 2.0 } else if horizontal { slot * 0.35 - (bi + 1.0) * bw } else { -slot * 0.35 + bi * bw };
                     if x.labels >= 0 {
                         let t = label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name);
@@ -456,11 +458,12 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             let back: Vec<(f64, f64)> = if stk(x) {
                 let mut b: Vec<(f64, f64)> = pts.iter().enumerate().map(|(j, p)| {
                     let b = prev.get(j * stepu).copied().unwrap_or(0.0);
-                    if horizontal { (vy(b), p.1) } else { (p.0, vy(b)) }
+                    if horizontal { (inside(vy(b)), p.1) } else { (p.0, inside(vy(b))) }
                 }).collect();
                 b.reverse(); b
             } else {
                 let last = pts[pts.len() - 1]; let first = pts[0];
+                let base = inside(base);
                 vec![if horizontal { (base, last.1) } else { (last.0, base) }, if horizontal { (base, first.1) } else { (first.0, base) }]
             };
             s.parts.push_str(&format!("<polygon points=\"{} {}\" fill=\"{}\" fill-opacity=\"0.85\"/>", pl(&pts), pl(&back), col));
