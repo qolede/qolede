@@ -46,9 +46,9 @@ export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, st
   return JSON.parse(new TextDecoder().decode(r)) as RawJhd;
 }
 
-/* 縦組みの字の始まりの並び。gap は字の間 (詰めるときは負) */
-function starts(at: number, sizes: number[], gap: number): string {
-  return sizes.map(n => { const s = at.toFixed(1); at += n + gap; return s; }).join(' ');
+/* 縦組みの字の始まりの並び。slots は字ごとの送り、pads は送りの始まりから字の始まりまで */
+function starts(at: number, slots: number[], pads: number[]): string {
+  return slots.map((n, i) => { const s = (at + pads[i]!).toFixed(1); at += n; return s; }).join(' ');
 }
 /* 書体の名前から CSS の font-family */
 const familyOf = (name: string) => fontStack([name], /明朝|Times/.test(name));
@@ -68,29 +68,38 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
     const flat = b.v && fit && w < natural * 0.97 ? w / natural : 1;   // 平たくした字の縦組み (字の高さの割合)
     const top = b.y + x;
     const wide = !b.v && w > 0 && runs.every(q => q[5]);   // 見出しのうち、字の間でなく字そのものを横に広げる行
-    const step = fit && flat === 1 ? (w - natural) / (chars.length - 1) : 0;   // 縦組みの字の間
+    // 縦組み: 字ごとの送りは、列の長さ (w) を字の幅の割合で分けた物 (全角だけなら w ÷ 字数)。字はその真ん中に置く
+    const share = w > 0 && flat === 1 && natural > 0 ? w / natural : 1;
+    const slots = chars.map(c => c * (flat < 1 ? flat : share)), pads = chars.map((c, i) => flat < 1 ? 0 : (slots[i]! - c) / 2);
+    // 横組みの並びの線は字ごとに「行の上端 + 行の高さ − 字の大きさ × 0.14」(字は行の下の端にそろう)
+    const base = (size: number) => (b.y + y + h - size * 0.14).toFixed(1);
     const t = b.v
       // 縦組み: 右の列から左へ、列の真ん中が並びの線。字の始まりを 1 つずつ書く (縦組みの textLength は、ブラウザーでは決めた長さに合わない)
       ? svgEl('text', {
-        x: (b.x + b.w - y - h / 2).toFixed(1), y: flat < 1 ? starts(0, chars, 0) : starts(top, chars, step), 'xml:space': 'preserve',
+        x: (b.x + b.w - y - h / 2).toFixed(1), y: flat < 1 ? starts(0, chars, chars.map(() => 0)) : starts(top, slots, pads), 'xml:space': 'preserve',
         style: 'writing-mode:vertical-rl', transform: flat < 1 ? 'translate(0 ' + top + ') scale(1 ' + flat.toFixed(3) + ')' : null,
       })
       : svgEl('text', {
-        x: b.x + x, y: (b.y + y + h * 0.86).toFixed(1), 'xml:space': 'preserve',   // 字の枠の上から 0.86 の所が並びの線
+        x: b.x + x, y: base(runs[0]?.[1] ?? h), 'xml:space': 'preserve',
         // 花子が割り付けた幅に合わせる。字の間を空けた行は間だけを広げ、そうでなければ字の幅も合わせる (書体が違うと英字の幅が変わるため)
         textLength: fit || wide ? w : null, lengthAdjust: wide || (fit && w < natural * 1.03) ? 'spacingAndGlyphs' : null,
       });
-    let done = 0, y1 = top;   // 縦組みで、ここまでに置いた字の数と、次の字の始まり
+    let done = 0, y1 = top, at = Number(base(runs[0]?.[1] ?? h));   // 縦組みで、ここまでに置いた字の数と、次の字の送りの始まり。at は横組みの今の並びの線
     for (const [s, size, color, face, under] of runs) {
       // 【変更 0.12171】書体は続きごと (0.12151 までは枠に 1 つ)
       const ts = svgEl('tspan', { 'font-family': familyOf(fonts[face] || ''), 'font-size': size, fill: color || null, style: under && !b.v ? underline(under) : null });
       ts.textContent = s;
       t.appendChild(ts);
-      if (!b.v) continue;
+      if (!b.v) {
+        // 大きさの違う続きは dy で下の端にそろえる (y を書くと textLength の割り付けが切れる)
+        const next = Number(base(size));
+        if (next !== at) { ts.setAttribute('dy', (next - at).toFixed(1)); at = next; }
+        continue;
+      }
       const n = [...s].length, y0 = y1;
-      y1 += chars.slice(done, done + n).reduce((a, c) => a + c * flat + step, 0);
+      y1 += slots.slice(done, done + n).reduce((a, c) => a + c, 0);
+      if (under && n > 0) g.appendChild(sideLine(b.x + b.w - y + 6, y0 + pads[done]!, y1 - pads[done + n - 1]!, under, color || '#000000'));
       done += n;
-      if (under) g.appendChild(sideLine(b.x + b.w - y + 6, y0, y1 - step, under, color || '#000000'));
     }
     g.appendChild(t);
   }
