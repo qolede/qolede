@@ -30,7 +30,7 @@ describe('古い一太郎の改ページの後の行送り', () => {
     expect(feeds([...rule, ...next])).toBeGreaterThan(feeds([...rule, 0xFE, 0x42, ...next]));
   });
   test('読めない字は 〓 で出す', () => {
-    const t = JSON.stringify(blocks([0x41, 0x85, 0x40, 0x42, 0xFE, 0x41]));
+    const t = JSON.stringify(blocks([0x41, 0x81, 0xAD, 0x42, 0xFE, 0x41]));
     expect(t).toContain('〓');
     expect(t).not.toContain('\uFFFD');
   });
