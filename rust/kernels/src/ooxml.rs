@@ -316,6 +316,10 @@ pub(crate) fn lum_mod_off(hex: &[u16], m: f64, off: f64) -> S {
 }
 const PRST_CLR: [(&str, &str); 14] = [("black", "#000000"), ("white", "#FFFFFF"), ("red", "#FF0000"), ("green", "#008000"), ("blue", "#0000FF"), ("yellow", "#FFFF00"),
     ("gray", "#808080"), ("grey", "#808080"), ("orange", "#FFA500"), ("lightGray", "#D3D3D3"), ("darkGray", "#A9A9A9"), ("navy", "#000080"), ("cyan", "#00FFFF"), ("magenta", "#FF00FF")];
+/// 【追加 0.17701】DrawingML の百分率 (10 万分率の整数か、Strict 形式の "75%")
+fn pct_num(v: Option<&[u16]>, d: f64) -> f64 {
+    match v.and_then(|v| v.strip_suffix(&[0x25])) { Some(n) => num(Some(n), d / 1000.0) * 1000.0, None => num(v, d) }
+}
 /// prelude.ts の dmlColor (el は solidFill などの親。子の色要素を読み、色の変え方を書いた順に当てる)。(色, 不透明度)
 pub(crate) fn dml_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, ph_clr: Option<&[u16]>) -> Option<(S, f64)> {
     el?;
@@ -325,9 +329,9 @@ pub(crate) fn dml_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, ph_cl
         let n = &d.els[k].local;
         let at = |name: &str| oa(d, Some(k), name);
         if eq(n, "srgbClr") { c = hex6(at("val")); node = Some(k); break; }
-        if eq(n, "scrgbClr") { let g = |x: &str| linear_to_srgb(num(at(x), 0.0) / 100000.0) * 255.0; c = Some(to_hex(g("r"), g("g"), g("b"))); node = Some(k); break; }
+        if eq(n, "scrgbClr") { let g = |x: &str| linear_to_srgb(pct_num(at(x), 0.0) / 100000.0) * 255.0; c = Some(to_hex(g("r"), g("g"), g("b"))); node = Some(k); break; }
         if eq(n, "hslClr") {
-            let [r, g, b] = hsl_to_rgb(((num(at("hue"), 0.0) / 60000.0 / 360.0) % 1.0 + 1.0) % 1.0, clamp01(num(at("sat"), 0.0) / 100000.0), clamp01(num(at("lum"), 0.0) / 100000.0));
+            let [r, g, b] = hsl_to_rgb(((num(at("hue"), 0.0) / 60000.0 / 360.0) % 1.0 + 1.0) % 1.0, clamp01(pct_num(at("sat"), 0.0) / 100000.0), clamp01(pct_num(at("lum"), 0.0) / 100000.0));
             c = Some(to_hex(r, g, b)); node = Some(k); break;
         }
         if eq(n, "sysClr") { c = Some(hex6(at("lastClr")).unwrap_or_else(|| u(if at("val").is_some_and(|v| eq(v, "window")) { "#FFFFFF" } else { "#000000" }))); node = Some(k); break; }
@@ -347,7 +351,7 @@ pub(crate) fn dml_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, ph_cl
     let node = node?;
     let mut alpha = 1.0;
     for m in kids(d, Some(node), None) {
-        let raw = num(oa(d, Some(m), "val"), 100000.0);
+        let raw = pct_num(oa(d, Some(m), "val"), 100000.0);
         let v = raw / 100000.0;
         let n = &d.els[m].local;
         let name = String::from_utf16_lossy(n);

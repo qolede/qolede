@@ -13,7 +13,7 @@ export function refRunItems(r: Element): unknown[] {
     switch (n) {
       case 't': out.push(['t', c.textContent]); break;
       case 'tab': case 'ptab': out.push(['tab']); break;
-      case 'br': out.push(['br', ooxmlAttr(c, 'type') === 'page']); break;
+      case 'br': out.push(['br', ooxmlAttr(c, 'type') === 'page' || (ooxmlAttr(c, 'type') === 'column' && 'column')]); break;   // 【変更 0.17701】段区切り
       case 'cr': out.push(['cr']); break;
       case 'lastRenderedPageBreak': out.push(['lrpb']); break;
       case 'noBreakHyphen': out.push(['x', '‑']); break;

@@ -40,7 +40,7 @@ export async function refRenderRun(self: any, r: Element, pb: any, ctx: any, R0:
     switch (n) {
       case 't': case 'x': self.text(pb, it[1], R, ctx); break;
       case 'tab': self.tab(pb, R, ctx); break;
-      case 'br': if (it[1] && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
+      case 'br': if (it[1] && pb.splitPage) await pb.splitPage(it[1] === 'column'); else pb.add(htmlEl('br')); break;
       case 'cr': pb.add(htmlEl('br')); break;
       case 'lrpb': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
       case 'e': {
