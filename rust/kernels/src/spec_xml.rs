@@ -580,7 +580,7 @@ fn ward(c: &[u16]) -> Option<(S, S)> {
 }
 
 /// 表を引く小道具 (JS の薄い入口。op: 1 parseDtd・2 validDate・3 fiscalYear・4 machineDependentChar・5 lgName・6 cadName・7 cadNameIssues・
-/// 8 cadKindName (頭の 1 字が "1" なら地質)・9 cadNameLabel (同じ)・10 soilTestName・11 soilStdKey)。RESULT に JSON
+/// 8 cadKindName (頭の 1 字が "1" なら地質)・9 cadNameLabel (同じ)・10 soilTestName・11 soilStdKey・12 isManagementXml・13 fixFor・14 specCode)。RESULT に JSON
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn spec_probe(op: u32, p: *const u16, n: usize) -> i32 { unsafe {
     let t = u16s(p, n);

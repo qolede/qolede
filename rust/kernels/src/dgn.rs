@@ -1493,7 +1493,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
 
 /** DGN V8 を読む。返すのは 0 (手順は OUT_F64・バイトは RESULT) か、全体が読めない理由の番号 (手順はそこまで) */
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f64, n_params: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f64, n_params: usize) -> u32 { unsafe {   // DGN V8 を読み、命令の並びを OUT_F64 に出す (入口)
     let u = bytes(data, len);
     let prm = if n_params == 0 { &[][..] } else { std::slice::from_raw_parts(params, n_params) };
     if prm.len() < 5 { return E_CFB; }

@@ -16,12 +16,12 @@ impl<'a> Cur<'a> {
     fn u8(&mut self) -> R<u8> { Ok(self.take(1)?[0]) }   // 1 バイトを読む
     fn uint(&mut self, n: usize) -> R<u32> { Ok(self.take(n)?.iter().rev().fold(0, |v, &b| v << 8 | b as u32)) }   // n バイトのリトルエンディアンの数を読む
     fn i32(&mut self) -> R<i32> { Ok(self.uint(4)? as i32) }   // 32 ビットの符号つきの数を読む
-    fn f64(&mut self) -> R<f64> { let mut a = [0u8; 8]; a.copy_from_slice(self.take(8)?); Ok(f64::from_le_bytes(a)) }
+    fn f64(&mut self) -> R<f64> { let mut a = [0u8; 8]; a.copy_from_slice(self.take(8)?); Ok(f64::from_le_bytes(a)) }   // 8 バイトの浮動小数を読む
 }
 
 // データの型 (0 char, 1 byte, 2 short, 3 ushort, 4 int, 5 uint, 6 float, 7 double)
 const SIZE: [usize; 8] = [1, 1, 2, 2, 4, 4, 4, 8];
-fn get(b: &[u8], dt: usize) -> f64 {
+fn get(b: &[u8], dt: usize) -> f64 {   // 型 dt の値 1 つを読む
     let mut a = [0u8; 8];
     a[..SIZE[dt]].copy_from_slice(&b[..SIZE[dt]]);
     let q = [a[0], a[1], a[2], a[3]];
@@ -99,7 +99,7 @@ fn stuffed(c: &mut Cur, max: usize, ver: i32) -> R<Vec<u32>> {
 /// ハフマン符号。ビットは 32 ビットの語 (リトルエンディアン) の上の桁から
 struct Huff { lut: Vec<(u8, u16)>, tree: Vec<[i32; 3]>, lut_bits: u32 }
 const LUT_MAX: u32 = 12;
-fn bit32(s: &[u8], at: u64) -> u32 {
+fn bit32(s: &[u8], at: u64) -> u32 {   // ビット位置 at の 1 ビットを読む (外は 0)
     let w = (at / 32) as usize * 4;
     let Some(q) = s.get(w..w + 4) else { return 0 };
     (u32::from_le_bytes([q[0], q[1], q[2], q[3]]) >> (31 - (at % 32))) & 1

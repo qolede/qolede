@@ -276,7 +276,7 @@ impl Out {
     }
     fn new_pg(&mut self) -> f64 { self.pg += 1.0; self.pg }   // 新しい図形のまとまりの番号を作る
     fn warn(&mut self, at: String, m: String) { self.warns.push((at, m)); }   // 警告 (場所と文) を足す
-    fn op(&mut self, op: f64, pg: f64, h: f64, layer: f64, v: &[f64]) { self.ops.extend_from_slice(&[op, pg, h, layer]); self.ops.extend_from_slice(v); self.ents += 1; }   // 描画の命令 (種類・まとまり・高さ・レイヤ・値) を出力に足す
+    fn op(&mut self, op: f64, pg: f64, h: f64, layer: f64, v: &[f64]) { self.ops.extend_from_slice(&[op, pg, h, layer]); self.ops.extend_from_slice(v); self.ents += 1; }   // 描画の命令 (種類・属性の組・handle・レイヤ・値) を出力に足す
     fn poly(&mut self, pg: f64, h: f64, layer: f64, pts: &[P], closed: bool) {   // 折れ線の命令を足す
         self.op(0.0, pg, h, layer, &[if closed { 1.0 } else { 0.0 }, pts.len() as f64]);
         for p in pts { self.ops.push(p.x); self.ops.push(p.y); }

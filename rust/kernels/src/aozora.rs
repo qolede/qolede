@@ -163,8 +163,8 @@ enum Tok { C(char, String), O(String), E(&'static str), X(String) }
 
 fn js(s: &str) -> String { let mut o = String::new(); json_str(&mut o, &s.encode_utf16().collect::<Vec<u16>>()); o }   // JSON の文字列に
 fn esc(c: char, o: &mut String) { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), _ => o.push(c) } }   // HTML の特別な字 (& < > ") を置き換えて足す
-fn escs(s: &str) -> String { let mut o = String::with_capacity(s.len()); for c in s.chars() { esc(c, &mut o); } o }
-fn ch(c: char) -> Tok { let mut s = String::new(); esc(c, &mut s); Tok::C(c, s) }
+fn escs(s: &str) -> String { let mut o = String::with_capacity(s.len()); for c in s.chars() { esc(c, &mut o); } o }   // 文字列の全部の字を HTML 用に逃がす
+fn ch(c: char) -> Tok { let mut s = String::new(); esc(c, &mut s); Tok::C(c, s) }   // 字 1 つを、逃がした形を持つ字の印にする
 
 /// ルビの付く字の種類 (0 は付かない)
 fn class_of(c: char) -> u8 {
@@ -281,8 +281,8 @@ struct Book {
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Indent, Bottom, Other(&'static str) }   // 開いている囲み (字下げ・地付き・ほか)
 
-fn plain(t: &[Tok]) -> String { t.iter().filter_map(|x| if let Tok::C(c, _) = x { Some(*c) } else { None }).collect() }
-fn html(t: &[Tok]) -> String { let mut o = String::new(); for x in t { match x { Tok::C(_, s) | Tok::O(s) | Tok::X(s) => o.push_str(s), Tok::E(s) => o.push_str(s) } } o }
+fn plain(t: &[Tok]) -> String { t.iter().filter_map(|x| if let Tok::C(c, _) = x { Some(*c) } else { None }).collect() }   // 印の並びから字だけをつなぐ (タグは除く)
+fn html(t: &[Tok]) -> String { let mut o = String::new(); for x in t { match x { Tok::C(_, s) | Tok::O(s) | Tok::X(s) => o.push_str(s), Tok::E(s) => o.push_str(s) } } o }   // 印の並びを HTML の文字列にする
 
 /// a..b を、途中で切れるタグが無くなるまで広げる
 fn balance(t: &[Tok], mut a: usize, mut b: usize) -> (usize, usize) {
@@ -553,7 +553,7 @@ impl Book {
     }
 }
 
-pub(crate) fn convert(src: &str) -> String {
+pub(crate) fn convert(src: &str) -> String {   // 青空文庫の書式の文を HTML の本にする (入口)
     let lines: Vec<&str> = src.trim_start_matches('\u{FEFF}').split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     let mut b = Book::default();
     // 頭: 最初の空行までが作品名・著者名

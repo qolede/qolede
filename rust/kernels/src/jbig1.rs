@@ -30,7 +30,7 @@ pub(crate) struct Jbig1 { pub w: usize, pub h: usize, pub planes: Vec<Vec<u8>> }
 #[derive(Clone, Copy)]
 pub(crate) struct Bih { pub dl: u32, pub d: u32, pub planes: usize, pub xd: u32, pub yd: u32, pub l0: u32, pub mx: u32, pub order: u8, pub options: u8 }
 
-fn be32(d: &[u8], p: usize) -> u32 { u32::from_be_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]) }
+fn be32(d: &[u8], p: usize) -> u32 { u32::from_be_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]) }   // 位置 p の 32 ビット (ビッグエンディアン)
 
 /// 見出しを読む。JBIG に見えなければ None (中身の見分けにも使うので、決まりに合わない値はすべて断る)
 pub(crate) fn bih(d: &[u8]) -> Option<Bih> {
@@ -47,7 +47,7 @@ const LRLTWO: u8 = 0x40; const VLENGTH: u8 = 0x20; const TPDON: u8 = 0x10; const
 /// 算術符号の復号 (T.82 の 6.8。JPEG の算術符号と同じ確率の表)
 struct Arith<'a> { d: &'a [u8], p: usize, c: u32, a: u32, ct: i32, over: u32 }   // over = データの終わりを越えて足した 0 のバイトの数
 impl<'a> Arith<'a> {
-    fn new(d: &'a [u8]) -> Self {
+    fn new(d: &'a [u8]) -> Self {   // 算術復号の読み手を作り、区間を満たす
         let mut s = Arith { d, p: 0, c: 0, a: 1, ct: 0, over: 0 };
         while s.a < 0x10000 { s.shift(); }
         s
@@ -90,7 +90,7 @@ impl<'a> Arith<'a> {
 struct Sde { start: usize, end: usize, reset: bool, ended: bool, at: Vec<(u32, i32, i32)> }   // 符号の区切り 1 つ: データの範囲・SDRST で終わったか・終わりの印があったか・適応画素の移動 (行, tx, ty)
 struct Bie { h: Bih, dp: Vec<u8>, sdes: Vec<Sde> }
 
-fn dp_standard() -> Vec<u8> { DP_BASE3.iter().flat_map(|&c| { let v = c - b'A'; [v % 3, v / 3 % 3, v / 9] }).collect() }
+fn dp_standard() -> Vec<u8> { DP_BASE3.iter().flat_map(|&c| { let v = c - b'A'; [v % 3, v / 3 % 3, v / 9] }).collect() }   // 標準の DP の表を 3 値の並びに展開する
 fn dp_private(t: &[u8]) -> Vec<u8> {   // ファイルに入っている決定的予測の表 (DPTABLE、1728 バイト) を、中で使う並びに直す
     const T: [&[u32]; 4] = [&[1, 0, 3, 2, 7, 6, 5, 4], &[1, 0, 3, 2, 8, 7, 6, 5, 4], &[1, 0, 3, 2, 10, 9, 8, 7, 6, 5, 4], &[1, 0, 3, 2, 11, 10, 9, 8, 7, 6, 5, 4]];
     let mut out = vec![2u8; DP_LEN];
@@ -176,7 +176,7 @@ fn sde_index(h: &Bih, stripes: usize, s: usize, l: usize, p: usize) -> usize {
     }
 }
 
-fn ceil_shift(x: u32, n: u32) -> usize { (x as u64).div_ceil(1u64 << n) as usize }
+fn ceil_shift(x: u32, n: u32) -> usize { (x as u64).div_ceil(1u64 << n) as usize }   // x を 2 の n 乗で割って切り上げ
 fn unpack(src: &[u8], w: usize, out: &mut [u8]) {   // 詰めた行を 1 画素 1 バイトに (左右の余白は 0)
     out.fill(0);
     for (i, o) in out[PAD..PAD + w].iter_mut().enumerate() { *o = src[i >> 3] >> (7 - (i & 7)) & 1; }

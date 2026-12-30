@@ -198,7 +198,7 @@ pub unsafe extern "C" fn zip_list(data: *const u8, len: usize, max: usize) -> u3
 }}
 
 /// listEntriesOfBlob の終わりの方 (tail、書庫の tail_start から): 0 = 置き場に [件数, 目次の大きさ, 位置]、1 = 終端レコードが無い、
-/// 2 = ZIP64 の書庫が読めない、3 = ZIP64 の記録を読む (置き場に [記録の位置]。tail の中なら [位置, 件数, 大きさ, 位置] まで読んで 0)
+/// 2 = ZIP64 の書庫が読めない、3 = ZIP64 の記録を読む (置き場に [記録の位置]。tail の中なら [件数, 大きさ, 位置] まで読んで 0)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, size: f64) -> u32 { unsafe {
     let t = crate::bytes(data, len);

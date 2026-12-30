@@ -307,7 +307,7 @@ impl Draw {
     fn layer(&mut self, name: &str, aci: f64) -> f64 {   // レイヤの番号を返す (無ければ表に足す)
         match self.layers.iter().position(|x| x.0 == name) { Some(i) => i as f64, None => { self.layers.push((name.into(), aci)); (self.layers.len() - 1) as f64 } }
     }
-    fn head(&mut self, op: f64, h: (char, f64), layer: f64) { self.ops.extend_from_slice(&[op, h.0 as u32 as f64, h.1, layer]); self.n += 1; }   // 図形の命令の頭 (種類・属性・レイヤ) を出力に足す
+    fn head(&mut self, op: f64, h: (char, f64), layer: f64) { self.ops.extend_from_slice(&[op, h.0 as u32 as f64, h.1, layer]); self.n += 1; }   // 図形の命令の頭 (種類・handle・レイヤ) を出力に足す
     fn point(&mut self, h: (char, f64), layer: f64, x: f64, y: f64) { self.head(1.0, h, layer); self.ops.extend_from_slice(&[x, y]); }   // 点の命令を出力に足す
     fn line(&mut self, h: (char, f64), layer: f64, a: (f64, f64), b: (f64, f64)) { self.head(2.0, h, layer); self.ops.extend_from_slice(&[a.0, a.1, b.0, b.1]); }   // 線分の命令を出力に足す
     fn poly(&mut self, h: (char, f64), layer: f64, closed: bool, pts: &[(f64, f64)]) {   // 折れ線の命令を出力に足す

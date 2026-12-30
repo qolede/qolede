@@ -168,10 +168,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadXline) k = K_XLINE;
         else if (ent instanceof CadText && textByKernel(r, ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
         else if (ent instanceof CadHatch && hatchByKernel(ent) && !(r._printing && ent.printTint !== undefined)) k = K_HATCH;   // 【追加 0.13051】印刷の薄い塗りは JS
-        else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】   // 【追加 0.10845】
+        else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】ブロックの無い寸法
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
-        // 【追加 0.11173】Jw_cad・JWC: ランダム線は JS (波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
+        // 【追加 0.11173】Jw_cad・JWC: ランダム線は K_RANDOM (部品が波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
         if (jw) {
           if (k !== K_GROUP && r._jwwRandom(ent)) k = K_RANDOM;
           // 【追加 0.13891】画面の点線の円・円弧・楕円は JS で描く (横と縦の動きの大きい方で刻む。cad-renderer の _paintJwwCurveDash)

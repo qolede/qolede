@@ -86,14 +86,14 @@ impl<'a> Zp<'a> {
         if z <= self.fence { self.a = z; return (*ctx & 1) as u32; }
         self.bit_slow(ctx, z)
     }
-    fn bit_slow(&mut self, ctx: &mut u8, z: u32) -> u32 {
+    fn bit_slow(&mut self, ctx: &mut u8, z: u32) -> u32 {   // 適応する確率 (ctx) で 1 ビットを読む (速い道に乗らないとき)
         let bit = (*ctx & 1) as u32;
         let z = z.min(0x6000 + ((z + self.a) >> 2));   // 区間の逆転を避ける
         let t = &ZP_TABLE[*ctx as usize];
         if z > self.code { *ctx = t.3; self.lps(z); bit ^ 1 }
         else { if self.a >= t.1 as u32 { *ctx = t.2; } self.mps(z); bit }
     }
-    fn plain(&mut self, z: u32) -> u32 { if z > self.code { self.lps(z); 1 } else { self.mps(z); 0 } }
+    fn plain(&mut self, z: u32) -> u32 { if z > self.code { self.lps(z); 1 } else { self.mps(z); 0 } }   // 固定の確率で 1 ビットを読む
     pub(crate) fn raw(&mut self) -> u32 { let z = 0x8000 + (self.a >> 1); self.plain(z) }   // 文脈なしの 1 ビット
     pub(crate) fn raw_iw(&mut self) -> u32 { let z = 0x8000 + ((self.a * 3) >> 3); self.plain(z) }   // IW44 の符号と細部の 1 ビット
 }
@@ -184,7 +184,7 @@ pub(crate) struct Shape { pub w: usize, pub h: usize, pub px: Vec<u8> }
 #[derive(Clone, Copy)]
 struct Box4 { left: i32, right: i32, bottom: i32, top: i32 }   // 黒い画素の外接の枠 (空なら left = 0・right = −1 など)
 impl Shape {
-    fn bounds(&self) -> Box4 {
+    fn bounds(&self) -> Box4 {   // 黒い画素を囲む箱
         let mut b = Box4 { left: self.w as i32, right: -1, bottom: self.h as i32, top: -1 };
         if self.w > 0 {
             for (y, row) in self.px.chunks_exact(self.w).enumerate() {
@@ -204,9 +204,9 @@ impl Shape {
 #[derive(Default)]
 pub(crate) struct Dict { base: Option<Rc<Dict>>, nbase: usize, shapes: Vec<Shape> }
 impl Dict {
-    fn len(&self) -> usize { self.nbase + self.shapes.len() }
+    fn len(&self) -> usize { self.nbase + self.shapes.len() }   // 形の数 (引き継いだ分を含む)
     pub(crate) fn one(s: Shape) -> Dict { Dict { base: None, nbase: 0, shapes: vec![s] } }   // 形が 1 つだけの辞書
-    pub(crate) fn get(&self, i: usize) -> Option<&Shape> {
+    pub(crate) fn get(&self, i: usize) -> Option<&Shape> {   // 番号の形 (引き継いだ分は元の辞書から)
         if i >= self.nbase { self.shapes.get(i - self.nbase) } else { self.base.as_ref()?.get(i) }
     }
 }

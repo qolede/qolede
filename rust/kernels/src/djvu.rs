@@ -57,7 +57,7 @@ fn page_of(d: &[u8], at: usize, title: String) -> Page {
     }
     p
 }
-fn open(d: &'static [u8]) -> R<Doc> {
+fn open(d: &'static [u8]) -> R<Doc> {   // ファイル全体からページと共有の部品を調べる
     let Some((kind, form)) = form_at(d, 0) else { return bad("DjVu の先頭の印がありません"); };
     let mut doc = Doc { d, pages: Vec::new(), files: HashMap::new(), dicts: HashMap::new() };
     if &kind != b"DJVM" {
@@ -380,7 +380,7 @@ fn text(doc: &mut Doc, page: usize) -> R<String> {
     Ok(String::from_utf8_lossy(s).chars().filter(|&c| c != '\0').map(|c| if matches!(c, '\x0b' | '\x1d' | '\x1f') { '\n' } else { c }).collect())
 }
 
-fn fail(why: String) -> i32 { let st = if why == "INDIRECT" { 2 } else { 1 }; set_result(why.into_bytes()); st }
+fn fail(why: String) -> i32 { let st = if why == "INDIRECT" { 2 } else { 1 }; set_result(why.into_bytes()); st }   // 失敗の文を置き、JS への番号を返す (2 = 別ファイル参照)
 /// 文書を開く。data は部品を使う間ずっと置いたままにする。0 = 開けた (F64 = ページごとに [幅, 高さ, dpi, 見出しの位置, 見出しの長さ]、文字 = ページの見出し)、
 /// 1 = 読めない (result に理由の UTF-8)、2 = ページが別々のファイルにある作り
 /// # Safety

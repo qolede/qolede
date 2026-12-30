@@ -145,7 +145,7 @@ pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 { unsafe {
 /// 読みを始める。total 点のうち max 点ほどを残す (step 個おき)。返り: 間引きの step
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_begin(total: usize, max: usize) -> usize { begin(total, max) }
-pub(crate) fn begin(total: usize, max: usize) -> usize {   // 読み込みを始める (全体の数 total を上限 max に合わせて返す)
+pub(crate) fn begin(total: usize, max: usize) -> usize {   // 読み込みを始める (全体の数 total が上限 max を超えるときの間引きの step を返す)
     let g = st();
     g.step = if max == 0 || total <= max { 1 } else { total.div_ceil(max) };
     g.out = Vec::with_capacity(total.min(max.max(1)) * 16);

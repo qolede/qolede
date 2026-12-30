@@ -7,7 +7,7 @@ type Res<T> = Result<T, &'static str>;
 const MAX_PLANES: usize = 16;   // 灰色の JBIG の面 (1 画素のビット) の数の上限
 const MAX_PAGES: usize = 4096;   // 包むページの数の上限 (TIFF の IFD をたどる数 TIFF_IFD_PAGES と同じ)
 
-pub(crate) fn is_jbig(comp: u32) -> bool { matches!(comp, 9 | 34661 | 34715) }
+pub(crate) fn is_jbig(comp: u32) -> bool { matches!(comp, 9 | 34661 | 34715) }   // JBIG か JBIG2 の圧縮番号か
 
 /// ビットの順がデータの中と逆のものがある (libtiff は FillOrder 1 の JBIG を逆順に書く。逆順にしないソフトもある) ので、
 /// FillOrder によらず、見出しが読める方の順を使う。ok は見出しの良さ (0 = 読めない)
@@ -30,7 +30,7 @@ fn fx_strip(d: &[u8]) -> Option<&[u8]> {
     }
     None
 }
-fn jbig2_ok(d: &[u8]) -> u32 { if d.starts_with(&jbig2::FILE_ID) { return 2; } if jbig2::pages(&jbig2::segments(d)).is_empty() { 0 } else { 2 } }
+fn jbig2_ok(d: &[u8]) -> u32 { if d.starts_with(&jbig2::FILE_ID) { return 2; } if jbig2::pages(&jbig2::segments(d)).is_empty() { 0 } else { 2 } }   // JBIG2 として読めるなら 2、読めなければ 0
 
 /// 幅 bw × 高さ bh・1 画素 bits ビットのブロックを解き、行をバイトに詰めた並びにする
 pub(crate) fn block(comp: u32, raw: &[u8], bw: usize, bh: usize, bits: usize) -> Res<Vec<u8>> {

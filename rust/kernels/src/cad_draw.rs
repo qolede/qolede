@@ -41,13 +41,13 @@ pub(crate) const K_ELLIPSE: u32 = 7;
 pub(crate) const K_SPLINE: u32 = 8;
 pub(crate) const K_POINT: u32 = 9;
 pub(crate) const K_XLINE: u32 = 10;
-/// 【追加 0.10842】1 行の文字 (TEXT・ATTRIB)。字の幅を測る所 (両端揃え・フィット・飾りの線) と JWW の文字は JS のまま
+/// 【追加 0.10842】1 行の文字 (TEXT・ATTRIB)。両端揃え・フィット・飾りの線も部品。Jw_cad の特殊文字などは JS のまま (textByKernel)
 pub(crate) const K_TEXT: u32 = 11;
 /// 【追加 0.10843】複数行の文字 (MTEXT)。組み版 (字の幅を量る) は JS、積み上げと字間のある字を含むものは JS のまま
 pub(crate) const K_MTEXT: u32 = 12;
 /// 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ。後に *D ブロックの子が続く)。値は子の数
 pub(crate) const K_GROUP: u32 = 13;
-/// 【追加 0.10845】ハッチング (塗り・SOLID・1 組の実線の模様)。文字の枠・グラデーション・複数の組や破線の模様は JS のまま
+/// 【追加 0.10845】ハッチング (塗り・SOLID・模様の線。印刷の薄い塗りを指定した物は JS のまま)
 pub(crate) const K_HATCH: u32 = 14;
 /// 【追加 0.11022】ブロックの無い寸法 (測った点から延長線・寸法線・開いた矢印・文字を描く)
 pub(crate) const K_DIMPT: u32 = 15;
@@ -79,7 +79,7 @@ const O_FILL: f64 = 11.0;
 const O_WIPEFILL: f64 = 12.0;
 const O_JS: f64 = 13.0;
 const O_CIRCLE: f64 = 14.0;
-const O_ELLIPSE: f64 = 15.0;
+const O_ELLIPSE: f64 = 15.0;   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 // 【追加 0.10842】文字の命令 (ctx の save・restore・font・textAlign・textBaseline・setLineDash([])・translate・rotate・scale・transform・fillText)
 const O_SAVE: f64 = 16.0;
 const O_RESTORE: f64 = 17.0;
@@ -91,7 +91,7 @@ const O_TRANSLATE: f64 = 22.0;
 const O_ROTATE: f64 = 23.0;
 const O_SCALE: f64 = 24.0;
 const O_TRANSFORM: f64 = 25.0;
-const O_TEXT: f64 = 26.0;
+const O_TEXT: f64 = 26.0;   // 文字の番号、UTF-16 の始め・終わり、x・y
 // 【追加 0.10843】複数行の文字 (MTEXT)
 const O_MTBEGIN: f64 = 27.0;   // 図形の番号、レイヤの番号 (JS が図形の色と不透明度を控える)
 const O_MTCOL: f64 = 28.0;     // 字の色の書式の番号
@@ -115,7 +115,7 @@ const O_RASTER: f64 = 47.0;    // 【追加 0.11191】図形の番号、レイ�
 const O_TBCLIP: f64 = 45.0;    // 【追加 0.11171】図形の番号 (ハッチングの文字の枠を抜く切り抜き。JS が画面の四角と枠で作る)
 const O_GRADFILL: f64 = 46.0;  // 【追加 0.11171】図形の番号、塗りの道の番号 (グラデーションの塗り。白黒の印刷は 1 色)
 const O_RAWDASH: f64 = 41.0;   // 【追加 0.11021】数、値… (setLineDash。save の中なので模様の控えは変えない)
-      // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
+      // (O_ELLIPSE・O_TEXT の値の説明は各定数の行末)
 
 const POLY_SKIP_PX: f64 = 0.4;
 const JWW_CELL_DESCENT: f64 = 0.14;   // 【追加 0.11312】CadRenderer.JWW_CELL_DESCENT
@@ -630,7 +630,7 @@ fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     r.last_pt = None; r.last_lt = -1.0;
 }
 
-fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする 【追加 0.10842】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
+fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする 【追加 0.10842】1 行の文字 (_paintText と同じ手順。字の幅を測る所は JS が測る)。g は [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
     let (sx, sy) = to_screen(r, g[0], g[1]);
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
     // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も
@@ -789,8 +789,8 @@ fn proj_range(rc: &[f64; 4], px: f64, py: f64, vx: f64, vy: f64) -> (f64, f64) {
     (jmin(a, c) + jmin(d, e), jmax(a, c) + jmax(d, e))
 }
 
-/// 【追加 0.10845】ハッチング (_paintHatch の、文字の枠・グラデーション・模様の線の組を除く所と同じ手順)。g は
-/// [長さ, 方式 (0 濃く塗る・1 SOLID・2 線), 塗りと輪郭が同じ輪か, 外接矩形 4, 角度 (度), 間隔, 輪郭の輪の数, 塗りの輪の数] と、
+/// 【追加 0.10845】ハッチング (_paintHatch と同じ手順。文字の枠の切り抜き・グラデーション・模様の線の組も)。g は
+/// [長さ, 方式 (0 濃く塗る・1 SOLID・2 線・3 模様の線の組), 塗りと輪郭が同じ輪か, 外接矩形 4, 角度 (度), 間隔, 輪郭の輪の数, 塗りの輪の数] と、
 /// 輪ごとに [点の数, x・y…] (塗りの輪が別なら先に塗りの輪、後に輪郭の輪)
 fn paint_hatch(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>) {
     let tb = (g[2] as u32) & 2 != 0;
