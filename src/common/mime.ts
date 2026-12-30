@@ -8,11 +8,11 @@
 // ・壊れた入力でも例外を投げず、読めた所までを返す。
 // 【変更 0.9969】読み方はすべて rust/kernels/src/mime.rs に移した (見出しの行・折り返し・符号語の戻し・引数・境界での切り分け・base64・
 //   quoted-printable・format=flowed・文字コードの名前の読み替えと推し量りの順)。ここは部品を呼んで結果から MimePart の木を作るだけ。
-//   バイトを文字にする所は部品が JS の TextDecoder を呼ぶ (kernels.ts の js_td)。0.9968 までの TypeScript は tests/unit/ref/mime-ts.ts に凍結した。
+//   バイトを文字にする所は、部品の中の encoding_rs (textdec.rs。【変更 0.10041】)。0.9968 までの TypeScript は tests/unit/ref/mime-ts.ts に凍結した。
 // =================================================================================================
 import { kernelsTextExact, takeF64, takeResult, withKernels } from './kernels';
 
-export const MIME_DEPTH = 20;
+export const MIME_DEPTH = 20;   // 読み手は rust/kernels の mime.rs にある同じ値を使う (変えるときは両方)
 export const MIME_PARTS = 2000;
 
 export interface MimePart {   // メールの部分 1 つ

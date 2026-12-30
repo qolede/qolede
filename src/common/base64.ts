@@ -1,4 +1,4 @@
-// 【追加 0.1241】base64 とバイト列の行き来、同梱部品 (gzip + base64) の展開をまとめた所。
+// 【追加 0.1241】base64 とバイト列の行き来、同梱部品 (gzip か Brotli + base64) の展開をまとめた所。
 // 0.1240 までは 15 か所が Uint8Array.from(atob(s), c => c.charCodeAt(0)) で解いていた。1 文字ごとに関数を呼ぶので遅く、
 // OCCT (4.2 MB) で約 0.36 秒かかっていた (atob + ループで約 0.02 秒、ブラウザ内蔵の Uint8Array.fromBase64 で約 0.003 秒。
 // Node 22 で測定)。Uint8Array.fromBase64・toBase64 は Chrome・Edge 140 から。無いブラウザでは atob・btoa に落とす。

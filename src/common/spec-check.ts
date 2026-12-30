@@ -144,7 +144,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       const r = sess.xml(x);
       if (r.skip || r.data) continue;   // 根の下でない・管理ファイルの形の名前でも LandXML
       if (r.broken) {
-        // 理由の字はブラウザーの parsererror から (写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す)
+        // 理由の字はブラウザーの parsererror から (誤りのある XML だけを DOMParser で読み直す)
         const perr = xmlParserError(specDoc(x));
         const msg = 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : '');   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
         take([[x.path, 'error', msg, fixFor(msg)]]);
