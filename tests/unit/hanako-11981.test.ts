@@ -244,6 +244,11 @@ describe('花子の図面', () => {
     const mid = (a: number[], b: number[]) => /<stop offset="0.5" stop-color="(#[0-9a-f]{6})"/.exec(area(256, 0x22, a, b, spec))?.[1];
     const red = [0, 0, 0, 255], blue = [0, 255, 0, 0], white = [0, 255, 255, 255];
     expect(mid(red, blue)).toBe('#ff00ff');
+    // 途中の色がある塗りは、隣り合う色の間ごとに中ほどの色を置く (赤・緑 50%・青)
+    const three = [...b16(2, 40), ...b32(100, 100, 150, 100, 0, 0), 0, 0, 0, 0, ...b16(3), ...b16(50), 0, 0, 255, 0];
+    const s3 = area(256, 0x22, red, blue, three);
+    expect(s3).toContain('<stop offset="0.25" stop-color="#ffff00"/>');
+    expect(s3).toContain('<stop offset="0.75" stop-color="#00ffff"/>');
     expect(mid([0, 0, 153, 255], [0, 204, 0, 255])).toBe('#ff4c66');   // 橙 (255,153,0) と赤紫 (255,0,204)
     expect(mid(red, [0, 0, 255, 0])).toBe('#ffff00');
     expect(mid(white, blue)).toBe('#7f7fff');   // 直線で混ぜた色と同じ
