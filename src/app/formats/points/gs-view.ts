@@ -11,6 +11,7 @@ import { openKernels } from '../../../common/wasm/kernels';
 import { ZipReader } from '../../../common/archive/zip';
 import type { KernelsExports } from '../../../common/wasm/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
+import { readLcc, readLcc2 } from './gs-lcc';
 import { createLodView, type LodLeaf, type LodView } from './gs-lod';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_LOD_META_BYTES as LOD_META_BYTES, GS_LOD_BUDGET as LOD_BUDGET, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
@@ -30,11 +31,11 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
+interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
-  if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
+  if (/\.(splat|sog|spz|ksplat|lcc|lcc2)$/i.test(file.name)) return true;
   if (/\.json$/i.test(file.name)) {   // 【追加 0.11203】展開した SOG の meta.json
     if (/(^|[\\/])lod-meta\.json$/i.test(file.name)) return file.size <= LOD_META_BYTES && isLodMeta(await readLodMeta(file));   // 【追加 0.11371】
     if (file.size > (1 << 20)) return false;
@@ -320,7 +321,7 @@ function isSogMeta(m: unknown): boolean {
 }
 
 /* SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
-async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k?: KernelsExports): Promise<Loaded> {
   let entries;
   try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
   const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));   // 書庫の中のファイルを名前で探す
@@ -328,7 +329,7 @@ async function loadSog(file: File, alive: () => boolean, progress: (f: number, s
     const e = find(name);
     if (!e) throw new FormatError('SOG に ' + name + ' がありません');
     return ZipReader.extractOfBlob(file, e);
-  }, alive, progress);
+  }, alive, progress, k);
 }
 
 /* 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す。【追加 0.11371】lod-meta.json なら段階つき */
@@ -403,8 +404,7 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
 
 /* SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
  *  ガウスへの変換は部品 (gs_spz.rs) */
-async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
-  const k = openKernels();
+async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k: KernelsExports = openKernels()): Promise<Loaded> {
   progress(0, 'SPZ を展開しています');
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   const ngsp = head.length === 4 && head[0] === 0x4e && head[1] === 0x47 && head[2] === 0x53 && head[3] === 0x50;   // "NGSP" (version 4)
@@ -442,6 +442,21 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
       : r === 3 ? 'SPZ が途中で切れているか、ZSTD として読めません' : 'SPZ の点の数・SH の次数・流れの大きさが正しくありません');
   }
   return finish(k, total, false, false);
+}
+
+/* XGRIDS の LCC・LCC2 (読みは gs-lcc)。段階の選びは段階つき SOG と同じ */
+async function loadLcc(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const sib = GsView.siblings;
+  if (!sib) throw new FormatError('同じフォルダのデータを探せません (LCC は、成果品のフォルダ・ZIP から開いてください)');
+  const want = GsView.lodNext; GsView.lodNext = null;
+  const chunk = async (b: Blob, spz: boolean, k: KernelsExports) => { await (spz ? loadSpz : loadSog)(new File([b], spz ? 'chunk.spz' : 'chunk.sog'), alive, () => { /* 塊ごとの進み具合は出さない */ }, k); };
+  const r = await (/\.lcc2$/i.test(file.name) ? readLcc2 : readLcc)(file, { sib, chunk, alive, progress, want });
+  const d = finish(r.k, r.total, false, false);
+  d.noAuto = true;   // LCC は見ている所に合わせる表示が無い
+  const finest = r.lods[0].n, shown = r.lods.find(x => x.i === r.lodAt)!.n;
+  if (r.lods.length > 1) { d.lods = r.lods; d.lodAt = r.lodAt; }
+  d.note = (r.lods.length > 1 ? '段階 ' + r.lodAt + ' (0 が一番細かい。全 ' + finest.toLocaleString('ja-JP') + ' 個のうち ' + shown.toLocaleString('ja-JP') + ' 個の段階を開いています)' : 'XGRIDS の LCC') + envNote(r.env);
+  return d;
 }
 
 /* 読み終わった後の中心・広がり (どの形式でも同じ) */
@@ -534,7 +549,7 @@ export const GsView = {
     if (file.size > THUMB_BYTES || /\.json$/i.test(file.name) || !(await sniff(file))) return null;
     let d: Loaded | null = null;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, alive, () => { /* 進みは出さない */ });
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : /\.lcc2?$/i.test(file.name) ? loadLcc : load)(file, alive, () => { /* 進みは出さない */ });
       if (!alive()) return null;
       const k = d.k;
       const U = UP_VEC.yDown;
@@ -575,7 +590,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.json$/i.test(file.name) ? loadSogFolder : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.json$/i.test(file.name) ? loadSogFolder : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : /\.lcc2?$/i.test(file.name) ? loadLcc : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();
@@ -776,7 +791,7 @@ export const GsView = {
       const ls = htmlEl('select');
       ls.setAttribute('aria-label', '段階 (LOD)');
       ls.title = '段階つき SOG の細かさ。0 が一番細かい (ガウスが多く、重い)。選ぶと読み直します';
-      if (d.lodView || d.lods[0].n > LOD_BUDGET) { const o = htmlEl('option', null, '自動 (見ている所を細かく)'); o.value = String(LOD_AUTO); ls.appendChild(o); }
+      if (d.lodView || (!d.noAuto && d.lods[0].n > LOD_BUDGET)) { const o = htmlEl('option', null, '自動 (見ている所を細かく)'); o.value = String(LOD_AUTO); ls.appendChild(o); }
       for (const l of d.lods) { const o = htmlEl('option', null, '段階 ' + l.i + ' (' + l.n.toLocaleString('ja-JP') + ' 個)'); o.value = String(l.i); ls.appendChild(o); }
       ls.value = String(d.lodAt);
       ls.addEventListener('change', () => { GsView.lodNext = Number(ls.value); void GsView.show(wrap, file, GsView.alive0, onPoints); });
