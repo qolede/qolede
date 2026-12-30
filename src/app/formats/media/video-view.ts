@@ -29,8 +29,8 @@ export const VideoView = {
   gen: 0,
   file: null as ScanFile | null,
   info: null as VideoInfo | null,
-  detach: null as (() => void) | null,
-  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)   // 【追加 0.604】今の動画の見張りを外す関数
+  detach: null as (() => void) | null,   // 【追加 0.604】今の動画の見張りを外す関数
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const el = pageEl('view-video') as HTMLVideoElement;

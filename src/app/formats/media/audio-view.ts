@@ -22,8 +22,8 @@ export const AudioView = {
   gen: 0,
   file: null as ScanFile | null,
   info: null as AudioInfo | null,
-  detach: null as (() => void) | null,
-  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)   // 今の音声の見張りを外す関数
+  detach: null as (() => void) | null,   // 今の音声の見張りを外す関数
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const box = pageEl('view-audio');

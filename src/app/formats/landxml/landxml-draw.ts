@@ -294,7 +294,7 @@ const Read = {
   //   交点だけの線形 (piPlan) は planOf (rust/kernels の lx_align.rs)
   // 【変更 0.10944】縦断 (PVI・縦断曲線を 2 次曲線で略す所・地盤線)・横断 (測点ごとの面、heightType が fhOffset の面を計画高から標高に直す所)・
   //   測点の付け替え (StaEquation) は restOf (rust/kernels の lx_prof.rs)
-  // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、構造物、点) を集める
+  // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、座標点、座標系) を集める
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
     const aligns: Align[] = [];
@@ -835,7 +835,7 @@ const Thumb = {
     const t = Math.min(1, Math.max(0, (d - cum[i - 1]) / L));
     return { p: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t], n: [(p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L] };
   },
-  // 縮小画像を描く (線形の線と横断の短い線、無ければ TIN の範囲)
+  // 縮小画像を描く (面・横断の短い線・線形・座標点・北の矢印)。描くものが無ければ false
   draw(doc: Document, canvas: HTMLCanvasElement, size: number, tins?: RawTin[]): boolean {
     const m = Thumb.collect(doc, tins);
     const secs: [P2, P2][] = [];

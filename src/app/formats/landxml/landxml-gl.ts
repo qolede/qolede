@@ -448,7 +448,7 @@ export class MapOverlay {
     // 【修正 0.506】組み立ての途中で投げても (緯度経度に直せない座標など)、作りかけの地図を残さない
     try { this.build(); } catch (e) { this.dispose(); throw e; }
   }
-  // 平面直角座標 → (緯度, 経度)
+  // 地図を作り、背景・面・線形・座標点を重ねて全体を入れる
   private build() {
     const { view, scene } = this;
     const zone = scene.zone;
