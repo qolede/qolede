@@ -53,7 +53,7 @@ export const DataTree = {
   set timer(v) { DataTreeState.timer = v; },   // 時計を替える
   get root() { return DataTreeState.root; },   // 木の根
   set root(v) { DataTreeState.root = v; },   // 木の根を替える
-  get ents() { return DataTreeState.ents; },   // XML の実体の表
-  set ents(v) { DataTreeState.ents = v; },   // 実体の表を替える
+  get ents() { return DataTreeState.ents; },   // 行の要素から節を引く表
+  set ents(v) { DataTreeState.ents = v; },   // その表を替える
   LIMIT: { json: DATA_TREE_JSON_BYTES, ndjson: DATA_TREE_JSON_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES } as Record<DataFormat, number>,
 };
