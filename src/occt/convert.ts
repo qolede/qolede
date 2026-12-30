@@ -12,7 +12,7 @@
 // =================================================================================================
 import { IFC_GEOM_BATCH_VERTS, STEP_TREE_NODES, STEP_TRIS } from '../common/limits';
 import type { MeshTexture } from '../mesh/types';
-import { takeF64, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.10983】
+import { takeF64, withKernels, type KernelsExports } from '../common/wasm/kernels';   // 【追加 0.10983】
 
 export const STEP_VERTEX_BYTES = 32;
 

@@ -1,6 +1,6 @@
 // 【追加 0.12101】Outlook のメール (.msg・.oft) を .eml (MIME) に組み直す。読みと組み直しは rust/kernels/src/msg.rs。
 // 出来た .eml は、メールの表示 (formats/text/mail-view) がそのまま読む
-import { takeResult, withKernels } from './kernels';
+import { takeResult, withKernels } from './wasm/kernels';
 import { MSG_FILE_BYTES } from './limits';
 import { mbText } from './size-text';
 

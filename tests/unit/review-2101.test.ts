@@ -3,10 +3,10 @@
 // 今までの取り出し方 (extractOfBlob) と比べて確かめる
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { findAll, normText, normWithMap } from '../../src/common/fulltext';
-import { ZipDelivery } from '../../src/common/zip-delivery';
-import { ZipReader } from '../../src/common/zip';
-import type { ZipWindow } from '../../src/common/zip';
+import { findAll, normText, normWithMap } from '../../src/common/delivery/fulltext';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
+import type { ZipWindow } from '../../src/common/archive/zip';
 import { PHOTO_AHEAD_BYTES, PHOTO_AHEAD_WAIT_MS, ZIP_READ_WINDOW_BYTES } from '../../src/common/limits';
 import { AppState } from '../../src/app/base/app-state';
 import { PhotoAhead } from '../../src/app/shell/photo-ahead';
@@ -206,6 +206,6 @@ describe('F1・つなぎ (ソースで確かめる)', () => {
     expect(n).toContain("if (skipped >= 0 && !peek) noteGroupCross(idx);");
   });
   test('納品 ZIP はまとめて読む取り出し方を使う', () => {
-    expect(src('src/common/zip-delivery.ts')).toContain('ZipReader.extractOfBlobWindow(zip, e, win, room, at)');
+    expect(src('src/common/delivery/zip-delivery.ts')).toContain('ZipReader.extractOfBlobWindow(zip, e, win, room, at)');
   });
 });

@@ -2,10 +2,10 @@
 // 【追加 0.4981】誤り・安定性のレビュー 8 巡目 1 回目: 大きさの壊れた UDF のファイル (S1)・複数の範囲のファイルと件数の上限 (S2)・7z/RAR の部品を放す (S3)
 import { describe, expect, it, vi } from 'vitest';
 import zlib from 'node:zlib';
-import { listArchive, readDeliveryArchive } from '../../src/common/archive';
-import { discList } from '../../src/common/disc-image';
-import '../../src/common/rar-pack';
-import { rarExtract, rarList } from '../../src/common/rar';
+import { listArchive, readDeliveryArchive } from '../../src/common/archive/archive';
+import { discList } from '../../src/common/archive/disc-image';
+import '../../src/common/wasm/rar-pack';
+import { rarExtract, rarList } from '../../src/common/archive/rar';
 import { ARCHIVE_WASM_KEEP_BYTES } from '../../src/common/limits';
 // @ts-ignore 試験の見本 (.mjs)
 import * as D from '../fixtures/disc-images.mjs';

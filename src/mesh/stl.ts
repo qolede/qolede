@@ -5,7 +5,7 @@
 // STL には単位も上の向きも無い: Z が上とみなし (3D 印刷の慣習)、単位は推し量る (guessUnits を見る)。
 
 import { GeomBuilder, MeshError, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
-import { takeF64, takeResult, utf16Bytes, withKernels } from '../common/kernels';
+import { takeF64, takeResult, utf16Bytes, withKernels } from '../common/wasm/kernels';
 
 // 【変更 0.10978】文字か 2 進かの見分け・2 進の見出し (三角形の数・見出しの文字・単位・COLOR=)・面の色の組分け・文字の STL の行の読みは
 //   部品 (rust/kernels の mesh_stl.rs の stl_sniff・stl_plan・stl_ascii) が行う。ここは返った手順で形 (GeomBuilder) を作るだけ。

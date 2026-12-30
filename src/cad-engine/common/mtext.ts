@@ -11,7 +11,7 @@
 //   ・\\ \{ \} は字、{ } は書式の範囲、\U+XXXX・\M+nXXXX・%%d などは decode に任せる
 //   書式は { } の中だけに効く (外へ出たら戻す)。段落の書式 (\p) は次の段落にも引き継ぐ。
 
-import { kernelsF64, KernelsSlot, u16String } from '../../common/kernels';   // 【追加 0.11121】
+import { kernelsF64, KernelsSlot, u16String } from '../../common/wasm/kernels';   // 【追加 0.11121】
 
 /* 字の書式。h・wf・trk は MTEXT の文字の高さ (40) に対する倍率で、obl は度 */
 export interface MtStyle {

@@ -4,8 +4,8 @@
 // ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
 // Web Worker の中で動く (DOM も Node の API も使わない)。
 import { MESH_DEDUP_TRIS, MESH_KERNEL_FLOATS, MESH_KERNEL_TRIS, MESH_TRIS } from '../common/limits';
-import { f64Bytes, openKernels, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9791】
-import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2501】
+import { f64Bytes, openKernels, takeResult, withKernels, type KernelsExports } from '../common/wasm/kernels';   // 【追加 0.9791】
+import { detectTextEncoding } from '../common/text/encoding';   // 【追加 0.2501】
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
 

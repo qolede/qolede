@@ -3,10 +3,10 @@
 // 入力はレビューの台本 (reports/review-0653-cp437-name-check.cjs・zip-eocd-comment-check.cjs・zip-entry-times-check.cjs) と同じ形。
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { ZipReader } from '../../src/common/zip';
-import { cp437 } from '../../src/common/text-encoding';   // 【変更 0.9972】common/zip から
-import { crc32 } from '../../src/common/crc32';
-import { ZipDelivery } from '../../src/common/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
+import { cp437 } from '../../src/common/text/encoding';   // 【変更 0.9972】common/zip から
+import { crc32 } from '../../src/common/archive/crc32';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
 
 interface Ent { name: Buffer | string; data?: string; utf8?: boolean; extra?: Buffer; time?: number; date?: number; }
 /** 名前の印・拡張フィールド・DOS の日時を決められる小さな ZIP。comment は書庫のコメント */

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { bundled, bundledDataUrl, bundledWasmUrl, runBundledScript } from '../../src/common/bundled-code';
+import { bundled, bundledDataUrl, bundledWasmUrl, runBundledScript } from '../../src/common/wasm/bundled-code';
 import { occtScriptSource } from '../../src/common/lib-patches.mjs';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
@@ -55,7 +55,7 @@ describe('コードを作る所', () => {
     const used = new Set<number>(), left: string[] = [];
     for (const f of sources) {
       const r = rel(f);
-      if (r === 'common/bundled-code.ts') continue;
+      if (r === 'common/wasm/bundled-code.ts') continue;
       code(f).forEach((l, i) => {
         if (!GEN.test(l)) return;
         const k = ALLOW.findIndex(([af, s]) => af === r && l.includes(s));
@@ -69,7 +69,7 @@ describe('コードを作る所', () => {
     const got: [string, string][] = [];
     for (const f of sources) {
       const r = rel(f);
-      if (r === 'common/bundled-code.ts') continue;
+      if (r === 'common/wasm/bundled-code.ts') continue;
       for (const l of code(f)) {
         if (!/\bbundled\(/.test(l)) continue;
         const hit = SOURCES.find(([af, s]) => af === r && l.includes(s));
@@ -79,9 +79,9 @@ describe('コードを作る所', () => {
     expect(got.slice().sort()).toEqual(SOURCES.slice().sort());
   });
   test('CSP の理由は bundled-code.ts に書いてあり、HTML の注釈から指している', () => {
-    const b = fs.readFileSync('src/common/bundled-code.ts', 'utf8');
+    const b = fs.readFileSync('src/common/wasm/bundled-code.ts', 'utf8');
     for (const k of ["'wasm-unsafe-eval'", 'blob:', 'data:', "'unsafe-inline'"]) expect(b).toContain(k);
-    expect(fs.readFileSync('src/html/00-head-changelog.html', 'utf8')).toContain('src/common/bundled-code.ts');
+    expect(fs.readFileSync('src/html/00-head-changelog.html', 'utf8')).toContain('src/common/wasm/bundled-code.ts');
   });
   test('【追加 0.1016】CSP に unsafe-eval が無く、src (同梱の部品を除く) に eval・new Function が無い', () => {
     const csp = fs.readFileSync('src/html/00-head-changelog.html', 'utf8').match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)![1];

@@ -1,8 +1,8 @@
 // 【追加 0.1301】17 回目のコード全体レビューの直し
 import { describe, expect, it } from 'vitest';
 import { gzipSync, deflateRawSync } from 'node:zlib';
-import { gunzip, gunzipMembers } from '../../src/common/archive';
-import { inflate64 } from '../../src/common/inflate64';
+import { gunzip, gunzipMembers } from '../../src/common/archive/archive';
+import { inflate64 } from '../../src/common/archive/inflate64';
 import { UserError, errorKind } from '../../src/common/errors';
 import { DwgReader, JwwReader, P21Reader } from '../../src/cad-engine/index';
 import { gpsLeapSeconds } from './ref/points-10975/point-read';   // 【変更 0.10975】閏秒の表は部品 (pts_head.rs)。前の TS の確かめ

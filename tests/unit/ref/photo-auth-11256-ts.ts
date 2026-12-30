@@ -9,10 +9,10 @@ import { FileInfo } from '../../../src/app/shell/file-info';   // 【変更 0.45
 import { SvgParse, Svgz } from '../../../src/app/formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from '../../../src/app/base/file-rec';
 import { TreeAuth } from '../../../src/app/delivery/tree-auth';
-import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1241】
-import { sha256Stream, type Sha256Stream } from '../../../src/common/sha256-wasm';   // 【追加 0.1891】
-import { exifRawOf } from '../../../src/common/exif-kernels';   // 【追加 0.9471】
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { base64ToBytes } from '../../../src/common/wasm/base64';   // 【追加 0.1241】
+import { sha256Stream, type Sha256Stream } from '../../../src/common/wasm/sha256-wasm';   // 【追加 0.1891】
+import { exifRawOf } from '../../../src/common/wasm/exif-kernels';   // 【追加 0.9471】
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)

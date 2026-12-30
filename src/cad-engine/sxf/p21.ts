@@ -5,7 +5,7 @@ import { DocumentPostProcessor } from '../common/post-process';
 import { SxfFeatureParser, sxfFeatDoc, sxfFeatOut, sxfNoteCut } from './sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.10971】sxfFeatDoc【変更 0.10972】sxfFeatOut
 import { SxfConstants } from './constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【変更 0.1671】p21ParamList
-import { takeF64, takeResult } from '../../common/kernels';   // 【追加 0.10972】
+import { takeF64, takeResult } from '../../common/wasm/kernels';   // 【追加 0.10972】
 import { SxfCheck } from './check';   // 【追加 0.1096】
 import { SXF_TILE_MAX, SXF_TILE_SEGS } from './hatch';   // 【変更 0.10972】タイルの限り (0.10971 までは SxfHatchParser・SxfAnnot も)
 // 【削除 0.10972】isNameHead・isNameChar・hashRefs (AP202 の複合インスタンスと並べ直しの読み) は部品 (rust/kernels) に移した

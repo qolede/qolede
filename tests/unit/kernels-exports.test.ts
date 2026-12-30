@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { base64ToBytes } from '../../src/common/base64';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 
 const read = (f: string) => fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf8');
 
 test('KernelsExports は wasm の export と同じ名前を持つ', () => {
-  const code = read('src/common/kernels.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');   // 注釈を除いて読む
+  const code = read('src/common/wasm/kernels.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');   // 注釈を除いて読む
   const body = code.split('export interface KernelsExports {')[1].split(/^}/m)[0];
   let flat = body;   // 引数や戻り値の型の中の名前 ((…)・{…}) を内側から消す
   for (let prev = ''; prev !== flat;) { prev = flat; flat = flat.replace(/\([^()]*\)|\{[^{}]*\}/g, '\0'); }

@@ -12,7 +12,7 @@
 // ここは部品の返す JSON を物 (Map) にし、幅を pt から文字の数に直す (書体の数字の幅は画面で測る) だけ。0.9838 までの TS は tests/unit/ref/xmlss-ts.ts。
 // =================================================================================================
 import { ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XMLSS_CELLS } from '../../common/limits';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { OfficeError, XML_BROKEN_NOTE, propDate } from '../common/prelude';
 import { maxDigitWidth } from '../common/sheet-view';
 import type { DocProps } from '../common/cfb';

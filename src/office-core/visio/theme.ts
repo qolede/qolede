@@ -12,7 +12,7 @@
 //   【直し】色の名前が Object の名前 (constructor など) のとき、前は Object.prototype の値を色にしていた。今は無い名前と同じ。
 // =================================================================================================
 import { elTree } from '../common/prelude';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; alpha?: number; }   // テーマの塗り 1 つ
 export type ThemeLine = ThemeFill & { w: number; cap?: number };   // テーマの線 1 つ (cap は Visio の LineCap の番号、無ければ -1)

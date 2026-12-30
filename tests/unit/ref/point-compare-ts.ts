@@ -11,7 +11,7 @@
 // =================================================================================================
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../src/common/limits';
-import { csvGuard } from '../../../src/common/csv';   // 【追加 0.1281】
+import { csvGuard } from '../../../src/common/text/csv';   // 【追加 0.1281】
 
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;

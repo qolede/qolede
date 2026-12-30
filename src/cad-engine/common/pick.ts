@@ -16,8 +16,8 @@ import type { CadLayer } from './model';
 import { fmtArea, fmtLen, plainMtext, textFrame, textFrames } from './measure';
 import { SplineEvaluator } from './transform';
 import { FlatBuf, flatF64 } from './flat';   // 【追加 0.11944】
-import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../../common/kernels';
-import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
+import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../../common/wasm/kernels';
+import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 
 export const PIECE_STRIDE = 8;
 export const PIECE_SEG = 0, PIECE_ARC = 1;

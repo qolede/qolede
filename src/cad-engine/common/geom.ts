@@ -3,8 +3,8 @@
 //   bulgePoints・linearEllipse・textAffine は 0.11004 までの post-process.ts の DocumentPostProcessor の同じ名前の関数
 //   (凍結した写しは tests/unit/ref/post-geom-ts.ts)。部品は自分だけのもの (KernelsSlot) を使い回す。
 // =================================================================================================
-import { kernelsF64, KernelsSlot } from '../../common/kernels';
-import type { KernelsExports } from '../../common/kernels';
+import { kernelsF64, KernelsSlot } from '../../common/wasm/kernels';
+import type { KernelsExports } from '../../common/wasm/kernels';
 import { Point2D } from './model';
 
 const K = new KernelsSlot();

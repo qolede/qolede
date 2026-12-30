@@ -1,7 +1,7 @@
 // 【追加 0.1811】同梱の部品の文字 (Brotli + base64 の *.br.b64.txt、【変更 0.9712】0.9711 までは gzip + base64 の *.gz.b64.txt) を、本体のスクリプトの外に置く Vite の部品。
 // ソースで `import x from '…/foo.wasm.br.b64.txt?pack'` と書くと、x は「その文字を返す関数」(() => Promise<string>) になる。
 //   ・組み立て (vite build): 本体のスクリプトには名前だけを残し、文字は HTML の本体のスクリプトの直後に
-//     <script type="application/octet-stream" id="qd-pack-<名前>"> として置く。読むのは src/common/packs.ts。
+//     <script type="application/octet-stream" id="qd-pack-<名前>"> として置く。読むのは src/common/wasm/packs.ts。
 //   ・単体試験 (Vitest) と開発 (vite): 文字をそのまま JS に入れる (HTML が無いので)。
 // 0.1781 までは ?raw で読み、約 12 MB の文字が本体のスクリプト (約 18.7 MB) の中にあった。ブラウザーはスクリプトを全部読んで
 // 解析し終えるまで本体を動かせないので、起動画面のボタンが使えるようになるまで (作者の PC の Edge で約 1.1 秒) の多くをこれが占めていた。
@@ -40,7 +40,7 @@ export function qoledePacks({ inline = false } = {}) {
       if (inline || !build) {
         return { code: 'const s = ' + JSON.stringify(fs.readFileSync(file, 'utf8')) + ';\nexport default () => Promise.resolve(s);\n', moduleType: 'js' };
       }
-      const helper = path.resolve(import.meta.dirname, '../src/common/packs.ts').replaceAll('\\', '/');
+      const helper = path.resolve(import.meta.dirname, '../src/common/wasm/packs.ts').replaceAll('\\', '/');
       return { code: 'import { packText } from ' + JSON.stringify(helper) + ';\nexport default () => packText(' + JSON.stringify(name) + ');\n', moduleType: 'js' };
     },
   };

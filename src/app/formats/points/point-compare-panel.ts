@@ -18,7 +18,7 @@ import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
 import { fmtPointLen } from './point-measure';
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 export interface CompareHost {   // 比べる欄が、点群の表示から受け取るもの

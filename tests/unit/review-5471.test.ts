@@ -2,9 +2,9 @@
 // 【追加 0.5471】速さのレビュー 13 巡目 6 回目。R1 Excel の文字の読み (本文で探す・比べ合わせ) で正規表現を 1 度だけ作る。
 // R2 本文で探すの結果の見出しで、道筋からツリーのファイルを Map で引く。どちらも前の書き方と同じ結果になることを確かめる
 import { describe, expect, test } from 'vitest';
-import { xlsxCells, xlsxSharedStrings } from '../../src/common/office-diff';
+import { xlsxCells, xlsxSharedStrings } from '../../src/common/delivery/office-diff';
 import { decodeXmlEntities } from './ref/text-11973/small';
-import { unescapeX } from '../../src/common/ooxml-escape';
+import { unescapeX } from '../../src/common/text/ooxml-escape';
 import { AppState } from '../../src/app/base/app-state';
 import { FullText } from '../../src/app/delivery/fulltext-search';
 

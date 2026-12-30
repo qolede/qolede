@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DeliveryCompare } from '../../src/app/delivery/delivery-compare';
 import { SpecCheck } from '../../src/app/delivery/spec-check-view';
 import { COMPARE_AHEAD } from '../../src/common/limits';
-import { xmlLeaves } from '../../src/common/delivery-diff';
+import { xmlLeaves } from '../../src/common/delivery/diff';
 
 afterEach(() => { DeliveryCompare.hide(); DeliveryCompare.el = null; SpecCheck.scanned = []; document.body.innerHTML = ''; });
 

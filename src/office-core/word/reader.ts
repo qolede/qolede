@@ -1,8 +1,8 @@
 import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../common/prelude';
-import { htmlEl } from '../../common/html';
+import { htmlEl } from '../../common/text/html';
 import { ignored } from '../../common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { f64Bytes, openKernels, takeF64, takeResult, withKernels, type KernelsExports, type Placed } from '../../common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
+import { f64Bytes, openKernels, takeF64, takeResult, withKernels, type KernelsExports, type Placed } from '../../common/wasm/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
 import { UTF16 } from '../excel/reader';
 import { TWIPS_PER_PT, twPx } from '../common/units';
 import { drawShape } from './rtf-shape';

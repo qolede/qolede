@@ -8,7 +8,7 @@ import { ignored } from '../../common/ignore';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import { FormatId } from './format-id';
-import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
+import { keepOwnKeys } from '../../common/text/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 export const FormatSummary = {
   gen: 0,

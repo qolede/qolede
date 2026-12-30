@@ -1,9 +1,9 @@
-import { bundled, bundledBlobUrl, bundledDataUrl, bundledWasmUrl, importBundled } from '../../../common/bundled-code';   // 【追加 0.566】
-import type { BundledSource, BundledUrl } from '../../../common/bundled-code';
+import { bundled, bundledBlobUrl, bundledDataUrl, bundledWasmUrl, importBundled } from '../../../common/wasm/bundled-code';   // 【追加 0.566】
+import type { BundledSource, BundledUrl } from '../../../common/wasm/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
-import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, applyXlsSmooth, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない

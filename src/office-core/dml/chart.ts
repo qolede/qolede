@@ -14,7 +14,7 @@
 // 【変更 0.9991】読みは rust/kernels/src/dml_chart.rs の dml_chart (色は ooxml.rs の dml_color)。ここは部品に渡して、項目の数値に表示形式 (NumFmt) を
 //   当てるだけ。0.9981 までの TypeScript は tests/unit/ref/dml-chart-ts.ts
 import { CHART_POINTS, CHART_SERIES, CHART_VALUES } from '../../common/limits';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';
 import { OfficeError } from '../common/prelude';
 import type { OfficeTheme } from '../common/prelude';
 import { NumFmt } from '../common/numfmt';

@@ -6,7 +6,7 @@ import { Jtd } from '../../src/office-core/jtd/entry';
 import type { JtdToken } from '../../src/office-core/jtd/entry';
 import * as RefJtd from './ref/jtd-ts';
 import { canon, run } from './jtd-compare';
-import { crc32 } from '../../src/common/crc32';
+import { crc32 } from '../../src/common/archive/crc32';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 9891) >>> 0;

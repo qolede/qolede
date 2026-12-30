@@ -24,20 +24,20 @@ import { devLog, ignored } from '../../../common/ignore';
 import { AppState, revokePreviewUrl } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
-import { sniffTextEncoding } from '../../../common/text-encoding';
+import { sniffTextEncoding } from '../../../common/text/encoding';
 import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, popTable } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit、【変更 0.1931】popTable
-import { htmlButton } from '../../../common/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
+import { htmlButton } from '../../../common/text/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaHasPoints } from '../../../cad-engine/index';
 import { DmView, dmShapes } from './dm-view';   // 【追加 0.957】
 import { CadGeo, SxfGeo } from './cad-geo';   // 【追加 0.1183】【変更 0.7901】SxfGeo
-import { IndexBoxes } from '../../../common/delivery-geo';   // 【追加 0.7901】管理ファイルの境界座標の枠 (SXF の系を決める)
+import { IndexBoxes } from '../../../common/delivery/geo';   // 【追加 0.7901】管理ファイルの境界座標の枠 (SXF の系を決める)
 import type { CadDocument } from '../../../cad-engine/index';
 import { GridView, gridShade, gridSample, readGridFile, sniffGridFile } from './grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './grid-read';
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9411】GeoTIFF の座標のタグ・ワールドファイルを読む部品 (geo_photo.rs)
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9411】GeoTIFF の座標のタグ・ワールドファイルを読む部品 (geo_photo.rs)
 
 // -------------------------------------------------------------------------------------------------
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)

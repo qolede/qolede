@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // 【追加 0.4841】ZIP 以外の書庫 (LZH・7z・tar・tar.gz・中身が tar の .gz) に圧縮した成果品を、納品 ZIP と同じように開く
-// (common/archive の readDeliveryArchive・deliveryKind。包みの段の外し方は zip-delivery の stripWrapper)
+// (common/archive/archive の readDeliveryArchive・deliveryKind。包みの段の外し方は zip-delivery の stripWrapper)
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { archiveLabel, deliveryKind, readArchive, readDeliveryArchive } from '../../src/common/archive';
-import { stripWrapper, zipRootName } from '../../src/common/zip-delivery';
+import { archiveLabel, deliveryKind, readArchive, readDeliveryArchive } from '../../src/common/archive/archive';
+import { stripWrapper, zipRootName } from '../../src/common/delivery/zip-delivery';
 import { zipSummary } from '../../src/app/delivery/zip-children';
-import { listArchive } from '../../src/common/archive';
+import { listArchive } from '../../src/common/archive/archive';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildLzh, buildTar } from '../fixtures/lzh-make.mjs';
 // @ts-ignore

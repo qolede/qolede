@@ -3,8 +3,8 @@ import { CAD_FILE_BYTES } from '../../common/limits';   // 【追加 0.948】
 import { SfcReader } from './sfc';
 import { P21Reader } from './p21';
 import { ParseWarn } from '../common/model';   // 【追加 0.9601】
-import { ZipReader } from '../../common/zip';
-import type { ZipEntry } from '../../common/zip';
+import { ZipReader } from '../../common/archive/zip';
+import type { ZipEntry } from '../../common/archive/zip';
 // =================================================================================================
 /*
  * 【新設 0.142】SFZ / P2Z (ZIP 圧縮された SXF) を読む。

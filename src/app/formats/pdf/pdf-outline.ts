@@ -7,8 +7,8 @@
 //   ・ボタンは「レイヤ」と同じもの (L キー)。PDF を出しているときは「しおり」と書き換える (history-nav)。
 //   ・この部品は画面を読まない (pdf-view が current を差し替え、layer-page-bars が描く)。
 // =================================================================================================
-import { html } from '../../../common/html';
-import type { SafeHtml } from '../../../common/html';
+import { html } from '../../../common/text/html';
+import type { SafeHtml } from '../../../common/text/html';
 
 export interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // しおり 1 つ
 export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; truncated: boolean; count: number; index(): number; go(i: number): unknown }   // 今の PDF のしおりの状態

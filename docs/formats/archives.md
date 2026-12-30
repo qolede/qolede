@@ -6,13 +6,13 @@
 
 | 形式 | 仕様書・参考 | Qolédé の読み手 |
 |---|---|---|
-| ZIP | PKWARE APPNOTE 6.3.10 (<https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.10.TXT>)、WinZip の AES の説明 (<https://www.winzip.com/en/support/aes-encryption/>) | src/common/zip.ts・zip-crypto.ts・zip-delivery.ts |
-| LZH | 公式の仕様書なし。LHa for UNIX の資料と lhasa (ISC) の説明 | src/common/archive.ts・lh5.ts (展開は rust/kernels) |
-| tar | POSIX.1-2001 の ustar・pax、GNU tar の資料 | src/common/archive.ts |
-| gzip | RFC 1952 | src/common/archive.ts |
+| ZIP | PKWARE APPNOTE 6.3.10 (<https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.10.TXT>)、WinZip の AES の説明 (<https://www.winzip.com/en/support/aes-encryption/>) | src/common/archive/zip.ts・zip-crypto.ts・zip-delivery.ts |
+| LZH | 公式の仕様書なし。LHa for UNIX の資料と lhasa (ISC) の説明 | src/common/archive/archive.ts・lh5.ts (展開は rust/kernels) |
+| tar | POSIX.1-2001 の ustar・pax、GNU tar の資料 | src/common/archive/archive.ts |
+| gzip | RFC 1952 | src/common/archive/archive.ts |
 | 7z | 7-Zip の 7zFormat.txt | rust/sevenz (zesven の WebAssembly) |
 | RAR | 公開の資料 (RAR 5.0 archive format) | libarchive (BSD-2-Clause) の WebAssembly |
-| ISO 9660・UDF | ECMA-119、ECMA-167、OSTA UDF 2.60 | src/common/disc-image.ts (目次を読む所は 0.9752 から rust/kernels/src/archive/disc.rs。0.9381〜0.9751 はバイトをなめる所だけ) |
+| ISO 9660・UDF | ECMA-119、ECMA-167、OSTA UDF 2.60 | src/common/archive/disc-image.ts (目次を読む所は 0.9752 から rust/kernels/src/archive/disc.rs。0.9381〜0.9751 はバイトをなめる所だけ) |
 
 ## 確かさ
 
@@ -55,7 +55,7 @@ Shift_JIS の日本語の名前が UTF-8 としてすべて正しく読めるこ
 |---|---|
 | 0 (無圧縮) | 書庫のその範囲をそのまま使う (写さない) |
 | 8 (Deflate) | ブラウザーの DecompressionStream('deflate-raw') |
-| 9 (Deflate64) | ブラウザーが読まないので内蔵の展開 (common/inflate64、0.1118) |
+| 9 (Deflate64) | ブラウザーが読まないので内蔵の展開 (common/archive/inflate64、0.1118) |
 | 12 BZip2・14 LZMA・20/93 Zstandard・95 XZ・98 PPMd | 7z の部品 (rust/sevenz) で展開する (0.12102)。その部品を持たない図面・画像の中の ZIP では、無圧縮・Deflate・Deflate64 だけ |
 | 99 (WinZip の AES) | 拡張フィールド 0x9901 ('AE')。AE-1・AE-2、鍵 128・192・256 ビット |
 | ZipCrypto (フラグのビット 0) | 従来の PKWARE の暗号 (APPNOTE 6.1) |

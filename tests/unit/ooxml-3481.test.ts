@@ -1,8 +1,8 @@
 // 0.3481 OOXML を OSS と比べた結果_20261212 の E1〜E3・I2・I3 (本文で探す・比べ合わせ)
 import { describe, expect, it } from 'vitest';
-import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxDiff, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from '../../src/common/office-diff';
-import { docxExtras, docxText, pptxSlides, xlsxBook } from '../../src/common/office-text';
-import { resolvePart, unescapeX } from '../../src/common/ooxml-escape';
+import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxDiff, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from '../../src/common/delivery/office-diff';
+import { docxExtras, docxText, pptxSlides, xlsxBook } from '../../src/common/delivery/office-text';
+import { resolvePart, unescapeX } from '../../src/common/text/ooxml-escape';
 import { cellNumberText } from '../../src/office-core/ooxml/xlsx';
 
 const reader = (parts: Record<string, string>) => async (n: string) => (n in parts ? parts[n] : null);

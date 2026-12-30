@@ -7,8 +7,8 @@ import { isPreviewStale } from '../pdf/pdf-view';
 import { currentViewKind } from '../../shell/layer-page-bars';
 import type { FileRec } from '../../base/file-rec';
 import { SvgParse, Svgz } from './svgz';
-import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlHeadEncoding } from '../../../common/text/encoding';   // 【追加 0.1321】
+import { xmlParserError } from '../../../common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
 // orig*: 元の style・display・visibility (表示に戻すときに使う))

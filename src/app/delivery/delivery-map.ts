@@ -6,8 +6,8 @@
 //   ・背景の地図の画像だけをインターネットから読む (formats/geo/geo-map と同じ)。座標・写真はどこへも送らない。
 //   ・ボーリングの位置・施設の位置は、まだ出さない (管理ファイルの版ごとに項目が違い、見本が無いため)。
 import * as L from 'leaflet';
-import { IndexBoxes, boxesFromIndex, gpsOf, insideAny } from '../../common/delivery-geo';   // 【変更 0.7901】IndexBoxes
-import type { GeoBox } from '../../common/delivery-geo';
+import { IndexBoxes, boxesFromIndex, gpsOf, insideAny } from '../../common/delivery/geo';   // 【変更 0.7901】IndexBoxes
+import type { GeoBox } from '../../common/delivery/geo';
 import { DMAP_PHOTOS } from '../../common/limits';
 import { ignored } from '../../common/ignore';
 import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';

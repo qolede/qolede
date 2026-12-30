@@ -1,6 +1,6 @@
 // 【追加 0.3901】63 回目のコード全体レビュー (誤り・安定 5/10: 文字コードの見分けを、答えの分かっている文書で確かめた) で直した所の試験
 import { describe, expect, test } from 'vitest';
-import { detectTextEncoding } from '../../src/common/text-encoding';
+import { detectTextEncoding } from '../../src/common/text/encoding';
 
 /** 半角カナと ASCII の文字列を EUC-JP のバイト列にする (半角カナは 0x8E + 0xA1〜0xDF) */
 const euc = (s: string) => new Uint8Array(Array.from(s).flatMap(ch => { const c = ch.charCodeAt(0); return c >= 0xFF61 && c <= 0xFF9F ? [0x8E, c - 0xFF61 + 0xA1] : [c]; }));

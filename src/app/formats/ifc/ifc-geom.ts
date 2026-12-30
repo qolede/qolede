@@ -13,11 +13,11 @@
 // 座標: web-ifc は高さが y の座標で返す。Gl3d に合わせて高さを z にする (x, y, z) → (x, -z, y)。
 // 画面の部品を読まない (試験と Worker から直に呼ぶ)。
 // =================================================================================================
-import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
+import { bundled, bundledDataUrl, importBundled } from '../../../common/wasm/bundled-code';
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
-import { type KernelsExports, openKernels, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】束の組み立て (ifc_geom.rs)
+import { type KernelsExports, openKernels, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】束の組み立て (ifc_geom.rs)
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 type Vec<T> = { size(): number; get(i: number): T };   // web-ifc の並び

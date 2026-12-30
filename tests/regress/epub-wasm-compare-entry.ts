@@ -1,11 +1,11 @@
 // 【追加 0.9031】epub-wasm-compare.mjs が Chrome の中で動かす所 (rolldown でまとめる)。
 // 部品 (rust/kernels の epub.rs) の読みと、Chrome の DOMParser の読み (0.9030 までの道) を比べる。
-import { provideKernels } from '../../src/common/kernels';
-import { base64ToBytes } from '../../src/common/base64';
+import { provideKernels } from '../../src/common/wasm/kernels';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 import { kernelEpubText, kernelXmlTree, XmlEl } from '../../src/app/formats/ebook/epub-xml';
 import { EpubBook } from '../../src/app/formats/ebook/epub-read';
 import { EpubBook as RefBook, elementsNamed } from '../unit/ref/epub-read-ts';
-import { xmlParserError } from '../../src/common/xml-error';
+import { xmlParserError } from '../../src/common/text/xml-error';
 
 type Tree = [string, string | null, (string | null)[], ...unknown[]];
 /** DOM の要素を部品の木と同じ形に (つながった文字は 1 つ。注釈・処理命令は除く) */

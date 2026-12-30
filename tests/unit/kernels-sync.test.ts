@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { fillKernelsPool, initKernels, kernelsPoolStats, openKernels } from '../../src/common/kernels';
+import { fillKernelsPool, initKernels, kernelsPoolStats, openKernels } from '../../src/common/wasm/kernels';
 
 const LIMIT = 8 * 1024 * 1024;
 const root = path.resolve(__dirname, '../..');
@@ -22,8 +22,8 @@ describe('計算の芯を同期に組み立てる所が残っていない (0.113
     }
     // kernels.ts: provideKernels (試験が渡すバイト列。本体の画面は渡さない) と openKernels (置き場が空のとき。Worker・試験はここ)。
     // brotli・jxl・jpx (TIFF) は 8 MB より十分小さい (下の試験)
-    expect(found.sort()).toEqual(['src/common/brotli.ts Instance', 'src/common/kernels.ts Instance', 'src/common/kernels.ts Module', 'src/tiff/tiff-decoder.ts Instance', 'src/tiff/tiff-decoder.ts Instance']);
-    const k = fs.readFileSync(path.join(root, 'src/common/kernels.ts'), 'utf8');
+    expect(found.sort()).toEqual(['src/common/wasm/brotli.ts Instance', 'src/common/wasm/kernels.ts Instance', 'src/common/wasm/kernels.ts Module', 'src/tiff/tiff-decoder.ts Instance', 'src/tiff/tiff-decoder.ts Instance']);
+    const k = fs.readFileSync(path.join(root, 'src/common/wasm/kernels.ts'), 'utf8');
     expect(k).toMatch(/mod = await WebAssembly\.compile\(base64ToBytes\(el\.textContent/);   // 埋め込みは非同期で組み立てる
     expect(fs.readFileSync(path.join(root, 'src/entry/app-main.ts'), 'utf8').indexOf("import './kernels-ready'")).toBeLessThan(fs.readFileSync(path.join(root, 'src/entry/app-main.ts'), 'utf8').indexOf("import '../app/index'"));
   });

@@ -1,7 +1,7 @@
 // 【追加 0.11071】0.11344 までの TypeScript の控え (src/app/delivery/folder-scan.ts の buildDirectoryAndMetadata の 1 回目のなめと、その小道具。
 // file-kinds.ts の scopedFolderKey・namesDeliveredFile)。rust/kernels の scan_meta.rs と突き合わせる (tests/unit/wasm-kernels-scan.test.ts)。
 // 書き換えたのは import と、ループの本体を metaPass1 に包んだ所だけ
-import { xmlErrorText, xmlParserError } from '../../../../src/common/xml-error';
+import { xmlErrorText, xmlParserError } from '../../../../src/common/text/xml-error';
 type ScanFile = { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string };
 // 【追加 0.693】XML 宣言の中の encoding だけを消す (X38)。DOMParser には文字にした後で渡すので、宣言の encoding は要らない
 export function stripXmlDeclEncoding(text: string) {

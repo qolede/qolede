@@ -2,8 +2,8 @@
 //   R1 短いバイト列を読む TextDecoder を使い回す (書庫の名前・DGN・DWF の文字)
 //   R2 CSV の区切り・改行を文字の番号で探す
 import { describe, expect, test } from 'vitest';
-import { textDecoder, sjisStrict, decodeShortText } from '../../src/common/text-encoding';
-import { ZipReader } from '../../src/common/zip';
+import { textDecoder, sjisStrict, decodeShortText } from '../../src/common/text/encoding';
+import { ZipReader } from '../../src/common/archive/zip';
 import { parseDelimited } from '../../src/office-core/office-open';
 
 /** 名前のバイト列をそのまま書いた、格納 (無圧縮) の ZIP。flags の 0x800 (UTF-8 の印) は付けない */

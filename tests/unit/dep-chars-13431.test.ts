@@ -1,7 +1,7 @@
 // 【追加 0.13431】本文の機種依存文字を拾う (common/dep-chars)
 import { expect, test } from 'vitest';
-import { codeLabel, depClass, depScanSteps, depTotals } from '../../src/common/dep-chars';
-import { findExact } from '../../src/common/fulltext';
+import { codeLabel, depClass, depScanSteps, depTotals } from '../../src/common/text/dep-chars';
+import { findExact } from '../../src/common/delivery/fulltext';
 
 function scan(text: string, o = { latin: false, radicals: true }) {
   const it = depScanSteps(text, o);

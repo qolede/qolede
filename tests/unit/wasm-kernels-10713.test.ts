@@ -4,8 +4,8 @@
 // サロゲートの対と片割れ・切る所の絵文字)、前後の同じ並び、シートの名前の重なり、番地の形 (A01・大きな行・長い列)、図形・コメントの文字、
 // 管理ファイルの XML (同じ名前の兄弟・[1] の付け外し・片方だけの要素) で、返す文が同じかを見る。回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { pdfDiff, seqDiff, xlsxDiff, type XlsxSheetText } from '../../src/common/office-diff';
-import { xmlDiff } from '../../src/common/delivery-diff';
+import { pdfDiff, seqDiff, xlsxDiff, type XlsxSheetText } from '../../src/common/delivery/office-diff';
+import { xmlDiff } from '../../src/common/delivery/diff';
 import * as Ref from './ref/office-diff-ts';
 import * as RefD from './ref/delivery-diff-ts';
 

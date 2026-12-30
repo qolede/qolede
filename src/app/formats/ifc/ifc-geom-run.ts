@@ -12,8 +12,8 @@ import glueGz from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack';
 import wasmGz from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack';
 import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack';
 import IfcGeomWorker from './ifc-geom-worker.ts?worker&inline';
-import { unpackGzipBase64 } from '../../../common/base64';
-import { kernelsModule } from '../../../common/kernels';   // 【追加 0.11943】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
+import { kernelsModule } from '../../../common/wasm/kernels';   // 【追加 0.11943】
 import { ignored } from '../../../common/ignore';
 import { type IfcBatch, type IfcElem, type IfcGeomParts, type IfcGeomResult, type IfcGeomSink, ifcBooleanReserve, readIfcGeometryWith } from './ifc-geom';
 

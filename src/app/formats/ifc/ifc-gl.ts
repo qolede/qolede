@@ -24,7 +24,7 @@ import { Gl3d, type Scene } from '../landxml/landxml-gl';
 import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Ortho, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES, MESH_EDGE_SEGS } from '../../../common/limits';   // 【追加 0.787】【変更 0.10813】縁の線の上限
-import { f64Bytes, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】断面の面の計算 (ifc_geom.rs)
+import { f64Bytes, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】断面の面の計算 (ifc_geom.rs)
 import { GlLines, MAX_CLIPS, setClipUniforms } from './gl-lines';   // 【追加 0.10812】
 import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.10812】
 

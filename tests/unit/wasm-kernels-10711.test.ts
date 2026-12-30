@@ -3,7 +3,7 @@
 // 大きさ (2^32 を超えるもの・小数・負)・CRC (負・小数・NaN)・日時 (0・NaN・1980 年の前後・2107 年の後)) で、つないだバイトが同じかを見る。
 // 回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { dosDateTime, zipParts, zipStored, type ZipWriteEntry } from '../../src/common/zip-write';
+import { dosDateTime, zipParts, zipStored, type ZipWriteEntry } from '../../src/common/archive/write';
 import * as Ref from './ref/zip-write-ts';
 
 const FUZZ = Number(process.env.KERNELS_FUZZ || 3000);

@@ -9,7 +9,7 @@
 //   上下の極限 (m:limLow・m:limUpp)・行列 (m:m)・式の並び (m:eqArr)・囲み (m:box・m:borderBox)・見えない (m:phant)。
 // 知らない要素は中身をそのまま並べる (文字は消さない)。
 // =================================================================================================
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';
 import { elTree } from '../common/prelude';
 import type { MNode } from '../odf/math';
 

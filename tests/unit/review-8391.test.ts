@@ -1,7 +1,7 @@
 // 【追加 0.8391】速さのレビュー 16 巡目の 9 回目の試験。
 //   R1 sjisLooksJapanese を、ASCII でないバイトのある所だけ Shift_JIS として読む形に (答えは全体を読んだときと同じ)
 import { describe, expect, test } from 'vitest';
-import { sjisLooksJapanese } from '../../src/common/text-encoding';
+import { sjisLooksJapanese } from '../../src/common/text/encoding';
 
 function oldLooks(u8: Uint8Array): boolean {
   const t = new TextDecoder('shift_jis').decode(u8);

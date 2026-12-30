@@ -50,14 +50,14 @@ describe('R3 PDFium の Worker で返事を受け取れなかったとき', () =
       terminate() { this.terminated = true; }
     }
     vi.resetModules();
-    vi.doMock('../../src/common/bundled-code', () => ({ bundled: (s: string) => s, bundledBlobUrl: () => 'blob:x', startBundledWorker: () => new FakeWorker() }));
+    vi.doMock('../../src/common/wasm/bundled-code', () => ({ bundled: (s: string) => s, bundledBlobUrl: () => 'blob:x', startBundledWorker: () => new FakeWorker() }));
     vi.doMock('../../src/common/dom-parsed', () => ({ whenParsed: () => Promise.resolve() }));
     // 埋め込みの形: 4 バイトの見出しの長さ + JSON の見出し + 中身
     const body = new TextEncoder().encode('workerwasm');
     const head = new TextEncoder().encode(JSON.stringify({ 'pdfium-worker.js': { o: 0, n: 6 }, 'pdfium.wasm': { o: 6, n: 4 } }));
     const pack = new Uint8Array(4 + head.length + body.length);
     new DataView(pack.buffer).setUint32(0, head.length, true); pack.set(head, 4); pack.set(body, 4 + head.length);
-    vi.doMock('../../src/common/base64', () => ({ unpackGzipBase64: () => Promise.resolve(pack) }));
+    vi.doMock('../../src/common/wasm/base64', () => ({ unpackGzipBase64: () => Promise.resolve(pack) }));
     const el = document.createElement('script'); el.id = 'qd-pdfium-pack'; el.textContent = 'x'; document.body.appendChild(el);
     (globalThis as any).DecompressionStream ??= class {};
     await import('../../src/pdfium/loader');
@@ -77,7 +77,7 @@ describe('R3 PDFium の Worker で返事を受け取れなかったとき', () =
     expect(w.terminated).toBe(false);
     expect(workers.length).toBe(1);
     t2.destroy?.();
-    vi.doUnmock('../../src/common/bundled-code'); vi.doUnmock('../../src/common/dom-parsed'); vi.doUnmock('../../src/common/base64');
+    vi.doUnmock('../../src/common/wasm/bundled-code'); vi.doUnmock('../../src/common/dom-parsed'); vi.doUnmock('../../src/common/wasm/base64');
   });
   test('Worker を作る所は、どれも messageerror を受ける', () => {
     const miss: string[] = [];

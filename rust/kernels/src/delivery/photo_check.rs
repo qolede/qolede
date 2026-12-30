@@ -3,7 +3,7 @@
 //   ・photo_plan      PHOTO.XML と INDEX_C・INDEX_D から、確かめる写真の並びを作る
 //   ・jpeg_facts      JPEG の頭から、Exif の撮影日・画素数・小黒板の記入内容を読む
 //   ・photo_findings  読んだ写真の中身と管理項目から指摘を作る
-//   ・board_diffs     小黒板と管理ファイルの項目の食い違い (src/common/chalkboard.ts から。写真の属性の欄でも使う)
+//   ・board_diffs     小黒板と管理ファイルの項目の食い違い (src/common/delivery/chalkboard.ts から。写真の属性の欄でも使う)
 // 写真のバイト列を読む順番・大きさの上限・SHA-256 は JS (app/delivery/spec-check-view)
 use crate::delivery::chalkboard::{board_from_apps, Board};
 use crate::base::jsnum::js_round;

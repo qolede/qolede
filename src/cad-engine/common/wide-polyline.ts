@@ -4,7 +4,7 @@
 // 決まり (幅 0 の頂点は線、先細り、曲がり角の接ぎ) は AutoCAD の見え方と cad-viewer 系の更新履歴の失敗の型を参考にした。コードは写していない。
 // 【変更 0.11261】区間に分ける (円弧を刻む)・左右の端と曲がり角の接ぎの計算は rust/kernels の cad_geom.rs (cad_wide_pl) に移した。
 //   ここは頂点を渡し、返った点から塗り (CadSolid) と線を作るだけ。0.11222 までの写しは tests/unit/ref/wide-polyline-ts.ts
-import { kernelsF64, KernelsSlot } from '../../common/kernels';
+import { kernelsF64, KernelsSlot } from '../../common/wasm/kernels';
 import { CadPolyline, CadSolid, Point2D } from './model';
 import type { CadEntity, EntityProperties } from './model';
 

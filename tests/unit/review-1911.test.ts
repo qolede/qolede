@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // 【追加 0.1911】35 回目のコード全体レビュー (R1・R2・RF1)
 import { describe, expect, test } from 'vitest';
-import { docxParagraphs, xlsxSharedStrings } from '../../src/common/office-diff';
-import { bareXml, xmlPrologEnd } from '../../src/common/xml-prolog';
-import { xmlLeaves } from '../../src/common/delivery-diff';
-import { boxesFromIndex } from '../../src/common/delivery-geo';
+import { docxParagraphs, xlsxSharedStrings } from '../../src/common/delivery/office-diff';
+import { bareXml, xmlPrologEnd } from '../../src/common/text/xml-prolog';
+import { xmlLeaves } from '../../src/common/delivery/diff';
+import { boxesFromIndex } from '../../src/common/delivery/geo';
 
 const W = (s: string) => '<w:document xmlns:w="x"><w:body>' + s + '</w:body></w:document>';
 
@@ -34,7 +34,7 @@ describe('R2 Excel の空の共有文字列 (<si/>)', () => {
   });
 });
 
-describe('RF1 XML の前置き (common/xml-prolog)', () => {
+describe('RF1 XML の前置き (common/text/xml-prolog)', () => {
   const old = (t: string, ns: boolean) => {
     const c = t.replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '');
     return ns ? c.replace(/\bxmlns="[^"]*"/g, '') : c;

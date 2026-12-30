@@ -11,7 +11,7 @@ import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
 import { PlaneCoords, checkZone } from '../geo/plane-coords';
-import { openKernels, takeF64 } from '../../../common/kernels';   // 【追加 0.11972】
+import { openKernels, takeF64 } from '../../../common/wasm/kernels';   // 【追加 0.11972】
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 

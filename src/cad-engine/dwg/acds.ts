@@ -13,7 +13,7 @@
 // 【変更 0.11401】読み (頭・段の表・データの表・記録・大きな塊のページ・SAB の見分け・上限) は rust/kernels の dwg_acds.rs (dwg_acds) に移した。
 //   ここは返った位置で中身を切り出して表に入れるだけ。0.11393 までの写しは tests/unit/ref/dwg-acds-ts.ts
 import { CAD_ACIS_BYTES } from '../../common/limits';
-import { kernelsF64, takeResult, withKernels } from '../../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../../common/wasm/kernels';
 
 const ERRORS = ['', 'AcDs の範囲の外', 'AcDs の値が大きすぎる'];
 

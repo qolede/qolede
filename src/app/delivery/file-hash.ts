@@ -9,8 +9,8 @@
 import { ignored } from '../../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../../common/limits';
 import { readWhole, streamBytes } from '../../common/reader-context';   // 【追加 0.1632】【変更 0.1791】readWhole
-import { sha256Stream } from '../../common/sha256-wasm';
-import type { Sha256Stream } from '../../common/sha256-wasm';
+import { sha256Stream } from '../../common/wasm/sha256-wasm';
+import type { Sha256Stream } from '../../common/wasm/sha256-wasm';
 import { fileOf } from '../base/file-rec';
 import type { FileRec } from '../base/file-rec';
 

@@ -2,7 +2,7 @@
 //   Dwg2007Parser.decodeRs・decompressR2007、dwg-helpers.ts の assemblePages の写し (関数にした。import の位置だけ直した)。
 //   本体からは使わず、直さない。読みは rust/kernels の dwg_r2007.rs。並べ替えと展開の芯 (dwg_rs・dwg_r2007・dwg_assemble_len) は今の部品を呼ぶ
 import { FormatError } from '../../../src/common/errors';
-import { takeResult, withKernels } from '../../../src/common/kernels';
+import { takeResult, withKernels } from '../../../src/common/wasm/kernels';
 import { DWG_SECTION_BYTES } from '../../../src/common/limits';
 
 export function decodeRsTs(src: Uint8Array, blocks: number, size: number) {

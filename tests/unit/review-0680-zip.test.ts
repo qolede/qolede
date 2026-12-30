@@ -4,8 +4,8 @@
 // review-0701-zip-central-truncation-check.cjs) と同じ形。展開の合計の上限は、台本と同じく小さくして試す (ここでは 64 バイト)
 import { afterEach, describe, expect, test, vi } from 'vitest';
 vi.mock('../../src/common/limits', async (orig) => ({ ...(await orig<typeof import('../../src/common/limits')>()), ZIP_DELIVERY_BYTES: 64 }));
-import { ZipDelivery } from '../../src/common/zip-delivery';
-import { ZipReader } from '../../src/common/zip';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
 import { ZIP_PATH_DEPTH } from '../../src/common/limits';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';

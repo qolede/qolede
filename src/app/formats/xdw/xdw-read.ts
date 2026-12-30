@@ -7,7 +7,7 @@
 // =================================================================================================
 import { errorDetail, FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
 import { XDW_FILE_BYTES } from '../../../common/limits';
 import { mbText } from '../../../common/size-text';
 import xdwWasmGz from '../../../vendor/xdw/xdw.wasm.br.b64.txt?pack';

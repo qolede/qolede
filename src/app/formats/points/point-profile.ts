@@ -9,10 +9,10 @@
 // =================================================================================================
 import { canvasPixels, withPts } from './point-kernels';   // 【追加 0.9811】
 import { downloadBlob } from '../../../common/dispose';
-import { takeF64 } from '../../../common/kernels';
+import { takeF64 } from '../../../common/wasm/kernels';
 import { niceTick } from './point-style';
 import { fmtPointLen } from './point-measure';
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 export interface Band {   // 断面の帯に入った点
   n: number;

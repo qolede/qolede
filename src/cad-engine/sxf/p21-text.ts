@@ -1,4 +1,4 @@
-import { kernelsTextExact, openKernels, takeI32, utf16Bytes, withKernels, type KernelsExports } from '../../common/kernels';   // 【追加 0.6951】【変更 0.6952】KernelsExports
+import { kernelsTextExact, openKernels, takeI32, utf16Bytes, withKernels, type KernelsExports } from '../../common/wasm/kernels';   // 【追加 0.6951】【変更 0.6952】KernelsExports
 // 【追加 0.446】P21 (STEP) の値の文字の読み方: 引用符を外す・\X2\ などの符号を戻す・引数の並びを分ける。
 // P21 の読み取り (03-p21) と SFC の読み取り・IFC の属性が使う。【変更 0.11945】中身は rust/kernels の p21_text.rs (部品の中の読みと同じ 1 か所)
 export function p21StripQuotes(s: string) {

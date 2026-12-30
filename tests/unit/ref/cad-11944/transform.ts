@@ -1,7 +1,7 @@
 // 【試験のため 0.11944】0.11943 の src/cad-engine/transform.ts を凍結したもの (読み込みの道だけ直した)。計算は rust/kernels の cad_flat.rs に移した
 import { Bounds2D, CadSpline, CadViewport, Point2D } from '../../../../src/cad-engine/common/model';
-import { kernelsF64, openKernels } from '../../../../src/common/kernels';
-import type { KernelsExports } from '../../../../src/common/kernels';
+import { kernelsF64, openKernels } from '../../../../src/common/wasm/kernels';
+import type { KernelsExports } from '../../../../src/common/wasm/kernels';
 let fitK: KernelsExports | null = null;   // 【追加 0.11111】通過点のスプラインの部品
 // =================================================================================================
 // 図形の座標から出力 (SVG・PDF・用紙) の座標への変換。範囲と余白から作るか、ずらしの値と倍率から作る。y() は上下を返す (上が原点)

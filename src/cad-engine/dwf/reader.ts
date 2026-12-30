@@ -2,13 +2,13 @@
 /*! DWF は 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。 */
 import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
-import { ZipReader, type ZipEntry } from '../../common/zip';
-import { decodeXmlBytes } from '../../common/text-encoding';   // 【追加 0.1514】
+import { ZipReader, type ZipEntry } from '../../common/archive/zip';
+import { decodeXmlBytes } from '../../common/text/encoding';   // 【追加 0.1514】
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../common/model';
 import type { SxfRaster } from '../common/model';
 import { dwfImageBytes } from './image';   // 【追加 0.1091】
 import type { DwfImageOut } from './image';
-import { takeF64, takeResult, u16String, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.10989】
+import { takeF64, takeResult, u16String, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.10989】
 import { cadEllipseEntity } from '../common/curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { decodeW2d, type W2dShape, type W2dStyle } from './w2d';
 

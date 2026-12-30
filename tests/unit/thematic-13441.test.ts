@@ -1,6 +1,6 @@
 // 【追加 0.13441】Shapefile の塗り分けの区分 (common/thematic)
 import { expect, test } from 'vitest';
-import { makeTheme, THEME_KINDS } from '../../src/common/thematic';
+import { makeTheme, THEME_KINDS } from '../../src/common/delivery/thematic';
 
 test('文字の項目は値ごと。空は値なし', () => {
   const t = makeTheme(['田', '畑', '田', '', '宅地'], false);

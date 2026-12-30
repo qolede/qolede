@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.2951】農林水産省の INDEX_MC・INDEX_EC の簡易整合確認、官庁営繕の図面名、表示できない形式の案内、MIME (メール・Web ページ) の読み取り
 import { describe, expect, it } from 'vitest';
-import { specCheck, specRoots, isManagementXml } from '../../src/common/spec-check';
+import { specCheck, specRoots, isManagementXml } from '../../src/common/delivery/spec-check';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
 import { decodeHeader, headerText, parseMime, parseParams, partText, walkParts } from '../../src/common/mime';
 

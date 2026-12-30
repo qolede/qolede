@@ -18,13 +18,13 @@
 // =================================================================================================
 import { argon2id } from '../../common/argon2';
 import { blowfishCfbDecrypt } from '../../common/blowfish';
-import { inflate64 } from '../../common/inflate64';
+import { inflate64 } from '../../common/archive/inflate64';
 import { ODF_ARGON2_WORK_KIB, ODF_KEY_ITERATIONS, OFFICE_PART_BYTES } from '../../common/limits';
-import { ZipReader } from '../../common/zip';
-import { decodeXmlBytes } from '../../common/text-encoding';
+import { ZipReader } from '../../common/archive/zip';
+import { decodeXmlBytes } from '../../common/text/encoding';
 import { storedZip } from '../ooxml/flat-opc';
 import { OfficeError, openZip } from '../common/prelude';
-import { takeResult, u16String, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.10993】
+import { takeResult, u16String, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.10993】
 
 export interface OdfCryptEntry {   // 暗号化したファイル 1 つの解き方
   path: string;                 // ZIP の中の名前 (manifest:full-path)

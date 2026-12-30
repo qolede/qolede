@@ -12,7 +12,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { readCfb, type Cfb } from '../../src/office-core/common/cfb';
 import { readDoc, renderDoc } from '../../src/office-core/word/reader';
 import { dibToBmp } from '../../src/office-core/common/dib';
-import { takeResult, withKernels } from '../../src/common/kernels';
+import { takeResult, withKernels } from '../../src/common/wasm/kernels';
 import { METAFILE_WMF_WRAP_BYTES } from '../../src/common/limits';
 import type { OfficeUrls } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/doc-ts';

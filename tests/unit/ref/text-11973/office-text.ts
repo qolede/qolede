@@ -3,10 +3,10 @@
 //   本文で探す (app/delivery/fulltext-search) と納品の比べ合わせ (app/delivery/delivery-compare) が使う。
 //   0.1870 までは両方に「書庫の中の 1 つの XML を文字にする」「Excel のシートごとのセル」の写しがあり、比べ合わせの方は
 //   部品を 1 つ読むたびに書庫の目録 (中央ディレクトリ) を読み直していた。ここでは目録を 1 回だけ読む。
-//   XML から文字を拾うのは common/office-diff・common/fulltext (ここは書庫を開くだけ)。
-import { ZipReader } from '../../../../src/common/zip';
-import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from '../../../../src/common/office-diff';
-import type { XlsxSheetText } from '../../../../src/common/office-diff';
+//   XML から文字を拾うのは common/delivery/office-diff・common/fulltext (ここは書庫を開くだけ)。
+import { ZipReader } from '../../../../src/common/archive/zip';
+import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from '../../../../src/common/delivery/office-diff';
+import type { XlsxSheetText } from '../../../../src/common/delivery/office-diff';
 import { resolvePart } from './small';
 import { decodeXmlEntities, pptxSlideNames, pptxSlideText, xmlParagraphs } from './small';
 

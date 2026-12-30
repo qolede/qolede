@@ -48,7 +48,7 @@ fn font_json(s: &mut String, f: &Font) {   // フォントを JSON で足す
     s.push_str(",\"va\":"); match f.va { Some(v) => { s.push('"'); s.push_str(v); s.push('"'); } None => s.push_str("null") }
     s.push('}');
 }
-/// _xHHHH_ の逃がし表記を戻す (common/ooxml-escape.ts の unescapeX)
+/// _xHHHH_ の逃がし表記を戻す (common/text/ooxml-escape.ts の unescapeX)
 pub(crate) fn unescape_x(t: &[u16]) -> S {
     let hx = |c: u16| -> Option<u32> { if c < 0x80 { (c as u8 as char).to_digit(16) } else { None } };
     let mut out = Vec::with_capacity(t.len());

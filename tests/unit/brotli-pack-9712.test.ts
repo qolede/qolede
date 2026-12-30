@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePack } from '../../tools/pack-codec.mjs';
-import { unpackGzipBase64 } from '../../src/common/base64';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
 
 const root = path.resolve(__dirname, '../..');
 const srcFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>

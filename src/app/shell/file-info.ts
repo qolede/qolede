@@ -7,8 +7,8 @@ import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { DjvuPage, DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.3501】
-import { ZIP_OTHER_METHODS, ZipReader } from '../../common/zip';   // 【追加 0.704】【変更 0.12102】
-import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
+import { ZIP_OTHER_METHODS, ZipReader } from '../../common/archive/zip';   // 【追加 0.704】【変更 0.12102】
+import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text/encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
 import { SxfZipReader } from '../../cad-engine/index';   // 【変更 0.10994】SxfFeatureParser (HEADER の文字の戻し) は部品の中に
 import { escapeHtml, safeSanitize } from '../base/prelude';
 import { fileOf } from '../base/file-rec';
@@ -37,12 +37,12 @@ import { GeoMap } from '../formats/geo/geo-map';
 import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
-import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
+import { CAD_FOLDER, cadNameLabel } from '../../common/delivery/cad-name';   // 【追加 0.1190】
 import { bytesText, mbText } from '../../common/size-text';   // 【追加 0.2011】【変更 0.2501】mbText も
 import { TEXT_SNIFF_BYTES } from '../../common/limits';   // 【追加 0.2501】
 import { isTiffRouteName, jbigKind } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.10994】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.10994】
 // 【追加 0.10994】形式ごとの頭の読み (正規表現・バイトの並び) は rust/kernels の file_head.rs に移した。ここは行と HTML を作るだけ。
 // 0.10993 までの TypeScript は tests/unit/ref/file-info-10994/file-info.ts
 function fileHead<T>(kind: number, u8: Uint8Array, mode = 0): T {

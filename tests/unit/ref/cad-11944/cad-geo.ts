@@ -11,8 +11,8 @@
 import { CadArc, CadCircle, CadEllipse, CadInsert, CadLine, CadPoint, CadPolyline, CadSpline, DocumentPostProcessor } from '../../../../src/cad-engine/index';
 import type { CadDocument, CadEntity, CadGeoData } from '../../../../src/cad-engine/index';
 import { PlaneCoords } from '../../../../src/app/formats/geo/plane-coords';
-import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../../src/common/kernels';
-import type { GeoBox } from '../../../../src/common/delivery-geo';   // 【追加 0.7901】
+import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../../src/common/wasm/kernels';
+import type { GeoBox } from '../../../../src/common/delivery/geo';   // 【追加 0.7901】
 
 export type CadGeoCs =
   | { kind: 'plane'; zone: number; label: string }

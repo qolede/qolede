@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 【追加 0.12461】速さと安定のレビュー 5 巡目 セット 1 の直しの試験
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ArchiveOffHook, readArchive } from '../../src/common/archive';
-import type { ArchiveOut } from '../../src/common/archive';
+import { ArchiveOffHook, readArchive } from '../../src/common/archive/archive';
+import type { ArchiveOut } from '../../src/common/archive/archive';
 import { UserError } from '../../src/common/errors';
 import { ARCHIVE_OFF_MAIN_BYTES } from '../../src/common/limits';
-import { playMetafile } from '../../src/common/metafile-kernels';
+import { playMetafile } from '../../src/common/wasm/metafile-kernels';
 import { ArchiveOff } from '../../src/app/delivery/archive-off';
 import { DjvuOff } from '../../src/app/formats/djvu/djvu-off';
 import { openAozora } from '../../src/app/formats/ebook/aozora-read';

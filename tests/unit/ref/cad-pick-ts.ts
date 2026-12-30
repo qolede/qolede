@@ -14,7 +14,7 @@ import type { CadLayer } from '../../../src/cad-engine/common/model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../src/cad-engine/common/measure';
 import { SplineEvaluator } from '../../../src/cad-engine/common/transform';
 import { BoxGrid } from './box-grid-ts';
-import { clipText } from '../../../src/common/text-clip';   // 【追加 0.1971】
+import { clipText } from '../../../src/common/text/clip';   // 【追加 0.1971】
 
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;

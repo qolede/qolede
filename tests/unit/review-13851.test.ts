@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import type { Cfb } from '../../src/office-core/common/cfb';
 import { readSanshiro } from '../../src/office-core/old/old-docs';
-import { geoFindings, geoFindingSteps } from '../../src/common/geo-data-check';
+import { geoFindings, geoFindingSteps } from '../../src/common/delivery/geo-data-check';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const n4 = (v: number) => w(v & 0xFFFF, v >>> 16);

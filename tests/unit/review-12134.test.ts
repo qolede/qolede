@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { normText, normWithMap } from '../../src/common/fulltext';
+import { normText, normWithMap } from '../../src/common/delivery/fulltext';
 
 describe('0.12134 normText: 変わらない字をまとめて写しても結果は同じ', () => {
   it('乱数の文字列で normWithMap の s と同じ', () => {

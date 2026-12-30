@@ -2,7 +2,7 @@
 // 0.1511 までは Dwg2004Parser と Dwg2010Parser が同じ readFileHeader の前半・pageById・readSystemSection をそれぞれ持っていた
 // (仕様書が「R2010 のファイルの頭は R2004 と同じ」と書くとおり、中身も同じだった)。R2007 は入れ物の形が違う (Dwg2007Parser)。
 import { FormatError } from '../../common/errors';
-import { kernelsF64, withKernels } from '../../common/kernels';   // 【追加 0.11361】
+import { kernelsF64, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11361】
 import { BaseDwgParser } from './base';
 import { DwgDecompressor } from './bits';
 import { DwgHelpers } from './helpers';

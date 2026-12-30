@@ -1,18 +1,18 @@
 // 【追加 0.1070】小黒板の記入内容 (他の電子納品ビューアにある機能_1011 の C1、通しの実装計画の #49c) を属性パネルに出す。
 //   ・電子小黒板で撮った写真 (JPEG・レイヤ化した SVG の写真レイヤ) の中の黒板の項目 (工事名・工種・種別・細別・撮影箇所・施工管理値など)
-//     を「小黒板の記入内容」の段に出す。読み方は common/chalkboard (公開の見本写真から推定。公式の仕様書は見ていない)。
+//     を「小黒板の記入内容」の段に出す。読み方は common/delivery/chalkboard (公開の見本写真から推定。公式の仕様書は見ていない)。
 //   ・管理ファイル (PHOTO.XML) の同じ項目と違うものは ⚠ で並べる (両方に値があるときだけ)。簡易整合確認でも同じ見比べを成果品全体にする
-//     (common/photo-check)。
+//     (common/delivery/photo-check)。
 //   ・作成ソフト独自の記録 (蔵衛門の黒板の欄など) は、項目名の付いたものだけ後ろに添える。
 //   ・写真は外へ送らない。JPEG は頭 (SOS まで、最大 CHALKBOARD_HEAD_BYTES) だけ読む。
-import { boardDiffs, boardFromJpeg, measureText } from '../../common/chalkboard';
-import type { Board } from '../../common/chalkboard';
-import { escapeHtml } from '../../common/html';
+import { boardDiffs, boardFromJpeg, measureText } from '../../common/delivery/chalkboard';
+import type { Board } from '../../common/delivery/chalkboard';
+import { escapeHtml } from '../../common/text/html';
 import { devLog } from '../../common/ignore';
 import { CHALKBOARD_HEAD_BYTES, PHOTO_AUTH_BYTES } from '../../common/limits';
 import type { FileRec } from '../base/file-rec';
 import { Svgz } from '../formats/image/svgz';
-import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
+import { base64ToBytes } from '../../common/wasm/base64';   // 【追加 0.1241】
 
 // 属性パネルの 1 行 (shell/file-info の FileInfo.row と同じ形。file-info がこの部品を呼ぶので、回り込まないように自前で)
 const row = (k: string, v: string) => v ? `<div class="attr-row"><span class="attr-tag">${escapeHtml(k)}</span> ${escapeHtml(v)}</div>` : '';

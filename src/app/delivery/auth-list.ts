@@ -1,7 +1,7 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { downloadBlob } from '../../common/dispose';
-import { csvCell } from '../../common/csv';   // 【追加 0.1281】
+import { csvCell } from '../../common/text/csv';   // 【追加 0.1281】
 import { AUTH_LIST_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';

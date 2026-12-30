@@ -9,9 +9,9 @@
 //     物ができるたびに {kind: 'elem', elem} (配列は手渡し)、終わると {kind: 'done', tried}、失敗は {kind: 'error', error}。
 // =================================================================================================
 import { ownedUrl } from '../common/dispose';
-import { bundled, bundledBlobUrl, importBundled } from '../common/bundled-code';
+import { bundled, bundledBlobUrl, importBundled } from '../common/wasm/bundled-code';
 import { runIos, type IosJob } from './run';
-import { provideKernels } from '../common/kernels';
+import { provideKernels } from '../common/wasm/kernels';
 
 const load = async (text: string) => {   // 同梱の部品の字を読み込む
   using tmp = ownedUrl(bundledBlobUrl(bundled(text)));   // 【変更 0.1249】抜けるときに手放す

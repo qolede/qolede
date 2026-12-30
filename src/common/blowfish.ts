@@ -5,7 +5,7 @@
 // 初期値 (P の 18 語と S の 4 × 256 語) は円周率の小数部の 16 進 (Blowfish の決まり)。試験 tests/unit/odf-crypt-7551.test.ts が
 // Python の cryptography で作った値と、LibreOffice が書いた文書で確かめる。
 // =================================================================================================
-import { takeResult, withKernels } from './kernels';
+import { takeResult, withKernels } from './wasm/kernels';
 // 【変更 0.9821】計算は rust/kernels/src/office_crypt.rs の blowfish_cfb (【変更 0.9952】中は OSS の blowfish・cfb-mode crate)。0.9811 までの TypeScript は
 // tests/unit/ref/blowfish-ts.ts
 

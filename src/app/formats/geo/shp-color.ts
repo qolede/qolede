@@ -1,9 +1,9 @@
 // 【追加 0.13441】Shapefile を属性 (.dbf の項目) の値で塗り分ける。図面の左上の欄で項目を選び、凡例 (色・値・件数) を出す。
-//   面は色で塗り、線はその色の太い線、点はその色の丸を、図の上に重ねて描く (図面の描き方は変えない)。色の決まりは common/thematic。
+//   面は色で塗り、線はその色の太い線、点はその色の丸を、図の上に重ねて描く (図面の描き方は変えない)。色の決まりは common/delivery/thematic。
 //   画面の表示だけ (印刷・地図に重ねる・3D には色を付けない)。.dbf は大きくても先頭の SHP_DBF_TABLE_BYTES に入る行まで読む。
 //   shapefile-view (prepare・overlay・dispose3d) から呼ぶ。逆向きには読み込まない (項目と列の読み方は offer で受け取る)。
 import { ignored } from '../../../common/ignore';
-import { makeTheme, type Theme } from '../../../common/thematic';
+import { makeTheme, type Theme } from '../../../common/delivery/thematic';
 import { CadPoint, CadPolyline } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { layerShown } from './geo-pick';

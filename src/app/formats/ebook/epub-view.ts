@@ -17,7 +17,7 @@ import { failText, errorKind } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 import { pageEl, safeSanitizeEpub } from '../../base/prelude';
-import { findAll, findExact } from '../../../common/fulltext';   // 【追加 0.1141】
+import { findAll, findExact } from '../../../common/delivery/fulltext';   // 【追加 0.1141】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { showUnsupported } from '../../shell/unsupported';
@@ -26,9 +26,9 @@ import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSel
 import { isTextBook, openEbook } from './ebook-open';   // 【追加 0.12391】EPUB のほかの電子書籍も
 import { isAozoraFile } from './aozora-read';   // 【追加 0.12391】
 import { findDeliveryFile } from '../../base/delivery-file';   // 【追加 0.12391】
-import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
-import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
-import { bytesToBase64 } from '../../../common/base64';   // 【追加 0.12325】
+import { decodeXmlBytes } from '../../../common/text/encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
+import { clipText } from '../../../common/text/clip';   // 【追加 0.1971】
+import { bytesToBase64 } from '../../../common/wasm/base64';   // 【追加 0.12325】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const NS_OPS = 'http://www.idpf.org/2007/ops';

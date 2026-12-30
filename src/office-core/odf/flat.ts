@@ -11,11 +11,11 @@
 // 「Object N/」の部品にする。部品の XML は元の文字を切り出して使う (読み直して書き出すと名前空間の宣言などが変わるため)。
 // 組み直せないもの (途中で切れた XML など) は null を返し、呼ぶ側は今までどおり内蔵の読み取りで開く。
 // =================================================================================================
-import { base64ToBytes } from '../../common/base64';
-import { decodeXmlBytes } from '../../common/text-encoding';
+import { base64ToBytes } from '../../common/wasm/base64';
+import { decodeXmlBytes } from '../../common/text/encoding';
 import { storedZip } from '../ooxml/flat-opc';
 import { looksFlatOdf, odfKindOfMime } from './ods';
-import { ZipReader } from '../../common/zip';
+import { ZipReader } from '../../common/archive/zip';
 import { openZip } from '../common/prelude';
 
 // 【追加 0.3382】表示用ライブラリが引き受けない種類を、引き受ける種類の形に見せる。

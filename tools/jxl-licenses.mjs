@@ -151,7 +151,7 @@ if (NAME === 'brotli') {
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-brotli-note.html'), `    <!-- =================================================================================================
      【追加 0.9711】同梱の部品を Brotli から広げる部品。ほかの部品 (Office・PDF・3D・IFC など) を初めて使うときに展開し、その部品を広げる
-     (src/common/brotli.ts)。起動時には読まない。作り方は npm run wasm -- --only brotli、使用許諾の文は node tools/jxl-licenses.mjs brotli (このファイルもそれが書く)。
+     (src/common/wasm/brotli.ts)。起動時には読まない。作り方は npm run wasm -- --only brotli、使用許諾の文は node tools/jxl-licenses.mjs brotli (このファイルもそれが書く)。
 
      ・brotli-decompressor ${dec.version} (BSD-3-Clause OR MIT。Dropbox, Inc.、https://github.com/dropbox/rust-brotli-decompressor) を、rust/brotli の接続部と
        一緒に Rust で WebAssembly にしたもの (brotli.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。

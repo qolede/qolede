@@ -11,7 +11,7 @@
 // =================================================================================================
 import type { MeshTexture } from '../../../mesh/types';
 import { MESH_TEXTURE_BYTES, MESH_TEXTURE_PIXELS, MESH_TEXTURE_SIDE, MESH_TEXTURES } from '../../../common/limits';
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10982】
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.10982】
 
 /* 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
 export function tgaPixels(b: Uint8Array): number {

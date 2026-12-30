@@ -1,7 +1,7 @@
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.846】
 import { JPX_FILE_BYTES, JPX_HEAD_BYTES, JPX_PIXELS, JPX_VIEW_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
-import { kernelsF64, takeResult, withKernels } from '../../../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../../../common/wasm/kernels';
 import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 // =================================================================================================
 // 【追加 0.606】JPEG 2000 (.jp2 .j2k .j2c .jpx .jpf .jpc) を表示する (Jpx)

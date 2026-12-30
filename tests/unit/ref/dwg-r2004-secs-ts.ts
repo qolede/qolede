@@ -5,7 +5,7 @@ import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
 import { ParseWarn } from '../../../src/cad-engine/common/model';
 import { FormatError } from '../../../src/common/errors';
 import { DWG_SECTION_BYTES } from '../../../src/common/limits';
-import { kernelsF64, takeResult, u16String, withKernels } from '../../../src/common/kernels';
+import { kernelsF64, takeResult, u16String, withKernels } from '../../../src/common/wasm/kernels';
 
 export function readR2004DataSectionsTs(data: Uint8Array, mapData: Uint8Array, pageById: (id: number) => { addr: number } | undefined, names: string[]) {
   const { F, S } = withKernels((k, put) => {

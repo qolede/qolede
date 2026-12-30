@@ -1,7 +1,7 @@
 // 【追加 0.11201】SPZ (rust/kernels の gs_spz.rs) の復号を、仕様どおりの JS の素直な書き方 (見本を作る側が元の値を持つ) と比べる。
 // version 2 (回転 xyz 3 バイト)・version 3 (smallest-three) の位置 (RUB → RDF)・色・不透明度・共分散 (大きさと回転) を確かめ、壊れた入力を見分ける。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { sceneGaussians, spzRawBytes } from '../regress/gs-samples.mjs';
 
 function put(k: ReturnType<typeof openKernels>, b: Uint8Array) {

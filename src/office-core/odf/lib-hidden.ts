@@ -11,7 +11,7 @@
 // =================================================================================================
 import { ODS_LIB_NUMFMT_BYTES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
-import { ZipReader } from '../../common/zip';
+import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from '../ooxml/flat-opc';
 import { openZip, parseXml } from '../common/prelude';
 

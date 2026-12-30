@@ -2,8 +2,8 @@
 //   ・common/zip の口 (ZipReader.bigInflater) は大きな中身だけを渡し、null が返ればその場で展開する
 //   ・app/delivery/zip-inflate-off は Worker の返しを _inflateKernels と同じ結果・誤りに戻す
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ZipReader } from '../../src/common/zip';
-import type { ZipEntry } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
+import type { ZipEntry } from '../../src/common/archive/zip';
 import { FormatError, UserError, errorKind } from '../../src/common/errors';
 import { ZIP_OFF_MAIN_BYTES } from '../../src/common/limits';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)

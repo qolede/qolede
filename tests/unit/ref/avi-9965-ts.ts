@@ -18,7 +18,7 @@ import { FormatError } from '../../../src/common/errors';
 import { devLog } from '../../../src/common/ignore';
 import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../src/common/limits';
 import { adpcmBlocks, WAVE_IMA_ADPCM } from '../../../src/app/formats/media/wav-adpcm';   // 【変更 0.6343】imaBlock から
-import { takeF64, takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.9381】
+import { takeF64, takeResult, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;

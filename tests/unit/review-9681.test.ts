@@ -2,7 +2,7 @@
 // 【追加 0.9681】書き方の誤りのある LandXML は、誤りの所までの木で図を描く (lxSalvage)
 import { describe, expect, test } from 'vitest';
 import { lxSalvage } from '../../src/app/formats/landxml/landxml-draw';
-import { setXmlErrorNsForTest } from '../../src/common/xml-error';
+import { setXmlErrorNsForTest } from '../../src/common/text/xml-error';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 /** Chromium と同じ形: 根の中に parsererror を入れ、誤りの所までの木を残す */

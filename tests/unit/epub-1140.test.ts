@@ -3,7 +3,7 @@
 // 表示 (影の木・消毒・CSS・縦書き) は Chrome の煙試験 tests/regress/epub-smoke.mjs で確かめる
 import { describe, expect, test } from 'vitest';
 import { EpubBook, renameEpubProps, resolvePath, scopeSelector, splitImports } from '../../src/app/formats/ebook/epub-read';
-import { decodeXmlBytes } from '../../src/common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read の別名 decodeXml
+import { decodeXmlBytes } from '../../src/common/text/encoding';   // 【変更 0.1563】0.1562 までは epub-read の別名 decodeXml
 // @ts-expect-error 試験用の .mjs (型なし)
 import { drm, epub2, obfuscatedFont, vertical, fixed } from '../fixtures/epub-make.mjs';
 

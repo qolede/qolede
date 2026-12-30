@@ -3,7 +3,7 @@
 // フォルダのたどり (同じ所を 2 度読まない・深さの上限・Rock Ridge の続き (CE)・移したフォルダ (CL)・複数の範囲に分けたファイル)、UDF のアンカー・
 // ボリューム記述子の列 (主・予備)・パーティションの対応 (種類 1・スペアリング・仮想 (VAT を探す)・メタデータ)・ファイル集合記述子・File Entry の
 // 間接・割り付け記述子の続き (AED)・ファイルの中身の範囲、名前の文字 (Joliet・UDF の UCS-2、UDF の 1 バイトの名前は windows-1252)、版 (;1) を外すこと、
-// 壊れの数・知らせの文。0.9751 までの TypeScript (src/common/disc-image.ts の discList。tests/unit/ref/disc-image-ts.ts に凍結。0.9381 で移した
+// 壊れの数・知らせの文。0.9751 までの TypeScript (src/common/archive/disc-image.ts の discList。tests/unit/ref/disc-image-ts.ts に凍結。0.9381 で移した
 // バイトをなめる所と同じ) をそのまま写した。JS の数と同じ値になるよう、位置・大きさは f64 で数える (メタデータパーティションで端数の位置もある)。
 //
 // イメージを読むのは JS (Blob.slice)。部品は読みたい位置と長さを返して止まり (disc_step が 1)、JS が読んで disc_feed で渡すと続きから読み直す。

@@ -7,7 +7,7 @@
 //     色は 16 段に丸めて組にし、組ごとに描く (OBJ の頂点の色と同じやり方)。テクスチャー (texcoord) は読まない (色だけ)。
 //   ・PLY は単位と上の向きを持たない。点群と同じく Z を上、単位は m とみなす (点群の画面と寸法を揃える)。
 import { GeomBuilder, MeshError, latin1, DEFAULT_GREY, type MeshResult, type Progress } from './common';
-import { openKernels } from '../common/kernels';   // 【追加 0.9801】
+import { openKernels } from '../common/wasm/kernels';   // 【追加 0.9801】
 
 type PlyProp = { name: string; type: string; list?: [string, string] };   // PLY の項目 1 つ
 type PlyElem = { name: string; n: number; props: PlyProp[] };   // PLY の要素 1 つ

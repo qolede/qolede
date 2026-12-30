@@ -9,7 +9,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DmReader, dmCodeName, dmiZone, looksLikeDm } from '../../src/cad-engine/geo/dm';
 import { SimaReader, looksLikeSima, simaDecode, simaHasPoints } from '../../src/cad-engine/geo/sima';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { ParseWarn } from '../../src/cad-engine/common/model';
 import * as RefDm from './ref/dm-ts';
 import * as RefSima from './ref/sima-ts';

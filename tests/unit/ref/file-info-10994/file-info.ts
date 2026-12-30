@@ -6,8 +6,8 @@ import { XdwPage, XdwPager } from '../../../../src/app/formats/xdw/xdw-view';   
 import { xdwInfo } from '../../../../src/app/formats/xdw/xdw-read';   // 【追加 0.2662】
 import { devLog } from '../../../../src/common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../../../src/common/limits';   // 【追加 0.3501】
-import { ZipReader } from '../../../../src/common/zip';   // 【追加 0.704】
-import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../../../src/common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
+import { ZipReader } from '../../../../src/common/archive/zip';   // 【追加 0.704】
+import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../../../src/common/text/encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
 import { SxfFeatureParser, SxfZipReader } from '../../../../src/cad-engine/index';
 import { escapeHtml, safeSanitize } from '../../../../src/app/base/prelude';
 import { fileOf } from '../../../../src/app/base/file-rec';
@@ -35,7 +35,7 @@ import { GeoMap } from '../../../../src/app/formats/geo/geo-map';
 import { Pdf3d } from '../../../../src/app/formats/pdf/pdf-3d';   // 【追加 0.575】
 import { FormatId } from '../../../../src/app/delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../../../../src/app/formats/pdf/pdf-facts';   // 【追加 0.843】
-import { CAD_FOLDER, cadNameLabel } from '../../../../src/common/cad-name';   // 【追加 0.1190】
+import { CAD_FOLDER, cadNameLabel } from '../../../../src/common/delivery/cad-name';   // 【追加 0.1190】
 import { bytesText, mbText } from '../../../../src/common/size-text';   // 【追加 0.2011】【変更 0.2501】mbText も
 import { TEXT_SNIFF_BYTES } from '../../../../src/common/limits';   // 【追加 0.2501】
 import { fileExt } from '../../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)

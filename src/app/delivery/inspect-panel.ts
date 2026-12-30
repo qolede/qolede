@@ -6,15 +6,15 @@
 //   ・ツリーの行の末尾に「済」「指摘」「✎」(ひとことだけ) を出し、フォルダ・分類には下の「指摘 n」を出す (delivery/inspect-store)。
 // 印はブラウザーの中に成果品ごとに残す (作者の決定 2026-12-05)。置き場が使えないとき (プライベートモードの容量など) は知らせる。
 import { downloadBlob } from '../../common/dispose';
-import { inspectCsv, INSPECT_LABEL, mergeMarks, parseInspectCsv } from '../../common/inspect-marks';
-import type { InspectMark, InspectState } from '../../common/inspect-marks';
+import { inspectCsv, INSPECT_LABEL, mergeMarks, parseInspectCsv } from '../../common/delivery/inspect-marks';
+import type { InspectMark, InspectState } from '../../common/delivery/inspect-marks';
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeView } from '../shell/tree-view';
 import { PrintUi } from '../shell/print';
 import { InspectStore } from './inspect-store';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { localStamp } from '../../common/date-text';   // 【追加 0.1951】
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
 

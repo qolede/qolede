@@ -2,7 +2,7 @@
 // 【追加 0.5571】誤り・安定のレビュー 13 巡目の 6 回目 (122 回目)
 //   S1 納品の比べ合わせの管理ファイルの項目の違いで、片方で 1 つ・相手で 2 つの要素の 1 つ目が全部違って見えた
 import { describe, expect, test } from 'vitest';
-import { shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery-diff';
+import { shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery/diff';
 
 const draw = (...names: string[]) => '<?xml version="1.0" encoding="UTF-8"?><drawingdata><基礎情報><適用要領基準>土木202303-01</適用要領基準></基礎情報>' +
   names.map(n => '<図面情報><図面ファイル名>' + n + '</図面ファイル名><図面名>平面図</図面名></図面情報>').join('') + '</drawingdata>';

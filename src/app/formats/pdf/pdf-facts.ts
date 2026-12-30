@@ -7,7 +7,7 @@ import { InitialFit } from '../../base/view-prefs';   // 【追加 0.924】
 import { PDF_PAGE_HEAD_BYTES, PDF_PAGE_TAIL_BYTES } from '../../../common/limits';
 import { hasPdfMark, pageSizeBytes, readPdfFacts, scanPdfFacts, stringBytes, type PdfFactsData as ScanFacts } from './pdf-facts-scan';   // 【追加 0.3781】【変更 0.9462】文字にせず部品へ
 import PdfFactsWorker from './pdf-facts-worker.ts?worker&inline';   // 【追加 0.3781】
-import { kernelsModule } from '../../../common/kernels';   // 【追加 0.9461】
+import { kernelsModule } from '../../../common/wasm/kernels';   // 【追加 0.9461】
 
 /* 【追加 0.3781】PDF の事実を Worker で調べる。Worker は使うときに起こし、30 秒使わなければ止める */
 const PdfFactsRunner = {

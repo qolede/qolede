@@ -2,10 +2,10 @@
 // Chrome の内蔵の展開 (0.9400 までの道。凍結 tests/unit/ref/zip-inflate-ts.ts) との突き合わせは tests/regress/zip-wasm-compare.mjs
 import { describe, expect, test } from 'vitest';
 import { deflateRawSync, inflateRawSync, constants } from 'node:zlib';
-import { ZipReader } from '../../src/common/zip';
-import type { ZipEntry } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
+import type { ZipEntry } from '../../src/common/archive/zip';
 import { FormatError } from '../../src/common/errors';
-import { crc32 } from '../../src/common/crc32';
+import { crc32 } from '../../src/common/archive/crc32';
 
 let seed = 9401;
 const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

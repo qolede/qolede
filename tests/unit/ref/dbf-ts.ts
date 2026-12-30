@@ -1,6 +1,6 @@
 // 【追加 0.9431】0.9430 までの dBASE の表 (.dbf) の読み取り (src/app/formats/geo/shapefile-view.ts の Dbf) を凍結したもの。
 // rust/kernels の dbf.rs と結果を比べる (wasm-kernels-9431-dbf.test.ts)。直さない
-import { trimEndChars } from '../../../src/common/text-clip';
+import { trimEndChars } from '../../../src/common/text/clip';
 
 const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply(null, u8 as unknown as number[]) : Array.from(u8, c => String.fromCharCode(c)).join('');
 /**

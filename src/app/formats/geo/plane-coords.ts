@@ -7,7 +7,7 @@
 //     旧日本測地系 (Tokyo Datum) は数百 m ずれるので、重ねない (datum が 'tokyo' のとき)。
 //   ・系の見つけ方: EPSG 番号 (6669〜6687・2443〜2461、0.1107 から JGD2024 の複合の座標系も。zoneOfEpsg)・座標系の名前 ("Japan Plane Rectangular CS VII"・第 7 系・7(X,Y)) の順。
 // =================================================================================================
-import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9411】変換の式は rust/kernels の plane.rs
+import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9411】変換の式は rust/kernels の plane.rs
 
 // 【追加 0.1107】EPSG の番号から平面直角座標系の系 (1〜19) と、旧日本測地系かどうか。合わない番号は null。
 //   6669〜6687 は 2025 年から EPSG の名前が「JGD2024 / Japan Plane Rectangular CS …」(番号は JGD2011 の時と同じ)。

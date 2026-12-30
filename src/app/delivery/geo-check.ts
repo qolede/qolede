@@ -1,8 +1,8 @@
 // 【追加 0.13451】簡易整合確認の続き: 地質データの項目の確かめに要るボーリング交換用データを読み、common/geo-data-check に渡す
-import { geoFindingSteps, type GeoFile } from '../../common/geo-data-check';
+import { geoFindingSteps, type GeoFile } from '../../common/delivery/geo-data-check';
 import { ignored } from '../../common/ignore';
 import { SPEC_XML_BYTES } from '../../common/limits';
-import type { SpecFinding } from '../../common/spec-check';
+import type { SpecFinding } from '../../common/delivery/spec-check';
 import { yieldToMain } from '../../common/yield-main';
 import { detectEncodingAndReadText } from './file-kinds';
 

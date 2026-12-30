@@ -1,6 +1,6 @@
 // 【追加 0.1631】SHA-256 の流し読み (FIPS 180-4)。0.898〜0.1630 は別の部品 rust/sha256 (id="qd-sha256-pack") だった。
 // 状態は sha256_new で作り、sha256_update で足し、sha256_finish で 32 バイトの値の位置を返す。sha256_free で放す。
-// 呼ぶ所は src/common/sha256-wasm.ts (部品を自分用に起こし、ほかの計算と分けて使う)。
+// 呼ぶ所は src/common/wasm/sha256-wasm.ts (部品を自分用に起こし、ほかの計算と分けて使う)。
 // 【変更 0.9952】計算は OSS の sha2 crate (RustCrypto、MIT / Apache-2.0) に換えた。0.1631〜0.9951 の自前の計算は消した。
 use sha2::Digest;
 

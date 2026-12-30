@@ -5,7 +5,7 @@
 //   ただし用紙を原点から離して置いた図面 (外ケーブル①② など) もあり、その位置の記録はまだ分からない。そこで「原点を中心にした用紙」・
 //   「左下を原点に置いた用紙」・「図形全体」の 3 つの範囲で図形を縮小画像の大きさに描き、縮小画像の線とどれだけ重なるか (F 値) を比べて、用紙が負けなければ用紙にする
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, Bounds2D } from '../../../../src/cad-engine/common/model';
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6941】
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6941】
 
 export type ThumbSeg = [number, number, number, number];   // 【変更 0.4402】下の 4 つの関数も export (thumb-compare が DWG・DXF の縮小画像との見比べに使う)
 

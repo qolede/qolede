@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KernelsSlot, openKernels } from '../../src/common/kernels';
+import { KernelsSlot, openKernels } from '../../src/common/wasm/kernels';
 import { splitWmfc } from '../../src/common/wmfc';
 import { readMesh } from '../../src/mesh/index';
 

@@ -5,8 +5,8 @@
 import { errMessage, errorKind } from '../common/errors';   // 【追加 0.846】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】【変更 0.10911】FormatError
 import * as E from './index';
-import { ZipReader } from '../common/zip';   // 【追加 0.819】
-import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
+import { ZipReader } from '../common/archive/zip';   // 【追加 0.819】
+import { provideKernels } from '../common/wasm/kernels';   // 【追加 0.1601】
 // 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
 ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
 

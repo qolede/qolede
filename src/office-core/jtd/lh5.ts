@@ -1,6 +1,6 @@
 import { JTDC_EXPANDED_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { FormatError } from '../../common/errors';   // 【追加 0.874】
-import { crc16, lh5Decode as lh5Core } from '../../common/lh5';
+import { crc16, lh5Decode as lh5Core } from '../../common/archive/lh5';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc) の中身を取り出す
 //

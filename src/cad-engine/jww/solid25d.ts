@@ -18,7 +18,7 @@
 // =================================================================================================
 import { CadArc, CadCircle, CadEllipse, CadEntity, CadLine, CadPoint } from '../common/model';
 import { JWW_25D_MAX_MM } from '../../common/limits';
-import { takeF64, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.10991】
+import { takeF64, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.10991】
 
 /* 2.5D の文字 1 つ (読むときに集める。位置は文字の始点、用紙の mm) */
 export interface Jww25dLabel { layer: string; x: number; y: number; text: string }

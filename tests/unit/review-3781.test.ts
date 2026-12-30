@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { readPdfFacts, scanPdfFacts } from '../../src/app/formats/pdf/pdf-facts-scan';
 import { PDF_FACTS_SCAN_BYTES } from '../../src/common/limits';
-import { kernelsModule } from '../../src/common/kernels';   // 【追加 0.9461】
+import { kernelsModule } from '../../src/common/wasm/kernels';   // 【追加 0.9461】
 
 const pdf = (body: string) => new Blob([new TextEncoder().encode('%PDF-1.7\n' + body + '\n%%EOF')]);
 const SAMPLE = '1 0 obj <</Type/Catalog/Outlines 2 0 R/OpenAction 3 0 R>> endobj\n<pdfaid:part>2</pdfaid:part><pdfaid:conformance>b</pdfaid:conformance>\n'

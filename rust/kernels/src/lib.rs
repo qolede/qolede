@@ -2,7 +2,7 @@
 // reports/WASM化の再検討2_1541.md)。【変更 0.9951】crate は原則使わず、公開の仕様で広く使われる処理だけ成熟した OSS の crate を使う (rust/kernels/Cargo.toml)。TypeScript の版をそのまま写し、出力・壊れの見分けを同じにした。
 // JS との受け渡し: alloc(n) で受け皿をもらってデータを置き、計算の関数を呼ぶ。出力は result_ptr()・result_len() から写して
 // result_clear() で放す。受け皿は free(p, n) で放す。状態の値: 0 = できた、1 = 壊れている、2 = 上限を超えた。
-// 呼ぶ所は src/common/kernels.ts。
+// 呼ぶ所は src/common/wasm/kernels.ts。
 use std::vec::Vec;
 
 mod codec;   // 圧縮の展開・チェックサム・暗号

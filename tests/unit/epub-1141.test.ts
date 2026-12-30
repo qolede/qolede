@@ -2,7 +2,7 @@
 // 【追加 0.1141】EPUB の表紙 (一覧の縮小画像) と章ごとの本文 (本文で探す)。見本の本は tests/fixtures/epub-make.mjs がその場で作る
 import { describe, expect, test } from 'vitest';
 import { EpubBook } from '../../src/app/formats/ebook/epub-read';
-import { findAll } from '../../src/common/fulltext';
+import { findAll } from '../../src/common/delivery/fulltext';
 // @ts-expect-error 試験用の .mjs (型なし)
 import { epub2, fixed, vertical } from '../fixtures/epub-make.mjs';
 

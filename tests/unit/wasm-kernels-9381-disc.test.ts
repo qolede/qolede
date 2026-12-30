@@ -4,7 +4,7 @@
 // (16 区画目からの 0 でない区画) のバイトを乱数で書き換えたもの・途中で切ったもの。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { discList } from '../../src/common/disc-image';
+import { discList } from '../../src/common/archive/disc-image';
 import * as Ref from './ref/disc-image-ts';
 // @ts-ignore 試験の見本 (.mjs)
 import * as D from '../fixtures/disc-images.mjs';

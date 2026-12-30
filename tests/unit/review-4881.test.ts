@@ -3,7 +3,7 @@
 // 本文で探す (findAll) を塊ごとに直して、max 件で止めるようにした。前の書き方 (本文の全体を直して位置の表を作る) の写しと、
 // 塊の境をまたぐ当たり・字数の変わる文字 (㍿・半角カナの濁点・サロゲートの組)・空白・大文字を含む長い本文で同じ結果かを比べる
 import { describe, expect, test } from 'vitest';
-import { findAll, findAllSteps, normText, normWithMap } from '../../src/common/fulltext';
+import { findAll, findAllSteps, normText, normWithMap } from '../../src/common/delivery/fulltext';
 
 // 0.4861 までの findAll (normWithMap で全体を直す) の写し
 function oldFindAll(text: string, query: string, max = 1000): [number, number][] {

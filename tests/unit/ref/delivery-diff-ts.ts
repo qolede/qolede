@@ -4,9 +4,9 @@
 // 完了の後に訂正が出て納め直したときなどに、訂正前と訂正後の成果品を並べ、増えた・無くなった・中身の変わったファイルと、
 // 管理ファイルの項目の違いを出す。ここは画面に触らない (並べ方と、管理ファイルの項目の違いの計算だけ)。DOMParser だけを使う。
 // =================================================================================================
-import { specRoots } from '../../../src/common/spec-check';
-import { bareXml } from '../../../src/common/xml-prolog';
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { specRoots } from '../../../src/common/delivery/spec-check';
+import { bareXml } from '../../../src/common/text/xml-prolog';
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、

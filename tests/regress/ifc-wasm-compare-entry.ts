@@ -1,8 +1,8 @@
 // 【追加 0.9441】ifc-wasm-compare.mjs が Chrome の中で動かす所 (rolldown でまとめる)。
 // IFC の流し読みと引数の読みを、部品 (rust/kernels の ifc.rs、IfcBytesScanner・parseIfcArgs) と 0.8521 までの TypeScript
 // (tests/unit/ref/ifc-read-ts.ts に凍結) で比べる。文字に直すのは Chrome の TextDecoder (Node と違う所があっても、本番と同じもので比べる)。
-import { provideKernels } from '../../src/common/kernels';
-import { base64ToBytes } from '../../src/common/base64';
+import { provideKernels } from '../../src/common/wasm/kernels';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 import { IfcBytesScanner, IfcModel, type IfcScan, parseIfcArgs } from '../../src/app/formats/ifc/ifc-read';
 import * as Ref from '../unit/ref/ifc-read-ts';
 import { ifcFuzz } from '../unit/ref/ifc-fuzz';

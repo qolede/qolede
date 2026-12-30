@@ -50,7 +50,7 @@ export const OldMdRender = {
     return base.length ? base.join('/') : null;
   },
   md: null as any,   // markdown-it の部品 (型の宣言が無い)
-  // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
+  // markdown-it を一度だけ用意する (src/common/wasm/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
   engine() {
     if (OldMdRender.md) return OldMdRender.md;
     const lib = { MarkdownIt, cjkFriendly, taskLists, footnote };

@@ -7,7 +7,7 @@
 // glTF は Y が上でメートル。Z が上に直す。
 
 import { MESH_TRIS, MESH_MESHOPT_BYTES } from '../../../../src/common/limits';   // 【追加 0.1281】【変更 0.1422】
-import { base64ToBytes } from '../../../../src/common/base64';   // 【追加 0.1821】
+import { base64ToBytes } from '../../../../src/common/wasm/base64';   // 【追加 0.1821】
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { decodeDraco } from '../../../../src/mesh/draco';   // 【追加 0.1423】   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../../../src/mesh/common';
 import { fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation } from '../mesh-common-ts';
 import type { MeshTexture } from '../../../../src/mesh/types';
-import { openKernels, type KernelsExports } from '../../../../src/common/kernels';   // 【追加 0.9801】
+import { openKernels, type KernelsExports } from '../../../../src/common/wasm/kernels';   // 【追加 0.9801】
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;

@@ -25,7 +25,7 @@ describe('S1 DWG の AppInfo', () => {
   });
 });
 
-import { trimEndChars } from '../../src/common/text-clip';
+import { trimEndChars } from '../../src/common/text/clip';
 import { Dbf } from '../../src/app/formats/geo/shapefile-view';
 describe('S2 終わりの 0・空白を除く (trimEndChars)', () => {
   test('正規表現と同じ結果', () => {

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1190】図面の名前から図面番号・ライフサイクル・図面種類・改訂履歴を読み、図面管理ファイルと照らす
 import { describe, expect, test } from 'vitest';
-import { cadKindName, cadNameLabel } from '../../src/common/cad-name';
-import { specCheck } from '../../src/common/spec-check';
+import { cadKindName, cadNameLabel } from '../../src/common/delivery/cad-name';
+import { specCheck } from '../../src/common/delivery/spec-check';
 
 const x = (path: string, body: string) => ({ path, encoding: 'Shift_JIS', text: '<?xml version="1.0" encoding="Shift_JIS"?>\n' + body });
 const KNOWN = new Set(['DRAWINGF', 'DRAWING', 'BORING']);

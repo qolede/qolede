@@ -12,13 +12,13 @@
 //   7. 【追加 0.1070】電子小黒板の記入内容 (写真の XMP。common/chalkboard) と PHOTO.XML の工種・種別・細別・撮影箇所などが違う (注意)
 // 画面に触らない。DOMParser だけを使う。写真のバイト列を読むのは呼ぶ側 (app/delivery/spec-check-view)。
 // =================================================================================================
-import { BOARD_COMPARE, boardFromJpegApps } from '../../../../src/common/chalkboard';
+import { BOARD_COMPARE, boardFromJpegApps } from '../../../../src/common/delivery/chalkboard';
 import { boardDiffs } from '../chalk-10992/chalkboard';
-import type { SpecFinding, SpecXml } from '../../../../src/common/spec-check';
-import { bareXml } from '../../../../src/common/xml-prolog';
+import type { SpecFinding, SpecXml } from '../../../../src/common/delivery/spec-check';
+import { bareXml } from '../../../../src/common/text/xml-prolog';
 const specDoc = (x: SpecXml, docs?: Map<SpecXml, Document>): Document => { let d = docs?.get(x); if (!d) { d = new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); docs?.set(x, d); } return d; };
-import { xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
-import { exifDateOfSeg } from '../../../../src/common/exif-kernels';   // 【追加 0.9471】
+import { xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { exifDateOfSeg } from '../../../../src/common/wasm/exif-kernels';   // 【追加 0.9471】
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];

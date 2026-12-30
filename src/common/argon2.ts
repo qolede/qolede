@@ -5,7 +5,7 @@
 // (試験 tests/unit/odf-crypt-7551.test.ts。RFC 9106 の 5.3 の試験値も)。LibreOffice の既定 (64 MB・4 筋・3 回) で
 // TypeScript の版は約 7 秒、WebAssembly は 1 秒足らず。
 // =================================================================================================
-import { takeResult, withKernels } from './kernels';
+import { takeResult, withKernels } from './wasm/kernels';
 
 export interface Argon2Params { iterations: number; memoryKiB: number; lanes: number; tagLength: number; }   // Argon2id の計算の指定
 

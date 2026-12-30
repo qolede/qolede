@@ -6,7 +6,7 @@
 // =================================================================================================
 import texWasmPack from '../../../vendor/tex/tex.wasm.br.b64.txt?pack';
 import texFontsPack from '../../../vendor/texfonts/texfonts.bin.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
 import { errorDetail, FormatError } from '../../../common/errors';
 import { MD_WASM_KEEP_BYTES } from '../../../common/limits';
 

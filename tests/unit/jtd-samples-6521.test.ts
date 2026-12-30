@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { Jtd } from '../../src/office-core/jtd/entry';
 import { OfficeCore } from '../../src/office-core/index';
-import { crc32 } from '../../src/common/crc32';
+import { crc32 } from '../../src/common/archive/crc32';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const le16 = (v: number) => [v & 255, v >> 8 & 255];

@@ -16,8 +16,8 @@
 //   空いた部品は使い回す)。
 //   0.9969 までの TypeScript は tests/unit/ref/audio-tags-ts.ts に凍結した。
 // =================================================================================================
-import { kernelsF64, kernelsTextExact, openKernels, withKernels } from '../../../common/kernels';
-import type { KernelsExports } from '../../../common/kernels';
+import { kernelsF64, kernelsTextExact, openKernels, withKernels } from '../../../common/wasm/kernels';
+import type { KernelsExports } from '../../../common/wasm/kernels';
 
 /* 読んだ結果。rows は [項目, 値] の並び (ファイルの情報にそのまま出す) */
 export interface AudioTagInfo { codec: string; rows: [string, string][] }

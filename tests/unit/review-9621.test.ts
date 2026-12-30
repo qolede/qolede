@@ -1,6 +1,6 @@
 // 【追加 0.9621】誤り・安定のレビュー 17 巡目の 4 回目。半角カナだけの短い Shift_JIS・末尾の 1 字だけが ASCII の外の Shift_JIS の文字コードの見誤り
 import { describe, expect, test } from 'vitest';
-import { detectTextEncoding } from '../../src/common/text-encoding';
+import { detectTextEncoding } from '../../src/common/text/encoding';
 
 // Shift_JIS の半角カナは 0xA1〜0xDF の 1 バイト
 const kana = (s: string) => new Uint8Array(Array.from(s, ch => { const c = ch.charCodeAt(0); return c >= 0xFF61 && c <= 0xFF9F ? c - 0xFF61 + 0xA1 : c; }));

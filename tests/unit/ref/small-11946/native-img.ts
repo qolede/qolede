@@ -26,7 +26,7 @@ import { blobUrl } from '../../../../src/common/dispose';
 import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../../../../src/common/limits';
 import { ignored } from '../../../../src/common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from '../../../../src/app/formats/image/native-img-samples';
-import { base64ToBytes } from '../../../../src/common/base64';   // 【追加 0.1241】
+import { base64ToBytes } from '../../../../src/common/wasm/base64';   // 【追加 0.1241】
 import { errorDetail } from '../../../../src/common/errors';   // 【追加 0.1971】
 import { fileExt } from '../../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 

@@ -15,10 +15,10 @@ import { chunkedRead, readerContext, streamBytes } from '../../../../src/common/
 import type { ReaderContext } from '../../../../src/common/reader-context';
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.563】
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../../src/common/limits';   // 【変更 0.522】上限は台帳から
-import { Laszip } from '../../../../src/common/laszip';   // 【追加 0.10011】LAZ の展開 (rust/laszip = laz-rs)。0.10010 までは laz-perf
-import type { LazChunk } from '../../../../src/common/laszip';
-import { openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../../src/common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
-import type { KernelsExports } from '../../../../src/common/kernels';
+import { Laszip } from '../../../../src/common/archive/laszip';   // 【追加 0.10011】LAZ の展開 (rust/laszip = laz-rs)。0.10010 までは laz-perf
+import type { LazChunk } from '../../../../src/common/archive/laszip';
+import { openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
+import type { KernelsExports } from '../../../../src/common/wasm/kernels';
 import { mbText } from '../../../../src/common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { WsFields } from '../num-text-11942-ts';   // 【追加 0.5431】

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { frameI420, type SeqPlanes } from './ref/mpeg2-frame-ts';
-import { unpackGzipBase64 } from '../../src/common/base64';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 9965) >>> 0;

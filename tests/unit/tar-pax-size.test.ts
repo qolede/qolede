@@ -1,6 +1,6 @@
 // pax の拡張見出しの size は、次の見出しの大きさの欄より先に使う (POSIX.1 の pax)
 import { describe, expect, test } from 'vitest';
-import { listArchive } from '../../src/common/archive';
+import { listArchive } from '../../src/common/archive/archive';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 

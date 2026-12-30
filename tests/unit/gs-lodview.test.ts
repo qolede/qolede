@@ -1,6 +1,6 @@
 // 段階つき SOG を見ている所に合わせる組み立て (gs_lod.rs・gs-lod.ts)。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { createLodView, type LodLeaf } from '../../src/app/formats/points/gs-lod';
 
 // 点 i の x が (組の番号 * 1000 + i) の、位置だけ違う組を読んだことにする部品

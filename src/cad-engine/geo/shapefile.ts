@@ -21,7 +21,7 @@ import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../common/limits';
 import { CadColor, CadDocument, CadHeader, CadLayer, CadPoint, CadPolyline, EntityProperties, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
-import { kernelsF64, kernelsText, withKernels } from '../../common/kernels';   // 【追加 0.9431】
+import { kernelsF64, kernelsText, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9431】
 
 /* 【追加 0.9431】DataView の見ている範囲をバイトの並びにする */
 const u8Of = (dv: DataView) => new Uint8Array(dv.buffer as ArrayBuffer, dv.byteOffset, dv.byteLength);

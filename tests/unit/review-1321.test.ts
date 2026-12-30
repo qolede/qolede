@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.1321】18 回目のコード全体レビューの直し
 import { describe, expect, test } from 'vitest';
-import { encodingLabel, xmlHeadEncoding, xmlDeclEncoding } from '../../src/common/text-encoding';
+import { encodingLabel, xmlHeadEncoding, xmlDeclEncoding } from '../../src/common/text/encoding';
 import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
-import { specCheck } from '../../src/common/spec-check';
+import { specCheck } from '../../src/common/delivery/spec-check';
 import { DataRead } from '../../src/app/formats/data/data-read';
 import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataSearch } from '../../src/app/formats/data/data-search';

@@ -3,7 +3,7 @@
 // 乱した名前の組 (ASCII・UTF-8・Shift_JIS・半角カナ・EUC-JP・壊れたバイト・私用領域・BOM・0x0A・書きかけの字、ZIP の UTF-8 の印と
 // Unicode Path) で、名前が同じかを見る。回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { archiveNames, archiveNameText, cp437 } from '../../src/common/text-encoding';
+import { archiveNames, archiveNameText, cp437 } from '../../src/common/text/encoding';
 import * as Ref from './ref/archive-names-ts';
 import { afterAll, beforeAll } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';

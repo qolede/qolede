@@ -2,7 +2,7 @@
 // 誤り・安定のレビュー 13 巡目 1 回目 (0.5521): 長い並びを引数に広げない (Math.min(...)・push(...))
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { docxExtras, xlsxBook } from '../../src/common/office-text';
+import { docxExtras, xlsxBook } from '../../src/common/delivery/office-text';
 
 describe('S1・S2 長い並びを引数に広げない', () => {
   test('脚注の段落 20 万の Word でも docxExtras が投げない', async () => {

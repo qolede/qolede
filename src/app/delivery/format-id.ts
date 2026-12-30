@@ -2,10 +2,10 @@
 // 判定は中身 (先頭のバイトと ZIP の中の名前) で行う。拡張子は食い違いを知らせるのにだけ使う。
 // 形式名・規格の文言は対応形式の一覧 (QD_FORMATS。正本は docs/format-catalog.md) から引く。
 // ここに文言を持たないので、一覧を直せば表示も直る。
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11946】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11946】
 import { ignored } from '../../common/ignore';
 import { FORMAT_HEAD_BYTES, FORMAT_SNIFF_BYTES } from '../../common/limits';
-import { ZipReader } from '../../common/zip';   // 【追加 0.873】
+import { ZipReader } from '../../common/archive/zip';   // 【追加 0.873】
 import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け

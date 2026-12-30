@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { DataTree } from '../../src/app/formats/data/data-tree';
 import { Xml } from '../../src/app/formats/data/data-read';
-import { setXmlErrorNsForTest } from '../../src/common/xml-error';
+import { setXmlErrorNsForTest } from '../../src/common/text/xml-error';
 import { DataRows } from '../../src/app/formats/data/data-rows';
 import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataTreeState } from '../../src/app/formats/data/data-state';

@@ -5,12 +5,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import * as Geom from '../../src/app/formats/ifc/ifc-geom';
 import { IfcGl } from '../../src/app/formats/ifc/ifc-gl';
-import { takeF64, withKernels, f64Bytes } from '../../src/common/kernels';
+import { takeF64, withKernels, f64Bytes } from '../../src/common/wasm/kernels';
 import * as Ref from './ref/ifc-11943/ifc-geom';
 import { Cut, levels } from './ref/ifc-11943/ifc-cut';
 
 const fake = vi.hoisted(() => ({ mod: null as unknown }));
-vi.mock('../../src/common/bundled-code', () => ({ bundled: (s: string) => s, bundledDataUrl: (s: string) => s, importBundled: async () => ({ default: async () => fake.mod }) }));
+vi.mock('../../src/common/wasm/bundled-code', () => ({ bundled: (s: string) => s, bundledDataUrl: (s: string) => s, importBundled: async () => ({ default: async () => fake.mod }) }));
 vi.mock('../../src/common/lib-patches.mjs', async orig => ({ ...(await orig() as object), webIfcGlueModule: (s: string) => s }));
 vi.mock('../../src/common/limits', async orig => ({ ...(await orig() as object), IFC_GEOM_BATCH_VERTS: 40, IFC_GEOM_TRIS: 300 }));
 

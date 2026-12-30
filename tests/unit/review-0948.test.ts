@@ -1,16 +1,16 @@
 // 【追加 0.948】コード全体のレビュー (0.946 が対象) の直しを確かめる。番号は reports の採否一覧と同じ。
 import { describe, expect, test } from 'vitest';
 import zlib from 'node:zlib';
-import { xmlDeclEncoding } from '../../src/common/text-encoding';
+import { xmlDeclEncoding } from '../../src/common/text/encoding';
 import { readCompound } from '../../src/cad-engine/dgn/v8';
 import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
 import { SxfZipReader } from '../../src/cad-engine/sxf/zip';
 import { SfcReader } from '../../src/cad-engine/sxf/sfc';
 import { decodeCadTextCodes } from '../../src/cad-engine/common/model';
 import { sxfFeatureMatch } from './ref/cad-11944/p21-text';
-import { ZipReader } from '../../src/common/zip';
-import { crc32 } from '../../src/common/crc32';
-import { ZipDelivery } from '../../src/common/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
+import { crc32 } from '../../src/common/archive/crc32';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
 import { ZIP_EXPAND_BYTES } from '../../src/common/limits';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 

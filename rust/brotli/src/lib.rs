@@ -1,7 +1,7 @@
 // 【追加 0.9711】同梱の部品を Brotli から広げる所 (brotli-decompressor 6.4.2)。作者の決定 (2026-12-19、
 // 報告 wasm-encoding-9471/埋め込みの符号化の比較_9471.md): 同梱の部品の圧縮を gzip から Brotli に替え、HTML を約 10 MB 小さくする。
 // Chrome・Edge の DecompressionStream は Brotli を広げられない (2026-12 時点) ので、ここで広げる。
-// 接続は C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/common/brotli.ts)。
+// 接続は C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/common/wasm/brotli.ts)。
 //   alloc(n) で入力の置き場を取り、JS が書き込んで decode(n, size, crc) を呼ぶ。size は広げた後の大きさ、crc は広げた後の CRC-32
 //   (どちらも部品の頭に書いてある。Brotli は gzip と違って中身の照合値を持たないので、書き換わった部品を違う中身のまま返さないよう頭に足した)。
 //   広げたものは out_ptr() から size バイト。部品 (インスタンス) は 1 回ごとに起こし、使ったら捨てる (メモリーは縮まないため)。

@@ -1,7 +1,7 @@
 // 【凍結】55e928e の src/cad-engine/dwg-2007.ts の写し (tools/dwg-freeze.mjs が作った。import の置き場以外そのまま)。本体からは使わず、直さない。
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6341】
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6341】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.760】
 import { ParseWarn } from '../../../../src/cad-engine/common/model';
 import { BaseDwgParser } from './dwg-base';

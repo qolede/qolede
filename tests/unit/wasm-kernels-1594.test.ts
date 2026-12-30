@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { expect, test } from 'vitest';
-import { crc32 } from '../../src/common/crc32';
+import { crc32 } from '../../src/common/archive/crc32';
 import { crc32 as crc32Ts } from './ref/crc32-ts';
 
 test('CRC-32 が TypeScript・zlib と同じ', () => {

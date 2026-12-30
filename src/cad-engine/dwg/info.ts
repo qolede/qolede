@@ -12,7 +12,7 @@
 // =================================================================================================
 
 import { DWG_INFO_CHARS, DWG_INFO_PROPS } from '../../common/limits';
-import { KernelsSlot, kernelsF64 } from '../../common/kernels';
+import { KernelsSlot, kernelsF64 } from '../../common/wasm/kernels';
 
 export interface DwgFileInfo {   // 図面のプロパティ (題名・作成者・日時など)
   title?: string; subject?: string; author?: string; keywords?: string; comments?: string;

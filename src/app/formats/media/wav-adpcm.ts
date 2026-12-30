@@ -10,7 +10,7 @@ import { FormatError } from '../../../common/errors';
 import { WAV_ADPCM_BYTES } from '../../../common/limits';
 import type { RemuxResult } from './ts-remux';
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
-import { kernelsTextExact, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.6343】
+import { kernelsTextExact, takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.6343】
 
 /* WAV の見出し (fmt と data の位置) */
 export interface WavHead {

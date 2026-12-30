@@ -20,7 +20,7 @@ opt-level = "s"
 opt-level = "s"
 # 【変更 0.11391】計算の芯 (kernels) は速さ優先 (3、上の [profile.release]) のまま組む (作者の指示 2026-12-21「速度優先で最適化」)。
 # 0.11381 だけは、Chromium がメインスレッドで 8 MB を超える wasm を同期に組み立て・起こせないため "s" (6.4 MB) にしていた。
-# 0.11391 から本体の画面は起動の最初に非同期で組み立て、起こした部品の置き場を用意する (src/common/kernels.ts の initKernels)
+# 0.11391 から本体の画面は起動の最初に非同期で組み立て、起こした部品の置き場を用意する (src/common/wasm/kernels.ts の initKernels)
 # 【追加 0.9951】Deflate の展開 (zlib-rs) は速さを優先する ("s" だと 3 の 1.6 倍ほどかかった)。kernels と sevenz (7z の Deflate) が使う
 [profile.release.package.zlib-rs]
 opt-level = 3

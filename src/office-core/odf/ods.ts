@@ -2,7 +2,7 @@
 // 【追加 0.614】OpenDocument の表計算 (.ods・.ots・.fods) を読む
 //
 // LibreOffice などが書く ODF の表計算を、xlsx・xls と同じブックの模型 (XlWorkbook) にして、
-// 表の描画は SheetView に任せる。同梱のライブラリは増やさない (ZIP は common/zip.ts、展開は DecompressionStream)。
+// 表の描画は SheetView に任せる。同梱のライブラリは増やさない (ZIP は common/archive/zip.ts、展開は DecompressionStream)。
 //   .ods・.ots: ZIP の中の content.xml (シートと自動の書式)・styles.xml (名前の付いた書式と表示形式)・
 //               settings.xml (開いていたシート・固定した行と列・枠線)・meta.xml (文書のプロパティ)。
 //   .fods     : 同じものが 1 つの XML (office:document) に入っている。画像は base64 で中に入る。
@@ -21,8 +21,8 @@
 // =================================================================================================
 import { ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, ODS_CELLS } from '../../common/limits';
 import { ignored } from '../../common/ignore';
-import { base64ToBytes } from '../../common/base64';   // 【追加 0.1821】
-import { takeResult, withKernels, utf16Bytes } from '../../common/kernels';   // 【追加 0.9911】
+import { base64ToBytes } from '../../common/wasm/base64';   // 【追加 0.1821】
+import { takeResult, withKernels, utf16Bytes } from '../../common/wasm/kernels';   // 【追加 0.9911】
 import { EMU_PER_PX, OfficeError, XML_BROKEN_NOTE, makeMedia, mediaFromBytes, parseXml, propDate } from '../common/prelude';
 import { maxDigitWidth } from '../common/sheet-view';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../common/prelude';

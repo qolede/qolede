@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import * as N from '../../src/common/text-encoding';
+import * as N from '../../src/common/text/encoding';
 import * as Ref from './ref/text-encoding-ts';
 import { afterAll, beforeAll } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';

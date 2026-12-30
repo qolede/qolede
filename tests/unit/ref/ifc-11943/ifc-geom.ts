@@ -14,7 +14,7 @@
 // 座標: web-ifc は高さが y の座標で返す。Gl3d に合わせて高さを z にする (x, y, z) → (x, -z, y)。
 // 画面の部品を読まない (試験と Worker から直に呼ぶ)。
 // =================================================================================================
-import { bundled, bundledDataUrl, importBundled } from '../../../../src/common/bundled-code';
+import { bundled, bundledDataUrl, importBundled } from '../../../../src/common/wasm/bundled-code';
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../../src/common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../../src/common/limits';
 import type { IosElem } from '../../../../src/ios/convert';

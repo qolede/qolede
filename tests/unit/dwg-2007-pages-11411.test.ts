@@ -4,7 +4,7 @@
 //   KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
-import { kernelsF64, openKernels, withKernels } from '../../src/common/kernels';
+import { kernelsF64, openKernels, withKernels } from '../../src/common/wasm/kernels';
 import { fileHeadTs, readDataSectionTs, readSystemPageTs } from './ref/dwg-2007-pages-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

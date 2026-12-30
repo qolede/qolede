@@ -24,8 +24,8 @@ import { FormatError } from '../../../common/errors';
 import { GRID_CELLS, GRID_TEXT_POINTS } from '../../../common/limits';
 import type { Affine } from './geo-overlay';
 import { planeOfSrs } from './geo-map';
-import { openKernels, withKernels } from '../../../common/kernels';   // 【追加 0.9701】
-import type { KernelsExports } from '../../../common/kernels';
+import { openKernels, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9701】
+import type { KernelsExports } from '../../../common/wasm/kernels';
 
 export type GridCrs =   // 格子の座標系
   | { kind: 'geo'; label: string }                                 // 経緯度 (度)

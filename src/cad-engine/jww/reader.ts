@@ -5,7 +5,7 @@ import type { SxfRaster } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { sxfFeatOut } from '../sxf/sfc';   // 【変更 0.10973】点の矢印・点マーカーの形は部品 (0.10972 までは SxfAnnot)
 import { Jww25dBuilder, type Jww25dLabel } from './solid25d';   // 【追加 0.4303】2.5D の立体の線
-import { kernelsF64, withKernels, takeF64, takeResult } from '../../common/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
+import { kernelsF64, withKernels, takeF64, takeResult } from '../../common/wasm/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
 /* 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================

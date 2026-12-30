@@ -22,11 +22,11 @@ import { GridRead, XyzGrid } from './grid-read';
 import type { GridData, GridKind } from './grid-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
-import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { htmlButton } from '../../../common/text/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
-import { openKernels, withKernels } from '../../../common/kernels';   // 【追加 0.9701】
-import type { KernelsExports } from '../../../common/kernels';
+import { openKernels, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9701】
+import type { KernelsExports } from '../../../common/wasm/kernels';
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 /* 色の帯 (低い緑 → 黄 → 茶 → 高い白) の t (0〜1) の色。【変更 0.9701】色の帯は grid.rs の ramp だけに持つ (段彩と凡例で同じ) */

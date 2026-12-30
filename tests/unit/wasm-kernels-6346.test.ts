@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import { DxfReader as RefReader } from './ref/dxf-ts/dxf';
 import type { DxfCode } from '../../src/cad-engine/dxf';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = 6046;

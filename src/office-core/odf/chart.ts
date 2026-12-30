@@ -12,9 +12,9 @@
 //   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
 // =================================================================================================
 import { ignored } from '../../common/ignore';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.11254】
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11254】
 import { elTree, mediaFromBytes } from '../common/prelude';
-import { htmlEl as h_ } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl as h_ } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from '../common/cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from '../common/prelude';
 import { odfAttr, odfChild } from './xml';

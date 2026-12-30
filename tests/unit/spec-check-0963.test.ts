@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.963】簡易整合確認 (第 1 段、common/spec-check)
 import { describe, expect, test } from 'vitest';
-import { isManagementXml, parseDtd, specCheck, specRoots, validDate } from '../../src/common/spec-check';
+import { isManagementXml, parseDtd, specCheck, specRoots, validDate } from '../../src/common/delivery/spec-check';
 
 const INDEX_DTD = `<!ELEMENT constdata (基礎情報,工事件名,メディア番号,メディア総枚数,予備*)>
 <!ATTLIST constdata DTD_version CDATA #FIXED "08">

@@ -1,11 +1,11 @@
 import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES, XML_META_SKIM_CHARS, XML_READ_AHEAD, XML_READ_AHEAD_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { ignored } from '../../common/ignore';   // 【追加 0.2161】
-import { isManagementXml } from '../../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
+import { isManagementXml } from '../../common/delivery/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
 import { escapeHtml, pageEl, showToast } from '../base/prelude';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
-import { DiffArgs } from '../../common/office-diff';   // 【追加 0.11973】
+import { DiffArgs } from '../../common/delivery/office-diff';   // 【追加 0.11973】
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
 import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml } from './file-kinds';
 import type { RecordItem } from './file-kinds';

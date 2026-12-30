@@ -14,9 +14,9 @@ import {
   DEFAULT_GREY, type Mat4, type MeshResult, type Progress,
 } from '../../../../src/mesh/common';
 import { invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, uvFromBottom } from '../mesh-common-ts';
-import { base64ToBytes } from '../../../../src/common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
+import { base64ToBytes } from '../../../../src/common/wasm/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
 import type { MeshTexture } from '../../../../src/mesh/types';
-import { openKernels, type KernelsExports } from '../../../../src/common/kernels';   // 【追加 0.9801】
+import { openKernels, type KernelsExports } from '../../../../src/common/wasm/kernels';   // 【追加 0.9801】
 
 // ------------------------------------------------------------------ 節の木
 interface ArrRef { arr: true; type: string; count: number; enc: number; data: Uint8Array }

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { TiffDecoder, jxlPagePixels, provideJxl } from '../../src/tiff/tiff-decoder';
-import { unpackGzipBase64 } from '../../src/common/base64';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
 
 const dir = path.resolve(__dirname, '../fixtures/tiff-jxl');
 const have = fs.existsSync(path.join(dir, 'rgb-tiled.tif'));

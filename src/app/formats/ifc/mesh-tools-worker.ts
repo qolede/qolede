@@ -6,7 +6,7 @@
 //   返す {t: 'edges', key, lines} (縁の線、0.10813) / {t: 'cut', seq, lines, caps, cols} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}
 // 呼ぶ所は formats/ifc/mesh-tools の MeshTools。部品のメモリーは Worker ごと (ファイルを閉じたら Worker ごと捨てる)
 // =================================================================================================
-import { openKernels, provideKernels, type KernelsExports } from '../../../common/kernels';
+import { openKernels, provideKernels, type KernelsExports } from '../../../common/wasm/kernels';
 import { MESH_CUT_TRIS } from '../../../common/limits';
 
 let k: KernelsExports | null = null;

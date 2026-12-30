@@ -11,7 +11,7 @@ import { P21Reader } from '../../src/cad-engine/sxf/p21';
 import { SxfZipReader } from '../../src/cad-engine/sxf/zip';
 import { sxfEndMissing } from '../../src/cad-engine/sxf/p21-text';
 import { DwgReader } from '../../src/cad-engine/dwg/reader';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 
 const FIX = path.resolve(__dirname, '../fixtures');
 const ab = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;

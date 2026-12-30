@@ -7,8 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { HeightGrid, diffStats, diffStatsCsv } from '../../src/app/formats/points/point-compare';
-import { startEmscripten } from '../../src/common/bundled-code';
-import { docxParagraphs, xlsxCells, xlsxSharedStrings } from '../../src/common/office-diff';
+import { startEmscripten } from '../../src/common/wasm/bundled-code';
+import { docxParagraphs, xlsxCells, xlsxSharedStrings } from '../../src/common/delivery/office-diff';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');

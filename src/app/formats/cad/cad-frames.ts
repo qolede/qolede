@@ -13,7 +13,7 @@
 import { CadArc, CadCircle, CadLine, CadMtext, CadPolyline, CadText } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { FlatBuf } from '../../../cad-engine/common/flat';
-import { takeF64, withKernels } from '../../../common/kernels';
+import { takeF64, withKernels } from '../../../common/wasm/kernels';
 import { CAD_FRAMES_MAX, CAD_FRAME_PAIRS } from '../../../common/limits';
 
 export type FrameBox = [number, number, number, number];   // x0, y0, x1, y1

@@ -13,7 +13,7 @@ import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeome
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { GsView } from '../points/gs-view';   // 【追加 0.11202】
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { loadMeshTextures, textureNotes } from './mesh-texture';   // 【追加 0.2062】
 

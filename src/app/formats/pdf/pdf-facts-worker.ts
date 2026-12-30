@@ -4,7 +4,7 @@
 //   ・返し {id, ok: true, facts (PDF でなければ null)} か {id, ok: false, message} (読めなかった。本体は「出さない」にする)
 // =================================================================================================
 import { readPdfFacts } from './pdf-facts-scan';
-import { provideKernels } from '../../../common/kernels';   // 【追加 0.9461】
+import { provideKernels } from '../../../common/wasm/kernels';   // 【追加 0.9461】
 
 self.onmessage = async (e: MessageEvent) => {
   const { id, file, kernels } = e.data as { id: number; file: Blob; kernels?: WebAssembly.Module };

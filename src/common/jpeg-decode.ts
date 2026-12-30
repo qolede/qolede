@@ -15,7 +15,7 @@
 // 壊れた入力では例外 (FormatError) か、途中までの絵を返す。データが足りないときは libjpeg と同じく 0 を補って読み進める。
 // =================================================================================================
 import { FormatError } from './errors';
-import { takeF64, takeResult, withKernels } from './kernels';
+import { takeF64, takeResult, withKernels } from './wasm/kernels';
 
 /* 復号した絵。data は width × height × components の並び (8 ビット以下は Uint8Array、それより上は Uint16Array) */
 export interface JpegImage {

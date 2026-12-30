@@ -4,7 +4,7 @@ import { NumFmt } from '../common/numfmt';
 import { defaultXf } from '../ooxml/xlsx';
 import type { Cfb } from '../common/cfb';
 import { decryptXlsWorkbook, findFilePass } from './crypt';
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.9822】シートのセルの値は rust/kernels の xls_sheet (【追加 0.9827】ブックの全体部は xls_book)
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9822】シートのセルの値は rust/kernels の xls_sheet (【追加 0.9827】ブックの全体部は xls_book)
 import { codepageDecoder } from '../common/ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from '../ooxml/xlsx';
 /* FONT レコード (icv は色の番号) */

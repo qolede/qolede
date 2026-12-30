@@ -1,11 +1,11 @@
 import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_FREE, CSV_BUILD_SLICE_MS, CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.9561】
-import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.9973】CSV の区切り・セルの見分け (csv.rs)
+import { takeF64, withKernels } from '../common/wasm/kernels';   // 【追加 0.9973】CSV の区切り・セルの見分け (csv.rs)
 import { FormatError, errMessage } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './common/prelude';
-import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
+import { htmlEl } from '../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { decodeXmlBytes } from '../common/text/encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './odf/ods';   // 【追加 0.614】
 import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './ooxml/flat-opc';
 import { odfLibFormat, odfLibNumFmtZip } from './odf/lib-numfmt';   // 【追加 0.3491】

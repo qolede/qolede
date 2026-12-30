@@ -1,6 +1,6 @@
 import { errorKind, failReason, failText, goneErrorOf } from '../../common/errors';   // 【追加 0.846】
 import { devLog } from '../../common/ignore';   // 【追加 0.1121】
-import { html, setHtml } from '../../common/html';   // 【追加 0.547】
+import { html, setHtml } from '../../common/text/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から

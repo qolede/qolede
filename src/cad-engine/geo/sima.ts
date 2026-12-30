@@ -19,7 +19,7 @@ import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../common/limits';
 import { CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.9741】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9741】
 
 export interface SimaPoint { no: string; name: string; x: number; y: number; h: number | null; line: number }   // 座標点 1 つ
 export interface SimaParcel { name: string; kind: string; refs: number[]; missing: string[]; area: number; perim: number; line: number; declared: number }   // 画地 1 つ (refs は点の番号、missing は見つからない点の名前)

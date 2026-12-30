@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1062】写真の確かめ (撮影年月日と Exif・工期・画素数・中身の同じ写真・写真区分)
 import { describe, expect, test } from 'vitest';
-import { jpegFacts, photoPlan, photoSpecFindings } from '../../src/common/photo-check';
-import type { SpecPhoto } from '../../src/common/photo-check';
+import { jpegFacts, photoPlan, photoSpecFindings } from '../../src/common/delivery/photo-check';
+import type { SpecPhoto } from '../../src/common/delivery/photo-check';
 
 /** Exif (DateTimeOriginal) と SOF0 を持つ小さな JPEG の頭 */
 function jpeg(date: string | null, w: number, h: number, le = true): Uint8Array {

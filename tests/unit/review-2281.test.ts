@@ -8,7 +8,7 @@ import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
 import { readOdfMeta } from '../../src/office-core/odf/ods';
 import { loadMeshTextures, tgaPixels, textureNotes } from '../../src/app/formats/step/mesh-texture';
 import { MESH_TEXTURE_PIXELS } from '../../src/common/limits';
-import { keepOwnKeys } from '../../src/common/html';
+import { keepOwnKeys } from '../../src/common/text/html';
 import { propTable, treeSetOpen } from '../../src/app/formats/ifc/ifc-view';
 
 (globalThis as unknown as { window: unknown }).window ??= globalThis;

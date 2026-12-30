@@ -3,7 +3,7 @@
 // 【追加 0.1140】EPUB の読み取り (EpubBook)。表示は formats/ebook/epub-view。
 //
 // EPUB は ZIP の書庫に、本文の XHTML・CSS・画像と、目録 (OPF。中身の一覧 manifest と読む順 spine)・目次 (EPUB 3 の nav.xhtml、
-// EPUB 2 の NCX) を入れたもの。ここでは書庫の目次 (common/zip の listEntriesOfBlob) を読み、META-INF/container.xml から
+// EPUB 2 の NCX) を入れたもの。ここでは書庫の目次 (common/archive/zip の listEntriesOfBlob) を読み、META-INF/container.xml から
 // 目録の置き場を引き、目録と目次を読む。部品の中身は表示のときに 1 つずつ取り出す (全体は展開しない)。
 //   ・著作権保護 (DRM) のかかったもの (META-INF/encryption.xml に書体の難読化でない暗号があるもの・rights.xml のあるもの) は開かず、
 //     理由を出す。書体の難読化 (IDPF・Adobe) だけのものは開き、その書体は使わない (文字は別の書体で出る)。
@@ -12,12 +12,12 @@
 //     部品が読まない形 (壊れた XML・&nbsp; などの実体参照・DOCTYPE の内部サブセットなど) は前のとおり DOMParser で読む。
 //   ・ファイルの中の名前 (パス) は、書庫の中の名前に解決する。外 (http: など・書庫の根より上) を指すものは使わない。
 // =================================================================================================
-import { ZipReader } from '../../../../src/common/zip';
-import { decodeXmlBytes } from '../../../../src/common/text-encoding';   // 【追加 0.1514】
-import type { ZipEntry } from '../../../../src/common/zip';
+import { ZipReader } from '../../../../src/common/archive/zip';
+import { decodeXmlBytes } from '../../../../src/common/text/encoding';   // 【追加 0.1514】
+import type { ZipEntry } from '../../../../src/common/archive/zip';
 import { FormatError, UserError } from '../../../../src/common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../../src/common/limits';
-import { xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { kernelEpubText, kernelXmlTree } from '../../../../src/app/formats/ebook/epub-xml';   // 【追加 0.9031】
 import type { XmlDoc, XmlEl } from '../../../../src/app/formats/ebook/epub-xml';
 

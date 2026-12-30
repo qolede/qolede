@@ -1,6 +1,6 @@
 // 【追加 0.3472】台帳に載せる写真を 1 枚ずつ選ぶ (common/photo-album)
 import { describe, expect, test } from 'vitest';
-import { albumGroups, albumPickKey, parseAlbumPicks } from '../../src/common/photo-album';
+import { albumGroups, albumPickKey, parseAlbumPicks } from '../../src/common/delivery/photo-album';
 
 describe('選んだ写真', () => {
   test('鍵は成果品ごと (空白の違い・NFD は同じ)', () => {

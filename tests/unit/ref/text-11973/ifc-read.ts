@@ -15,7 +15,7 @@
 import { readerContext, streamBytes } from '../../../../src/common/reader-context';   // 【追加 0.571】
 import { IFC_DETAIL_ROWS, IFC_DETAIL_SECTIONS, IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../../../../src/common/limits';
 import { p21DecodeStepString } from '../../../../src/cad-engine/sxf/p21-text';
-import { type KernelsExports, openKernels, withKernels } from '../../../../src/common/kernels';   // 【追加 0.9441】
+import { type KernelsExports, openKernels, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.9441】
 
 export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];
 

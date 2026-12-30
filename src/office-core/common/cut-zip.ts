@@ -2,8 +2,8 @@
 // コピーやダウンロードが途中で切れた docx・pptx・xlsx・odt などは、0.8431 までは「ZIP 書庫として読めませんでした (終端レコードがありません)」で
 // 何も出せなかった (表示用ライブラリにはその知らせを英語で断られた)。部品は書いてあった順のまま、圧縮しない ZIP に入れ直す
 // (OpenDocument の mimetype が先頭のまま)。中身が最後まで無い部品・展開できない部品は入れない。
-import { ZipReader } from '../../common/zip';
-import { zipStored } from '../../common/zip-write';
+import { ZipReader } from '../../common/archive/zip';
+import { zipStored } from '../../common/archive/write';
 import { OFFICE_PART_BYTES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
 

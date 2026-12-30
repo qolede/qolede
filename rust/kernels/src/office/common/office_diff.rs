@@ -1,5 +1,5 @@
 // 【追加 0.10713】2 つの納品の比べ合わせの「どこが違うか」の文 (src/common/office-diff.ts の pdfDiff・seqDiff・xlsxDiff と、
-// src/common/delivery-diff.ts の xmlDiff の葉を比べる所)。0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts。
+// src/common/delivery/diff.ts の xmlDiff の葉を比べる所)。0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts。
 // XML・書庫から文字を取り出すのは前と同じ JS (正規表現・DOMParser)。ここは文字の並びと数を受け取り、文を作るだけ。
 // 受け渡し: 文字はみな UTF-16 の単位をつないで 1 つの並び (pool) に、形 (shape) は f64 の並び。形の中の文字は長さ (null は -1) で、
 // pool の頭から順に取る。返す文は OUT_TEXT (UTF-16) に置き、OUT_F64 に (位置, 長さ) を並べる。字数・切り方は JS の文字列 (UTF-16) と同じ。
@@ -28,7 +28,7 @@ impl<'a> Rd<'a> {
 }
 
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列に
-/// clipText (common/text-clip.ts): max 字より長ければ先頭の max 字 + 「…」。切る所で上の片割れは落とす
+/// clipText (common/text/clip.ts): max 字より長ければ先頭の max 字 + 「…」。切る所で上の片割れは落とす
 fn clip(s: &[u16], max: usize) -> Vec<u16> {
     if s.len() <= max { return s.to_vec(); }
     let mut e = max;

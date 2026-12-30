@@ -5,13 +5,13 @@
 //   ・Worker は書庫ごとに起こし、済んだら止める (部品のメモリーは縮まないので、止めて返す)。同時に動かすのは 1 つ
 //   ・起こせない・落ちたとき (メモリー不足など) は null を返し、本体がその場で展開する
 // =================================================================================================
-import { ArchiveOffHook } from '../../common/archive';
-import type { ArchiveOut } from '../../common/archive';
+import { ArchiveOffHook } from '../../common/archive/archive';
+import type { ArchiveOut } from '../../common/archive/archive';
 import { errorWithKind } from '../../common/errors';
 import { ignored } from '../../common/ignore';
-import { kernelsModule } from '../../common/kernels';
-import { rarModule } from '../../common/rar-pack';
-import { sevenzModule } from '../../common/sevenz-pack';
+import { kernelsModule } from '../../common/wasm/kernels';
+import { rarModule } from '../../common/wasm/rar-pack';
+import { sevenzModule } from '../../common/wasm/sevenz-pack';
 import ArchiveWorker from './archive-worker.ts?worker&inline';
 
 type Reply = { out?: ArchiveOut[]; kind?: string; message?: string };   // Worker の返事 (どちらも無ければ Worker が使えなかった)

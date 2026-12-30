@@ -10,23 +10,23 @@
 //   (規格の言う「汚れた面」) のときだけ違い、規格どおり内側が重なるものとして塗る。
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
-import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9431】【変更 0.9721】
-import type { KernelsExports, Placed } from '../../../common/kernels';
+import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9431】【変更 0.9721】
+import type { KernelsExports, Placed } from '../../../common/wasm/kernels';
 import { DBF_MEMO_BYTES, SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../../../common/limits';
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import { ShpColor } from './shp-color';   // 【追加 0.13441】属性で塗り分ける
 import type { FileRec } from '../../base/file-rec';
-import { sniffTextEncoding } from '../../../common/text-encoding';
+import { sniffTextEncoding } from '../../../common/text/encoding';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
 import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
-import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { htmlButton } from '../../../common/text/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { trimEndChars } from '../../../common/text-clip';
+import { trimEndChars } from '../../../common/text/clip';
 
 // 属性の欄の 1 行の HTML
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';

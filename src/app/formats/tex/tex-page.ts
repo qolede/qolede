@@ -8,7 +8,7 @@
 // =================================================================================================
 import { escapeHtml } from '../../base/prelude';
 import { TEX_INPUT_BYTES, TEX_INPUT_FILES } from '../../../common/limits';
-import { detectTextEncoding } from '../../../common/text-encoding';
+import { detectTextEncoding } from '../../../common/text/encoding';
 import { ignored } from '../../../common/ignore';
 import { latexToHtml } from './tex-wasm';
 import { findTexFile, RASTER_EXTS, relativeUrl } from './tex-files';

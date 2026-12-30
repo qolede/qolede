@@ -32,7 +32,7 @@
 // =================================================================================================
 import { FormatError, UserError } from '../../common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../common/limits';
-import { kernelsF64, takeResult, withKernels } from '../../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../../common/wasm/kernels';
 import { Bounds2D, CadColor, CadDocument, CadHeader, CadLayer, PaperLayout, ParseWarn } from '../common/model';
 import { JwwReader, jwcEntities, type JwwPropRow } from './reader';
 

@@ -2,8 +2,8 @@
 //   印刷パネル (ツールバーの「印刷」) の「成果品の目録…」で、今の表示にかかわらず A4 縦で印刷する。成果品を開いているときだけ出す。
 //   中身: 工事 (業務) の要点 (管理ファイルの工事名称・番号・発注者・受注者・工期・場所・適用要領基準)、合計の大きさと収まる媒体、
 //   簡易整合確認と検査の印の数 (済んでいれば)、フォルダごとのファイルの数・大きさ・多い形式 (一番上のフォルダとその 1 つ下まで)。
-//   数え方は common/delivery-catalog。紙面は信憑性確認の一覧の印刷 (pr-auth) と同じ組み方にする。
-import { catalogRows, extText } from '../../common/delivery-catalog';
+//   数え方は common/delivery/catalog。紙面は信憑性確認の一覧の印刷 (pr-auth) と同じ組み方にする。
+import { catalogRows, extText } from '../../common/delivery/catalog';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 import { PrintUi } from '../shell/print';
@@ -12,7 +12,7 @@ import { sizeText } from '../../common/size-text';   // 【変更 0.2011】file-
 import { InspectStore } from './inspect-store';
 import { RECORD_SPEC_JA } from './record-table';
 import { SpecCheck } from './spec-check-view';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { localStamp } from '../../common/date-text';   // 【追加 0.1951】日時の文字 (37 回目のレビュー RF1)
 
 const CatalogPrint = {

@@ -8,8 +8,8 @@
 // 【追加 0.3472】範囲「選んだ写真だけ」と、写真を 1 枚ずつ (分類ごとにも) 選ぶ欄。選びは成果品ごとにブラウザーの中 (localStorage) に残す。
 // 片付けは PrintUi.cleanup (undo) に積む。印刷画面を閉じた後・中止・失敗・成果品の切り替えで必ず放す。
 import { ALBUM_PART_PHOTOS, ALBUM_PHOTO_BYTES, ALBUM_PREP_PARALLEL, EXIF_HEAD_BYTES } from '../../common/limits';
-import { ALBUM_PAPERS, albumDate, albumEditLines, albumEditText, albumFirstKey, albumForm, albumForms, albumGroups, albumFrameBelow, albumFrameRight, albumLines, albumNoRanges, albumPaper, albumParts, albumPeriod, albumPickKey, albumPixels, albumPlan, albumRefList, albumRefPages, albumRefPairs, albumShortLines, parseAlbumPicks, parseYmd } from '../../common/photo-album';
-import type { AlbumCls, AlbumForm, AlbumLine, AlbumPage, AlbumRef } from '../../common/photo-album';
+import { ALBUM_PAPERS, albumDate, albumEditLines, albumEditText, albumFirstKey, albumForm, albumForms, albumGroups, albumFrameBelow, albumFrameRight, albumLines, albumNoRanges, albumPaper, albumParts, albumPeriod, albumPickKey, albumPixels, albumPlan, albumRefList, albumRefPages, albumRefPairs, albumShortLines, parseAlbumPicks, parseYmd } from '../../common/delivery/photo-album';
+import type { AlbumCls, AlbumForm, AlbumLine, AlbumPage, AlbumRef } from '../../common/delivery/photo-album';
 import { refIndexOf, refKey } from './ref-index';   // 【追加 0.3443】巻末の参考図
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';   // 【追加 0.3443】TIFF の参考図
 import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
@@ -24,8 +24,8 @@ import { SvgLayers } from '../formats/image/svg-layers';
 import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
 import { Svgz } from '../formats/image/svgz';
 import { PrintUi } from '../shell/print';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
-import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { xmlParserError } from '../../common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 /* 台帳に載せる写真 1 枚 */

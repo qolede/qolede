@@ -126,7 +126,7 @@ export function lhEncode(data, method = 5) {
 }
 
 // 【追加 0.1110】-lh1- の符号器 (LHarc 1.x。奥村晴彦氏の LZHUF の組み方)。辞書 4 KB (最初は空白)、一致の長さ 3〜60、
-// 文字と長さは適応型のハフマン符号、距離の上の 6 ビットは決まった表の符号。展開側 (src/common/lh5 の lh1Decode) とは別に書いた。
+// 文字と長さは適応型のハフマン符号、距離の上の 6 ビットは決まった表の符号。展開側 (src/common/archive/lh5 の lh1Decode) とは別に書いた。
 // far を true にすると、最初の空白の辞書を指す一致も作る (展開の前の辞書が空白であることを試す)
 export function lh1Encode(data, far = false) {
   const N = 314, T = N * 2 - 1, R = T - 1, MAXF = 0x8000, RING = 4096;

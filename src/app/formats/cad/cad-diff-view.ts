@@ -6,7 +6,7 @@
 //   ・比べている間に別の図面へ送ると、その図面と元を比べ直す (preview-strategies が attach を呼ぶ)。元の図面に戻ると色は付けない。
 // =================================================================================================
 import { safeCssColor, showToast } from '../../base/prelude';
-import { html, setHtml } from '../../../common/html';
+import { html, setHtml } from '../../../common/text/html';
 import { AppState } from '../../base/app-state';
 import type { DiffResult } from './cad-diff';
 import { diffColor } from './cad-diff';

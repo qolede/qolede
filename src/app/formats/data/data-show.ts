@@ -6,7 +6,7 @@ import { DataRows } from './data-rows';
 import { DataSearch } from './data-search';
 import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
-import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { htmlButton } from '../../../common/text/html';   // 【追加 0.1733】
 import { DATA_COPY_CHARS, DATA_COPY_VALUES } from '../../../common/limits';   // 【追加 0.1931】
 
 // 操作の帯 (開く・閉じる・検索・コピー)

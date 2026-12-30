@@ -6,7 +6,7 @@
 // 3DS は Z が上。当てになる単位が無いので、OBJ・STL と同じく単位は推し量る。
 
 import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from '../../../../src/mesh/common';
-import { openKernels } from '../../../../src/common/kernels';   // 【追加 0.9801】
+import { openKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.9801】
 import type { MeshTexture } from '../../../../src/mesh/types';
 
 export function sniff3ds(bytes: Uint8Array): boolean {

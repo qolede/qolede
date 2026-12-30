@@ -4,7 +4,7 @@
 // 【変更 0.12321】Project 2010 以降 (MPP14) に加えて、2007 (MPP12)・2000〜2003 (MPP9) も読む。
 // =================================================================================================
 import type { Cfb } from '../common/cfb';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { OfficeError } from '../common/prelude';
 import type { MppProject, TaskExtra } from './model';
 import { mppCalendar, rtfPlain } from './extra';

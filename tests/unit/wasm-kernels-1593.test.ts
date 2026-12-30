@@ -3,7 +3,7 @@
 // それを超えると 0.1592 までの誤り (桁が上がらない) の分だけ違う (正しいのは zip-crypt-1118.test.ts で OpenSSL と比べる)。
 import crypto from 'node:crypto';
 import { describe, expect, test } from 'vitest';
-import { winzipAesCtr, zipCryptoCheck, zipCryptoDecrypt } from '../../src/common/zip-crypto';
+import { winzipAesCtr, zipCryptoCheck, zipCryptoDecrypt } from '../../src/common/archive/crypto';
 import { aesExpandKey, winzipCtr, zipCryptoCheck as zcCheckTs, zipCryptoDecrypt as zcTs } from './ref/zip-crypto-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

@@ -15,9 +15,9 @@
 // =================================================================================================
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../src/common/limits';
-import { csvGuard } from '../../../src/common/csv';   // 【追加 0.1281】
-import { openKernels, takeF64, takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
-import type { KernelsExports } from '../../../src/common/kernels';
+import { csvGuard } from '../../../src/common/text/csv';   // 【追加 0.1281】
+import { openKernels, takeF64, takeResult, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
+import type { KernelsExports } from '../../../src/common/wasm/kernels';
 
 /**
  * 【追加 0.1596】索引の並びを、索引ごとに起こした計算の芯 (rust/kernels) のメモリーに写す。部品は索引と一緒に捨てる

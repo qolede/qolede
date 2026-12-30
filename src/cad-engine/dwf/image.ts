@@ -12,7 +12,7 @@
 // rust/kernels の dwf_image.rs (0.9966 までの TypeScript を写したもの。前の版は tests/unit/ref/dwf-image-ts.ts)。ここは形の名前を整えて番号にし、
 // 誤りの文を作るだけ。幅・高さが整数でない生の画素は描かない (「画素がありません」。0.9966 までは小数のまま並べた)。
 import { DWF_IMAGE_BYTES } from '../../common/limits';
-import { kernelsF64, takeResult, withKernels } from '../../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../../common/wasm/kernels';
 
 export interface DwfImageOut {   // 描ける形にした画像
   /* 描く形のバイト列 (PNG・JPEG・TIFF) */

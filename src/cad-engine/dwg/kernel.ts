@@ -5,10 +5,10 @@
 // 部品の状態の値は、0.9811 までの TypeScript と同じ文の FormatError にする。
 // =================================================================================================
 import { FormatError } from '../../common/errors';
-import { kernelsF64, openKernels, takeResult, u16String } from '../../common/kernels';   // 【変更 0.11331】u16String
-import type { KernelsExports } from '../../common/kernels';
+import { kernelsF64, openKernels, takeResult, u16String } from '../../common/wasm/kernels';   // 【変更 0.11331】u16String
+import type { KernelsExports } from '../../common/wasm/kernels';
 import type { DwgHandleRef } from './base';
-import { trimEndChars } from '../../common/text-clip';
+import { trimEndChars } from '../../common/text/clip';
 
 /* 【追加 0.9924】本体を読む読み手 (DwgPos のうち使う所) */
 type BodyReader = { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number };

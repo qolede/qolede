@@ -4,7 +4,7 @@
 // =================================================================================================
 import { FormatError } from '../common/errors';
 import { fileExt } from '../common/file-ext';
-import { takeResult, withKernels } from '../common/kernels';
+import { takeResult, withKernels } from '../common/wasm/kernels';
 
 const JBIG_EXTS = ['jbg', 'jbig', 'bie', 'jb2', 'jbig2'];
 /* JBIG・JBIG2 の名前か */

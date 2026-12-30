@@ -15,7 +15,7 @@ import {
   GeomBuilder, MeshError, invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, latin1, uvFromBottom,
   DEFAULT_GREY, type Mat4, type MeshResult, type Progress,
 } from './mesh-common-ts';
-import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
+import { base64ToBytes } from '../../../src/common/wasm/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
 import type { MeshTexture } from '../../../src/mesh/types';
 
 // ------------------------------------------------------------------ 節の木

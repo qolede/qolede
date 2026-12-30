@@ -1,5 +1,5 @@
 // 【追加 0.9972】0.9971 までの書庫の中の名前の文字コードの決め方を凍結した (rust/kernels/src/text_encoding.rs の te_names に移した前の版)。
-// src/common/zip.ts の cp437・ZipReader._nameAll・_decodeName と src/common/archive.ts の nameText・archiveNameMode をそのまま写した。
+// src/common/archive/zip.ts の cp437・ZipReader._nameAll・_decodeName と src/common/archive/archive.ts の nameText・archiveNameMode をそのまま写した。
 // 文字コードの見分けは凍結した ./text-encoding-ts を使う。import の位置と、クラスの静的な関数を外に出した所だけ直した。直さない。
 import { decodeShortText, sjisStrict, textDecoder, utf8LooksLikeSjisKana } from './text-encoding-ts';
 function ignored(_why: string, _e: unknown) { /* 前の ignored と同じく、読めないときは 1 バイトずつ */ }
@@ -36,7 +36,7 @@ export const ZipReader = {
 };
 
 let sjis: TextDecoder | null = null;
-/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text-encoding の decodeShortText) */
+/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text/encoding の decodeShortText) */
 export function nameText(b: Uint8Array): string {
   let ascii = true;
   for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }

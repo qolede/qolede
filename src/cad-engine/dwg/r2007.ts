@@ -1,7 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../../common/errors';   // 【追加 0.567】
-import { kernelsF64, openKernels, takeResult, u16String, withKernels } from '../../common/kernels';   // 【追加 0.6341】【変更 0.11332】kernelsF64・u16String
-import type { KernelsExports } from '../../common/kernels';
+import { kernelsF64, openKernels, takeResult, u16String, withKernels } from '../../common/wasm/kernels';   // 【追加 0.6341】【変更 0.11332】kernelsF64・u16String
+import type { KernelsExports } from '../../common/wasm/kernels';
 import { DWG_SECTION_BYTES } from '../../common/limits';   // 【追加 0.760】
 import { ParseWarn } from '../common/model';
 import { BaseDwgParser } from './base';

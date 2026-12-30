@@ -25,8 +25,8 @@ import { detectEncodingAndReadText } from '../../../src/app/delivery/file-kinds'
 import { STEP_EXTS, isMeshFormat, readGeomThumb } from '../../../src/app/formats/step/step-read';
 import { meshExtras } from '../../../src/app/formats/step/mesh-side';
 import { PointRead, sampleLas } from '../../../src/app/formats/points/point-read';
-import { ZipReader } from '../../../src/common/zip';
-import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../../src/common/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
+import { ZipReader } from '../../../src/common/archive/zip';
+import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../../src/common/archive/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
 import { ShpView } from '../../../src/app/formats/geo/shapefile-view';
 import { GeoMap } from '../../../src/app/formats/geo/geo-map';
 import { GridRead } from '../../../src/app/formats/geo/grid-read';

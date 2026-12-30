@@ -20,9 +20,9 @@
 // バイトにし、画像の base64 をバイトにする (ブラウザー内蔵の fromBase64) だけ。0.9839 までの TS は tests/unit/ref/wordml-ts.ts。
 // =================================================================================================
 import { OfficeError } from '../common/prelude';
-import { decodeXmlBytes } from '../../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
-import { base64ToBytes } from '../../common/base64';   // 【追加 0.1821】
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.9840】
+import { decodeXmlBytes } from '../../common/text/encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
+import { base64ToBytes } from '../../common/wasm/base64';   // 【追加 0.1821】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9840】
 import { partsToZip } from './flat-opc';
 import type { FlatPart } from './flat-opc';
 

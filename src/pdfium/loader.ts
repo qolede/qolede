@@ -1,8 +1,8 @@
 // 【変更 0.302】PDF の描画の起動役は、HTML の中のクラシックなスクリプトから、本体の入口が読むモジュールにした。中身 (window に窓口を作る即時実行関数) は変えていない。
-import { bundled, bundledBlobUrl, startBundledWorker } from '../common/bundled-code';   // 【追加 0.566】
+import { bundled, bundledBlobUrl, startBundledWorker } from '../common/wasm/bundled-code';   // 【追加 0.566】
 import { PDFIUM_IDLE_BYTES, PDF_ATTACH_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { whenParsed } from '../common/dom-parsed';
-import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../common/wasm/base64';   // 【追加 0.1241】
 // =================================================================================================
 // 【追加 0.186】PDF の描画を PDFium (Chrome・Edge の PDF 表示と同じ描画エンジン) に替えた
 //

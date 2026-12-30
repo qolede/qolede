@@ -2,7 +2,7 @@
 // 0.10010 までは laz-perf 0.0.7 (C++ を Emscripten で WASM にしたもの)。laz-perf は波形 (ウェーブフォーム) の欄を持つ点形式 4・5・9・10 を
 // 広げられず、ファイル全体を WASM のメモリーに置くので約 1.5 GB までだった。ここでは塊 (chunk) ごとに広げるので、JS がファイルから
 // 塊を 1 つずつ切り出して渡せばよい (塊の表が無い LAZ だけはファイル全体を置く)。
-// 接続は C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (呼ぶ所は src/common/laszip.ts)。
+// 接続は C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (呼ぶ所は src/common/archive/laszip.ts)。
 //   alloc(n) で入力の置き場を取り、JS が書き込んでから open・table・chunk・stream_open・stream_next を呼ぶ。
 //   広げた記録は out_ptr() から out_len() バイト (LAS の点の記録の並びそのまま。読むのは rust/kernels の pts_records)。
 //   状態の値: 0 = できた、1 = 壊れている・途中で切れている、2 = 対応していない作り、3 = メモリーが足りない。

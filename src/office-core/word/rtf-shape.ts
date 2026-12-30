@@ -1,5 +1,5 @@
 import { imagePlaceholder, svgEl } from '../common/prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { twPx } from '../common/units';
 import type { DocImg } from './model';
 import { colorrefHex } from '../../common/color';   // 【追加 0.1951】

@@ -1,7 +1,7 @@
 // 【追加 0.11031】0.10962 までの page-flow.ts の inlineKids・renderInline (段落の中の子を読んで描く所) を凍結したもの。
 // self に描く側 (renderRun・text・fieldValue・runBase) を渡す。0.11031 からは rust/kernels/src/office/ooxml/docx.rs の para_items が読む (wasm-kernels-11031 が比べる)
 import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlRelId, safeUrl } from '../../../src/office-core/common/prelude';
-import { htmlEl } from '../../../src/common/html';
+import { htmlEl } from '../../../src/common/text/html';
 import { ommlParaMaths, ommlToMath } from '../../../src/office-core/dml/omml';
 import { mathDom } from '../../../src/office-core/odf/math';
 import { fieldKind, readRPr } from '../../../src/office-core/ooxml/docx';

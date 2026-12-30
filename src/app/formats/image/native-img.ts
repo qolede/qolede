@@ -22,12 +22,12 @@
 //     アルファは、ブラウザは透明のまま (背景の色が透ける)、自前の JPEG 2000 は白地に重ねる。
 // 単体試験 (tests/unit/native-img.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
-import { withKernels } from '../../../common/kernels';   // 【追加 0.11946】
+import { withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11946】
 import { blobUrl } from '../../../common/dispose';
 import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './native-img-samples';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { base64ToBytes } from '../../../common/wasm/base64';   // 【追加 0.1241】
 import { errorDetail } from '../../../common/errors';   // 【追加 0.1971】
 import { isTiffRouteName } from '../../../tiff/jbig-file';   // 【追加 0.12361】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)

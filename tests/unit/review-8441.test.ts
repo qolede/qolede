@@ -5,9 +5,9 @@
 //      「ZIP 書庫として読めませんでした (終端レコードがありません)」で、pptx は表示用ライブラリの英語の断りだった。画面は Chrome で確かめた
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { ZipReader } from '../../src/common/zip';
-import { zipStored } from '../../src/common/zip-write';
-import { crc32 } from '../../src/common/crc32';
+import { ZipReader } from '../../src/common/archive/zip';
+import { zipStored } from '../../src/common/archive/write';
+import { crc32 } from '../../src/common/archive/crc32';
 import { repairCutZip } from '../../src/office-core/common/cut-zip';
 
 const enc = new TextEncoder(), dec = new TextDecoder();

@@ -14,16 +14,16 @@
 import { textPoints } from './text-points-ts';
 import { chunkedRead, readerContext, streamBytes } from '../../../src/common/reader-context'; import { streamText } from './stream-text-11942-ts';   // 【追加 0.568】
 import type { ReaderContext } from '../../../src/common/reader-context';
-import { bundled, bundledDataUrl, importBundled } from '../../../src/common/bundled-code';   // 【追加 0.566】
+import { bundled, bundledDataUrl, importBundled } from '../../../src/common/wasm/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.563】
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../../../src/common/limits';   // 【変更 0.522】上限は台帳から
 // 【変更 0.10011】laz-perf の部品は src/vendor から tests/unit/ref/lazperf に移した (LAZ を laz-rs に換えた後の比べ用)。接続部の付け足しも lib-patches.mjs からここに移した
 // 【変更 0.1492】0.1491 までは WASM を gzip せずに base64 (286 KB)、接続部を素の文字 (87 KB) で埋めていた。ほかの部品と同じく gzip + base64 にした (130 KB)
 import lazGlueGz from './lazperf/laz-perf.glue.br.b64.txt?pack';
 import lazWasmGz from './lazperf/laz-perf.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../src/common/base64';   // 【追加 0.1241】
-import { takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { unpackGzipBase64 } from '../../../src/common/wasm/base64';   // 【追加 0.1241】
+import { takeResult, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../src/common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { WsFields } from './num-text-11942-ts';   // 【追加 0.5431】

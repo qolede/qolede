@@ -2,10 +2,10 @@
 // 【追加 0.1871】33 回目のコード全体レビューの直し (R1 3DS の短い塊・R2 接頭辞つきの Excel・R3 Word のテキストボックスと PowerPoint の空の段落・RF1 Office の書庫を 1 回だけ開く)
 import { describe, expect, test } from 'vitest';
 import { read3ds } from '../../src/mesh/tds';
-import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../src/common/office-diff';
-import { pptxSlideText, xmlParagraphs } from '../../src/common/fulltext';
-import { docxText, officeParts, pptxText, xlsxBook } from '../../src/common/office-text';
-import { ZipReader } from '../../src/common/zip';
+import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../src/common/delivery/office-diff';
+import { pptxSlideText, xmlParagraphs } from '../../src/common/delivery/fulltext';
+import { docxText, officeParts, pptxText, xlsxBook } from '../../src/common/delivery/office-text';
+import { ZipReader } from '../../src/common/archive/zip';
 
 /** 3DS の塊 (id・長さ・中身) */
 const chunk = (id: number, ...parts: Uint8Array[]): Uint8Array => {

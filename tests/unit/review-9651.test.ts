@@ -1,6 +1,6 @@
 // 【追加 0.9651】XML の読み取りの誤りの理由 (ブラウザーの英語) に日本語を添える
 import { describe, expect, test } from 'vitest';
-import { xmlReasonJa } from '../../src/common/xml-error';
+import { xmlReasonJa } from '../../src/common/text/xml-error';
 
 describe('xmlReasonJa', () => {
   test.each([

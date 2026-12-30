@@ -5,11 +5,11 @@
 // ・文字は SVG の text (選べて探せる)。行ごとの始まりと終わりは花子が割り付けた位置が入っているので、textLength でその長さに合わせる。
 // ・貼り付けた物 (画像・ほかのソフトの表など) は、一太郎と同じ読み取りで絵にする。絵にできないものは枠だけを出す。
 // =================================================================================================
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { JHD_CMDS, JHD_FIGURES, JHD_PICTURE_PIXELS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
-import { bytesToBase64 } from '../../common/base64';
-import { htmlEl } from '../../common/html';
+import { bytesToBase64 } from '../../common/wasm/base64';
+import { htmlEl } from '../../common/text/html';
 import { yieldToMain } from '../../common/yield-main';
 import { OfficeError, SVG_NS, fontStack, svgEl } from '../common/prelude';
 import type { OfficeUrls } from '../common/prelude';

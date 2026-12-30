@@ -1,7 +1,7 @@
 // 【追加 0.11202】KHR_gaussian_splatting の GLB (rust/kernels の gs_glb.rs) の値の取り出し・変換 (LUF → RDF、snorm16 の回転、unorm8 の不透明度) を、
 // 見本を作る側が持つ元の値と比べる。壊れた表 (型・成分の数・範囲外・個数の食い違い) も見分ける。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { glbBytes, glbParts, sceneGaussians } from '../regress/gs-samples.mjs';
 
 function put(k: ReturnType<typeof openKernels>, b: Uint8Array | Uint32Array) {

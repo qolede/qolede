@@ -1,6 +1,6 @@
 import { XL_INDEXED } from './prelude';
-import { openKernels, u16String, utf16Bytes } from '../../common/kernels';
-import type { KernelsExports } from '../../common/kernels';
+import { openKernels, u16String, utf16Bytes } from '../../common/wasm/kernels';
+import type { KernelsExports } from '../../common/wasm/kernels';
 // -------------------------------------------------------------------------------------------------
 // Excel の表示形式 (数値・日付の書式記号)
 //

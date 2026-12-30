@@ -4,8 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const calls = { importBundled: 0, failFirst: false };
-vi.mock('../../src/common/bundled-code', async orig => {
-  const real = await orig<typeof import('../../src/common/bundled-code')>();
+vi.mock('../../src/common/wasm/bundled-code', async orig => {
+  const real = await orig<typeof import('../../src/common/wasm/bundled-code')>();
   return {
     ...real,
     importBundled: (url: string) => {

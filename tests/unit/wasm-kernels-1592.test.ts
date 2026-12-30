@@ -2,7 +2,7 @@
 // (tests/unit/ref/lh5-ts.ts に凍結) と同じ結果・同じ断る理由を返すかを、作った流れと壊した流れで比べる。回数は KERNELS_FUZZ (既定 1500)。
 import crypto from 'node:crypto';
 import { describe, expect, test } from 'vitest';
-import { crc16, lh1Decode, lh5Decode } from '../../src/common/lh5';
+import { crc16, lh1Decode, lh5Decode } from '../../src/common/archive/lh5';
 import { crc16 as crc16Ts, lh1Decode as lh1Ts, lh5Decode as lh5Ts } from './ref/lh5-ts';
 // @ts-expect-error 型の無い .mjs
 import { lh1Encode, lhEncode } from '../fixtures/lzh-make.mjs';

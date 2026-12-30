@@ -4,7 +4,7 @@ import { DataRead, JsonNum, Xml, attrPairs } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataRows } from './data-rows';
 import { DataTreeState } from './data-state';
-import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
+import { normQuery } from '../../../common/delivery/fulltext';   // 【追加 0.1321】
 import { LandXml } from '../landxml/landxml-summary';
 
 export const DataSearch = {

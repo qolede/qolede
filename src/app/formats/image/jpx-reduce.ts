@@ -14,8 +14,8 @@
 import jpxWasm from '../../../vendor/jpx/jpx.wasm.br.b64.txt?pack';
 import { FormatError, UserError } from '../../../common/errors';
 import type { JpxInfo } from './jpx';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10717】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.10717】
 import { JPX_PIXELS } from '../../../common/limits';
 
 interface JpxExports {   // 部品 (rust/jpx) の口

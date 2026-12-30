@@ -2,7 +2,7 @@ import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SH
 import { makeCondFormat } from '../ooxml/xlsx-cf';
 import type { XlCfHit } from '../ooxml/xlsx-cf';
 import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from '../ooxml/xlsx';
 import { fitNumber } from './numfmt';

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { ZipDelivery } from '../../src/common/zip-delivery';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
 import { TextView } from '../../src/app/formats/text/text-view';
 import { ImageHold } from '../../src/app/shell/image-hold';
 import { PrintUi } from '../../src/app/shell/print';

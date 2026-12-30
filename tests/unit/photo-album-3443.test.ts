@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.3443】工事写真台帳の第 2 段 (用紙・様式・巻末の参考図・説明の手直し)
 import { describe, expect, test } from 'vitest';
-import { albumEditLines, albumEditText, albumForm, albumForms, albumFrame, albumFrameBelow, albumFrameRight, albumNoRanges, albumPaper, albumRefList, albumRefPages, albumRefPairs, albumShortLines } from '../../src/common/photo-album';
+import { albumEditLines, albumEditText, albumForm, albumForms, albumFrame, albumFrameBelow, albumFrameRight, albumNoRanges, albumPaper, albumRefList, albumRefPages, albumRefPairs, albumShortLines } from '../../src/common/delivery/photo-album';
 
 describe('工事写真台帳の第 2 段 (0.3443)', () => {
   test('用紙と様式', () => {

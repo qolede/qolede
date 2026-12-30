@@ -4,7 +4,7 @@
 // 要素名が constructor など Object の持ち物の名前のときは前の TS が名前の表の関数を返していた (直した) ので、乱数に入れない。
 // 回数は KERNELS_FUZZ (既定 3000)
 import { describe, expect, test } from 'vitest';
-import { boardFromJpeg, boardFromJpegApps, boardFromXmp, boardVendorRows } from '../../src/common/chalkboard';
+import { boardFromJpeg, boardFromJpegApps, boardFromXmp, boardVendorRows } from '../../src/common/delivery/chalkboard';
 import * as ref from './ref/chalk-10992/chalkboard';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

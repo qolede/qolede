@@ -11,7 +11,7 @@
 //   ・Firefox・Safari (扱い口を残せない) では、一覧も ⚙ の行も出さない。
 // 残すのは「画面が組み上がったとき」だけ。取り消し・失敗・0 件のときは残さない。
 // =================================================================================================
-import { archiveLabel, deliveryKind } from '../../common/archive';   // 【追加 0.4841】
+import { archiveLabel, deliveryKind } from '../../common/archive/archive';   // 【追加 0.4841】
 import { ignored } from '../../common/ignore';
 import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../../common/recent-store';
 import { RecentPref } from '../base/view-prefs';

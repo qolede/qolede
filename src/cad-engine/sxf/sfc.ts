@@ -6,7 +6,7 @@ import { SXF_TILE_MAX, SXF_TILE_SEGS } from './hatch';   // 【追加 0.10971】
 import { SxfCheck } from './check';   // 【追加 0.974】
 import type { SxfDimFact } from './check';   // 【追加 0.7902】
 import { p21DecodeStepString, p21StripQuotes, p21Unquote, sxfCut, sxfEndMissing } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
-import { takeF64, takeResult, u16String } from '../../common/kernels';   // 【追加 0.10971】
+import { takeF64, takeResult, u16String } from '../../common/wasm/kernels';   // 【追加 0.10971】
 import type { SxfAttrName, SxfRaster } from '../common/model';   // 【追加 0.575】
 /* 【追加 0.9601】SXF が後ろで切れていれば、読めた所までを表示していると知らせる (ParseWarn.truncated。状態の欄に「途中で切れている」) */
 export function sxfNoteCut(text: string) {

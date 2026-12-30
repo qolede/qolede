@@ -1,8 +1,8 @@
 // 【追加 0.13751】.xlsx の第 2 軸のある複合グラフ (縦棒と線) で、項目軸を反転すると値の軸が 2 本とも同じ側に書かれる (Excel と同じ並び)。
 // 表示用ライブラリは軸の第 1・第 2 を置き場所で見分けるので、第 2 の値軸の指定を失って「Unsupported chart」になる。
 // その形のグラフだけ、第 1 の値軸を左・第 2 を右と書き直した写しをライブラリに渡す (置き場所は、描く時に軸の反転から決め直す)
-import { ZipReader } from '../../common/zip';
-import { zipStored } from '../../common/zip-write';
+import { ZipReader } from '../../common/archive/zip';
+import { zipStored } from '../../common/archive/write';
 import { OFFICE_PART_BYTES } from '../../common/limits';
 
 /** 直す形なら直した XML、そうでなければ null。値の軸が 2 本で置き場所が同じ、片方だけが「最大で交差」(第 2 軸) の棒と線の図 */

@@ -15,9 +15,9 @@
 // =================================================================================================
 import { ODP_SHAPES, ODT_DEPTH } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
-import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
+import { base64ToBytes } from '../../../src/common/wasm/base64';   // 【追加 0.1821】
 import { OfficeError, fontStack, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from '../../../src/office-core/common/prelude';
-import { htmlEl } from '../../../src/common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../../src/common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/odf/ods';
 import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf/xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { addProps, applyText, baseOdtRun, collectOdtStyles, listLevel, newProps, odfNumber, papOf } from './odt-ts';

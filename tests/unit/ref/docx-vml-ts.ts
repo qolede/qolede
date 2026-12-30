@@ -2,7 +2,7 @@
 // 0.10881 からは読みが rust/kernels/src/office/ooxml/docx.rs の vml_json。wasm-kernels-10881 が、同じ文書から作った要素 (outerHTML) と浮動の置き方を比べる。
 // this は DocxDoc の代わり (media・placeFloat・renderTxbx を持つ物)
 /* eslint-disable */
-import { htmlEl } from '../../../src/common/html';
+import { htmlEl } from '../../../src/common/text/html';
 import { imagePlaceholder, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlRelId, ptToPx, svgEl } from '../../../src/office-core/common/prelude';
 type WParaBuilder = any; type WRenderCtx = any; type WFloatSpec = any;
 // VML の長さ (pt・in・cm・mm・px・em・pc。単位が無ければ px) を px にする。読めなければ null

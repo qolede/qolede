@@ -44,7 +44,7 @@ import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic
 import { XmlInTree } from '../delivery/xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { PhotoAuth } from '../delivery/photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
 import { FileOrder } from './file-order';   // 【追加 0.768】
-import { ZipReader } from '../../common/zip';   // 【追加 0.819】
+import { ZipReader } from '../../common/archive/zip';   // 【追加 0.819】
 import { ReadLogView } from './read-log-view';   // 【追加 0.861】
 import { TiffRoute } from '../formats/image/tiff-queue';   // 【追加 0.866】
 import { FormatSummary } from '../delivery/format-summary';
@@ -57,7 +57,7 @@ import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { tiffRouteLabel } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
-import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
+import { keepOwnKeys } from '../../common/text/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================

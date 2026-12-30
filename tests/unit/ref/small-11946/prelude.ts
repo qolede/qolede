@@ -2,12 +2,12 @@
 // (0.295 までは window から名前で使っていた)
 import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES, OFFICE_TIFF_PIXELS } from '../../../../src/common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../../../../src/common/errors';
-import { takeResult, utf16Bytes, withKernels } from '../../../../src/common/kernels';   // 【追加 0.9914】
-import { ZipReader } from '../../../../src/common/zip';
-import { decodeXmlBytes } from '../../../../src/common/text-encoding';   // 【追加 0.1563】
-import type { ZipEntry } from '../../../../src/common/zip';
-import { htmlEl } from '../../../../src/common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
-import { xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】
+import { takeResult, utf16Bytes, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.9914】
+import { ZipReader } from '../../../../src/common/archive/zip';
+import { decodeXmlBytes } from '../../../../src/common/text/encoding';   // 【追加 0.1563】
+import type { ZipEntry } from '../../../../src/common/archive/zip';
+import { htmlEl } from '../../../../src/common/text/html';   // 【変更 0.1674】0.1673 まではここで定義していた
+import { xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】
 import { metafileSvg } from '../../../../src/office-core/common/metafile';   // 【追加 0.3482】EMF・WMF を SVG で描く
 import { TiffDecoder } from '../../../../src/tiff/tiff-decoder';   // 【追加 0.3482】TIFF を BMP で描く
 import { rgbaToBmp } from '../../../../src/tiff/bmp';
@@ -237,7 +237,7 @@ export function fontStack(names: unknown[], serifHint?: boolean) {
 }
 
 // ---- ZIP (OOXML の器) ----------------------------------------------------------------------------
-// 展開は共通の ZipReader (common/zip.ts) を使う (同じものを 2 つ持たない)。0.440 までは CAD の SxfZipReader だった。
+// 展開は共通の ZipReader (common/archive/zip.ts) を使う (同じものを 2 つ持たない)。0.440 までは CAD の SxfZipReader だった。
 export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   const entries = ZipReader.listEntries(buffer);
   const map = new Map<string, ZipEntry>();

@@ -18,10 +18,10 @@ import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.br.b64.txt?pack';
 import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.br.b64.txt?pack';
 import kernelGz from '../../../vendor/ios/ios.kernel-manifold.br.b64.txt?pack';
 import IosWorker from '../../../ios/worker.ts?worker&inline';
-import { kernelsModule } from '../../../common/kernels';
+import { kernelsModule } from '../../../common/wasm/kernels';
 import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 
 const PARTS: Record<string, { schema: () => Promise<string>; mapping: () => Promise<string> }> = {
   ifc2x3: { schema: schema2x3Gz, mapping: mapping2x3Gz },

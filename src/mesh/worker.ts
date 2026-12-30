@@ -7,7 +7,7 @@
 import { readMesh } from './index';
 import { meshToStepGeom } from './convert';
 import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
-import { provideKernels } from '../common/kernels';   // 【追加 0.9791】
+import { provideKernels } from '../common/wasm/kernels';   // 【追加 0.9791】
 
 self.onmessage = async (e: MessageEvent) => {
   const { buffer, mtl, externals, thumb, hint, kernels } = e.data as { buffer: ArrayBuffer; mtl?: string | null; externals?: Record<string, Uint8Array> | null; thumb?: number; hint?: string | null; kernels?: WebAssembly.Module };   // 【変更 0.8461】hint 【変更 0.9791】kernels

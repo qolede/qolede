@@ -14,8 +14,8 @@
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
 import { IFC_DETAIL_ROWS, IFC_DETAIL_SECTIONS, IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../../../common/limits';
 import { p21DecodeStepString } from '../../../cad-engine/sxf/p21-text';
-import { DiffArgs } from '../../../common/office-diff';   // 【追加 0.11973】
-import { f64Bytes, type KernelsExports, openKernels, setIfcEnt, takeJson, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9441】
+import { DiffArgs } from '../../../common/delivery/office-diff';   // 【追加 0.11973】
+import { f64Bytes, type KernelsExports, openKernels, setIfcEnt, takeJson, utf16Bytes, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9441】
 
 export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];   // IFC の引数の値 (ref は参照、en は列挙、ty は型つきの値)
 

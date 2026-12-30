@@ -2,9 +2,9 @@
 // 【追加 0.4843】CD・DVD・BD のイメージ (.iso・.udf) の目次と中身、イメージに書いた成果品を開く (common/disc-image・common/archive)
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { archiveKind, archiveLabel, deliveryKind, listArchive, readDeliveryArchive } from '../../src/common/archive';
-import { discList, isDiscImageHead } from '../../src/common/disc-image';
-import { stripWrapper, wrapperOf, zipRootName } from '../../src/common/zip-delivery';
+import { archiveKind, archiveLabel, deliveryKind, listArchive, readDeliveryArchive } from '../../src/common/archive/archive';
+import { discList, isDiscImageHead } from '../../src/common/archive/disc-image';
+import { stripWrapper, wrapperOf, zipRootName } from '../../src/common/delivery/zip-delivery';
 import { zipSummary } from '../../src/app/delivery/zip-children';
 // @ts-ignore 試験の見本 (.mjs)
 import * as D from '../fixtures/disc-images.mjs';

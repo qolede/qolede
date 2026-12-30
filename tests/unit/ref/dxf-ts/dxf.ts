@@ -7,10 +7,10 @@ import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, Cad
 import type { HatchPatLine, SxfRaster } from '../../../../src/cad-engine/common/model';   // 【追加 0.706】
 import { DocumentPostProcessor } from '../../../../src/cad-engine/common/post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../../../../src/common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
-import { sjisLooksJapanese } from '../../../../src/common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
+import { sjisLooksJapanese } from '../../../../src/common/text/encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from '../../../../src/cad-engine/common/wide-polyline';
 import type { WideVertex } from '../../../../src/cad-engine/common/wide-polyline';
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6346】DXF の行分け
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6346】DXF の行分け
 import { DwgHelpers } from '../../../../src/cad-engine/dwg/helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
 import { mpolygonParts } from '../../../../src/cad-engine/dwg/hatch';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from '../dwg-ts/dwg-hatch';   // 【変更 0.11002】本体からは消したので凍結した DWG の写しから (中身は同じ)

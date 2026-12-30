@@ -9,7 +9,7 @@
 //     多重線の 71 の 4・8 は始め・終わりの閉じを描かない。閉じた多重線には端の閉じが無い。
 //   ・0.4160 までは要素の数だけ図形の色の実線を引き、スタイルの色・線種・塗り・端の閉じ・切れ目を描かなかった。
 // =================================================================================================
-import { kernelsF64, KernelsSlot } from '../../common/kernels';
+import { kernelsF64, KernelsSlot } from '../../common/wasm/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
 const K = new KernelsSlot();

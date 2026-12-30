@@ -2,14 +2,14 @@
 // 【追加 0.2501】文字コードの推し量りを 1 つにした (文字コード判別の OSS との突き合わせ 2026-12-12 の P1〜P7・誤り E1〜E8)。
 // 見本は、ブラウザーの TextDecoder を逆に引いて作る (Shift_JIS・EUC-JP・JIS の書き出しは TextEncoder に無い)
 import { describe, expect, test } from 'vitest';
-import { decodeShortText, detectTextEncoding, sjisLooksJapanese, sniffTextEncoding, xmlHeadEncoding } from '../../src/common/text-encoding';
+import { decodeShortText, detectTextEncoding, sjisLooksJapanese, sniffTextEncoding, xmlHeadEncoding } from '../../src/common/text/encoding';
 import { TextView } from '../../src/app/formats/text/text-view';
 import { FileInfo } from '../../src/app/shell/file-info';
 import { detectEncodingAndReadText } from '../../src/app/delivery/file-kinds';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import { decodeText } from '../../src/mesh/common';
-import { ZipReader } from '../../src/common/zip';
-import { listArchive, lzhEntries } from '../../src/common/archive';
+import { ZipReader } from '../../src/common/archive/zip';
+import { listArchive, lzhEntries } from '../../src/common/archive/archive';
 import { ShpEncoding } from '../../src/app/formats/geo/shapefile-view';
 import { decodeDgn8Text } from '../../src/cad-engine/dgn/v8';
 

@@ -2,7 +2,7 @@
 // 圧縮した花子の図面 (.jhdc・.jhtc) の試験。見本は使わず、docs/formats/hanako-jhd.md の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { crc16 } from '../../src/common/lh5';
+import { crc16 } from '../../src/common/archive/lh5';
 
 const SEC = 512;
 /** 小さい複合文書 (CFB)。流れは 4,096 バイト以上 (ミニの流れにしない)、数は 3 つまで */

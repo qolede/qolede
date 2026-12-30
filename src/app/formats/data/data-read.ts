@@ -1,9 +1,9 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
 import { YamlError, yamlLoadAll } from './yaml-kernels';   // 【変更 0.9931】YAML は rust/kernels の yaml.rs (0.9925 までは js-yaml)
 import { FormatError } from '../../../common/errors';   // 【追加 0.846】
-import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】
+import { xmlErrorText, xmlParserError } from '../../../common/text/xml-error';   // 【追加 0.1931】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/limits';   // 【追加 0.769】
-import { kernelsTextExact, openKernels, takeF64, takeResult, utf16Bytes, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.11946】
+import { kernelsTextExact, openKernels, takeF64, takeResult, utf16Bytes, withKernels, type KernelsExports } from '../../../common/wasm/kernels';   // 【追加 0.11946】
 import { LandXml } from '../landxml/landxml-summary';
 
 /* 木の 1 つの行 (JSON・YAML の値か、XML の節) */

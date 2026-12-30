@@ -2,7 +2,7 @@
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
 import { downloadBlob } from '../../common/dispose';
-import { csvCell } from '../../common/csv';   // 【追加 0.1281】
+import { csvCell } from '../../common/text/csv';   // 【追加 0.1281】
 import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -10,7 +10,7 @@ import { ReadLog } from '../base/read-log';
 import type { ReadLogEntry } from '../base/read-log';
 import { showPreview } from './show-preview';
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.1048】
-import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
+import { keepOwnKeys } from '../../common/text/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];   // 一覧に出すファイルと、出す文
 const FIX = '直し方: ';   // 【追加 0.989】簡易整合確認の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる

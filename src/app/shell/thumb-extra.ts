@@ -24,15 +24,15 @@ import { STEP_EXTS, isMeshFormat, readGeomThumb } from '../formats/step/step-rea
 import { meshExtras } from '../formats/step/mesh-side';
 import { PointRead, sampleLas } from '../formats/points/point-read';
 import { GsView } from '../formats/points/gs-view';
-import { ZipReader } from '../../common/zip';
-import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../common/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
+import { ZipReader } from '../../common/archive/zip';
+import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../common/archive/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
 import { ShpView } from '../formats/geo/shapefile-view';
 import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
 import { LoopPath, type PathSink } from '../../common/loop-path';   // 【追加 0.4441】
 import { cellMeters, gridShade, parseGridBytes } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { takeF64, takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11253】
+import { takeF64, takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11253】
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
 

@@ -3,8 +3,8 @@
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.760】
 import { ParseWarn } from '../../../../src/cad-engine/common/model';
-import { trimEndChars } from '../../../../src/common/text-clip';
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6341】
+import { trimEndChars } from '../../../../src/common/text/clip';
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6341】
 // =================================================================================================
 /** 【追加 0.3771】readRD・readDD のスクラッチ領域 (すべての DwgBitReader で使い回す) */
 const SCRATCH8 = new DataView(new ArrayBuffer(8));

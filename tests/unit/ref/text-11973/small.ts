@@ -1,7 +1,7 @@
 // 【追加 0.11973】0.11951 までの TypeScript をそのまま写した控え (rust/kernels の text_calc.rs・ifc_detail.rs・epub_book.rs との突き合わせ用。直さない)
-import { specRoots } from '../../../../src/common/spec-check';
+import { specRoots } from '../../../../src/common/delivery/spec-check';
 import { parseIfcArgs, ifcValueText } from './ifc-read';
-import type { DiffPairs } from '../../../../src/common/delivery-diff';
+import type { DiffPairs } from '../../../../src/common/delivery/diff';
 import type { CadEntity } from '../../../../src/cad-engine/common/model';
 export function parseCsvRows(text: string): string[][] {
   const s = String(text || '').replace(/^﻿/, '');
@@ -31,7 +31,7 @@ export const decodeXmlEntities = (s: string) => s.replace(/&(lt|gt|amp|quot|apos
   return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
 });
 /** 【追加 0.1871】段落 (<ns:p>) ごとの文字 (<ns:t> をつなぐ)。入れ子の段落は別の段落にし、段落の始まりの順に返す。空の段落は除く。
- *  tab: <ns:tab/> を \t にする (Word)。common/office-diff の docxParagraphs と pptxSlideText が使う */
+ *  tab: <ns:tab/> を \t にする (Word)。common/delivery/office-diff の docxParagraphs と pptxSlideText が使う */
 export function xmlParagraphs(xml: string, ns: string, tab: boolean): string[] {
   // 1: 段落の始まり (2: 空の段落の /)・3: 段落の終わり・4: 文字・5: タブ
   const re = new RegExp('(<' + ns + ':p(?=[\\s/>])[^>]*?(/)?>)|(</' + ns + ':p>)|<' + ns + ':t(?:\\s[^>]*)?>([^<]*)</' + ns + ':t>|(<' + ns + ':tab/>)', 'g');

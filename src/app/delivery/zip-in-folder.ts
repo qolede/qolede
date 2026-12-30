@@ -8,7 +8,7 @@
 //     勝手には広げない (大きな ZIP のメモリと時間を、利用者が選んだときだけ使う)。
 //   ・広げると、ZIP の行がフォルダの行になり、その下に中のフォルダ・ファイルが並ぶ。ファイルはほかのファイルと同じ表示で開ける
 //     (写真・PDF・図面・Office・点群など。ZIP の中の ZIP も同じように広げられる)。
-//     展開は納品 ZIP と同じ部品 (common/zip-delivery。1 件ずつ取り出し、合計の上限・危ないパス・暗号化の扱いも同じ)。包みの段
+//     展開は納品 ZIP と同じ部品 (common/delivery/zip-delivery。1 件ずつ取り出し、合計の上限・危ないパス・暗号化の扱いも同じ)。包みの段
 //     (PRODUCT/ など) は外さない。
 //   ・中の管理ファイル (INDEX_*.XML など) は読まない (属性・表題・分類は付かない)。中身が電子成果品なら、「電子成果品として開き直す」
 //     で、今のフォルダを閉じて納品 ZIP として開ける (delivery/zip-open の ZipOpen.open)。
@@ -19,11 +19,11 @@
 // 【変更 0.4841】「電子成果品として開き直す」を LZH・7z・tar・tar.gz にも出す (common/archive の readDeliveryArchive。作者の依頼)。
 // =================================================================================================
 import { failReason } from '../../common/errors';
-import { escapeHtml } from '../../common/html';
-import { ZipReader } from '../../common/zip';
-import type { ZipEntryList } from '../../common/zip';
-import { archiveKind, archiveLabel, deliveryKind, listArchive, readArchive } from '../../common/archive';
-import type { ArchiveList } from '../../common/archive';
+import { escapeHtml } from '../../common/text/html';
+import { ZipReader } from '../../common/archive/zip';
+import type { ZipEntryList } from '../../common/archive/zip';
+import { archiveKind, archiveLabel, deliveryKind, listArchive, readArchive } from '../../common/archive/archive';
+import type { ArchiveList } from '../../common/archive/archive';
 import { showToast } from '../base/prelude';
 import { Busy } from '../base/busy';   // 【追加 0.960】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';

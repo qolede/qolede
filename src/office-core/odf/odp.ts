@@ -13,11 +13,11 @@
 // 参考にしたもの (コードは写していない): Spuds0588/OpenDocument-Engine-Suite の odp-engine (MIT)。
 // =================================================================================================
 import { ODP_SHAPES, ODT_DEPTH } from '../../common/limits';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.9913】
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9913】
 import { ignored } from '../../common/ignore';
-import { base64ToBytes } from '../../common/base64';   // 【追加 0.1821】
+import { base64ToBytes } from '../../common/wasm/base64';   // 【追加 0.1821】
 import { OfficeError, XML_BROKEN_NOTE, fontStack, imagePlaceholder, makeMedia, mediaFromBytes, parseXml, svgEl } from '../common/prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { metaProps, odfUnsupported } from './ods';
 import { embeddedImage } from './math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../common/prelude';

@@ -7,7 +7,7 @@
 //   tests/unit/wasm-kernels-9461.test.ts が同じ結果かを比べる。部品が止まったとき (メモリー不足など) は今までどおり「出さない」(呼ぶ側の null)
 
 import { PDF_FACTS_SCAN_BYTES } from '../../../common/limits';
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9461】
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9461】
 
 export interface PdfFactsData {   // PDF を走査して分かったこと
   version: string;        // 見出しの版 (1.7 など)

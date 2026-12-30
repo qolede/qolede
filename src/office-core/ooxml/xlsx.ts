@@ -1,8 +1,8 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, ooxmlAttr, makeMedia, ooxmlNum, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId } from '../common/prelude';
 import type { XlCfRaw } from './xlsx-cf';
-import { kernelsText, takeF64, takeResult, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.9914】
-import { xmlHeadEncoding } from '../../common/text-encoding';   // 【追加 0.12244】
+import { kernelsText, takeF64, takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9914】
+import { xmlHeadEncoding } from '../../common/text/encoding';   // 【追加 0.12244】
 import { NumFmt } from '../common/numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from '../common/prelude';
 import type { DmlCtx } from '../dml/render';

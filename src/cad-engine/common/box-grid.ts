@@ -3,7 +3,7 @@
 // 【変更 0.10712】索引を作る所と引く所は rust/kernels/src/box_grid.rs (grid_build・grid_query)。索引ごとに部品を 1 つ起こし (openKernels)、
 //   外接矩形の並びを部品の中に置いたままにする。ここは矩形を渡して番号を受け取るだけ。CadGrid も KernelGrid を使う。
 //   0.10711 までの TypeScript は tests/unit/ref/box-grid-ts.ts・cad-grid-ts.ts (試験 wasm-kernels-10712 が比べる)。
-import { openKernels, type KernelsExports } from '../../common/kernels';
+import { openKernels, type KernelsExports } from '../../common/wasm/kernels';
 
 /* 部品の中の格子の索引。mode 0 は描くとき (外接矩形の無い図形 = x0 が NaN はいつも当たり、番号の小さい順)、1 は測るとき (升を回った順) */
 export class KernelGrid {

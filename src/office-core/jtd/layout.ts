@@ -1,9 +1,9 @@
 import { fontStack } from '../common/prelude';
 import { JtdAdvance } from './advance';   // 【追加 0.12111】
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './entry';
 import type { JtdxLine, JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
-import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
+import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
 const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (const x of xs) if (x > m) m = x; return m; };

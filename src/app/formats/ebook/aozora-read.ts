@@ -7,9 +7,9 @@
 // =================================================================================================
 import { AOZORA_HEAD_BYTES, AOZORA_IMAGE_PARTS, AOZORA_TEXT_BYTES } from '../../../common/limits';
 import { UserError } from '../../../common/errors';
-import { takeJson, takeResult, withKernels } from '../../../common/kernels';
+import { takeJson, takeResult, withKernels } from '../../../common/wasm/kernels';
 import { mbText } from '../../../common/size-text';
-import { detectTextEncoding, textDecoder } from '../../../common/text-encoding';
+import { detectTextEncoding, textDecoder } from '../../../common/text/encoding';
 import { MemBook } from './mem-book';
 
 interface Out { title: string; creators: string[]; sections: string[]; toc: { label: string; sec: number; id: string; depth: number }[]; images: string[] }   // aozora.rs の返す形

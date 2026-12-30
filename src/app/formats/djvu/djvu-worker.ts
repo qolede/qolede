@@ -6,7 +6,7 @@
 // =================================================================================================
 import { errorKind } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
-import { provideKernels } from '../../../common/kernels';
+import { provideKernels } from '../../../common/wasm/kernels';
 import { djvuInfo, djvuPage } from './djvu-read';
 
 self.onmessage = async (e: MessageEvent) => {

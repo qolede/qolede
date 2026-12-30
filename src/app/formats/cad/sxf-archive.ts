@@ -2,11 +2,11 @@
 // 【新設 0.1097】SFZ・P2Z (ZIP にした SXF) の中の、図面のほかのファイル (属性ファイル SAF・ラスタ) を探して取り出す。
 // CAD 製図基準 R7.12 の 1-5-5 は、P2Z に SAF とラスタも入れると決めている。0.1096 までは書庫の中の図面 (SFC・P21) だけを読み、
 // SAF とラスタは同じフォルダだけを探したので、書庫に入れた属性とラスタは出なかった。
-// 書庫は丸ごと読まずに、目次と要る 1 件だけを読む (common/zip.ts の listEntriesOfBlob・extractOfBlob)
+// 書庫は丸ごと読まずに、目次と要る 1 件だけを読む (common/archive/zip.ts の listEntriesOfBlob・extractOfBlob)
 // =================================================================================================
 import { SxfZipReader } from '../../../cad-engine/index';
-import { ZipReader } from '../../../common/zip';
-import type { ZipEntry } from '../../../common/zip';
+import { ZipReader } from '../../../common/archive/zip';
+import type { ZipEntry } from '../../../common/archive/zip';
 import type { FileRec } from '../../base/file-rec';
 
 // 書庫 (Blob) ごとの目次。同じ図面の SAF とラスタで 2 回読まない

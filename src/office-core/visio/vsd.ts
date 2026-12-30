@@ -10,7 +10,7 @@
 // =================================================================================================
 import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './model';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES, VISIO_VSD_BYTES, VISIO_VSD_CHUNKS, VISIO_VSD_POINTS, VISIO_VSD_STREAMS } from '../../common/limits';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 
 export interface VsdResult { doc: VDoc; notes: string[]; cut: boolean; version: number; }   // .vsd を読んだ結果
 

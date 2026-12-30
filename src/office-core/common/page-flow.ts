@@ -1,5 +1,5 @@
 import { OfficeError, diagonalLinesCss, ooxmlAll, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ptToPx, readRels, safeUrl, svgEl } from './prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from '../dml/omml';
 import { mathDom } from '../odf/math';
 import { Dml } from '../dml/render';

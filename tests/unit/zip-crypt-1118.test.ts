@@ -4,10 +4,10 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { ZipReader } from '../../src/common/zip';
-import { ZipDelivery } from '../../src/common/zip-delivery';
-import { inflate64 } from '../../src/common/inflate64';
-import { winzipAesCtr } from '../../src/common/zip-crypto';   // 【変更 0.1593】1 ブロックの暗号化は rust/kernels の中になった
+import { ZipReader } from '../../src/common/archive/zip';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
+import { inflate64 } from '../../src/common/archive/inflate64';
+import { winzipAesCtr } from '../../src/common/archive/crypto';   // 【変更 0.1593】1 ブロックの暗号化は rust/kernels の中になった
 import { askZipPassword, encryptedProbe } from '../../src/app/delivery/zip-password';
 // @ts-expect-error 試験の見本の作り手 (JavaScript)
 import { aesExtra, aesEncrypt, crc32, deflate64Fixed, encryptedZip, zipCryptoEncrypt, zipWith } from '../fixtures/zip-crypt-make.mjs';

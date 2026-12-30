@@ -6,8 +6,8 @@
 //   ・DWG: クラス名 SORTENTSTABLE。本体に組の数 (BL) と並べ替えのハンドル、ハンドル部に空間と図形のハンドル (acad-ts の _readSortentsTable)。
 //   ・並べ替えた図面は doc._drawOrder を立て、本体はそれを見て画層ごとでなく図形の列の順に描く。
 // =================================================================================================
-import { takeI32 } from '../../common/kernels';   // 【追加 0.11973】
-import { DiffArgs } from '../../common/office-diff';   // 【追加 0.11973】
+import { takeI32 } from '../../common/wasm/kernels';   // 【追加 0.11973】
+import { DiffArgs } from '../../common/delivery/office-diff';   // 【追加 0.11973】
 import type { CadEntity } from './model';
 
 /* 1 つの表。owner は空間・ブロックの BLOCK_RECORD のハンドル、sort は図形のハンドル → 並べ替えのハンドル (どれも大文字の 16 進) */

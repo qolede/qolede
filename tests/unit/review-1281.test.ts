@@ -1,9 +1,9 @@
 // 【追加 0.1281】16 回目のコード全体レビューの直し
 import { describe, expect, it } from 'vitest';
 import { deflateSync } from 'node:zlib';
-import { csvCell, csvGuard, csvUnguard } from '../../src/common/csv';
-import { inspectCsv, parseCsvRows } from '../../src/common/inspect-marks';
-import { inflateZlib } from '../../src/common/archive';
+import { csvCell, csvGuard, csvUnguard } from '../../src/common/text/csv';
+import { inspectCsv, parseCsvRows } from '../../src/common/delivery/inspect-marks';
+import { inflateZlib } from '../../src/common/archive/archive';
 import { readMesh } from '../../src/mesh/index';
 import { MeshError } from '../../src/mesh/common';
 import { readFbx } from '../../src/mesh/fbx';

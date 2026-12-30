@@ -20,7 +20,7 @@
 // 呼ぶ側 (text-view) は文字のまま出す。
 // =================================================================================================
 import mdWasmPack from '../../../vendor/md/md.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
 import { MD_WASM_KEEP_BYTES } from '../../../common/limits';   // 部品のメモリーは縮まないので、これより大きくなったら部品ごと放す (次は起こし直す)
 
 interface MdMod {   // Markdown の部品の口

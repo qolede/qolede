@@ -11,9 +11,9 @@ import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../../common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../common/model';
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DGN_OP, DgnReplay, DgnV7Reader, dgnBoxes, dgnBoxesUnion, dgnError, dgnUnits, dgnWeightMm, tightenDgnArcs } from './v7';
-import { decodeShortText } from '../../common/text-encoding';   // 【追加 0.2501】
-import { trimEndChars } from '../../common/text-clip';
-import { setNameHook, takeResult, withKernels, type KernelsExports } from '../../common/kernels';   // 【追加 0.9421】
+import { decodeShortText } from '../../common/text/encoding';   // 【追加 0.2501】
+import { trimEndChars } from '../../common/text/clip';
+import { setNameHook, takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';   // 【追加 0.9421】
 
 /* 8 ビットの文字は UTF-8 → cp932 → Windows-1252 の順に試す。日本語の図面を優先する */
 export function decodeDgn8Text(raw: Uint8Array) {

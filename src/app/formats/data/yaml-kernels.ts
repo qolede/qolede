@@ -2,7 +2,7 @@
 // 字句・構文は saphyr-parser、値の決め方 (null・真偽・整数・実数・字、明示のタグ、鍵の字、同じ鍵、別名、入れ子の上限) は
 // yaml.rs が js-yaml と同じに決める。ここは並びから JS の値を組み立てるだけ (入れ物の別名は同じ物を指し、循環も作る)。
 // 並びの意味は yaml.rs の頭の注釈。移す前の js-yaml の読み方との突き合わせは tests/unit/wasm-kernels-9931-yaml.test.ts。
-import { kernelsText, withKernels } from '../../../common/kernels';
+import { kernelsText, withKernels } from '../../../common/wasm/kernels';
 
 /* 読めないときに投げる (行・桁は 0 から数える。js-yaml の mark と同じ) */
 export class YamlError extends Error {

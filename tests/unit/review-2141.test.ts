@@ -3,11 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { specCheck, specCheckSteps } from '../../src/common/spec-check';
-import type { SpecXml } from '../../src/common/spec-check';
-import { photoPlan, photoSpecFindings } from '../../src/common/photo-check';
-import type { SpecPhoto } from '../../src/common/photo-check';
-import { escapeHtml } from '../../src/common/html';
+import { specCheck, specCheckSteps } from '../../src/common/delivery/spec-check';
+import type { SpecXml } from '../../src/common/delivery/spec-check';
+import { photoPlan, photoSpecFindings } from '../../src/common/delivery/photo-check';
+import type { SpecPhoto } from '../../src/common/delivery/photo-check';
+import { escapeHtml } from '../../src/common/text/html';
 import { extractFolderItems, folderShallowLeaves } from './ref/folder-scan-ts/items';   // 【変更 0.11072】フォルダの項目・XML の種類は rust/kernels に移した。0.11071 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 const src = (p: string) => fs.readFileSync(path.resolve(__dirname, '../../src', p), 'utf8');
@@ -108,8 +108,8 @@ describe('XML の子は兄弟のつながりでたどる (children を作らな�
   test('大きな管理ファイルを回す所に el.children.length・Array.from(el.children) を戻さない', () => {
     expect(src('app/delivery/folder-scan.ts')).not.toMatch(/el\.children\.length|\(el: any\) => el\.children\.length/);
     expect(src('app/shell/tree-sort.ts')).not.toMatch(/function childByName[^}]*Array\.from\(el\.children\)/);
-    expect(src('common/photo-check.ts')).not.toMatch(/kids = e\.children|e\.children\.length - 1/);
-    expect(src('common/spec-check.ts')).not.toMatch(/for \(const c of Array\.from\(el\.children\)\) walk/);
+    expect(src('common/delivery/photo-check.ts')).not.toMatch(/kids = e\.children|e\.children\.length - 1/);
+    expect(src('common/delivery/spec-check.ts')).not.toMatch(/for \(const c of Array\.from\(el\.children\)\) walk/);
   });
   test('folder-scan は大きな管理ファイルの葉の途中でも手を離す', () => {
     expect(src('app/delivery/folder-scan.ts')).toMatch(/performance\.now\(\) - sliceT0 > SCAN_SLICE_MS[^]*?LoadCancel\.check\(\)/);

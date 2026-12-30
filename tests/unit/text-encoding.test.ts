@@ -1,7 +1,7 @@
 // 【追加 0.850】文字コードの見分けの部品 (src/common/text-encoding.ts) の試験。リファクタリング提案 N4。
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { bomEncoding, xmlDeclEncoding } from '../../src/common/text-encoding';
+import { bomEncoding, xmlDeclEncoding } from '../../src/common/text/encoding';
 
 const b = (...a: number[]) => new Uint8Array(a);
 

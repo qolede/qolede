@@ -2,7 +2,7 @@
 // 【変更 0.304】window に後から足す名前を 1 つずつ宣言した (0.303 までは window のどの名前も any にしていた)。
 // window に新しい名前を足すときは、ここにも足す。
 interface Window {
-  /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/shell/dynamic-clicks.ts・src/common/sanitize.ts・src/common/vendor.ts */
+  /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/shell/dynamic-clicks.ts・src/common/text/sanitize.ts・src/common/wasm/vendor.ts */
   EDelivViewer: any;
   /** いま表示している図面の描き手 (src/entry/globals.ts で null にする) */
   currentCadRenderer: import('../src/app/formats/cad/cad-renderer').CadRenderer | null;

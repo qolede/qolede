@@ -10,7 +10,7 @@
 //     (法線は使わない。裏返った面も同じ明るさにするため、向きの正負は見ない)。
 // =================================================================================================
 
-import { takeResult, withKernels } from './kernels';
+import { takeResult, withKernels } from './wasm/kernels';
 
 export interface ThumbPixels { w: number; h: number; rgba: Uint8ClampedArray }   // 縮小画像の画素
 export interface GeomBatchLike { data: ArrayBuffer; nV: number; idx: Uint32Array }   // 三角形のまとまり 1 つ

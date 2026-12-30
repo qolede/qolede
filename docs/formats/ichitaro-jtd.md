@@ -16,7 +16,7 @@
 
 | 略号 | 出典 |
 |---|---|
-| ソース | Qolédé の src/office-core/jtd/entry*.ts (と common/lh5.ts)、rust/kernels/src/ の jtd*.rs・taro_*.rs・lzh.rs・metafile.rs |
+| ソース | Qolédé の src/office-core/jtd/entry*.ts (と common/archive/lh5.ts)、rust/kernels/src/ の jtd*.rs・taro_*.rs・lzh.rs・metafile.rs |
 | ezpz | ezpzfile-jtd v0.5.14 (MIT) の形式資料 docs/spec/JTD-FORMAT.md と Rust のソース (ssmg・text・style・doc・page・frames・figure・layout.rs)。0.260・0.1019〜0.1026・0.1201〜0.1205 で移した |
 | rjtd | OpenJTD rjtd とその RFC (Apache-2.0)。本文の制御コード・枠の文字 (RFC 0003)・セル (RFC 0009) |
 | jtdlib | jtdlib (Apache-2.0) の RFC 0010。脚注・セルの縦の結合 |

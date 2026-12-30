@@ -12,7 +12,7 @@ import { withPts } from '../../../../src/app/formats/points/point-kernels';   //
 import { downloadBlob } from '../../../../src/common/dispose';
 import { niceTick, percentileRange } from './point-style';
 import { fmtPointLen } from '../../../../src/app/formats/points/point-measure';
-import { htmlEl } from '../../../../src/common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../../../src/common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 export interface Band {
   n: number;

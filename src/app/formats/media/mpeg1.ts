@@ -13,7 +13,7 @@
 import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
 import mpeg1WasmGz from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack';
 import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, VideoTrackEncoder } from './mp4-writer';   // 【追加 0.10772】
 import { isMpegPs, mpegVideoKind } from './mpeg-kind';

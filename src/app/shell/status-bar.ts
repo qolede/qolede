@@ -2,7 +2,7 @@
 // 状態表示のためだけに shell/history-nav (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
 import { ignored } from '../../common/ignore';
 import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
-import { html, raw, setHtml } from '../../common/html';   // 【追加 0.547】
+import { html, raw, setHtml } from '../../common/text/html';   // 【追加 0.547】
 import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { fileOf } from '../base/file-rec';

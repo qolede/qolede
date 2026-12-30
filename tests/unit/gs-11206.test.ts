@@ -1,6 +1,6 @@
 // 【追加 0.11206】3DGS の PLY の球面調和関数の高次 (f_rest_*) を、仕様どおりの JS の素直な式と比べる (rust/kernels の gs_colors)。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 
 const SH0 = 0.28209479177387814;
 function plyBytes(rows: number[][], deg: number): Uint8Array {

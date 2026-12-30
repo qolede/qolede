@@ -1,6 +1,6 @@
 // 【追加 0.11205】SPZ version 4 (NGSP。流れごとの ZSTD。rust/kernels の gs_spz.rs と ruzstd) を、version 3 の同じ内容と比べる。壊れた入力も見分ける。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { sceneGaussians, spzRawBytes, spzV4Bytes } from '../regress/gs-samples.mjs';
 
 function put(k: ReturnType<typeof openKernels>, b: Uint8Array) {

@@ -7,7 +7,7 @@
 import { FormatError, UserError } from '../../common/errors';
 import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../../common/limits';
 import { ParseWarn } from '../common/model';
-import { withKernels } from '../../common/kernels';
+import { withKernels } from '../../common/wasm/kernels';
 import { w2dDefaultColors, w2dLzHistory, w2dZlibDictionary } from './w2d-dict';   // 部品に渡す既定の色表と展開の辞書
 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }   // 図形の描き方 (色・レイヤ・線・書体)

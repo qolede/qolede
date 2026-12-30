@@ -1,7 +1,7 @@
 // 0.3951 (誤り・安定 10): 埋め込んだフォントと埋め込んでいないフォントが混ざった PDF を簡易整合確認で見逃していた
 import { describe, it, expect } from 'vitest';
 import { scanPdfFacts } from '../../src/app/formats/pdf/pdf-facts-scan';
-import { pdfFindings } from '../../src/common/spec-check';
+import { pdfFindings } from '../../src/common/delivery/spec-check';
 
 const pdf = (...objs: string[]) => '%PDF-1.4\n' + objs.map((o, i) => (i + 1) + ' 0 obj\n' + o + '\nendobj\n').join('') + 'trailer\n<< /Root 1 0 R >>\n%%EOF';
 const ttf = '<< /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+DejaVuSans /FontDescriptor 2 0 R >>';

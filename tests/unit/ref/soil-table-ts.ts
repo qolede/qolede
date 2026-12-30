@@ -9,8 +9,8 @@
 //   ・中身はすべて textContent で入れる (HTML として読まない)。
 // 画面の外の部品を読まない。
 // =================================================================================================
-import { htmlEl } from '../../../src/common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { htmlEl } from '../../../src/common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // 【0.10945】凍結: 0.10944 の geodeticName (src/common/soil-test-codes.ts) を写した
 function geodeticName(code: string): string {
   const c = String(code || '').trim();

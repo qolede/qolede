@@ -18,8 +18,8 @@
 // 直しが要らなければ元のバイト列のまま渡す。ライブラリで開けなかったときの内蔵の読み取りには元のバイト列を渡す (呼ぶ側)。
 // =================================================================================================
 import { ODS_LIB_NUMFMT_BYTES } from '../../../src/common/limits';
-import { base64ToBytes, bytesToBase64 } from '../../../src/common/base64';
-import { ZipReader } from '../../../src/common/zip';
+import { base64ToBytes, bytesToBase64 } from '../../../src/common/wasm/base64';
+import { ZipReader } from '../../../src/common/archive/zip';
 import { storedZip } from '../../../src/office-core/ooxml/flat-opc';
 import { odfFormatCode } from './ods-ts';
 import { odfAttr, odfChildren, odfLocalName } from '../../../src/office-core/odf/xml';

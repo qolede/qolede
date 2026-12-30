@@ -4,8 +4,8 @@
 import { describe, expect, test, vi } from 'vitest';
 
 const deleted = vi.hoisted(() => ({ geom: 0, mesh: 0 }));
-vi.mock('../../src/common/bundled-code', async (orig) => {
-  const real = await orig<typeof import('../../src/common/bundled-code')>();
+vi.mock('../../src/common/wasm/bundled-code', async (orig) => {
+  const real = await orig<typeof import('../../src/common/wasm/bundled-code')>();
   const heap = new ArrayBuffer(1024);
   const f32 = new Float32Array(heap), u32 = new Uint32Array(heap);
   // 三角形 1 枚 (位置と法線の 6 個 × 3 頂点) を 0 番目の float から、添字を 64 番目から置く

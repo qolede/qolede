@@ -10,7 +10,7 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from '../annot-ts';   // 【追加 0.973】
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.970】
-import { withKernels } from '../../../../src/common/kernels';   // 【追加 0.6991】
+import { withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6991】
 
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のオブジェクトの表の読みで部品を使ったか ('kernel'・'ts') */
 export const dwgKernelTuning = { kernel: true, last: '' };

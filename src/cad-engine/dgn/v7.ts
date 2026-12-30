@@ -12,7 +12,7 @@ import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../common/limits';   // 【追加 0.760】
 import { Bounds2D, CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../common/model';
 import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints, type CadEllipseGeom } from '../common/curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
-import { takeResult, withKernels, type KernelsExports } from '../../common/kernels';   // 【追加 0.9421】
+import { takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';   // 【追加 0.9421】
 
 type Xy = [number, number];   // 点 [x, y]
 // 色表が無いファイルの色 (MicroStation の V7 の既定の 256 色。値は ezdgn の表と同じ)

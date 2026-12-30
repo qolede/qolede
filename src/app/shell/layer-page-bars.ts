@@ -1,6 +1,6 @@
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.12391】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
-import { html, setHtml } from '../../common/html';   // 【追加 0.547】
+import { html, setHtml } from '../../common/text/html';   // 【追加 0.547】
 import { focusFirstShown, focusInside, imeBusy, pageEl, safeCssColor } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { CadEmpty } from '../formats/cad/cad-empty';

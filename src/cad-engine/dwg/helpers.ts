@@ -10,7 +10,7 @@ import type { DwgMLeader } from './annot';   // 【追加 0.973】
 import { annotRawColor } from '../common/annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../../common/limits';   // 【追加 0.970】
-import { kernelsF64, takeF64, takeResult, withKernels } from '../../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
+import { kernelsF64, takeF64, takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
 
 // =================================================================================================
 /* 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */

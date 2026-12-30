@@ -41,7 +41,7 @@ export interface VPage {   // ページ 1 つ
   cells: Map<string, string>; sections: Map<string, VSection>; shapes: VShape[];
 }
 import type { VTheme } from './theme';
-import { takeF64, takeResult, withKernels } from '../../common/kernels';
+import { takeF64, takeResult, withKernels } from '../../common/wasm/kernels';
 
 export interface VDoc {   // Visio の図面の全体
   pages: VPage[]; masters: Map<number, VMaster>; styles: Map<number, VStyle>;

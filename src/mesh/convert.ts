@@ -8,7 +8,7 @@
 // Worker (mesh/worker.ts) の中で動き、試験からも直に呼ぶ。画面の部品を読まない。
 // =================================================================================================
 import { takeStepGeom, type OcctNode, type StepGeom } from '../occt/convert';
-import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.10984】
+import { takeF64, withKernels } from '../common/wasm/kernels';   // 【追加 0.10984】
 import { IFC_GEOM_BATCH_VERTS, STEP_TRIS } from '../common/limits';
 import type { RvtGeometry } from './types';
 

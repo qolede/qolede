@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1044】簡易整合確認の直し (使う人の目で通しで使った確認_1011 の #6・#7・#21)
 import { expect, test } from 'vitest';
-import { pdfFindings, specCheck } from '../../src/common/spec-check';
+import { pdfFindings, specCheck } from '../../src/common/delivery/spec-check';
 
 test('決まった名前のファイル (PRE-PIC・POST-PIC) は管理ファイルに書かれていないと言わない (#7)', () => {
   const x = (path: string, text: string) => ({ path, text, encoding: 'UTF-8' });

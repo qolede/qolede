@@ -32,14 +32,14 @@ import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
 import { classBits, releasePts, withPts } from './point-kernels';   // 【追加 0.9811】
-import { takeF64 } from '../../../common/kernels';   // 【追加 0.11946】
+import { takeF64 } from '../../../common/wasm/kernels';   // 【追加 0.11946】
 import { GRID_STAT_LABEL, cloudToGrid, gridAsc } from './point-grid';   // 【追加 0.1077】
 import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
 import type { GridCrs } from '../geo/grid-read';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 import { GsView } from './gs-view';   // 【追加 0.11081】3D Gaussian Splatting
-import { htmlButton, htmlEl } from '../../../common/html';   // 【変更 0.1733】htmlButton 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlButton, htmlEl } from '../../../common/text/html';   // 【変更 0.1733】htmlButton 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';   // 点の色の付け方
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差

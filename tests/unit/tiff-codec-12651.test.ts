@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { TiffDecoder, isJp2k, jxlPagePixels, provideJpx } from '../../src/tiff/tiff-decoder';
-import { unpackGzipBase64 } from '../../src/common/base64';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
 
 const dir = path.resolve(__dirname, '../fixtures/tiff-codec');
 const have = fs.existsSync(path.join(dir, 'zstd-rgb.tif'));

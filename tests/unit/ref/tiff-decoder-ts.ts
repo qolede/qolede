@@ -1,8 +1,8 @@
 // 【追加 0.6931】0.6930 までの src/tiff/tiff-decoder.ts をそのまま凍結した (wasm-kernels-6931 の試験が、rust/kernels に移した TIFF の復号と 1 バイトずつ比べる)。手を入れない。
 import { FormatError, UserError, errName } from '../../../src/common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
-import type { KernelsExports, Placed } from '../../../src/common/kernels';   // 【追加 0.6345】色の変換
+import { takeResult, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import type { KernelsExports, Placed } from '../../../src/common/wasm/kernels';   // 【追加 0.6345】色の変換
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)

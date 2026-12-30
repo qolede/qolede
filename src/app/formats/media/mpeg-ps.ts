@@ -14,7 +14,7 @@
 // ここに残したのは、区切りの途中で切れた所を次まで残すこと・形 (生の映像・TS・プログラムストリーム) の見分け・sink への受け渡し。
 // =================================================================================================
 
-import { takeF64, takeResult, withKernels } from '../../../common/kernels';
+import { takeF64, takeResult, withKernels } from '../../../common/wasm/kernels';
 import { tsPacketSize } from './mpeg-kind';
 
 export type PsAudioKind = 'mpa' | 'ac3' | 'lpcm' | 'aac';   // PS の音の種類

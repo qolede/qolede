@@ -15,7 +15,7 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder';   // 【追加 0.1422】
 import { decodeDraco } from './draco';   // 【追加 0.1423】
 import { DEFAULT_GREY, GeomBuilder, MeshError, type MatSpec, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
-import { openKernels, setGltfMeshopt, takeResult, withKernels, type KernelsExports } from '../common/kernels';
+import { openKernels, setGltfMeshopt, takeResult, withKernels, type KernelsExports } from '../common/wasm/kernels';
 
 export function sniffGltf(bytes: Uint8Array): boolean {   // 中身が glTF・GLB か (頭の 1 MB で見る)
   return withKernels((k, put) => { const d = put(bytes.subarray(0, 1 << 20)); return k.gltf_sniff(d.ptr, d.len, bytes.length) === 1; });

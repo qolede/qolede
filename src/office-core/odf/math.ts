@@ -10,10 +10,10 @@
 // MathML Core に無い mfenced は、かっこの mo と mrow に直す (Chrome 系は mfenced を描かない)。
 // =================================================================================================
 import { MATH_FIND_NODES } from '../../common/limits';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';
 import { ignored } from '../../common/ignore';
 import { elTree, mediaFromBytes } from '../common/prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfLocalName, odfAttr, odfChild, odfChildren } from './xml';
 import { chartImage, embeddedChart } from './chart';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from '../common/prelude';

@@ -4,10 +4,10 @@
 //   ・ファイルの中身は写さず Blob の部品としてつなぐ (写真の多い成果品でもメモリーを使わない)。CRC だけ先に読んで計算する。
 //   ・どこへも送らない。読めなかったファイル (消えた・動かした) は入れず、「抜き出しについて.txt」に名前を書く。
 import { downloadBlob } from '../../common/dispose';
-import { extractEntryName, extractReadme, extractZipName, uniqueEntryNames } from '../../common/extract-pack';
-import { zipCrcOf, zipFits, zipParts } from '../../common/zip-write';
-import { crc32 } from '../../common/crc32';
-import type { ZipWriteEntry } from '../../common/zip-write';
+import { extractEntryName, extractReadme, extractZipName, uniqueEntryNames } from '../../common/delivery/extract-pack';
+import { zipCrcOf, zipFits, zipParts } from '../../common/archive/write';
+import { crc32 } from '../../common/archive/crc32';
+import type { ZipWriteEntry } from '../../common/archive/write';
 import { localStamp } from '../../common/date-text';
 import { devLog } from '../../common/ignore';
 import { showToast } from '../base/prelude';

@@ -2,13 +2,13 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseXml, ooxmlPath, ooxmlRelId, safeUrl, ooxmlText } from '../../../src/office-core/common/prelude';
 import { parseTheme, readRels, relOfType, xlColor } from './ooxml-prelude-ts';
-import { unescapeX } from '../../../src/common/ooxml-escape';   // 【変更 0.3481】prelude から移した
+import { unescapeX } from '../../../src/common/text/ooxml-escape';   // 【変更 0.3481】prelude から移した
 import { NumFmt } from '../../../src/office-core/common/numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from '../../../src/office-core/common/prelude';
 import type { DmlCtx } from '../../../src/office-core/dml/render';
 import type { OdfChart } from '../../../src/office-core/odf/chart';
 import { chartPartOfDrawing, readDmlChart } from './dml-chart-ts';   // 【変更 0.9991】グラフの読みの凍結
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { yieldToMain } from '../../../src/common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {

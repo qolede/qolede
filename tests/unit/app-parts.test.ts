@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { escapeHtml, pageEl } from '../../src/app/base/prelude';
 import { getFileCategory, groupSpecForFolder } from '../../src/app/delivery/file-kinds';
 import { extractRecordFields, findRecordNode } from './ref/folder-scan-ts/records';
-import { sniffTextEncoding } from '../../src/common/text-encoding';
+import { sniffTextEncoding } from '../../src/common/text/encoding';
 import { normRefName } from '../../src/app/delivery/ref-index';
 import { isSpecFolder } from '../../src/app/delivery/class-tree';
 import { labelForGroup } from './ref/text-11973/class-tree';   // 【変更 0.11973】部品 (text_calc.rs の class_groups) に移したので、控えで見る

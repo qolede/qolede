@@ -2,11 +2,11 @@
 // 【追加 0.954】フォルダの中の ZIP (delivery/zip-in-folder) のうち、画面に触らない部分: 広げた中身から記録とツリーの行を作る、目次の数を出す。
 // 画面の部品を読まないので、試験 (tests/unit/zip-in-folder-0954.test.ts) からそのまま呼べる。
 // =================================================================================================
-import { escapeHtml } from '../../common/html';
-import { cleanEntryPath, wrapperOf } from '../../common/zip-delivery';
-import type { ZipFile } from '../../common/zip-delivery';
-import type { ZipEntryList } from '../../common/zip';
-import type { ArchiveList } from '../../common/archive';
+import { escapeHtml } from '../../common/text/html';
+import { cleanEntryPath, wrapperOf } from '../../common/delivery/zip-delivery';
+import type { ZipFile } from '../../common/delivery/zip-delivery';
+import type { ZipEntryList } from '../../common/archive/zip';
+import type { ArchiveList } from '../../common/archive/archive';
 import type { FileRec } from '../base/file-rec';
 import { getFileCategory } from './file-kinds';
 import type { TreeDataNode } from '../shell/tree-view';

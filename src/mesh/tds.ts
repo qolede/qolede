@@ -5,7 +5,7 @@
 // 3DS は Z が上。当てになる単位が無いので、OBJ・STL と同じく単位は推し量る。
 
 import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
-import { openKernels, takeResult, withKernels } from '../common/kernels';   // 【追加 0.9801】
+import { openKernels, takeResult, withKernels } from '../common/wasm/kernels';   // 【追加 0.9801】
 import type { MeshTexture } from './types';
 
 // 【変更 0.10979】塊 (チャンク) の木の読み (材質・物・頂点・面・組・スムージンググループ・テクスチャーの座標・行列・キーフレームの親子) と

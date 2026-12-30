@@ -76,7 +76,7 @@ describe('R2 Office の縮小画像は、枠の外の要素の見た目を読ま
 
 describe('R3 Shift_JIS と決まる文字を EUC-JP として読まない (eucNever)', () => {
   test('Shift_JIS・EUC-JP・EUC-JP の半角カナの見分けは前と同じ', async () => {
-    const { detectTextEncoding } = await import('../../src/common/text-encoding');
+    const { detectTextEncoding } = await import('../../src/common/text/encoding');
     const rep = (b: number[], n: number) => Uint8Array.from({ length: b.length * n }, (_, i) => b[i % b.length]);
     expect(detectTextEncoding(rep([0x82, 0xA0, 0x8A, 0xBF, 0x0A], 50)).enc).toBe('shift_jis');   // あ漢 (Shift_JIS)
     expect(detectTextEncoding(rep([0xA4, 0xA2, 0xB4, 0xC1, 0x0A], 50)).enc).toBe('euc-jp');     // あ漢 (EUC-JP)

@@ -1,6 +1,6 @@
 // 【追加 0.10041】textdec-compare.mjs が Chrome の中で動かす所 (rolldown でまとめる)。部品の文字コード (encoding_rs) と Chrome の TextDecoder を比べる。
-import { provideKernels } from '../../src/common/kernels';
-import { base64ToBytes } from '../../src/common/base64';
+import { provideKernels } from '../../src/common/wasm/kernels';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 import { decodeCharset } from '../../src/common/mime';
 
 const w = window as any;

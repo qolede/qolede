@@ -26,7 +26,7 @@ const MODULES = [
   { name: 'xdw', pack: 'xdw/xdw.wasm.br.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.br.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.12 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
-  // common/rar.ts が ?pack で読む
+  // common/archive/rar.ts が ?pack で読む
   { name: 'rar', pack: 'rar/rar.wasm.br.b64.txt', c: true },
   // 【追加 0.10771】FFmpeg 9.1 (LGPL-2.1 以降) の一部 (MPEG-TS・MP4 などの分け方、AC-3 などの音の復号、MP4 へのまとめ)。C を wasi-sdk の clang で組む。
   // 組む .c は rust/ffmpeg/c/sources.txt (tools/ffmpeg-vendor.mjs が写したもの)。formats/media/ffmpeg.ts が ?pack で読む
@@ -60,7 +60,7 @@ for (const simd of [false, true]) {
 }
 // 【追加 0.4842】C だけの部品 (rar) を wasi-sdk の clang で wasm32-wasip1 の reactor に組む。wasi-sdk の置き場は環境変数 QD_WASI_SDK
 // (無ければ 1 つ上のフォルダーの wasi-sdk)。docs/wasm.txt の値は wasi-sdk 30 (clang 22) で作ったもの。標準ライブラリは wasi-libc で、
-// 使う WASI の関数 (environ_get など 8 つ) は common/rar.ts が中身の無い代わりを渡す
+// 使う WASI の関数 (environ_get など 8 つ) は common/archive/rar.ts が中身の無い代わりを渡す
 async function buildC(m) {
   const sdk = process.env.QD_WASI_SDK || path.join(root, '..', 'wasi-sdk');
   const clang = path.join(sdk, 'bin', process.platform === 'win32' ? 'clang.exe' : 'clang');

@@ -29,7 +29,7 @@ import { CadDiffView } from '../formats/cad/cad-diff-view';   // 【追加 0.334
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
-import { forgetArchiveList } from '../../common/archive';
+import { forgetArchiveList } from '../../common/archive/archive';
 import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
 import { SvgParse } from '../formats/image/svgz';   // 【追加 0.3421】
 // =================================================================================================

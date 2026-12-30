@@ -14,7 +14,7 @@
 // TIFF の Worker の中で使う (画面を読まない)。
 // 色の深さを決める所 (bmpBitsFor) は部品に移さず、ここに置く。
 // =================================================================================================
-import { kernelsF64, takeResult, withKernels } from '../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../common/wasm/kernels';
 
 /* 自前のデコーダーの諸元 (pageInfo) から、BMP の色の深さを決める。0 は「BMP にしない (PNG のまま)」 */
 export function bmpBitsFor(info: { bitsPerSample?: number; samplesPerPixel?: number; photometric?: string } | null | undefined): 0 | 1 | 8 | 24 {

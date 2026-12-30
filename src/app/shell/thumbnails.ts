@@ -29,7 +29,7 @@ import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import { Gallery } from './gallery';
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11972】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11972】
 import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from '../base/file-rec';
 import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像の無かった形式

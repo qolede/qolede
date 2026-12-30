@@ -11,7 +11,7 @@
 //   0.10979 までの TypeScript は tests/unit/ref/mesh-10980/fbx.ts (試験 wasm-kernels-10980 が比べる)
 import { DEFAULT_GREY, GeomBuilder, MeshError, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
-import { openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../common/kernels';
+import { openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../common/wasm/kernels';
 
 export function sniffFbx(bytes: Uint8Array): boolean {   // 中身が FBX か (頭の 4 KB で見る)
   return withKernels((k, put) => { const d = put(bytes.subarray(0, 4096)); return k.fbx_sniff(d.ptr, d.len, bytes.length) === 1; });

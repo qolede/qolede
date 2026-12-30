@@ -1,7 +1,7 @@
 import { FormatError, UserError, errName } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { f64Bytes, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
-import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6345】色の変換
+import { f64Bytes, takeF64, takeResult, withKernels } from '../common/wasm/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import type { KernelsExports, Placed } from '../common/wasm/kernels';   // 【追加 0.6345】色の変換
 import { decodeJpegRgba } from '../common/jpeg-decode';   // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
 import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // 【追加 0.8521】JPEG XL 圧縮 (50002・52546)
 

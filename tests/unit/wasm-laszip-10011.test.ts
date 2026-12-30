@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
-import { Laszip } from '../../src/common/laszip';
+import { Laszip } from '../../src/common/archive/laszip';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import * as Ref from './ref/point-read-ts';
 

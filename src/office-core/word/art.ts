@@ -1,5 +1,5 @@
 import { shapesOf } from './rtf-shape';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import type { DocShape, RtfShapeCtx } from './rtf-shape';
 import type { DocImg } from './model';
 // -------------------------------------------------------------------------------------------------

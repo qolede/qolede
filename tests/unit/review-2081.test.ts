@@ -5,7 +5,7 @@ import { CadArc, CadCircle, CadColor, CadLine, CadPolyline, CadText, DxfReader, 
 import type { CadEntity } from '../../src/cad-engine/index';
 import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { photoPlan } from '../../src/common/photo-check';
+import { photoPlan } from '../../src/common/delivery/photo-check';
 import { CAD_FIRST_SLICE_ENTS, CAD_PROGRESSIVE_MS, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL } from '../../src/common/limits';
 
 // 図面の一覧の縮小画像の読み取り (Worker) は、数を数える偽物に替える

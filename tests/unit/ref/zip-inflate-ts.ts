@@ -1,7 +1,7 @@
 // 【追加 0.9401】0.9400 までの ZIP の Deflate の展開 (src/common/zip.ts の ZipReader の中。ブラウザー内蔵の DecompressionStream) を凍結したもの。
 // 今は rust/kernels の zip_inflate (ZipReader._inflateKernels) だけで展開する。tests/regress/zip-wasm-compare.mjs が Chrome の中で比べる。
-import { ZipReader } from '../../../src/common/zip';
-import type { ZipEntry } from '../../../src/common/zip';
+import { ZipReader } from '../../../src/common/archive/zip';
+import type { ZipEntry } from '../../../src/common/archive/zip';
 import { FormatError, UserError } from '../../../src/common/errors';
 import { ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from '../../../src/common/limits';
 

@@ -6,7 +6,7 @@ import { isXdwHead } from '../../../../src/app/formats/xdw/xdw-read';   // 【�
 import { isMpegPs, mpegVideoKind } from '../../../../src/app/formats/media/mpeg-kind';   // 【追加 0.1713】
 import { ignored } from '../../../../src/common/ignore';
 import { FORMAT_HEAD_BYTES, FORMAT_SNIFF_BYTES } from '../../../../src/common/limits';
-import { ZipReader } from '../../../../src/common/zip';   // 【追加 0.873】
+import { ZipReader } from '../../../../src/common/archive/zip';   // 【追加 0.873】
 import { fileOf } from '../../../../src/app/base/file-rec';
 import { PdfFacts } from '../../../../src/app/formats/pdf/pdf-facts';   // 【追加 0.843】
 import { OfficeCore } from '../../../../src/office-core/index';   // 【追加 0.1136】フラット XML の見分け

@@ -2,17 +2,17 @@
 // 完了の後に訂正が出て納め直したとき (訂正前と訂正後) などに、今開いている成果品と、選んだもう 1 つのフォルダを比べ、
 //   ・こちらだけにあるファイル・相手だけにあるファイル
 //   ・両方にあって中身の違うファイル (大きさが同じなら中身を頭から比べる)
-//   ・中身の違う管理ファイルの項目の違い (common/delivery-diff の xmlDiff)
+//   ・中身の違う管理ファイルの項目の違い (common/delivery/diff の xmlDiff)
 // を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
 import { downloadBlob } from '../../common/dispose';
-import { csvCell } from '../../common/csv';   // 【追加 0.1281】
+import { csvCell } from '../../common/text/csv';   // 【追加 0.1281】
 import { COMPARE_AHEAD, COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
-import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
-import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
-import { pdfDiff, seqDiff, xlsxDiff } from '../../common/office-diff';
-import { docxExtras, docxText, officeParts, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (本文で探すと共通)
-import type { PdfSummary } from '../../common/office-diff';
+import { pairFiles, shortPath, xmlDiff } from '../../common/delivery/diff';
+import { isManagementXml } from '../../common/delivery/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
+import { pdfDiff, seqDiff, xlsxDiff } from '../../common/delivery/office-diff';
+import { docxExtras, docxText, officeParts, xlsxBook } from '../../common/delivery/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (本文で探すと共通)
+import type { PdfSummary } from '../../common/delivery/office-diff';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { ignored } from '../../common/ignore';
 import { initModal, modalHide, modalShow, pageEl, showToast, trapTab } from '../base/prelude';

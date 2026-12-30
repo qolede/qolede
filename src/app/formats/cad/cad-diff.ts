@@ -14,7 +14,7 @@
 // =================================================================================================
 import type { CadEntity } from '../../../cad-engine/index';
 import { FlatBuf } from '../../../cad-engine/common/flat';
-import { takeF64, withKernels } from '../../../common/kernels';
+import { takeF64, withKernels } from '../../../common/wasm/kernels';
 
 type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
 export type DiffState = 'same' | 'add' | 'del';   // 図形の違い (同じ・足された・消えた)

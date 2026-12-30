@@ -1,6 +1,6 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, propDate } from './prelude';
-import { openKernels } from '../../common/kernels';   // 【追加 0.9371】セクタの鎖をたどる所 (rust/kernels の cfb.rs)
+import { openKernels } from '../../common/wasm/kernels';   // 【追加 0.9371】セクタの鎖をたどる所 (rust/kernels の cfb.rs)
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }

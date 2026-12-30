@@ -1,7 +1,7 @@
 // 【凍結 0.10631】0.10622 までの src/office-core/dml.ts の fillImage (画像の塗りの読みと img の要素)。試験で rust/kernels/src/dml_sp.rs の dml_blip と比べる (直さない)
 import { imagePlaceholder, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlNum, ooxmlRelId } from '../../../src/office-core/common/prelude';
 import type { OfficeMedia, OfficeRel } from '../../../src/office-core/common/prelude';
-import { htmlEl } from '../../../src/common/html';
+import { htmlEl } from '../../../src/common/text/html';
 import type { DmlXfrm } from './dml-sp-ts';
 interface DmlCtx { rels?: Map<string, OfficeRel>; media?: OfficeMedia; }
 const f = (n: number) => Math.round(n * 100) / 100;

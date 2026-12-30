@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1109】要領の旧版 (H31.3〜R6.3) の表、適用要領基準と DTD の食い違い、BIM/CIM の実施計画書・報告書の名前
 import { describe, expect, test } from 'vitest';
-import { specCheck, specCode, specEdition, specMismatch } from '../../src/common/spec-check';
+import { specCheck, specCode, specEdition, specMismatch } from '../../src/common/delivery/spec-check';
 
 const x = (path: string, body: string) => ({ path, encoding: 'Shift_JIS', text: '<?xml version="1.0" encoding="Shift_JIS"?>\n' + body });
 const KNOWN = new Set(['PHOTO', 'PIC', 'DRAWINGF', 'MEET', 'PLAN', 'REGISTER', 'BIMCIM', 'OTHRS', 'ICON', 'BORING', 'REPORT', 'DRAWING', 'SURVEY', 'OPENREP']);

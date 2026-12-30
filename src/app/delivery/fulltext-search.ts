@@ -1,7 +1,7 @@
 // 【追加 0.1069】本文で探す (他の電子納品ビューアにある機能_1011 の A5・E2、通しの実装計画の #49b)。
 //   ・ツールバー (幅が足りなければ「…」の「場所」) の「本文で探す」(S キー) で窓を開き、成果品の PDF・Word・Excel・PowerPoint・文字の
 //     ファイルの中の文字を探す (国のチェックシステムのビューアの全文検索に当たるもの。名前・管理項目で探すのは左の欄の検索)。
-//   ・全角・半角、大文字・小文字、空白・改行の違いは見ない (common/fulltext)。結果はファイルごとに、ページ (PDF)・シート (Excel)・
+//   ・全角・半角、大文字・小文字、空白・改行の違いは見ない (common/delivery/fulltext)。結果はファイルごとに、ページ (PDF)・シート (Excel)・
 //     スライド (PowerPoint) と前後の文字を出す。押すとそのファイルを開き、PDF はそのページへ送って見つけた所に印を付ける (formats/pdf/pdf-find)。
 //   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
 //   ・【追加 0.1141】EPUB (電子書籍) も章ごとに探す (ルビの読みは除く)。押すとその章へ送り、見つけた所に色を付ける (formats/ebook/epub-view の reveal)。
@@ -11,11 +11,11 @@
 //   ・【追加 0.13431】「機種依存文字を探す」は、同じ範囲の本文から JIS X 0208 に無い字を拾う (common/dep-chars)。結果はファイルごとに、
 //     字・数・場所 (初めの 1 か所) と前後の文字を出す。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
-import { findAllSteps, normQuery, snippet } from '../../common/fulltext';
-import { codeLabel, depScanSteps, depTotals } from '../../common/dep-chars';   // 【追加 0.13431】
+import { findAllSteps, normQuery, snippet } from '../../common/delivery/fulltext';
+import { codeLabel, depScanSteps, depTotals } from '../../common/text/dep-chars';   // 【追加 0.13431】
 import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PARSE_AHEAD, FULLTEXT_PDF_PAGES, FULLTEXT_READ_AHEAD, FULLTEXT_READ_AHEAD_BYTES, FULLTEXT_SHOW_FILES } from '../../common/limits';
-import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
+import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/delivery/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { ThumbHold } from '../base/thumb-hold';   // 【追加 0.12161】
@@ -33,7 +33,7 @@ import { cellNumberText } from '../../office-core/ooxml/xlsx';   // 【追加 0.
 import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.12371】
 import { SpecCheck } from './spec-check-view';
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
-import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.3471】
+import { searchResultCsv } from '../../common/delivery/extract-pack';   // 【追加 0.3471】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 type Kind = 'pdf' | 'office' | 'text' | 'epub' | 'djvu';   // 本文の取り出し方の区分

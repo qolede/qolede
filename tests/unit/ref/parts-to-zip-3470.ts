@@ -1,5 +1,5 @@
-// 0.3470 までの office-core/ooxml/flat-opc の partsToZip の ZIP の組み方 (試験 extract-3471 が、common/zip-write の zipStored と同じバイトかを比べる)
-import { crc32 } from '../../../src/common/crc32';
+// 0.3470 までの office-core/ooxml/flat-opc の partsToZip の ZIP の組み方 (試験 extract-3471 が、common/archive/write の zipStored と同じバイトかを比べる)
+import { crc32 } from '../../../src/common/archive/crc32';
 
 export function zipStored3470(files: { name: string; data: Uint8Array }[]): Uint8Array {
   const enc = new TextEncoder();

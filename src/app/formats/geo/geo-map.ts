@@ -15,8 +15,8 @@ import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { checkZone } from './plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
-import { htmlButton, htmlEl } from '../../../common/html';   // 【追加 0.1733】htmlEl は 0.1931
-import { f64Bytes, type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.10990】
+import { htmlButton, htmlEl } from '../../../common/text/html';   // 【追加 0.1733】htmlEl は 0.1931
+import { f64Bytes, type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.10990】
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =   // GeoJSON の図形

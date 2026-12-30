@@ -2,7 +2,7 @@
 // 試験で rust/kernels/src/office/common/dml_sp.rs の dml_text と比べる (直さない)。Word の文字枠 (txbx) は描かない
 import { EMU_PER_PX, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath } from '../../../src/office-core/common/prelude';
 import { dmlColor } from './dml-color-ts';
-import { htmlEl } from '../../../src/common/html';
+import { htmlEl } from '../../../src/common/text/html';
 import type { OfficeTheme } from '../../../src/office-core/common/prelude';
 type DmlColor = { color: string; alpha: number };
 interface DmlCtx { theme: OfficeTheme; defaultSz?: number; defaultFont?: string | null; }

@@ -14,7 +14,7 @@
 // 進む (暗号化されていない所も鍵の流れを使ったものとして数える)。1,024 バイトごとに鍵を作り直す。
 // -------------------------------------------------------------------------------------------------
 
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
 
 /** 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
 export const XLS_DEFAULT_PASSWORD = 'VelvetSweatshop';

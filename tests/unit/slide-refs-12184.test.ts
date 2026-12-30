@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12184】行き先の無いスライドのある PowerPoint: その 1 枚だけに仮の行き先を付けて組み直す
 import { describe, expect, test } from 'vitest';
-import { zipStored } from '../../src/common/zip-write';
-import { ZipReader } from '../../src/common/zip';
+import { zipStored } from '../../src/common/archive/write';
+import { ZipReader } from '../../src/common/archive/zip';
 import { lostSlideNote, repairSlideRefs } from '../../src/office-core/common/cut-zip';
 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

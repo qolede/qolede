@@ -9,7 +9,7 @@
 // =================================================================================================
 
 // 【変更 0.11972】計算は rust/kernels の view_calc.rs の ios_place・ios_elem (0.11971 までの TypeScript は tests/unit/ref/view-11972/ios-convert.ts)
-import { f64Bytes, takeF64, takeResult, withKernels } from '../common/kernels';
+import { f64Bytes, takeF64, takeResult, withKernels } from '../common/wasm/kernels';
 
 export interface IosMaterial { rgb: number[] | null; transparency: number }   // IfcOpenShell の材質 (色と透け具合)
 interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }   // 三角形のまとまり 1 つ

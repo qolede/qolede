@@ -15,9 +15,9 @@ import type { CadDocument, SxfRaster } from '../../../cad-engine/index';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
-import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.1281】inflateZlib
+import { gunzip, inflateZlib } from '../../../common/archive/archive';   // 【変更 0.1281】inflateZlib
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
-import { withKernels } from '../../../common/kernels';   // 【追加 0.11972】
+import { withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11972】
 import { jwwTrimPixelRect } from '../../../cad-engine/jww/image';   // 【追加 0.3404】
 import { Jtd } from '../../../office-core/jtd/entry';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 

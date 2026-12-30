@@ -17,10 +17,10 @@
 // 直しが要らなければ元のバイト列のまま渡す。ライブラリで開けなかったときの内蔵の読み取りには元のバイト列を渡す (呼ぶ側)。
 // =================================================================================================
 import { ODS_LIB_NUMFMT_BYTES } from '../../common/limits';
-import { base64ToBytes, bytesToBase64 } from '../../common/base64';
-import { ZipReader } from '../../common/zip';
+import { base64ToBytes, bytesToBase64 } from '../../common/wasm/base64';
+import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from '../ooxml/flat-opc';
-import { takeResult, withKernels, utf16Bytes } from '../../common/kernels';   // 【追加 0.9911】
+import { takeResult, withKernels, utf16Bytes } from '../../common/wasm/kernels';   // 【追加 0.9911】
 import { NumFmt } from '../common/numfmt';
 import { openZip } from '../common/prelude';
 

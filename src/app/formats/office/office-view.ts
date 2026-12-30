@@ -1,7 +1,7 @@
 import { FormatError, errMessage, errName, errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3861】errorKind   // 【変更 0.9661】FormatError
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_LOAD, OFFICE_PART_BYTES, OLD_TARO_ATR } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
-import { ZipReader } from '../../../common/zip';   // 【追加 0.3861】
+import { ZipReader } from '../../../common/archive/zip';   // 【追加 0.3861】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SHEET_LINK_EVENT } from '../../../office-core/common/sheet-view';   // 【追加 0.3483】
 import { sheetLinkTarget } from '../../../office-core/ooxml/xlsx';   // 【追加 0.3483】

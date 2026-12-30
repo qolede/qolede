@@ -3,9 +3,9 @@ import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
 import { DataRead, JsonNum, Xml, attrPairs, isObj } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataTreeState } from './data-state';
-import { findAll } from '../../../common/fulltext';   // 【追加 0.1321】
+import { findAll } from '../../../common/delivery/fulltext';   // 【追加 0.1321】
 import { LandXml } from '../landxml/landxml-summary';
-import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
+import { clipText } from '../../../common/text/clip';   // 【追加 0.1971】
 
 export const DataRows = {
   // ---- 行の見た目 ----

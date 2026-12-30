@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.13451】地質データの項目の確かめ (common/geo-data-check)
 import { describe, expect, test } from 'vitest';
-import { geoFindings, withoutFoundBeds, type GeoFile } from '../../src/common/geo-data-check';
+import { geoFindings, withoutFoundBeds, type GeoFile } from '../../src/common/delivery/geo-data-check';
 
 const el = (n: string, v: string | number) => '<' + n + '>' + v + '</' + n + '>';
 const dms = (axis: string, d: number, m: number, s: string) => el(axis + '_度', d) + el(axis + '_分', m) + el(axis + '_秒', s);

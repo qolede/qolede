@@ -3,7 +3,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { DwfReader } from '../../src/cad-engine/dwf/reader';
 import { ParseWarn } from '../../src/cad-engine/common/model';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 
 function crc32(u8: Uint8Array) {
   let c = ~0;

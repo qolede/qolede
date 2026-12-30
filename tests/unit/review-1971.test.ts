@@ -2,13 +2,13 @@
 // 【追加 0.1971】38 回目のコード全体レビュー: ツリーを木として読み上げる (R1)・設定の行の選ぶ欄の名前 (R3)・
 //   表示用の切り詰め (RF1)・失敗の文の取り出し (RF2)
 import { describe, expect, test } from 'vitest';
-import { clipText } from '../../src/common/text-clip';
+import { clipText } from '../../src/common/text/clip';
 import { errorDetail } from '../../src/common/errors';
-import { nameRowControls } from '../../src/common/html';
-import { xmlErrorText } from '../../src/common/xml-error';
+import { nameRowControls } from '../../src/common/text/html';
+import { xmlErrorText } from '../../src/common/text/xml-error';
 import { TreeView } from '../../src/app/shell/tree-view';
 
-describe('RF1 表示用の切り詰め (common/text-clip)', () => {
+describe('RF1 表示用の切り詰め (common/text/clip)', () => {
   test('今までの写し (先頭の n 字 + …) と同じ', () => {
     const old = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s);
     for (const s of ['', 'あ', 'abcdef', 'x'.repeat(40), 'x'.repeat(41), '測点 No.12+5.0 左岸の護岸工'.repeat(5)])

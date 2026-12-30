@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { jxrCodestreamSize, jxrHead, readJxHead } from '../../src/app/formats/image/jxl-jxr';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 import { readOdt } from '../../src/office-core/odf/odt';
 
 const JX = path.resolve(__dirname, '../fixtures/jxl-jxr');

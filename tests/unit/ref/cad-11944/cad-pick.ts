@@ -16,8 +16,8 @@ import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHa
 import type { CadLayer } from '../../../../src/cad-engine/common/model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../../src/cad-engine/common/measure';
 import { SplineEvaluator } from './transform';
-import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../../../../src/common/kernels';
-import { clipText } from '../../../../src/common/text-clip';   // 【追加 0.1971】
+import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../../../../src/common/wasm/kernels';
+import { clipText } from '../../../../src/common/text/clip';   // 【追加 0.1971】
 
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;

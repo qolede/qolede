@@ -18,12 +18,12 @@
 // 合言葉はどこにも保存しない。
 // =================================================================================================
 import { argon2id } from '../../../../src/common/argon2';
-import { base64ToBytes } from '../../../../src/common/base64';
+import { base64ToBytes } from '../../../../src/common/wasm/base64';
 import { blowfishCfbDecrypt } from '../../../../src/common/blowfish';
-import { inflate64 } from '../../../../src/common/inflate64';
+import { inflate64 } from '../../../../src/common/archive/inflate64';
 import { ODF_ARGON2_WORK_KIB, ODF_KEY_ITERATIONS, OFFICE_PART_BYTES } from '../../../../src/common/limits';
-import { ZipReader } from '../../../../src/common/zip';
-import { decodeXmlBytes } from '../../../../src/common/text-encoding';
+import { ZipReader } from '../../../../src/common/archive/zip';
+import { decodeXmlBytes } from '../../../../src/common/text/encoding';
 import { storedZip } from '../../../../src/office-core/ooxml/flat-opc';
 import { OfficeError, openZip, parseXml } from '../../../../src/office-core/common/prelude';
 

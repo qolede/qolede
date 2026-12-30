@@ -284,7 +284,7 @@
   "why": "解析して、木は textContent で作る"
  },
  {
-  "file": "common/xml-error.ts",
+  "file": "common/text/xml-error.ts",
   "match": "new DOMParser().parseFromString('<', 'application/xml')",
   "method": "parse-only",
   "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694 のデータツリー・0.900 の Office の 2 つを 0.1931 で 1 つに)"
@@ -339,7 +339,7 @@
   "why": "要素を渡す。中身は textContent (試験あり)"
  },
  {
-  "file": "common/sanitize.ts",
+  "file": "common/text/sanitize.ts",
   "match": "new DOMParser().parseFromString('<body><div id=\"__root\">'",
   "method": "parse-only",
   "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
@@ -351,19 +351,19 @@
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "common/html.ts",
+  "file": "common/text/html.ts",
   "match": "el.innerHTML = h.value",
   "method": "template",
   "why": "setHtml の中。html か raw の結果 (SafeHtml) だけが来る"
  },
  {
-  "file": "common/html.ts",
+  "file": "common/text/html.ts",
   "match": "export function raw(",
   "method": "raw",
   "why": "raw の定義"
  },
  {
-  "file": "common/html.ts",
+  "file": "common/text/html.ts",
   "match": "export function setHtml(",
   "method": "template",
   "why": "setHtml の定義"
@@ -474,16 +474,16 @@
   "why": "DM の要素の属性 (注記・属性レコードの文字はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.957)"
  },
  {
-  "file": "common/delivery-diff.ts",
+  "file": "common/delivery/diff.ts",
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
   "why": "納品の比べ合わせ (0.993)。管理ファイルを解析して葉の値を比べるだけで、DOM には入れない。値は textContent で画面に出す"
  },
  {
-  "file": "common/spec-check.ts",
+  "file": "common/delivery/spec-check.ts",
   "match": "new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml')",
   "method": "parse-only",
-  "why": "写真の確かめ (0.1062、common/photo-check は 0.2141 からこの specDoc を使う) と、簡易整合確認が XML の書き方の誤りの理由の字を出すとき (0.11011 から。中身は rust/kernels の spec_xml.rs で読む)。管理ファイル (INDEX_C・INDEX_D・PHOTO.XML など) を解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
+  "why": "写真の確かめ (0.1062、common/delivery/photo-check は 0.2141 からこの specDoc を使う) と、簡易整合確認が XML の書き方の誤りの理由の字を出すとき (0.11011 から。中身は rust/kernels の spec_xml.rs で読む)。管理ファイル (INDEX_C・INDEX_D・PHOTO.XML など) を解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  },
  {
   "file": "app/delivery/photo-album-print.ts",
@@ -516,13 +516,13 @@
   "why": "写真の表題・ファイル名。要素を渡し、中身は textContent (0.1066)"
  },
  {
-  "file": "common/geo-data-check.ts",
+  "file": "common/delivery/geo-data-check.ts",
   "match": "new DOMParser().parseFromString(bareXml(text, true), 'text/xml')",
   "method": "parse-only",
   "why": "地質データの項目の確かめ (0.13451)。管理ファイルと交換用データを解析するだけで、DOM には入れない。読むのは項目の文字の値"
  },
  {
-  "file": "common/delivery-geo.ts",
+  "file": "common/delivery/geo.ts",
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
   "why": "成果品の地図 (0.1066)。INDEX_C・INDEX_D の境界座標を解析するだけで、DOM には入れない。読むのは数と名前の文字の値"

@@ -7,7 +7,7 @@
 
 import { GeomBuilder, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
-import { openKernels, takeResult, withKernels } from '../common/kernels';   // 【追加 0.9801】【変更 0.10982】takeResult・withKernels
+import { openKernels, takeResult, withKernels } from '../common/wasm/kernels';   // 【追加 0.9801】【変更 0.10982】takeResult・withKernels
 
 // 中身が OBJ の文字か (2 進の字が無く、頂点と面などの行がある)
 export function sniffObj(bytes: Uint8Array): boolean {

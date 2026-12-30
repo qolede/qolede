@@ -17,7 +17,7 @@
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
-import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';
+import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';
 import { metafileSvg, metafileSvgSized } from '../../../office-core/common/metafile';
 import { TiffDecoder } from '../../../tiff/tiff-decoder';
 import { rgbaToBmp } from '../../../tiff/bmp';

@@ -2,7 +2,7 @@
 // 【変更 0.9751】バイトを読む見分け (映像の種類・TS の区切りの長さ・番組の表・頭が切れたプログラムストリームの包みの位置) は rust/kernels の
 // demux.rs に移した (0.9741 までの TypeScript を写したもの。前の版は tests/unit/ref/mpeg-kind-ts.ts、同じ結果かは wasm-kernels-9751-mpeg-kind が比べる)。
 // ここは部品を呼んで JS の値にするだけ
-import { takeF64, withKernels } from '../../../common/kernels';
+import { takeF64, withKernels } from '../../../common/wasm/kernels';
 
 /* 頭が MPEG プログラムストリームの包み (00 00 01 BA) か */
 export const isMpegPs = (h: Uint8Array) => h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xBA;

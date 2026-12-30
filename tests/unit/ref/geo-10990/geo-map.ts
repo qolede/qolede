@@ -16,8 +16,8 @@ import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { PlaneCoords } from '../../../../src/app/formats/geo/plane-coords';
 import { noticeBox } from '../../../../src/app/base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../../src/common/limits';   // 【追加 0.1116】
-import { htmlButton, htmlEl } from '../../../../src/common/html';   // 【追加 0.1733】htmlEl は 0.1931
-import { xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { htmlButton, htmlEl } from '../../../../src/common/text/html';   // 【追加 0.1733】htmlEl は 0.1931
+import { xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =

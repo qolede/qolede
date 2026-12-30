@@ -17,7 +17,7 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { TiffPager } from '../formats/image/tiff-pager';
 import type { LayerCache } from '../formats/cad/cad-renderer';
 import type { FileRec } from '../base/file-rec';
-import { htmlEl, nameRowControls } from '../../common/html';   // 【変更 0.1971】nameRowControls 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl, nameRowControls } from '../../common/text/html';   // 【変更 0.1971】nameRowControls 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';

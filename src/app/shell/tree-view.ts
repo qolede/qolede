@@ -6,7 +6,7 @@ import { Icons } from '../delivery/file-kinds';
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { InspectStore } from '../delivery/inspect-store';   // 【追加 0.1063】検査の印
 import { updateNavState } from './history-nav';
-import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
+import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 左ペインのツリー (v0.90 で仮想スクロール化)
@@ -538,7 +538,7 @@ const TreeView_ = {
   // 【追加 0.939】照合用の文字。濁点が結合文字で書かれた名前 (NFD) と、ふつうに打った検索語 (NFC) を同じに扱う (937-10)。
   //   入力のたびに全部の行を正規化しないよう、行ごとに覚えておく (表示名・ファイル名が変わったときだけ作り直す)
   // 【変更 0.1153】NFC を NFKC に。全角の英数字 (日本語入力のままの「ｐ０００１」「ＤＷＧ」)・半角のカナ・「Ｎｏ．５」のような管理項目の値も
-  //   ふつうの字と同じに扱う (本文で探す common/fulltext・図面の文字を探す cad-measure と同じ。0.1153 のレビューの R3)。NFKC は NFD の濁点もまとめる
+  //   ふつうの字と同じに扱う (本文で探す common/delivery/fulltext・図面の文字を探す cad-measure と同じ。0.1153 のレビューの R3)。NFKC は NFD の濁点もまとめる
   searchKey(s: string) { return String(s || '').normalize('NFKC').toLowerCase(); },
   keysOf(n: TreeNode) {   // 検索で比べる字
     const name = TreeView.fileNameOf(n);

@@ -13,7 +13,7 @@ import { DwfReader } from '../../src/cad-engine/dwf/reader';
 import { xmlTags } from './ref/dwf-10989/dwf';   // 【変更 0.10989】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-10989 で比べる)
 import { decodeW2d } from '../../src/cad-engine/dwf/w2d';
 import { DgnReader } from '../../src/cad-engine/dgn/v8';   // 【変更 0.9421】複合文書の読み (readCompound) は rust/kernels の dgn.rs に移ったので、DGN として開いて確かめる
-import { base64ToBytes } from '../../src/common/base64';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

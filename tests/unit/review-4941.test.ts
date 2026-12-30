@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.4941】速さのレビュー 8 巡目 1 回目: イメージ・tar の小さな読みを塊でまとめる (R1・R2)、書庫の小さな中身は切り出さずに写す (R3)
 import { describe, expect, it } from 'vitest';
-import { readArchive, readDeliveryArchive, listArchive } from '../../src/common/archive';
-import { discReader } from '../../src/common/disc-image';
-import { ZipDelivery } from '../../src/common/zip-delivery';
+import { readArchive, readDeliveryArchive, listArchive } from '../../src/common/archive/archive';
+import { discReader } from '../../src/common/archive/disc-image';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
 import { ARCHIVE_COPY_BYTES, DISC_READ_CHUNK } from '../../src/common/limits';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildTar } from '../fixtures/lzh-make.mjs';

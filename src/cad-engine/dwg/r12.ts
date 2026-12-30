@@ -21,7 +21,7 @@
 //   ここに残したのは文字にする所: 文字のコードページと Shift_JIS の見分け (TextDecoder)、表の名前・ブロックの名前、数の文字 (String)、
 //   ハンドルの 16 進。部品は群コードの値を「種類 (tag) と数 2 つ」で返す (codes の switch)。
 import { DWG_ITEM_COUNT } from '../../common/limits';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { DwgHelpers } from './helpers';
 import { DxfReader } from '../dxf';
 import type { DxfCode } from '../dxf';

@@ -1,6 +1,6 @@
 // 【追加 0.10812】rust/kernels の mesh_cut (断面の線・ふた・光線) の試験
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 
 /** 箱 (6 面 12 三角形) を 32 バイトの頂点の並びにする */
 function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ord: number) {

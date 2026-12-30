@@ -15,7 +15,7 @@ import { blowfishCfbDecrypt, blowfishCfbEncrypt } from '../../src/common/blowfis
 import { odfDecryptZip, odfEncryptionOf, parseOdfManifest } from '../../src/office-core/odf/crypt';
 import { storedZip } from '../../src/office-core/ooxml/flat-opc';
 import { ODF_LOCKED_MSG, openOfficeFile } from '../../src/office-core/office-open';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const enc = new TextEncoder();

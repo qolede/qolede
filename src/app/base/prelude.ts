@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../common/html';
+import { escapeHtml } from '../../common/text/html';
 import { ignored } from '../../common/ignore';
 
       // =================================================================================================

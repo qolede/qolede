@@ -35,7 +35,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../../../src/common/errors';
-import { withKernels } from '../../../src/common/kernels';   // 【追加 0.6344】
+import { withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.6344】
 import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb-ts';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper-ts';   // 【追加 0.1781】

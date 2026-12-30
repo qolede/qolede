@@ -10,7 +10,7 @@
 //   ・ZIP の中の ZIP は開かない (1 段だけ)。
 // 入口は起動画面の「ZIP を開く」・ZIP を落とす・履歴の行。【追加 0.954】フォルダの中の書庫の「電子成果品として開き直す」(delivery/zip-in-folder) からも。
 // 【変更 0.4841】ZIP 以外の書庫 (LZH (.lzh・.lha)・7z・tar・tar.gz (.tgz・中身が tar の .gz)) も同じように成果品として開く (作者の依頼)。
-//   読みは common/archive の readDeliveryArchive (包みの段の外し方は ZIP と同じ)。合言葉 (暗号化) は ZIP だけ。
+//   読みは common/archive/archive の readDeliveryArchive (包みの段の外し方は ZIP と同じ)。合言葉 (暗号化) は ZIP だけ。
 // 【変更 0.4842】RAR も開く (作者の決定。libarchive の読み取りを WebAssembly にしたもの、common/rar)。
 // 【変更 0.4843】CD・DVD・BD のイメージ (.iso・.udf) も開く (作者の依頼。common/disc-image、中の管理ファイルを見つけて成果品として開く)。
 // =================================================================================================
@@ -18,8 +18,8 @@ import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { showToast } from '../base/prelude';
 import { resetAppState } from '../shell/dataset-reset';
 import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './folder-scan';
-import { archiveLabel, deliveryKind, readDeliveryArchive } from '../../common/archive';   // 【変更 0.4841】ZIP 以外の書庫も
-import { ZipReader } from '../../common/zip';   // 【追加 0.1118】
+import { archiveLabel, deliveryKind, readDeliveryArchive } from '../../common/archive/archive';   // 【変更 0.4841】ZIP 以外の書庫も
+import { ZipReader } from '../../common/archive/zip';   // 【追加 0.1118】
 import { askZipPassword } from './zip-password';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 

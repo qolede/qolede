@@ -20,7 +20,7 @@ import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, Video
 import { ffmpegProbe } from './ffmpeg';
 import { codecName, formatName } from './ffmpeg-remux';
 import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343】imaBlock から
-import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
+import { takeF64, takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);   // 位置 o の 4 文字の印
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }   // ファイルの位置 off から len バイト読む

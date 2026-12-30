@@ -10,7 +10,7 @@
 //   結果は 1 ビットも同じ (試験 tests/unit/wasm-kernels-9961.test.ts が、凍結した tests/unit/ref/cad-thumb-ts.ts と比べる)。
 //   ここに残したのは、ファイルから範囲を読む所 (Blob の slice) と、部品との受け渡しだけ。PNG を画素にするのはブラウザ (decodePng)
 import { dczThumbnail } from '../dcz/thumb';
-import { kernelsF64, takeResult, withKernels } from '../../common/kernels';
+import { kernelsF64, takeResult, withKernels } from '../../common/wasm/kernels';
 
 export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }   // 縮小画像の画素
 /* 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */

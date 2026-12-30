@@ -1,9 +1,9 @@
 // 【追加 0.3501】mdb-reader の environment (展開と暗号の解除) の代わり。tools/mdb-shim-plugin.mjs が差し替える。
-// 展開 (添付ファイルの zlib) は common/inflate64 (rust/kernels) で行う。暗号の解除は持たない: パスワードで暗号化した .accdb
+// 展開 (添付ファイルの zlib) は common/archive/inflate64 (rust/kernels) で行う。暗号の解除は持たない: パスワードで暗号化した .accdb
 // (Office の暗号化) は、パスワードが無ければどのみち開けないので、呼ばれたら「パスワードで保護されています」と断る
 // (Access 97〜2003 のデータベースのパスワードは暗号ではなく、ここを通らずに読める)。
 import { Buffer } from 'buffer';
-import { inflate64 } from '../../common/inflate64';
+import { inflate64 } from '../../common/archive/inflate64';
 import { MDB_ATTACHMENT_BYTES } from '../../common/limits';
 
 // 【変更 0.9824】MdbEncryptedError は jet.ts に移した (ここは試験の中の 0.9823 までの読み取り (tests/unit/ref/mdb-ts.ts) だけが使う)

@@ -12,9 +12,9 @@ import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
-import { sniffTextEncoding } from '../../../common/text-encoding';
+import { sniffTextEncoding } from '../../../common/text/encoding';
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlParserError } from '../../../common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }   // SAF の属性の組 1 つ

@@ -2,8 +2,8 @@
 // 【追加 0.1070】小黒板の記入内容 (C1): XMP の photoinfo・施工管理値・作成ソフト独自の記録・PHOTO.XML との見比べ。
 //   見本写真そのものはリポジトリに入れない (作者の決定)。ここでは同じ形の XMP を値を変えて作った
 import { expect, test } from 'vitest';
-import { boardDiffs, boardFromJpegApps, boardFromXmp, boardVendorRows, measureText } from '../../src/common/chalkboard';
-import { jpegFacts, photoPlan, photoSpecFindings } from '../../src/common/photo-check';
+import { boardDiffs, boardFromJpegApps, boardFromXmp, boardVendorRows, measureText } from '../../src/common/delivery/chalkboard';
+import { jpegFacts, photoPlan, photoSpecFindings } from '../../src/common/delivery/photo-check';
 
 const XMP = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""' +
   ' xmlns:ph="http://dcpadv.org/schema/3.0/photoinfo" xmlns:me="http://dcpadv.org/schema/3.0/measurement" xmlns:it="http://dcpadv.org/schema/3.0/measurementitem">' +

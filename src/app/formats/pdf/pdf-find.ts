@@ -2,7 +2,7 @@
 //   本文で探す (delivery/fulltext-search) が、探した文字とファイルを set で渡す。PdfPane (pdf-view) はページを描くたびに draw を呼び、
 //   そのページの印の四角がまだ無ければ PDFium に頼んで (getTextRectsQd)、届いたら描き直す。
 //   印は、ページの上に薄い黄色の四角。「今の所」(結果の一覧で押した所) は橙の枠も付ける。別のファイルを開くと消える (clear)。
-import { findAll, findExact } from '../../../common/fulltext';
+import { findAll, findExact } from '../../../common/delivery/fulltext';
 import { ignored } from '../../../common/ignore';
 
 type Rect = [number, number, number, number];   // 四角の範囲

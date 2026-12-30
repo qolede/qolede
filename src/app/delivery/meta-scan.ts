@@ -2,8 +2,8 @@
 // 0.11344 までは folder-scan.ts の rootIsLandXml・xmlSkimUnused・xmlKeptByPlace・xmlLeafNamesFile・stripXmlDeclEncoding と、DOMParser の木を
 // なめる所 (tests/unit/ref/folder-scan-ts/pass1.ts)。DOM は、後の走査で使う XML と、読めなかった XML (理由の字) だけ作る。
 // 部品はフォルダを開くごとに起こす (openKernels。会がフォルダの間で混ざらず、大きな XML で共有の部品が膨らまない)
-import { openKernels, takeResult, type Placed } from '../../common/kernels';
-import { xmlErrorText, xmlParserError } from '../../common/xml-error';
+import { openKernels, takeResult, type Placed } from '../../common/wasm/kernels';
+import { xmlErrorText, xmlParserError } from '../../common/text/xml-error';
 import { GROUP_SPECS } from './file-kinds';
 
 /* 長さ (u32) を前に付けて UTF-16 の字を並べる (scan_meta.rs の unpack) */

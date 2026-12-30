@@ -1,6 +1,6 @@
 // 【追加 0.11207】3DGS の切り出し (gs_extent・gs_crop と、切り出し後の gs_sort) を素直な書き方と比べる。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { plyBytes, sceneGaussians } from '../regress/gs-samples.mjs';
 
 function open() {

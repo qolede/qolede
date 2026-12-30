@@ -6,8 +6,8 @@
 //   D-3 簡易整合確認: 大きすぎて読まなかった管理ファイルを知らせる
 import { beforeAll, describe, expect, test } from 'vitest';
 import { MGMT_XML_BYTES, SPEC_XML_BYTES, XML_META_BYTES } from '../../src/common/limits';
-import { machineDependentChar, specCheck } from '../../src/common/spec-check';
-import type { SpecXml } from '../../src/common/spec-check';
+import { machineDependentChar, specCheck } from '../../src/common/delivery/spec-check';
+import type { SpecXml } from '../../src/common/delivery/spec-check';
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
 let F: typeof import('../../src/app/delivery/folder-scan');

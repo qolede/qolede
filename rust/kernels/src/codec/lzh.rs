@@ -2,7 +2,7 @@
 // 失敗の理由は番号で返し、JS の側で 0.1591 までと同じ文 (「途中で終わっている」など) にする。調べる順も同じ。
 use crate::{bytes, set_result};
 
-/// 失敗の理由 (lh5.ts の fail に渡していた文の番号。src/common/lh5.ts の REASONS と同じ並び)
+/// 失敗の理由 (lh5.ts の fail に渡していた文の番号。src/common/archive/lh5.ts の REASONS と同じ並び)
 #[derive(Clone, Copy)]
 #[repr(i32)]
 pub enum Why {

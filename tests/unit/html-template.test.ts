@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.547】html テンプレート (src/common/html.ts) の単体試験。
 import { describe, expect, test } from 'vitest';
-import { SafeHtml, escapeHtml, html, raw, setHtml } from '../../src/common/html';
+import { SafeHtml, escapeHtml, html, raw, setHtml } from '../../src/common/text/html';
 import { escapeHtml as fromPrelude } from '../../src/app/base/prelude';
 
 describe('値のエスケープ', () => {

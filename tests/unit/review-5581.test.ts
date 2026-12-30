@@ -2,7 +2,7 @@
 //   S1 検査用に抜き出す ZIP の中の名前が Windows の機器の名前 (CON・AUX・NUL など) だと、エクスプローラーで展開できなかった
 //   S2 ファイル「A」とフォルダ「a」の中のファイルを同じ ZIP に入れると、Windows で展開すると片方が入らなかった
 import { describe, expect, test } from 'vitest';
-import { extractEntryName, uniqueEntryNames } from '../../src/common/extract-pack';
+import { extractEntryName, uniqueEntryNames } from '../../src/common/delivery/extract-pack';
 
 describe('S1 Windows の機器の名前', () => {
   test('ファイルの名前 (拡張子つきも) の後ろに _ を付ける', () => {

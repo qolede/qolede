@@ -1,6 +1,6 @@
 // 【追加 0.11203】.ksplat (rust/kernels の gs_ksplat.rs) の復号を、見本を作る側が持つ元の値と比べる (圧縮の段 0・1。桶の端数もある 600 点)。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { ksplatBytes, sceneGaussians } from '../regress/gs-samples.mjs';
 
 function put(k: ReturnType<typeof openKernels>, b: Uint8Array) {

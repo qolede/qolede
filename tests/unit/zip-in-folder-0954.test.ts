@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.954】フォルダの中の ZIP: 包みの段を外さずに取り出す、ツリーの行と記録を作る、目次の数・電子成果品の見分け
 import { describe, expect, it } from 'vitest';
-import { ZipDelivery } from '../../src/common/zip-delivery';
-import { ZipReader } from '../../src/common/zip';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
 import { zipChildren, zipSummary } from '../../src/app/delivery/zip-children';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';

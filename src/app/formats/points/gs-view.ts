@@ -7,14 +7,14 @@
 //   ・.spz・.ksplat・SOG・glTF の拡張 (GLB) も読む。球面調和関数の高次 (見る向きで変わる色) は .splat のほかで読み、色は描き手が作る (gs-render.ts)。
 //   ・回転: 左ドラッグ / 1 本指 / ← → ↑ ↓    移動: 右ドラッグ・Shift+左ドラッグ / 2 本指    拡大縮小: ホイール / ピンチ / + −    全体: 0・ダブルクリック
 // =================================================================================================
-import { openKernels } from '../../../common/kernels';
-import { ZipReader } from '../../../common/zip';
-import type { KernelsExports } from '../../../common/kernels';
+import { openKernels } from '../../../common/wasm/kernels';
+import { ZipReader } from '../../../common/archive/zip';
+import type { KernelsExports } from '../../../common/wasm/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
 import { createLodView, type LodLeaf, type LodView } from './gs-lod';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_LOD_META_BYTES as LOD_META_BYTES, GS_LOD_BUDGET as LOD_BUDGET, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
-import { htmlButton, htmlEl } from '../../../common/html';
+import { htmlButton, htmlEl } from '../../../common/text/html';
 import { mbText } from '../../../common/size-text';
 import { Busy } from '../../base/busy';
 import { canvasRenderer, makeGsRenderer } from './gs-render';

@@ -8,16 +8,16 @@
 import { FormatError, failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
 import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc } from './ifc-read';
-import { f64Bytes, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】
+import { f64Bytes, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】
 import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
 import { readIfcGeometryOffMain } from './ifc-geom-run';   // 【追加 0.3981】
 import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { imeBusy } from '../../base/prelude';   // 【追加 0.1153】
-import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
+import { normQuery } from '../../../common/delivery/fulltext';   // 【追加 0.1321】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl } from '../../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3981】
 

@@ -1,12 +1,12 @@
 // =================================================================================================
 // 【追加 0.12461】7z・RAR の中身を本体の外でまとめて取り出す Worker (速さのレビュー 5 巡目 セット 1)。1 つの書庫に 1 度だけ使い、済んだら本体が止める。
 //   ・受け取り {kind, u8, each, total, module, kernels} (module = 本体が組み立てた 7z か RAR の部品、kernels = 計算の部品)
-//   ・返し {out} か {kind, message}。展開は本体と同じ common/sevenz・common/rar
+//   ・返し {out} か {kind, message}。展開は本体と同じ common/archive/sevenz・common/rar
 // =================================================================================================
 import { errorKind } from '../../common/errors';
-import { provideKernels } from '../../common/kernels';
-import { rarExtract, setRarSource } from '../../common/rar';
-import { setSevenzSource, sevenzExtract } from '../../common/sevenz';
+import { provideKernels } from '../../common/wasm/kernels';
+import { rarExtract, setRarSource } from '../../common/archive/rar';
+import { setSevenzSource, sevenzExtract } from '../../common/archive/sevenz';
 
 self.onmessage = async (e: MessageEvent) => {
   const { kind, u8, each, total, module, kernels } = e.data as { kind: '7z' | 'rar'; u8: Uint8Array; each: number; total: number; module: WebAssembly.Module; kernels?: WebAssembly.Module };

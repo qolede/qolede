@@ -3,8 +3,8 @@
 //      画面 (formats/office/office-view) は、開けなかったときに 1 度だけ組み直して開き直し、除いた部品の名前を知らせる。0.8461 までは画像 1 つが
 //      壊れただけの docx・pptx・xlsx も「ZIP 書庫の中身の大きさが記録と合いません」などで全体が開けなかった (Chrome で 10〜30 バイトを壊して確かめた)
 import { describe, expect, it } from 'vitest';
-import { ZipReader } from '../../src/common/zip';
-import { zipStored } from '../../src/common/zip-write';
+import { ZipReader } from '../../src/common/archive/zip';
+import { zipStored } from '../../src/common/archive/write';
 import { brokenZipNote, repairBrokenZip } from '../../src/office-core/common/cut-zip';
 
 const enc = new TextEncoder(), dec = new TextDecoder();

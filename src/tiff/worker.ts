@@ -6,7 +6,7 @@ import { TiffDecoder, pickOverview, provideJpx, provideJxl } from './tiff-decode
 import { checkTiffMemory } from './check-memory';
 import { TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.871】
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
-import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
+import { provideKernels } from '../common/wasm/kernels';   // 【追加 0.1601】
 
 self.onmessage = async (e) => {
   try {

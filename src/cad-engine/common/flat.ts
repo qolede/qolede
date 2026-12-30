@@ -2,7 +2,7 @@
 // 【追加 0.11944】図形の物から拾った数を並べて rust/kernels (cad_flat.rs) に渡すための入れ物。記録の並びは cad_flat.rs の注釈。
 // 計算は部品がする (スプライン・線の形・地図に重ねる線・図枠・新旧の比べなど)。画面の部品を読まない
 // =================================================================================================
-import { type KernelsExports, takeF64, withKernels } from '../../common/kernels';
+import { type KernelsExports, takeF64, withKernels } from '../../common/wasm/kernels';
 
 /* 伸びる f64 の並び */
 export class FlatBuf {

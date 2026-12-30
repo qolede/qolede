@@ -5,8 +5,8 @@
 // 【変更 0.11946】名前の分け方・並べ方・EXIF の時刻の読みは rust/kernels の file_lists.rs (0.11945 までの TypeScript は tests/unit/ref/small-11946/tree-sort.ts)。
 //   ここに残すのは、ブラウザーの機能を使う所 (名前の比べの Intl.Collator・この PC の時刻帯での日時) と、木の作り直し
 import type { TreeDataNode } from './tree-view';
-import { setCollate, takeF64, takeI32, utf16Bytes, withKernels } from '../../common/kernels';
-import { DiffArgs } from '../../common/office-diff';
+import { setCollate, takeF64, takeI32, utf16Bytes, withKernels } from '../../common/wasm/kernels';
+import { DiffArgs } from '../../common/delivery/office-diff';
 // -------------------------------------------------------------------------------------------------
 /* ファイルの順序 (内部名)。初期値は scan (読み込み順) */
 // 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)

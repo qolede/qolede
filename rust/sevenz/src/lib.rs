@@ -1,5 +1,5 @@
 // 【追加 0.1193】7z 書庫 (.7z) の目次と取り出し (zesven 3.2.0)。改良計画 format-research-1206 のお勧め 3。
-// 接続は jxl と同じく C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/common/sevenz.ts)。
+// 接続は jxl と同じく C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/common/archive/sevenz.ts)。
 //   alloc(n) で書庫の置き場を取り、JS が書き込んで open(n) を呼ぶ。書庫は close() まで持つ。
 //   open は目次を JSON (out_ptr・out_len) で返す: [[名前, 大きさ, フォルダか, 暗号化か, 更新日時 (FILETIME を 1970 年からのミリ秒に直したもの。無ければ -1)], ...]
 //   extract_all(each_limit, total_limit) は中身を順に取り出し、つないだバイト列を out_ptr・out_len に、

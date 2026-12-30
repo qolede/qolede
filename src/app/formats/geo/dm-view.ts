@@ -9,7 +9,7 @@ import type { FileRec } from '../../base/file-rec';
 import { AppState } from '../../base/app-state';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName, dmiZone } from '../../../cad-engine/index';
 import { FlatBuf } from '../../../cad-engine/common/flat';   // 【追加 0.11972】
-import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11972】
+import { takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11972】
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';
 

@@ -34,7 +34,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../../common/errors';
-import { openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../../common/kernels';   // 【追加 0.6344】【変更 0.6941】図面ごとに起こす部品 (openKernels)
+import { openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';   // 【追加 0.6344】【変更 0.6941】図面ごとに起こす部品 (openKernels)
 import { splitWmfc } from '../../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './paper';   // 【追加 0.1781】

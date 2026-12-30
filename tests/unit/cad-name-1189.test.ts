@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1189】図面・SAF・ラスタのファイル名を CAD 製図基準の形で見る (要領の 8 字の決まりを当てない)
 import { describe, expect, test } from 'vitest';
-import { cadName, cadNameIssues } from '../../src/common/cad-name';
-import { machineDependentChar, specCheck } from '../../src/common/spec-check';
+import { cadName, cadNameIssues } from '../../src/common/delivery/cad-name';
+import { machineDependentChar, specCheck } from '../../src/common/delivery/spec-check';
 
 const x = (path: string, body: string) => ({ path, encoding: 'Shift_JIS', text: '<?xml version="1.0" encoding="Shift_JIS"?>\n' + body });
 const KNOWN = new Set(['DRAWINGF', 'DRAWINGS', 'DRAWING', 'BORING', 'REGISTER', 'PHOTO', 'PIC']);

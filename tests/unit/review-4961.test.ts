@@ -2,7 +2,7 @@
 // 【追加 0.4961】速さのレビュー 8 巡目 2 回目: 書庫を成果品として開く間に画面へ手を離す (R1)
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from '../../src/common/yield-main';
-import { readDeliveryArchive } from '../../src/common/archive';
+import { readDeliveryArchive } from '../../src/common/archive/archive';
 import { ARCHIVE_YIELD_MS } from '../../src/common/limits';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildTar } from '../fixtures/lzh-make.mjs';

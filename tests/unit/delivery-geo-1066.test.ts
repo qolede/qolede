@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1066】成果品の地図 (F1): 管理ファイルの境界座標・写真の GPS・枠の内外
 import { expect, test } from 'vitest';
-import { boxesFromIndex, gpsOf, insideAny } from '../../src/common/delivery-geo';
+import { boxesFromIndex, gpsOf, insideAny } from '../../src/common/delivery/geo';
 
 const idx = (w: string, e: string, s: string, n: string) => '<?xml version="1.0" encoding="Shift_JIS"?><!DOCTYPE constdata SYSTEM "INDE_C09.DTD"><constdata DTD_version="09"><工事件名等><工事名称>試験工事</工事名称>' +
   '<境界座標情報><西側境界座標経度>' + w + '</西側境界座標経度><東側境界座標経度>' + e + '</東側境界座標経度><北側境界座標緯度>' + n + '</北側境界座標緯度><南側境界座標緯度>' + s + '</南側境界座標緯度></境界座標情報></工事件名等></constdata>';

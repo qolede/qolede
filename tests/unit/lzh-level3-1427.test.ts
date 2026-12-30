@@ -1,7 +1,7 @@
 // 【追加 0.1427】LZH の頭のレベル 3 (長さの欄が 32 ビット)。並びは lhasa (ISC) の decode_level3_header と同じ。
 // 実物 (lhasa の試験の OS/2 版 LHA 2.08 の h3_*.lzh 4 件) でも、名前・大きさ・CRC が合うことを確かめた (試験には入れない)
 import { describe, expect, it } from 'vitest';
-import { lzhEntries } from '../../src/common/archive';
+import { lzhEntries } from '../../src/common/archive/archive';
 import { buildLzh } from '../fixtures/lzh-make.mjs';
 
 const B = (s: string) => new TextEncoder().encode(s);

@@ -1,7 +1,7 @@
 // 【追加 0.11255】工事写真台帳の数の計算 (日付・和暦・部の分け方・ページの割り付け・枠の大きさ・縮めた大きさ・番号の並び) を rust/kernels/src/photo_album.rs にした。
 // 0.11254 の TypeScript (tests/unit/ref/photo-album-11255-ts.ts に凍結) と、乱数の入力 (壊れた日付・全角・空白・閏日・境目の枚数・小数の枠) で全部同じかを比べる
 import { describe, expect, test } from 'vitest';
-import * as N from '../../src/common/photo-album';
+import * as N from '../../src/common/delivery/photo-album';
 import * as R from './ref/photo-album-11255-ts';
 
 let seed = Number(process.env.KERNELS_SEED || 20261224);

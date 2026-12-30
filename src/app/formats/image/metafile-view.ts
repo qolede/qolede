@@ -5,11 +5,11 @@
 //   一太郎・Office・Visio・DynaCAD に貼った図は、これまでどおり office-core/common/metafile・common/metafile-kernels の別の描き方。
 //   読めないときは、利用者に見せる理由を message に入れた Error を投げる (Svgz と同じ作り)。
 // =================================================================================================
-import { gunzip } from '../../../common/archive';
+import { gunzip } from '../../../common/archive/archive';
 import { FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { METAFILE_FILE_BYTES } from '../../../common/limits';
-import { playMetafile, type MetaPlayed } from '../../../common/metafile-kernels';
+import { playMetafile, type MetaPlayed } from '../../../common/wasm/metafile-kernels';
 import { mbText } from '../../../common/size-text';
 
 export type MetaInfo = Omit<MetaPlayed, 'svg'> & { packed: number };   // 属性の欄に出す値 (packed: gzip を展開した大きさ、圧縮していなければ 0)

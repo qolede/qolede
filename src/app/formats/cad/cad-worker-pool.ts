@@ -3,7 +3,7 @@ import { UserError, errorWithKind } from '../../../common/errors';   // 【追�
 import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';
 import { readWhole } from '../../../common/reader-context';   // 【追加 0.1772】【変更 0.1791】readWhole   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
-import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
+import { kernelsModule } from '../../../common/wasm/kernels';   // 【追加 0.1601】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // =================================================================================================

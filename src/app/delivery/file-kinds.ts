@@ -1,11 +1,11 @@
-import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.1192】
-import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も。【変更 0.1891】xmlHeadEncoding
+import { soilTestName } from '../../common/delivery/soil-test-codes';   // 【追加 0.1192】
+import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text/encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も。【変更 0.1891】xmlHeadEncoding
 import { escapeHtml } from '../base/prelude';
 import { sizeText } from '../../common/size-text';   // 【変更 0.2011】ここから移した
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { FOLDER_INFO_ROWS } from '../../common/limits';   // 【追加 0.3851】
 // -------------------------------------------------------------------------------------------------
-// (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
+// (sniffTextEncoding は 0.1006 で common/text/encoding.ts へ移した)
 // -------------------------------------------------------------------------------------------------
 // 【バグ修正 0.131】XML 宣言が無いテキストを常に Shift_JIS として読んでいた。
 //
@@ -27,7 +27,7 @@ export function decodeMetaXmlBytes(u8: Uint8Array): string {
   // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
   // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
   // 【変更 0.1891】BOM → 宣言の encoding (先頭 1 KB。cp932・EUC_JP などの名前の言い換え・UTF-16 と書いた 1 バイトの字の宣言は使わない) は
-  // common/text-encoding の xmlHeadEncoding で見る。0.1890 までは bomEncoding・xmlDeclEncoding・encodingLabel をここで組み合わせていた
+  // common/text/encoding の xmlHeadEncoding で見る。0.1890 までは bomEncoding・xmlDeclEncoding・encodingLabel をここで組み合わせていた
   // (動きは同じ。34 回目のレビューの RF2)。決まらなければ推し量る (sniffTextEncoding。BOM があればそれ)
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
   // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。

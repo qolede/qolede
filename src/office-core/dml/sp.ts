@@ -4,7 +4,7 @@
 import { elTree } from '../common/prelude';
 import type { OfficeTheme } from '../common/prelude';
 import type { GeomPart } from './geom';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';
 
 export type DmlColor = { color: string; alpha: number };   // 色と濃さ
 /* 位置・大きさ・回転 (EMU。ch* はグループの子の座標の空間) */

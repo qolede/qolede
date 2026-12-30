@@ -2,7 +2,7 @@
 // 【追加 0.1821】31 回目のコード全体レビューの直し (R1 本体の前に押した仮の履歴の行・R2 仮の行の日付・F1 base64 の写し)
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { EARLY_RECENT_MS, RecentOpen, recentDay } from '../../src/app/shell/recent-open';
-import { base64ToBytes } from '../../src/common/base64';
+import { base64ToBytes } from '../../src/common/wasm/base64';
 import type { RecentEntry } from '../../src/common/recent-store';
 
 const ent = (name: string): RecentEntry => ({ id: name, kind: 'directory', name, title: '', time: 0, handle: { kind: 'directory', name } });

@@ -5,8 +5,8 @@
 //     暗号化した中身は今までどおり開かずに、ほかを開く。
 //   ・入力欄は伏せ字 (type="password")。合言葉はどこにも保存しない (その書庫を展開する間だけ使う)。
 // =================================================================================================
-import { ZipReader } from '../../common/zip';
-import type { ZipEntry } from '../../common/zip';
+import { ZipReader } from '../../common/archive/zip';
+import type { ZipEntry } from '../../common/archive/zip';
 import { promptPassword } from '../shell/password-prompt';   // 【変更 0.7551】聞く画面は shell/password-prompt に移した (合言葉つきの OpenDocument と共用)
 
 const TRIES = 3;

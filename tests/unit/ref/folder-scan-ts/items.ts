@@ -1,7 +1,7 @@
 // 【追加 0.11072】0.11071 までの TypeScript の控え (src/app/delivery/file-kinds.ts の extractFolderItems・folderShallowLeaves と、
 // src/app/shell/tree-sort.ts の detectXmlProfile)。rust/kernels の scan_meta.rs の scan_items・profile_of と突き合わせる
 // (tests/unit/wasm-kernels-scan.test.ts)。書き換えたのは import と XML_PROFILES の写しだけ
-import { xmlParserError } from '../../../../src/common/xml-error';
+import { xmlParserError } from '../../../../src/common/text/xml-error';
 import type { RecordItem } from '../../../../src/app/delivery/file-kinds';
 import { namesDeliveredFile } from '../../../../src/app/delivery/file-kinds';
 import type { XmlProfile } from './order';

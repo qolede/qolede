@@ -12,7 +12,7 @@
 //   ・行の高さはその行の一番高い字。行送りは今までどおり字の高さ × 1.2 × 行送りの倍率 (44)
 //   長さはすべて図面の単位で、左上を原点に右・下へ (y は下が正)。描く側 (app/formats/cad/cad-renderer の _paintMtext) が向きと付け位置で置く。
 import type { MtItem, MtPara, MtStyle } from './mtext';
-import { getMtMeasure, kernelsF64, KernelsSlot, setMtMeasure, u16String } from '../../common/kernels';   // 【追加 0.11141】
+import { getMtMeasure, kernelsF64, KernelsSlot, setMtMeasure, u16String } from '../../common/wasm/kernels';   // 【追加 0.11141】
 
 export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }   // 段組みの決まり
 /* 置いた字の並び 1 つ (x は行の左から、y は行の基線) */

@@ -2,12 +2,12 @@
 // (0.295 までは window から名前で使っていた)
 import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES, OFFICE_TIFF_PIXELS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../../common/errors';
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';   // 【追加 0.9914】
-import { ZipReader } from '../../common/zip';
-import { decodeXmlBytes } from '../../common/text-encoding';   // 【追加 0.1563】
-import type { ZipEntry } from '../../common/zip';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
-import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9914】
+import { ZipReader } from '../../common/archive/zip';
+import { decodeXmlBytes } from '../../common/text/encoding';   // 【追加 0.1563】
+import type { ZipEntry } from '../../common/archive/zip';
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 まではここで定義していた
+import { xmlParserError } from '../../common/text/xml-error';   // 【追加 0.1931】
 import { metafileSvg } from './metafile';   // 【追加 0.3482】EMF・WMF を SVG で描く
 import { TiffDecoder } from '../../tiff/tiff-decoder';   // 【追加 0.3482】TIFF を BMP で描く
 import { rgbaToBmp } from '../../tiff/bmp';
@@ -240,7 +240,7 @@ export function fontStack(names: unknown[], serifHint?: boolean) {
 }
 
 // ---- ZIP (OOXML の器) ----------------------------------------------------------------------------
-// 展開は共通の ZipReader (common/zip.ts) を使う (同じものを 2 つ持たない)。0.440 までは CAD の SxfZipReader だった。
+// 展開は共通の ZipReader (common/archive/zip.ts) を使う (同じものを 2 つ持たない)。0.440 までは CAD の SxfZipReader だった。
 export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   const entries = ZipReader.listEntries(buffer);
   const map = new Map<string, ZipEntry>();

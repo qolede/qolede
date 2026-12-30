@@ -5,7 +5,7 @@
 //     添えて、本体で回したときと同じ順に渡す。失敗は {kind: 'error', message, started} (started: 進み具合を 1 度でも渡したか)。
 // =================================================================================================
 import { type IfcElem, readIfcGeometryWith, setIfcBooleanReserve } from './ifc-geom';
-import { provideKernels } from '../../../common/kernels';   // 【追加 0.11943】
+import { provideKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】
 import type { IfcGeomJob, IfcGeomMsg } from './ifc-geom-run';
 
 self.onmessage = async (e: MessageEvent) => {

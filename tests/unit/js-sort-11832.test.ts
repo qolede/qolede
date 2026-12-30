@@ -2,7 +2,7 @@
 //   比べる関数に NaN の混じった a − b (筋の通らない比べ方) を使い、長さを変えて (64 以上は走りの合わせと galloping も通る) 比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { kernelsF64, openKernels } from '../../src/common/kernels';
+import { kernelsF64, openKernels } from '../../src/common/wasm/kernels';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11832) >>> 0;

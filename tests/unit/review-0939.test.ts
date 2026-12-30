@@ -171,7 +171,7 @@ describe('938-04 履歴から開けなかった知らせは、次の操作を受
 
 describe('R-03 サニタイザ: target のあるリンクには、値の書き方を問わず rel を付ける', () => {
   test('_BLANK でも rel="noopener noreferrer"', async () => {
-    await import('../../src/common/sanitize');
+    await import('../../src/common/text/sanitize');
     const S = (window as any).EDelivViewer.HtmlSanitizer;
     for (const run of [S.sanitize, S.sanitizeMarkdown]) {
       const out = String(run('<a href="https://example.jp/" target="_BLANK">x</a>'));

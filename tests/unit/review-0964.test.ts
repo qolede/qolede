@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 0.964: 0.963 のコード全体のレビュー (4 回目) で直したところの試験。直す前のコードでは落ちる。
 import { describe, expect, test } from 'vitest';
-import { isManagementXml, parseDtd, specCheck } from '../../src/common/spec-check';
+import { isManagementXml, parseDtd, specCheck } from '../../src/common/delivery/spec-check';
 import { SPEC_FOLDER_NAMES } from '../../src/app/delivery/class-tree';
 import { CadArc, CadLine, DmReader, JwwReader, SfcReader } from '../../src/cad-engine/index';
 import { GeoOverlay } from '../../src/app/formats/geo/geo-overlay';
@@ -9,7 +9,7 @@ import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 import { dmYm } from '../../src/app/formats/geo/dm-view';
 import { GridRead } from '../../src/app/formats/geo/grid-read';
 import { readGridFile } from '../../src/app/formats/geo/grid-view';
-import { listArchive } from '../../src/common/archive';
+import { listArchive } from '../../src/common/archive/archive';
 import { readDmlChart } from '../../src/office-core/dml/chart';
 import { chartSvg } from '../../src/office-core/odf/chart';
 import { Jtd } from '../../src/office-core/jtd/entry';

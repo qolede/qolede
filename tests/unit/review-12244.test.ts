@@ -4,7 +4,7 @@
 // 2 つ目の <sheetData) も前の TypeScript (tests/unit/ref/xlsx-ts.ts) と比べる
 import { describe, expect, test } from 'vitest';
 import { countValueCells, defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
-import { decodeXmlBytes } from '../../src/common/text-encoding';
+import { decodeXmlBytes } from '../../src/common/text/encoding';
 import { parseTheme } from '../../src/office-core/common/prelude';
 import type { OfficeZip } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/xlsx-ts';

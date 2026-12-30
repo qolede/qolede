@@ -12,7 +12,7 @@
 import { elTree, readRels, sniffImage } from '../common/prelude';
 import type { OfficeZip } from '../common/prelude';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES } from '../../common/limits';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { readTheme } from './theme';
 import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './model';
 

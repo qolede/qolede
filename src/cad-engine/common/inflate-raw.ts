@@ -20,7 +20,7 @@
 // =================================================================================================
 import { FormatError, UserError } from '../../common/errors';
 import { W2D_EXPANDED_BYTES } from '../../common/limits';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 
 export interface Expanded { bytes: Uint8Array; consumed: number; }   // 展開した中身と、読んだ長さ
 

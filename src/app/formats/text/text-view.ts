@@ -26,8 +26,8 @@ import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
 import { GsView } from '../points/gs-view';   // 【追加 0.11203】
 import { OfficeView } from '../office/office-view';
-import { ZipReader } from '../../../common/zip';   // 【追加 0.575】KMZ
-import { detectTextEncoding, trimUtf8Tail } from '../../../common/text-encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ。【変更 0.2501】推し量りの本体 detectTextEncoding (P1)
+import { ZipReader } from '../../../common/archive/zip';   // 【追加 0.575】KMZ
+import { detectTextEncoding, trimUtf8Tail } from '../../../common/text/encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ。【変更 0.2501】推し量りの本体 detectTextEncoding (P1)
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を表で
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ

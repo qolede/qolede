@@ -11,7 +11,7 @@
 // など) は「読まない」を返す。そのとき・部品が使えないときは null を返し、呼んだ側は前の DOMParser の道で読む (誤りの文も前のまま)。
 // 前と同じ値になることは tests/unit/epub-9031.test.ts と、Chrome の DOMParser と比べる tests/regress/epub-wasm-compare.mjs で確かめる。
 // =================================================================================================
-import { withKernels } from '../../../common/kernels';
+import { withKernels } from '../../../common/wasm/kernels';
 
 const utf8 = new TextDecoder('utf-8', { ignoreBOM: true });   // 【変更 0.9761】ignoreBOM: 本文の文字が U+FEFF で始まるとき消さない (0.9753 までは消えて DOM の道と違った)
 const enc = new TextEncoder();

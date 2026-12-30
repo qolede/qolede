@@ -1,7 +1,7 @@
 // 【追加 0.441】ZIP 書庫の読み取り (src/common/zip.ts。0.440 までは CAD の SxfZipReader の中) の試験
 import { describe, expect, test } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 import { SxfZipReader } from '../../src/cad-engine/sxf/zip';
 
 // 小さな ZIP を組み立てる (method 0 = 無圧縮、8 = Deflate)

@@ -1,6 +1,6 @@
 // 【追加 0.1067】成果品の目録 (A8): フォルダごとのファイル数・大きさ・多い形式
 import { expect, test } from 'vitest';
-import { catalogRows, extText } from '../../src/common/delivery-catalog';
+import { catalogRows, extText } from '../../src/common/delivery/catalog';
 
 test('一番上のフォルダと 1 つ下のフォルダにまとめる。直下のファイルは先頭', () => {
   const r = catalogRows([

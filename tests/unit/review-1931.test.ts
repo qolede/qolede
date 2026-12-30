@@ -2,9 +2,9 @@
 // 【追加 0.1931】36 回目のコード全体レビュー: XML の読み取りの誤りの文 (R1)・parsererror の見分けを 1 つに (RF1)・中身の無い <rdf:li/> (R2)・
 //   データツリーの「値をコピー」の大きさの上限 (R3)・地図の吹き出しの表 (RF2)
 import { afterEach, describe, expect, test } from 'vitest';
-import { setXmlErrorNsForTest, xmlBroken, xmlErrorText, xmlParserError } from '../../src/common/xml-error';
+import { setXmlErrorNsForTest, xmlBroken, xmlErrorText, xmlParserError } from '../../src/common/text/xml-error';
 import { Xml } from '../../src/app/formats/data/data-read';
-import { boardFromXmp } from '../../src/common/chalkboard';
+import { boardFromXmp } from '../../src/common/delivery/chalkboard';
 import { dataValueText } from '../../src/app/formats/data/data-show';
 import { popTable } from '../../src/app/formats/geo/geo-map';
 

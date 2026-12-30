@@ -2,10 +2,10 @@
 // 【追加 0.4842】RAR 書庫 (RAR 1.5〜4.x・RAR 5.0) の目次・取り出しと、RAR に圧縮した成果品を開く (common/rar・common/archive)。
 // 書庫の見本は libarchive 3.8.11 の試験の書庫 (BSD-2-Clause) と、tests/fixtures/rar-make.mjs で作る無圧縮の RAR 4
 import { describe, expect, it } from 'vitest';
-import { archiveKind, archiveLabel, deliveryKind, listArchive, readDeliveryArchive } from '../../src/common/archive';
-import '../../src/common/rar-pack';
-import { isRar } from '../../src/common/rar';
-import { zipRootName } from '../../src/common/zip-delivery';
+import { archiveKind, archiveLabel, deliveryKind, listArchive, readDeliveryArchive } from '../../src/common/archive/archive';
+import '../../src/common/wasm/rar-pack';
+import { isRar } from '../../src/common/archive/rar';
+import { zipRootName } from '../../src/common/delivery/zip-delivery';
 import { zipSummary } from '../../src/app/delivery/zip-children';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildRar4 } from '../fixtures/rar-make.mjs';

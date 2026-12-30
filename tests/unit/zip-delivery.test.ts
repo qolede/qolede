@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.537】納品 ZIP の読み取り (画面に触らない部分)。表示は試さない (煙試験 tests/regress/zip-smoke.mjs で見る)
 import { describe, expect, it } from 'vitest';
-import { ZipDelivery, cleanEntryPath, wrapperOf, zipRootName } from '../../src/common/zip-delivery';
+import { ZipDelivery, cleanEntryPath, wrapperOf, zipRootName } from '../../src/common/delivery/zip-delivery';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { SJIS_NAME, buildZip } from '../fixtures/zip-make.mjs';
 

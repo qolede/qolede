@@ -12,9 +12,9 @@ import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
 import type { ThumbPixels } from '../../../common/geom-thumb';   // 【追加 0.2241】
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
-import { kernelsModule, takeJson, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9791】
+import { kernelsModule, takeJson, utf16Bytes, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9791】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds' | 'ply';   // 【変更 0.6073】ply (面のある PLY を点群の画面から「面」で開く。拡張子の振り分けは点群のまま)

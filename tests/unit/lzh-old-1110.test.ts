@@ -1,7 +1,7 @@
 // 【追加 0.1110】LZH の古い方式 -lh1- (LHarc 1.x) と -lh4- (辞書 4 KB) の展開
 import { describe, expect, it } from 'vitest';
-import { lzhEntries, readArchive } from '../../src/common/archive';
-import { lh1Decode, lh5Decode } from '../../src/common/lh5';
+import { lzhEntries, readArchive } from '../../src/common/archive/archive';
+import { lh1Decode, lh5Decode } from '../../src/common/archive/lh5';
 import { buildLzh, lh1Encode, lhEncode } from '../fixtures/lzh-make.mjs';
 
 const B = (s: string) => new Uint8Array(Buffer.from(s, 'utf8'));

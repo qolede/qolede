@@ -11,7 +11,7 @@
 //   【直し】色の名前が Object の名前 (constructor など) のとき、前は Object.prototype の値を色にしていた。今は無い名前と同じ。
 // =================================================================================================
 import { elTree } from '../../../../src/office-core/common/prelude';
-import { takeResult, withKernels } from '../../../../src/common/kernels';
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';
 
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }
 export interface VTheme {

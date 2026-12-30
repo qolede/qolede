@@ -11,7 +11,7 @@
 // =================================================================================================
 import { BORING_DEPTH_M } from '../../../src/common/limits';   // 【追加 0.769】
 import { noticeBox } from '../../../src/app/base/prelude';   // 【追加 0.1635】
-import { takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.10946】
+import { takeResult, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.10946】
 const NS = 'http://www.w3.org/2000/svg';
 // 【変更 0.10946】XML の読み (DOMParser の代わり)・様式の版・標題・地層 (版ごとの要素名)・模様の種類 (soilKind)・帯・判定表・N 値・試料・
 //   孔内水位・岩盤の欄・削孔角度は rust/kernels の boring.rs (0.10945 までの TypeScript は tests/unit/ref/boring-draw-ts.ts)。ここは返った形で SVG を描くだけ

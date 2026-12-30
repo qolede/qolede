@@ -4,7 +4,7 @@
 // (文書と同じ section.ofd-page を縦に並べるので、拡大・縮小・印刷・縮小画像・本文で探す はほかの文書と同じ)。
 // 横棒: 普通の作業は青 (進み具合の分は濃く)、サマリーは黒の帯と両端の三角、マイルストーンはひし形。先行の線は同じページの中だけ描く。
 // =================================================================================================
-import { htmlEl } from '../../common/html';
+import { htmlEl } from '../../common/text/html';
 import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../common/prelude';
 import type { PDoc, PTask } from './model';

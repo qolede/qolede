@@ -1,14 +1,14 @@
 // 【追加 0.1063】検査の印とひとこと: 印の置き場 (InspectStore) とツリーの印。画面の操作は inspect-panel。
 // ツリー (shell/tree-view) がここを読むので、ここからツリーを読まない (読み合いにしない)。
-// 印は成果品ごとに localStorage へ残す (鍵は一番上のフォルダの名前と工事名称・業務名称。common/inspect-marks の inspectKey)。
+// 印は成果品ごとに localStorage へ残す (鍵は一番上のフォルダの名前と工事名称・業務名称。common/delivery/inspect-marks の inspectKey)。
 // ファイルは成果品の中の格納パス (customPath) で見分ける。訂正後の成果品を開き直しても、同じ名前のファイルには同じ印が付く。
 import { devLog } from '../../common/ignore';
-import { inspectKey, isEmptyMark } from '../../common/inspect-marks';
-import type { InspectMark, InspectState } from '../../common/inspect-marks';
+import { inspectKey, isEmptyMark } from '../../common/delivery/inspect-marks';
+import type { InspectMark, InspectState } from '../../common/delivery/inspect-marks';
 import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
-import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
+import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 
 interface InspectNode { id: string; hasKids: boolean; isFolder: boolean; isGroup: boolean; parent: number; inspIssue?: number; }   // 検査の印の数を数えるときの、ツリーの 1 行
 

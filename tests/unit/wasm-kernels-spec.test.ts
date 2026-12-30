@@ -5,11 +5,11 @@
 // fiscalYear・住所コード・cadName・cadNameIssues・cadKindName・cadNameLabel・soilTestName・soilStdKey) も乱数の字で比べる。
 // KERNELS_FUZZ・KERNELS_SEED で数と種を変えられる
 import { describe, expect, test } from 'vitest';
-import { fiscalYear, fixFor, indexTypos, isManagementXml, machineDependentChar, parseDtd, specCheck, specCheckSteps, specCode, specEdition, specMismatch, specRoots, validDate } from '../../src/common/spec-check';
-import type { SpecInput, SpecXml } from '../../src/common/spec-check';
-import { cadKindName, cadName, cadNameIssues, cadNameLabel } from '../../src/common/cad-name';
-import { soilStdKey, soilTestName } from '../../src/common/soil-test-codes';
-import { SpecOp, specProbe } from '../../src/common/spec-probe';
+import { fiscalYear, fixFor, indexTypos, isManagementXml, machineDependentChar, parseDtd, specCheck, specCheckSteps, specCode, specEdition, specMismatch, specRoots, validDate } from '../../src/common/delivery/spec-check';
+import type { SpecInput, SpecXml } from '../../src/common/delivery/spec-check';
+import { cadKindName, cadName, cadNameIssues, cadNameLabel } from '../../src/common/delivery/cad-name';
+import { soilStdKey, soilTestName } from '../../src/common/delivery/soil-test-codes';
+import { SpecOp, specProbe } from '../../src/common/delivery/spec-probe';
 import * as Ref from './ref/spec-check-ts/spec-check';
 import * as RefCad from './ref/spec-check-ts/cad-name';
 import * as RefSoil from './ref/spec-check-ts/soil-test-codes';

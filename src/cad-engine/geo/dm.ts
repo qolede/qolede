@@ -8,7 +8,7 @@
 // =================================================================================================
 import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../common/limits';
-import { withKernels, takeResult } from '../../common/kernels';
+import { withKernels, takeResult } from '../../common/wasm/kernels';
 import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 

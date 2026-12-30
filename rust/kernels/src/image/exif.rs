@@ -3,10 +3,10 @@
 //   exif_read  : 属性の欄・状態の帯・写真台帳・地図の Exif (formats/image/exif.ts の Exif.fromJpeg・fromTiff。JPEG の印をたどって
 //                APP1 の Exif を探し、IFD0・Exif・GPS の IFD の決まった項目を読む)
 //   exif_raw   : 信憑性の確かめとファイルの順序の撮影日時 (delivery/photo-auth.ts の PhotoAuth.exifRaw。書かれたままのバイト列)
-//   exif_date  : 写真の簡易整合確認の撮影日 (common/photo-check.ts の exifDateOf)
+//   exif_date  : 写真の簡易整合確認の撮影日 (common/delivery/photo-check.ts の exifDateOf)
 //   exif_orient: ブラウザが描けない JPEG の予備の向き (formats/image/jpeg-fallback.ts の exifOrientation)
 // 【第 2 段】項目の名前・表示の文字 (度・秒・mm の丸め)・GPS の計算もここ。JS に残したのは、ファイルから先頭を読む所と、
-// 型 2・129 の文字の復号 (UTF-8・Shift_JIS の見分け。ブラウザの TextDecoder を使う、common/text-encoding の decodeShortText) だけ。
+// 型 2・129 の文字の復号 (UTF-8・Shift_JIS の見分け。ブラウザの TextDecoder を使う、common/text/encoding の decodeShortText) だけ。
 // Exif の読み方・出し方を直すときはこのファイルだけを直せばよい。
 // 前の TypeScript は tests/unit/ref/exif-ts.ts に凍結し、wasm-kernels-9471.test.ts が壊した写真で同じ結果かを比べる。
 use std::vec::Vec;

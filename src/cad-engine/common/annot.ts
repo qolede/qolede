@@ -2,7 +2,7 @@
 // DXF (dxf.ts) と DWG (dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
-import { kernelsF64, KernelsSlot } from '../../common/kernels';
+import { kernelsF64, KernelsSlot } from '../../common/wasm/kernels';
 import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 

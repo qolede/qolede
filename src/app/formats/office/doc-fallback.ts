@@ -9,14 +9,14 @@
 // ・部品は、この予備の読み取りを使うときに初めて展開する (src/vendor/docjs、tools/docjs-pack.mjs。起動時には読まない)。
 // ・描いた HTML は、スクリプトの動かない iframe (sandbox。allow-scripts を付けない) に入れ、中の CSP で外への読み込みを
 //   すべて止める (default-src 'none'。画像は data: だけ)。部品の HTML は style 属性を使うので、アプリのサニタイザ
-//   (style を通さない。src/common/sanitize.ts) は通さず、iframe で囲う。リンクは部品が外し (externalLinkPolicy 'block')、押せない。
+//   (style を通さない。src/common/text/sanitize.ts) は通さず、iframe で囲う。リンクは部品が外し (externalLinkPolicy 'block')、押せない。
 // ・iframe の高さは中身に合わせる (allow-same-origin で外から測る。スクリプトは中で動かない)。用紙 1 枚の形 (.ofd-page) で出す。
 // =================================================================================================
-import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
+import { bundled, bundledDataUrl, importBundled } from '../../../common/wasm/bundled-code';
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/common/cfb';
 import docGz from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }   // 予備の部品が返す HTML
 interface DocJs {   // 予備の部品のうち使う口

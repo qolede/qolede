@@ -8,8 +8,8 @@
 //   ・0.10741 では SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種の絞り込み・Jw_cad・印刷を外していたが、後の版で扱うようにした。
 //     今 _renderGen の JS で描くのは、部品が使えないときと、ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。
 import { diffColor } from './cad-diff';   // 【追加 0.11191】
-import { openKernels } from '../../../common/kernels';
-import type { KernelsExports } from '../../../common/kernels';
+import { openKernels } from '../../../common/wasm/kernels';
+import type { KernelsExports } from '../../../common/wasm/kernels';
 import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor, JwwEmbed } from '../../base/view-prefs';

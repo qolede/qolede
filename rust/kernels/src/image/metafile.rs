@@ -2,7 +2,7 @@
 //   直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9371 までは src/office-core/jtd/entry.ts の emfSvg・wmfSvg・parseEmbeddedPress と
 //   src/common/wmfc.ts の splitWmfc (TypeScript) で、一太郎の図形・RTF・Word・Excel・PowerPoint・.doc・DynaCAD の貼った表・SXF の図が使う。
 //   読み方・SVG の文字は前の TypeScript と 1 文字も変えていない (数の文字は JS の Number の toString と同じ形にし、三角関数は JS の Math を呼ぶ)。
-//   呼ぶ所は src/common/metafile-kernels.ts。前の TypeScript は tests/unit/ref/jtd-ts.ts・wmfc-ts.ts に凍結した。
+//   呼ぶ所は src/common/wasm/metafile-kernels.ts。前の TypeScript は tests/unit/ref/jtd-ts.ts・wmfc-ts.ts に凍結した。
 //   上限 (図の大きさ・命令の数など) は src/common/limits.ts の台帳の値を JS から meta_limits で受け取る (台帳は 1 か所のまま)。
 //
 //   meta_emf (EMF そのもの)・meta_wmf ("METAFILE" の包装の WMF)・meta_press (一太郎の \x03EmbeddedPress)・wmfc_split (WMF から EMF の注釈を外す)。

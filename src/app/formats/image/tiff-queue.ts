@@ -6,7 +6,7 @@ import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../../../tiff/tiff-p
 import { pageInfo, jxlPagePixels, isJp2k } from '../../../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
 import { jbigToTiff } from '../../../tiff/jbig-file';   // 【追加 0.12361】
 import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.685】
-import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
+import { kernelsModule } from '../../../common/wasm/kernels';   // 【追加 0.1601】
 import { jxlCompiled } from './jxl-jxr';   // 【追加 0.8521】JPEG XL 圧縮の TIFF の部品
 import { jpxModule } from './jpx-reduce';   // 【追加 0.12651】JPEG 2000 圧縮の TIFF の部品
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】

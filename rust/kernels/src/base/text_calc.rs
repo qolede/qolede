@@ -1,8 +1,8 @@
 // 【追加 0.11973】文書・納品の小さな処理 (0.11951 までは TypeScript。控えは tests/unit/ref/text-11973/)。
-//   ・csv_rows       検査の印の CSV (src/common/inspect-marks.ts)
-//   ・xml_paras      Word・PowerPoint の段落の文字 (src/common/fulltext.ts)
-//   ・ooxml_path・part_rels・pptx_order・ooxml_flag  部品のつながり・スライドの順・印 (src/common/ooxml-escape.ts・office-text.ts)
-//   ・pair_files     納品の比べ合わせの組作り (src/common/delivery-diff.ts。日本語の順に並べるのは JS の Intl.Collator)
+//   ・csv_rows       検査の印の CSV (src/common/delivery/inspect-marks.ts)
+//   ・xml_paras      Word・PowerPoint の段落の文字 (src/common/delivery/fulltext.ts)
+//   ・ooxml_path・part_rels・pptx_order・ooxml_flag  部品のつながり・スライドの順・印 (src/common/text/ooxml-escape.ts・office-text.ts)
+//   ・pair_files     納品の比べ合わせの組作り (src/common/delivery/diff.ts。日本語の順に並べるのは JS の Intl.Collator)
 //   ・class_groups   分類表示の木 (src/app/delivery/class-tree.ts)
 //   ・pick_index     全体情報の元の管理 XML (src/app/delivery/folder-scan.ts)
 //   ・doc_hdd6       Word 6.0 / 95 のヘッダーの表 (src/office-core/word/reader.ts)

@@ -2,8 +2,8 @@
 // 0.966: 0.965 のコード全体のレビュー (5 回目) で直したところの試験。直す前のコードでは落ちる。
 // 写真台帳の準備の途中で設定を変えたとき・表紙の欄を空にしたときは、画面の煙試験 (tests/regress/photo-album-smoke.mjs) で確かめる。
 import { describe, expect, test } from 'vitest';
-import { ALBUM_PAGE, albumFrame } from '../../src/common/photo-album';
-import { specCheck } from '../../src/common/spec-check';
+import { ALBUM_PAGE, albumFrame } from '../../src/common/delivery/photo-album';
+import { specCheck } from '../../src/common/delivery/spec-check';
 import { SimaReader } from '../../src/cad-engine/index';
 import { SimaView } from '../../src/app/formats/geo/sima-view';
 import { GridRead } from '../../src/app/formats/geo/grid-read';

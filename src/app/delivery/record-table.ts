@@ -1,5 +1,5 @@
 import { RECORD_TABLE_ROWS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
-import { SafeHtml, html, raw } from '../../common/html';   // 【追加 0.547】
+import { SafeHtml, html, raw } from '../../common/text/html';   // 【追加 0.547】
 import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 import { TreeMode } from './class-tree';

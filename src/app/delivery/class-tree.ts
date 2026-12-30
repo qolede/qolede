@@ -6,7 +6,7 @@ import { treeRefMark } from './ref-index';
 import { TreeView, initTrees } from '../shell/tree-view';
 import { updateNavState } from '../shell/history-nav';
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
-import { DiffArgs } from '../../common/office-diff';   // 【追加 0.11973】
+import { DiffArgs } from '../../common/delivery/office-diff';   // 【追加 0.11973】
 import type { FileRec } from '../base/file-rec';
 import type { GroupSpec } from './file-kinds';
 import type { TreeDataNode } from '../shell/tree-view';

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { readFbx } from '../../src/mesh/fbx';
 import { read3ds } from '../../src/mesh/tds';
 import { MeshError } from '../../src/mesh/common';
-import { bytesToBase64 } from '../../src/common/base64';
+import { bytesToBase64 } from '../../src/common/wasm/base64';
 
 const FX = path.resolve(__dirname, '../fixtures/assimp-mesh');
 const has = fs.existsSync(path.join(FX, '3DS_test1.3ds'));

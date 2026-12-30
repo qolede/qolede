@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { ParseWarn } from '../../src/cad-engine/common/model';
-import { takeResult, withKernels } from '../../src/common/kernels';
+import { takeResult, withKernels } from '../../src/common/wasm/kernels';
 import { readR2004DataSectionsTs } from './ref/dwg-r2004-secs-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

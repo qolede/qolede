@@ -1,7 +1,7 @@
 // 【追加 0.10742】GPU (WebGL2) に送る図面のかけら (rust/kernels/src/cad_gl.rs の cad_gl_build) の試験。
 // 描く絵そのものは本物のブラウザーで canvas の絵と見比べる (試験の環境には WebGL2 が無い)。ここでは並びの形と数を確かめる。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { rgba } from '../../src/common/gl-common';
 
 const S = 16;

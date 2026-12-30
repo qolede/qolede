@@ -1,7 +1,7 @@
 // 【追加 0.9721】0.9720 までの Shapefile の本体の側の、文字コードの決め方 (ShpEncoding)・座標系の読み (Prj)・巻き数 (windingOf)・
 // 地物の選び方 (ShpView.pick) を凍結したもの (src/app/formats/geo/shapefile-view.ts)。rust/kernels の shp_view.rs と結果を比べる
 // (wasm-kernels-9721-shp-view.test.ts)。直さない
-import { sniffTextEncoding } from '../../../src/common/text-encoding';
+import { sniffTextEncoding } from '../../../src/common/text/encoding';
 import { CadPoint, CadPolyline } from '../../../src/cad-engine/common/model';
 import type { CadEntity } from '../../../src/cad-engine/common/model';
 import { segDist } from '../../../src/cad-engine/common/pick';

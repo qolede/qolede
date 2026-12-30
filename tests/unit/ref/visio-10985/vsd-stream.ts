@@ -5,7 +5,7 @@
 //   ・指し (pointer) は 型 u32・(4 バイト飛ばす)・位置 u32・長さ u32・書式 u16。書式の 2 の bit が立てば中身が LZ77 風に縮めてある。
 //   ・書式の上位 4 bit が 4・5・0 ならひとかたまり (blob、5 は中にさらに指しの一覧)、8・c・d ならチャンクの並び。
 //   ・チャンクの頭は 型 u32・番号 u32・リスト u32・長さ u32・段 u16・不明 u8 の 19 バイト。型によって後ろに 4〜12 バイトの添え物が付く。
-import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.9823】
+import { takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.9823】
 
 export interface VsdPointer { type: number; offset: number; length: number; format: number; }
 export interface VsdChunk { type: number; id: number; level: number; data: Uint8Array; trailer: number; list: number; }

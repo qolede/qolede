@@ -2,7 +2,7 @@
 //   50 MB を超える図面は一覧で本体を読まない (shell/thumbnails) ので、その縮小画像にこれを使う。DynaCAD が保存のときに作った絵で、
 //   手元の見本 189 個すべてで見つかった (幅 192 画素ほど)。DczReader を読まずに使えるよう、ほかに何も読まない小さなファイルにした
 //   (【変更 0.6941】探す所と RGBA にする所は rust/kernels。common/kernels だけを読む)
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 /* 【追加 0.1781】先頭近くの縮小画像 (8 ビットの DIB) の位置。BITMAPINFOHEADER 40 バイト・色の表 nCol 色・画素 (行は 4 バイトに揃える) の並び。
  *  end は DIB の直後 (用紙の大きさの記録が続く)。見つからなければ null */
 // 【変更 0.6941】探すのは rust/kernels (dcz_doc.rs の dcz_dib。0.6940 までの TypeScript をそのまま写した)

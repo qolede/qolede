@@ -2,8 +2,8 @@
 // 【変更 0.1631】計算は計算の芯 (rust/kernels の sha256_*、tests/unit/setup-kernels.ts が渡す)。0.1630 までは別の部品 rust/sha256 の pack を読んでいた
 import crypto from 'node:crypto';
 import { describe, expect, test } from 'vitest';
-import { sha256Stream } from '../../src/common/sha256-wasm';
-import type { Sha256Stream } from '../../src/common/sha256-wasm';
+import { sha256Stream } from '../../src/common/wasm/sha256-wasm';
+import type { Sha256Stream } from '../../src/common/wasm/sha256-wasm';
 
 const subtle = async (u8: Uint8Array) => Buffer.from(await globalThis.crypto.subtle.digest('SHA-256', u8)).toString('hex');
 const once = (h: Sha256Stream, u8: Uint8Array) => { h.reset(); h.update(u8); return h.hex(); };
@@ -46,8 +46,8 @@ describe('SHA-256 (WASM)', () => {
   }, 300000);
 
   test('流し読みは自分用の部品で計算する (ほかの計算が部品を捨てても途中の状態が消えない) 【追加 0.1631】', async () => {
-    const { withKernels } = await import('../../src/common/kernels');
-    const { crc32 } = await import('../../src/common/crc32');
+    const { withKernels } = await import('../../src/common/wasm/kernels');
+    const { crc32 } = await import('../../src/common/archive/crc32');
     const h = sha256Stream();
     const a = new TextEncoder().encode('abc');
     h.reset();

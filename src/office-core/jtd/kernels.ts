@@ -16,8 +16,8 @@
 //   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
 // 画面に触らない。
 // =================================================================================================
-import { openKernels, takeResult, withKernels, type KernelsExports } from '../../common/kernels';
-import { metaLimits, metaVectorOf } from '../../common/metafile-kernels';   // 【追加 0.10731】
+import { openKernels, takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';
+import { metaLimits, metaVectorOf } from '../../common/wasm/metafile-kernels';   // 【追加 0.10731】
 import { JTD_DRAW_SIDE, JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, JTD_TEXTURE_PIXELS, PARA_HEAD_SCAN } from '../../common/limits';   // 【追加 0.9891】(0.10611 JTD_LAYOUT_BOXES・PARA_HEAD_SCAN、0.10651 図形の上限)
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './entry';
 

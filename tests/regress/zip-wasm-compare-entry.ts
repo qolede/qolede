@@ -1,9 +1,9 @@
 // 【追加 0.9401】zip-wasm-compare.mjs が Chrome の中で動かす所 (rolldown でまとめる)。
 // ZIP の Deflate の展開を、部品 (rust/kernels の zip_inflate) と 0.9400 までの道 (ブラウザー内蔵の DecompressionStream) で比べる。
-import { provideKernels } from '../../src/common/kernels';
-import { base64ToBytes } from '../../src/common/base64';
-import { ZipReader } from '../../src/common/zip';
-import type { ZipEntry } from '../../src/common/zip';
+import { provideKernels } from '../../src/common/wasm/kernels';
+import { base64ToBytes } from '../../src/common/wasm/base64';
+import { ZipReader } from '../../src/common/archive/zip';
+import type { ZipEntry } from '../../src/common/archive/zip';
 import { inflateStreamTs } from '../unit/ref/zip-inflate-ts';
 
 const w = window as any;

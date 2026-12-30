@@ -22,7 +22,7 @@ import { gaijiChar } from '../ebook/aozora-read';   // 【追加 0.12391】
 import type { EpubBook } from '../ebook/epub-read';
 import { FormatError } from '../../../common/errors';
 import { EPUB_PART_BYTES } from '../../../common/limits';
-import { detectTextEncoding, encodingLabel } from '../../../common/text-encoding';
+import { detectTextEncoding, encodingLabel } from '../../../common/text/encoding';
 import { ignored } from '../../../common/ignore';
 
 /* HTML として「ページ」で見る拡張子 */

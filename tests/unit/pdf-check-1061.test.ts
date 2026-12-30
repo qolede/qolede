@@ -1,7 +1,7 @@
 // 【追加 0.1061】PDF の確かめ (パスワード・セキュリティ・報告書のしおり) と、PDFium の Worker の Qolédé の部分が埋め込みと同じか
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { pdfSpecFindings } from '../../src/common/spec-check';
+import { pdfSpecFindings } from '../../src/common/delivery/spec-check';
 
 describe('B1 pdfSpecFindings', () => {
   test('開くのにパスワードが要る PDF は誤り。ほかは見ない', () => {

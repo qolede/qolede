@@ -16,7 +16,7 @@
 import { CHART_DRAW_POINTS, CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
 import { hex6, mediaFromBytes, ooxmlNum } from '../../../src/office-core/common/prelude';
-import { htmlEl as h_ } from '../../../src/common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl as h_ } from '../../../src/common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from '../../../src/office-core/common/cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/common/prelude';
 import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf/xml';

@@ -1,6 +1,6 @@
 import { TIFF_DECODE_BYTES, TIFF_ICC_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
 import { ICC_TAG, listPages, maskFor, pickOverview, type TiffPage, type TiffTags } from './tiff-decoder';
-import { kernelsF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.9964】
+import { kernelsF64, takeResult, withKernels } from '../common/wasm/kernels';   // 【追加 0.9964】
 // =================================================================================================
 // 【追加 0.685】TIFF を、圧縮したままのデータで 1 ページの PDF に包む (TiffPdf)
 //

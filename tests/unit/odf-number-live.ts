@@ -1,6 +1,6 @@
 // 【追加 0.9913】試験用: 箇条書きの番号の字 (0.9912 までの odt.ts の odfNumber と同じ呼び方) を、rust/kernels/src/odt.rs の odf_number で作る
 // (番号の書き方 fmt・開始の番号 n の箇条書きが 1 段落だけの fodt を部品で読み、その印を返す)
-import { takeResult, utf16Bytes, withKernels } from '../../src/common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../src/common/wasm/kernels';
 import { ODT_BLOCKS, ODT_DEPTH, ODT_NEST_TEXT, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../../src/common/limits';
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');

@@ -53,7 +53,7 @@ describe('R2 中継の export (別のファイルから読んだ名前を、そ�
 describe('R3 一般の言葉だけ・3 文字以下の名前を export しない (docs/naming.md の 9・10)', () => {
   // 形式の名前 (決まり 10 の例外)
   const FORMAT_NAMES = new Set(['Xml', 'Crs', 'Dbf', 'Prj', 'Jpx', 'Cfb', 'Dml', 'Jtd', 'Dm', 'Ifc', 'Shp']);
-  // common/html の raw は、HTML として差し込む所の目印 (tests/unit/html-sinks.json の台帳が raw( で数える) なので残す
+  // common/text/html の raw は、HTML として差し込む所の目印 (tests/unit/html-sinks.json の台帳が raw( で数える) なので残す
   const ALLOWED = new Set(['raw']);
   const GENERAL = new Set(['path', 'text', 'all', 'kids', 'kid', 'at', 'rid', 'num', 'h', 'open', 'sniff', 'compile', 'collect']);
   test('export する名前に、短すぎる・一般の言葉だけの名前が無い', () => {

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { HtmlBook, unframe, HTML_EXTS } from '../../src/app/formats/text/html-page';
 import { legacyToStyle } from '../../src/app/formats/text/legacy-style';
-import { detectTextEncoding, htmlMetaEncoding } from '../../src/common/text-encoding';
+import { detectTextEncoding, htmlMetaEncoding } from '../../src/common/text/encoding';
 import { HIDDEN_EXTENSIONS } from '../../src/app/base/app-state';
 import { FileTypeConfig, getFileCategory } from '../../src/app/delivery/file-kinds';
 

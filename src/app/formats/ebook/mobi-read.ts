@@ -6,7 +6,7 @@
 // 著作権保護 (DRM) のかかったものは開かず、理由を出す。保護を外すことはしない。
 // =================================================================================================
 import { FormatError, UserError } from '../../../common/errors';
-import { takeResult, withKernels } from '../../../common/kernels';
+import { takeResult, withKernels } from '../../../common/wasm/kernels';
 import { MOBI_FILE_BYTES } from '../../../common/limits';
 import { mbText } from '../../../common/size-text';
 import { legacyToStyle } from '../text/legacy-style';

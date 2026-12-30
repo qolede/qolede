@@ -5,9 +5,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { archiveKind, listArchive, readArchive } from '../../src/common/archive';
-import '../../src/common/sevenz-pack';
-import { isSevenz, sevenzList } from '../../src/common/sevenz';
+import { archiveKind, listArchive, readArchive } from '../../src/common/archive/archive';
+import '../../src/common/wasm/sevenz-pack';
+import { isSevenz, sevenzList } from '../../src/common/archive/sevenz';
 
 // 7-Zip 23.01 で作った小さな書庫 (LZMA2・ソリッド): a.txt・empty.dat・写真/測点.txt (同じ行 50 回)
 const SMALL = Uint8Array.from(Buffer.from('N3q8ryccAAS8o1LCvwAAAAAAAAAiAAAAAAAAAPaWFszgBYAANV0ANBlJ7o3pBhLsgZ0eVoLqlnxRsXLOly9T60kNCHgCG8P9ZY+lrsDq1oHswaHgczWCEV1e+QAAAACBMweuD9HFlIygkKB3XsVAGJ/h+Lz+FWdO7vH+MwnU+pOcbOcrA9Yteb75mSOUK3YUFppSagVFA9SHT6fwXNxV2a+jxfbUTBP/f2R16ki+uV+be4HobeGS/GY8VNU46EDPlybyEbQChDEgEWDkoYzs4j4P43+JrVWwFVNoHAAAABcGPQEJgIIABwsBAAEjAwEBBV0AEAAADIC2CgGhw78nAAA=', 'base64'));

@@ -2,7 +2,7 @@
 // (tests/unit/ref の textFields・fieldNum・numberAtBytes) と同じ欄・同じ数・同じ行の扱いをすることを、でたらめな行で確かめる。
 // 数は Number() と 1 ビットまで (−0 も) 同じであること。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { fieldNum, textFields } from './ref/text-fields-ts';
 import { numberAtBytes } from './ref/num-text-ts';
 

@@ -7,14 +7,14 @@
 //   ・ComicRack の ComicInfo.xml があれば、題名・巻・著者・出版社・言語・右開き (Manga が YesAndRightToLeft)・栞 (Bookmark) を読む。
 //   ・中のフォルダーが 2 つ以上あれば、フォルダーごとの最初のページを目次にする。
 // =================================================================================================
-import { listArchive } from '../../../common/archive';
+import { listArchive } from '../../../common/archive/archive';
 import { FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { COMIC_PAGES, EPUB_PART_BYTES, EPUB_TOC_ENTRIES } from '../../../common/limits';
-import { isRar } from '../../../common/rar';
-import { isSevenz } from '../../../common/sevenz';
-import { decodeXmlBytes } from '../../../common/text-encoding';
-import { ZipReader } from '../../../common/zip';
+import { isRar } from '../../../common/archive/rar';
+import { isSevenz } from '../../../common/archive/sevenz';
+import { decodeXmlBytes } from '../../../common/text/encoding';
+import { ZipReader } from '../../../common/archive/zip';
 import { EpubBook, elementsNamed } from './epub-read';
 import { MemBook } from './mem-book';
 

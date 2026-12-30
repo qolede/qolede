@@ -4,9 +4,9 @@
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { ZIP_ENTRIES } from '../../src/common/limits';
-import { ZipReader } from '../../src/common/zip';
-import { crc32 } from '../../src/common/crc32';
-import { ZipDelivery } from '../../src/common/zip-delivery';
+import { ZipReader } from '../../src/common/archive/zip';
+import { crc32 } from '../../src/common/archive/crc32';
+import { ZipDelivery } from '../../src/common/delivery/zip-delivery';
 
 interface Ent { name: string; data: Buffer; method?: 0 | 8; uSize?: number; crc?: number; }
 /** CRC と大きさの記録を変えられる小さな ZIP。zip64 なら ZIP64 の終端も書く */

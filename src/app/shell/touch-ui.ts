@@ -20,7 +20,7 @@ import { FileOrder } from './file-order';   // 【追加 0.768】
 import { PanelPlace } from './panel-place';   // 【追加 0.926】
 import { RecentOpen } from './recent-open';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
-import { normQuery } from '../../common/fulltext';   // 【追加 0.1321】
+import { normQuery } from '../../common/delivery/fulltext';   // 【追加 0.1321】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 // =================================================================================================

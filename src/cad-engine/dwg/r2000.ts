@@ -2,7 +2,7 @@
 // 器は単純で、ファイルの先頭の位置表から節の位置を引く (圧縮も暗号も無い)。オブジェクトの位置はファイルの先頭からの位置。
 // 図形の読み方は BaseDwgParser が版を見て切り替える。決まりは ODA の DWG 仕様書と、ezdwg (MIT) の CHANGELOG に書かれた失敗の型で確かめた。
 import { FormatError } from '../../common/errors';
-import { kernelsF64, withKernels } from '../../common/kernels';   // 【追加 0.11361】
+import { kernelsF64, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11361】
 import { CAD_EXPAND_DOC_ENTITIES } from '../../common/limits';   // 【追加 0.948】
 import { CadBlock, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';

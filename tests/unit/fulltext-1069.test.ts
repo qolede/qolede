@@ -1,7 +1,7 @@
 // 【追加 0.1069】本文で探す (A5・E2): 比べ方・見つけた所・抜き出し・PowerPoint の本文
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { findAll, normQuery, normWithMap, pptxSlideNames, pptxSlideText, snippet } from '../../src/common/fulltext';
+import { findAll, normQuery, normWithMap, pptxSlideNames, pptxSlideText, snippet } from '../../src/common/delivery/fulltext';
 
 test('全角・半角、大文字・小文字、空白・改行の違いを見ない', () => {
   expect(normQuery(' ＡＢＣ　ｄ e\n')).toBe('abcde');

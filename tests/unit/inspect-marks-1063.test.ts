@@ -1,7 +1,7 @@
 // 【追加 0.1063】検査の印とひとこと: CSV の書き出し・読み戻し・重ね方
 import { describe, expect, test } from 'vitest';
-import { inspectCsv, inspectKey, isEmptyMark, mergeMarks, parseCsvRows, parseInspectCsv } from '../../src/common/inspect-marks';
-import type { InspectMark } from '../../src/common/inspect-marks';
+import { inspectCsv, inspectKey, isEmptyMark, mergeMarks, parseCsvRows, parseInspectCsv } from '../../src/common/delivery/inspect-marks';
+import type { InspectMark } from '../../src/common/delivery/inspect-marks';
 
 describe('A1 検査の印', () => {
   const at = new Date(2026, 11, 5, 9, 30, 15).getTime();

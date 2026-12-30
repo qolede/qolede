@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { MetaImg } from '../../src/app/formats/image/metafile-view';
-import { playMetafile } from '../../src/common/metafile-kernels';
+import { playMetafile } from '../../src/common/wasm/metafile-kernels';
 import * as g from './metafile-gen';
 
 const run = (b: Uint8Array) => { const r = playMetafile(b); if (!r) throw new Error('描けない'); return { ...r, text: new TextDecoder().decode(r.svg) }; };

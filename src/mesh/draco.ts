@@ -8,7 +8,7 @@
 // (前の作りは tests/unit/ref/draco-ts.ts に凍結)。Worker の中では Brotli を広げられないので、部品は gzip + base64 (?raw)。
 // =================================================================================================
 import dracoWasmGz from '../vendor/draco/draco.wasm.gz.b64.txt?raw';
-import { unpackGzipBase64 } from '../common/base64';
+import { unpackGzipBase64 } from '../common/wasm/base64';
 
 interface DracoExports {   // Draco の部品の口
   memory: WebAssembly.Memory;

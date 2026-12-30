@@ -11,7 +11,7 @@
 // 並びは acadrust 0.6.9 (MPL-2.0) の src/entities/acis (sab.rs の札の表・parser.rs の頭の行) と acad-ts 3.10 (MIT) の
 // DwgObjectReader._readModelerGeometry、ODA の DWG 仕様書 5.4.1 の 3DSOLID で確かめた。コードは写していない。
 import { CAD_ACIS_BYTES, CAD_ACIS_EDGES, CAD_ACIS_RECORDS, CAD_ACIS_SPLINE_CTRL, CAD_ACIS_SPLINE_KNOTS } from '../../common/limits';
-import { withKernels } from '../../common/kernels';
+import { withKernels } from '../../common/wasm/kernels';
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
 /*

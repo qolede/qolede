@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.993】2 つの納品の比べ合わせ (common/delivery-diff)
 import { describe, expect, test } from 'vitest';
-import { pairFiles, shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery-diff';
+import { pairFiles, shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery/diff';
 
 describe('組にする', () => {
   test('根 (INDEX_C.XML のあるフォルダ) から下の道筋で、大文字・小文字を区別せずに', () => {

@@ -1,9 +1,9 @@
 // 【追加 0.3471】検査用の書類を抜き出す (common/zip-write・common/extract-pack)
 import { describe, expect, test } from 'vitest';
-import { dosDateTime, zipCrcOf, zipFits, zipParts, zipStored, ZIP_WRITE_MAX_BYTES } from '../../src/common/zip-write';
-import { crc32, crc32Next } from '../../src/common/crc32';
-import { ZipReader } from '../../src/common/zip';
-import { extractEntryName, extractReadme, extractZipName, searchResultCsv, uniqueEntryNames } from '../../src/common/extract-pack';
+import { dosDateTime, zipCrcOf, zipFits, zipParts, zipStored, ZIP_WRITE_MAX_BYTES } from '../../src/common/archive/write';
+import { crc32, crc32Next } from '../../src/common/archive/crc32';
+import { ZipReader } from '../../src/common/archive/zip';
+import { extractEntryName, extractReadme, extractZipName, searchResultCsv, uniqueEntryNames } from '../../src/common/delivery/extract-pack';
 import { partsToZip } from '../../src/office-core/ooxml/flat-opc';
 import { zipStored3470 } from './ref/parts-to-zip-3470';
 

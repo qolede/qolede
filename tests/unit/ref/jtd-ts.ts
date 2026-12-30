@@ -1,6 +1,6 @@
 // 【追加 0.9371】0.8970 までの TypeScript の src/office-core/jtd.ts を凍結したもの (wasm-kernels-9371.test.ts が rust/kernels に移した新しい版と比べる)。import の置き場以外そのまま。
 import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { crc32 } from '../../../src/common/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
+import { crc32 } from '../../../src/common/archive/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
 import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.6521】分けて入っている EMF をつなぐ
 // -------------------------------------------------------------------------------------------------

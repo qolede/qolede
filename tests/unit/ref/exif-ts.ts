@@ -2,10 +2,10 @@
 // wasm-kernels-9471.test.ts が、壊した写真で同じ結果かを比べる。
 //   ExifTs     : formats/image/exif.ts の Exif (fromJpeg・fromTiff と、その中の _readTiff・_readIfd・_value)
 //   exifRawTs  : delivery/photo-auth.ts の PhotoAuth.exifRaw
-//   exifDateTs : common/photo-check.ts の exifDateOf
+//   exifDateTs : common/delivery/photo-check.ts の exifDateOf
 //   exifOrientTs: formats/image/jpeg-fallback.ts の exifOrientation
 import { EXIF_HEAD_BYTES, EXIF_TIFF_WHOLE_BYTES } from '../../../src/common/limits';   // 【追加 0.948】
-import { decodeShortText } from '../../../src/common/text-encoding';   // 【追加 0.2501】
+import { decodeShortText } from '../../../src/common/text/encoding';   // 【追加 0.2501】
 export const ExifTs = {
   TAGS: {
     0x010F: 'メーカー', 0x0110: '機種', 0x0112: '向き(Orientation)',

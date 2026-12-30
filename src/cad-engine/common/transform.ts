@@ -1,6 +1,6 @@
 import { Bounds2D, CadSpline, CadViewport, Point2D } from './model';
 import { FlatBuf, withFlat } from './flat';   // 【追加 0.11944】
-import { kernelsF64, KernelsSlot, takeF64 } from '../../common/kernels';
+import { kernelsF64, KernelsSlot, takeF64 } from '../../common/wasm/kernels';
 const fitK = new KernelsSlot();   // 【追加 0.11111】通過点のスプラインの部品
 // =================================================================================================
 // 図形の座標から出力 (SVG・PDF・用紙) の座標への変換。範囲と余白から作るか、ずらしの値と倍率から作る。y() は上下を返す (上が原点)

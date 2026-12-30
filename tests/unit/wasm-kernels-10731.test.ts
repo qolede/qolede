@@ -10,7 +10,7 @@ import type { JtdLink, JtdPart } from '../../src/office-core/jtd/read';
 import * as RefRead from './ref/jtd-read-ts';
 import * as RefFig from './ref/jtd-figure-ts';
 import { canon, run } from './jtd-compare';
-import { crc32 } from '../../src/common/crc32';
+import { crc32 } from '../../src/common/archive/crc32';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 10731) >>> 0;

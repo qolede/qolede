@@ -1,7 +1,7 @@
 import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, readRels, relOfType } from '../common/prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from '../common/prelude';
 import { TWIPS_PER_PT } from '../common/units';
-import { takeResult, utf16Bytes, withKernels, u16String } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels, u16String } from '../../common/wasm/kernels';
 /* 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
 // 【変更 0.10781】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を

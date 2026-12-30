@@ -2,12 +2,12 @@
 // 【追加 0.12245】ZIP の大きな Deflate の中身を、本体の外で展開する Worker (速さのレビュー 4 巡目 セット 8)。
 //   ・受け取り {id, raw, entry, want, maxBytes, kernels} (kernels = 本体が組み立てた計算の部品)
 //   ・返し {id, ok: true, bytes, crcZero} か {id, ok: false, kind, message, tooLarge}
-//   展開・上限・大きさの記録・CRC の確かめは本体と同じ ZipReader._inflateKernels (common/zip)
+//   展開・上限・大きさの記録・CRC の確かめは本体と同じ ZipReader._inflateKernels (common/archive/zip)
 // =================================================================================================
-import { ZipReader } from '../../common/zip';
-import type { ZipEntry } from '../../common/zip';
+import { ZipReader } from '../../common/archive/zip';
+import type { ZipEntry } from '../../common/archive/zip';
 import { errorKind } from '../../common/errors';
-import { provideKernels } from '../../common/kernels';
+import { provideKernels } from '../../common/wasm/kernels';
 
 self.onmessage = (e: MessageEvent) => {
   const { id, raw, entry, want, maxBytes, kernels } = e.data as { id: number; raw: Uint8Array; entry: ZipEntry; want: number; maxBytes: number; kernels?: WebAssembly.Module };

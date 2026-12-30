@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { CadDocument, CadLine, CadPolyline, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CAD_FIRST_SLICE_ENTS, CAD_VERTEX_WEIGHT } from '../../src/common/limits';
-import { detectTextEncoding, firstHigh } from '../../src/common/text-encoding';
+import { detectTextEncoding, firstHigh } from '../../src/common/text/encoding';
 
 const props = (layer = '0') => EntityProperties.of('1', layer, '#000000', 'CONTINUOUS', 0.25);
 const poly = (n: number) => new CadPolyline(Array.from({ length: n }, (_, i) => new CadPolyline.Vertex(new Point2D(i, i % 2), 0)), false, props());

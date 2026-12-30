@@ -19,8 +19,8 @@
 // 0.1137 までは、ただの XML として木で出していた。
 // =================================================================================================
 import { OfficeError, parseXml } from '../../../src/office-core/common/prelude';
-import { decodeXmlBytes } from '../../../src/common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
-import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
+import { decodeXmlBytes } from '../../../src/common/text/encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
+import { base64ToBytes } from '../../../src/common/wasm/base64';   // 【追加 0.1821】
 import { partsToZip } from '../../../src/office-core/ooxml/flat-opc';
 import type { FlatPart } from '../../../src/office-core/ooxml/flat-opc';
 

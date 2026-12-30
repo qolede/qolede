@@ -14,7 +14,7 @@
 // =================================================================================================
 import { failReason } from '../../../src/common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../src/common/reader-context';   // 【追加 0.571】
-import { xmlHeadEncoding } from '../../../src/common/text-encoding';   // 【追加 0.1321】
+import { xmlHeadEncoding } from '../../../src/common/text/encoding';   // 【追加 0.1321】
 import { LoopPath } from '../../../src/common/loop-path';   // 【追加 0.4441】
 import { LANDXML_COORD_ABS, LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from '../../../src/app/formats/landxml/landxml-summary';   // 【変更 0.1012】0.1011 までは data-tree の中継から
@@ -26,9 +26,9 @@ import type { CsInfo } from '../../../src/app/formats/geo/plane-coords';
 import { WheelZoomDir } from '../../../src/app/base/view-prefs';
 import { ViewTurn } from '../../../src/app/base/view-turn';   // 【追加 0.2221】表示の欄ごと回したときの位置の直し
 import { GlNote } from '../../../src/app/shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
-import { xmlErrorText, xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlErrorText, xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../src/common/size-text';   // 【追加 0.1991】
-import { openKernels, type KernelsExports } from '../../../src/common/kernels';   // 【追加 0.9391】
+import { openKernels, type KernelsExports } from '../../../src/common/wasm/kernels';   // 【追加 0.9391】
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }

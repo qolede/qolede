@@ -9,7 +9,7 @@ import type { CadDocument, CadEntity, SxfAttrName } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { SxfFeatureParser } from './sfc';
 import { FlatBuf } from '../common/flat';   // 【追加 0.11972】
-import { f64Bytes, withKernels } from '../../common/kernels';   // 【追加 0.11972】
+import { f64Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11972】
 import { SXF_CHECK_ENTITIES } from '../../common/limits';
 
 export interface SxfAttrGroup {   // 属性の付いた図形のグループ 1 つ

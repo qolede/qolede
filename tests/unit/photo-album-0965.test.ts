@@ -1,6 +1,6 @@
 // 【追加 0.965】工事写真台帳の印刷 (第 1 段、common/photo-album)
 import { describe, expect, test } from 'vitest';
-import { albumDate, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, eraYear, parseYmd } from '../../src/common/photo-album';
+import { albumDate, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, eraYear, parseYmd } from '../../src/common/delivery/photo-album';
 
 describe('日付 (和暦西暦併記)', () => {
   test('作者の例: 2026(R8).12.4', () => {
@@ -94,7 +94,7 @@ describe('ページの組み方', () => {
 });
 
 // 【追加 0.990】
-import { albumFirstKey } from '../../src/common/photo-album';
+import { albumFirstKey } from '../../src/common/delivery/photo-album';
 describe('着手前及び完成写真を先頭に (0.990)', () => {
   test('見出しのどれかが着手前及び完成写真 (および の書き方も) なら 0', () => {
     expect(albumFirstKey(['写真', '着手前及び完成写真'])).toBe(0);

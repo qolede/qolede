@@ -284,7 +284,7 @@ export function albumFirstKey(heads: string[]): number {
 }
 
 // ---- 【追加 0.3472】台帳に載せる写真を 1 枚ずつ選ぶ (見送り・未実装の提案のまとめ_2401 の 3、他の電子納品ビューアにある機能_1011 の C2) ----
-/** 選んだ写真を残す鍵 (成果品ごと。一番上のフォルダの名前と工事名称・業務名称。検査の印 common/inspect-marks の鍵と同じ見分け方) */
+/** 選んだ写真を残す鍵 (成果品ごと。一番上のフォルダの名前と工事名称・業務名称。検査の印 common/delivery/inspect-marks の鍵と同じ見分け方) */
 export function albumPickKey(folder: string, name: string): string {
   return 'qolede-album-pick:' + String(folder || '').normalize('NFC') + '|' + String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
 }

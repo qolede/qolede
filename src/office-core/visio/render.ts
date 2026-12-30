@@ -4,7 +4,7 @@
 // ・文字は SVG の text (選べて探せる)。枠の幅で折り返す (幅は canvas の measureText で測る。無ければ文字の種類で見積もる)。
 // ・貼った画像は PNG・JPEG などはそのまま、EMF・WMF は一太郎・RTF と同じ読み取り (Jtd.emfSvg・wmfSvg) で SVG にして貼る。
 // =================================================================================================
-import { htmlEl } from '../../common/html';
+import { htmlEl } from '../../common/text/html';
 import { EMF_RECORDS_RTF } from '../../common/limits';
 import { IMG_MIME, svgEl } from '../common/prelude';
 import type { OfficeUrls } from '../common/prelude';

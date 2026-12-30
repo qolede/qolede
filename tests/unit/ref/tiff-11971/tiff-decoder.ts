@@ -1,8 +1,8 @@
 // 【試験のため 0.11971】0.11951 の src/tiff/tiff-decoder.ts の写し
 import { FormatError, UserError, errName } from '../../../../src/common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { f64Bytes, takeF64, takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
-import type { KernelsExports, Placed } from '../../../../src/common/kernels';   // 【追加 0.6345】色の変換
+import { f64Bytes, takeF64, takeResult, withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import type { KernelsExports, Placed } from '../../../../src/common/wasm/kernels';   // 【追加 0.6345】色の変換
 import { decodeJpeg } from '../../../../src/common/jpeg-decode';   // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
 import { jxlDecodeWith, JxlTrap, type JxlMod } from '../../../../src/common/jxl-core';   // 【追加 0.8521】JPEG XL 圧縮 (50002・52546)
 

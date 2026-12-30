@@ -5,7 +5,7 @@
 // 一太郎 7 (.jfw・.jvw) は一太郎 8 以降と同じ複合文書なので、ここは通らず jtd-read で読む。
 // =================================================================================================
 import type { OdfChart } from '../odf/chart';
-import { takeResult, withKernels } from '../../common/kernels';
+import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../../common/limits';
 import { OfficeError, mediaFromBytes, type OfficeMediaRef, type OfficeUrls } from '../common/prelude';
 import type { Cfb } from '../common/cfb';

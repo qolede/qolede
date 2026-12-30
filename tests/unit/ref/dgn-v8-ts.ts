@@ -8,8 +8,8 @@ import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLay
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './dgn-v7-ts';
 import { cadCurvePoints, cadEllipseEntity } from '../../../src/cad-engine/common/curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { inflateRaw } from '../../../src/cad-engine/common/inflate-raw';   // 【変更 0.1491】TypeScript の展開
-import { decodeShortText } from '../../../src/common/text-encoding';   // 【追加 0.2501】
-import { trimEndChars } from '../../../src/common/text-clip';
+import { decodeShortText } from '../../../src/common/text/encoding';   // 【追加 0.2501】
+import { trimEndChars } from '../../../src/common/text/clip';
 
 type Xy = [number, number];
 // リトルエンディアンの 4・2 バイトの数

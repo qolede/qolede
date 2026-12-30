@@ -7,7 +7,7 @@
 // Worker が使えない・止まったときは何も返さない (断面は前と同じ「片側を描かない」だけになる)
 // =================================================================================================
 import ToolsWorker from './mesh-tools-worker.ts?worker&inline';
-import { kernelsModule } from '../../../common/kernels';
+import { kernelsModule } from '../../../common/wasm/kernels';
 
 export interface CutResult { lines: Float32Array; caps: Float32Array; cols: Uint8Array }   // 断面の切り口 (線・塗る面・色)
 export interface RayHit { t: number; p: number[]; n: number[]; ord: number }   // 画面を押した所に当たった面 (距離・点・向き・物の順番)

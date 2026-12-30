@@ -6,7 +6,7 @@
 //   ・結果は部品の中の並び (0 U8・1〜3 F32・4 U32) から JS の配列に写す。
 // 「描く点・使う点」は印の並び (Uint8Array、0 で外す。null は全部) で渡す。
 // =================================================================================================
-import { openKernels, type KernelsExports } from '../../../common/kernels';
+import { openKernels, type KernelsExports } from '../../../common/wasm/kernels';
 
 export interface PtsK {   // 点群の計算の部品と、置いた並びを使い回す口
   k: KernelsExports;

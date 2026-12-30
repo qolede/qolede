@@ -8,7 +8,7 @@
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { MESH_SIDE_BYTES, MESH_SIDE_HEAD_BYTES } from '../../../common/limits';
-import { sniffTextEncoding } from '../../../common/text-encoding';
+import { sniffTextEncoding } from '../../../common/text/encoding';
 import type { MeshExtras, StepFormat } from './step-read';
 
 /* フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */

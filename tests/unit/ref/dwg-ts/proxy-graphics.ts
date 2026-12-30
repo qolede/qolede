@@ -10,7 +10,7 @@
 // 図形を作る。型 33 (LWPOLYLINE のビットの並び) も部品で読む (DwgBitReader は使わない)。文字の解読 (TextDecoder) はここに残した。
 // 0.9480 までの TypeScript は tests/unit/ref/proxy-graphics-ts.ts に凍結し、wasm-kernels-9481.test.ts が同じ図形になるかを比べる。
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../../../src/common/limits';
-import { withKernels } from '../../../../src/common/kernels';
+import { withKernels } from '../../../../src/common/wasm/kernels';
 import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
 import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { FormatError } from '../../../../src/common/errors';

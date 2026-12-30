@@ -7,7 +7,7 @@
 // ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
 // Web Worker の中で動く (DOM も Node の API も使わない)。
 import { MESH_DEDUP_TRIS, MESH_TRIS } from '../../../src/common/limits';
-import { detectTextEncoding } from '../../../src/common/text-encoding';   // 【追加 0.2501】
+import { detectTextEncoding } from '../../../src/common/text/encoding';   // 【追加 0.2501】
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from '../../../src/mesh/types';
 

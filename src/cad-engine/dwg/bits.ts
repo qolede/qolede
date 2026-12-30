@@ -2,7 +2,7 @@
 import { FormatError } from '../../common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../../common/limits';   // 【追加 0.760】
 import { ParseWarn } from '../common/model';
-import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.6341】
+import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.6341】
 // =================================================================================================
 // 【削除 0.11001】DwgBitReader。DWG のビットの読みはすべて計算の部品 (rust/kernels の dwg_bits.rs・dwg_obj.rs・dwg_ent.rs・dwg_tbl.rs) に移した。
 // 本体は読み手の位置と区画だけを持つ DwgPos (dwg-kernel.ts) を使う。0.10962 までの写しは tests/unit/ref/dwg-ts/dwg-bits.ts

@@ -5,21 +5,21 @@
 import { errProp } from '../../common/errors';   // 【追加 0.3751】
 import { ignored } from '../../common/ignore';
 import { SPEC_PDF_BYTES, SPEC_PDF_FILES, SPEC_PHOTO_FILES, SPEC_PHOTO_HEAD, SPEC_XML_BYTES } from '../../common/limits';
-import { jpegFacts, photoPlan, photoSpecFindings } from '../../common/photo-check';
-import type { SpecPhoto } from '../../common/photo-check';
-import { indexTypos, isManagementXml, pdfFindings, pdfSpecFindings, specCheckSteps, specRoots } from '../../common/spec-check';
-import type { PdfFact, SpecFinding, SpecPdfInfo, SpecXml } from '../../common/spec-check';
+import { jpegFacts, photoPlan, photoSpecFindings } from '../../common/delivery/photo-check';
+import type { SpecPhoto } from '../../common/delivery/photo-check';
+import { indexTypos, isManagementXml, pdfFindings, pdfSpecFindings, specCheckSteps, specRoots } from '../../common/delivery/spec-check';
+import type { PdfFact, SpecFinding, SpecPdfInfo, SpecXml } from '../../common/delivery/spec-check';
 import { PdfFacts } from '../formats/pdf/pdf-facts';
-import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
+import { bomEncoding, xmlDeclEncoding } from '../../common/text/encoding';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import { SPEC_FOLDER_NAMES } from './class-tree';
 import { geoCheck } from './geo-check';
-import { withoutFoundBeds } from '../../common/geo-data-check';
+import { withoutFoundBeds } from '../../common/delivery/geo-data-check';
 import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】
-import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
+import { keepOwnKeys } from '../../common/text/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 // パスのフォルダの部分 (最後の / まで)
@@ -165,7 +165,7 @@ export const SpecCheck = {
     }
   },
   // 【追加 0.1062】PHOTO.XML に書かれた写真の頭を読み (Exif の撮影日時・画素数)、大きさの同じ写真どうしは SHA-256 を比べて、
-  //   common/photo-check の photoSpecFindings で指摘にする。数の上限 (SPEC_PHOTO_FILES) を超えた分は読まず、1 件の「知らせ」にする
+  //   common/delivery/photo-check の photoSpecFindings で指摘にする。数の上限 (SPEC_PHOTO_FILES) を超えた分は読まず、1 件の「知らせ」にする
   async checkPhotos(plan: SpecPhoto[], byPath: Map<string, File>, per: Map<string, SpecFinding[]>, ids: Map<string, string>, alive: () => boolean) {
     let n = 0, skipped = 0;
     const done = new Map<string, SpecPhoto>();

@@ -11,7 +11,7 @@
 // 写し取りの部分 (pinSize) は画面に触らないので試験 (tests/unit/side-pin-3344.test.ts) から直に呼ぶ。
 // =================================================================================================
 import { SIDE_PIN_PX } from '../../common/limits';
-import { html, setHtml } from '../../common/html';
+import { html, setHtml } from '../../common/text/html';
 import { failText } from '../../common/errors';
 import { pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';

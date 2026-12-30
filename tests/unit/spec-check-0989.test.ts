@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.989】簡易整合確認: 直し方・INDEX_C の整合・管理ファイルの名前の打ち間違い。【追加 0.989】フォルダの中身 (0 件・形式・書庫)
 import { describe, expect, test } from 'vitest';
-import { fiscalYear, fixFor, indexTypos, specCheck } from '../../src/common/spec-check';
+import { fiscalYear, fixFor, indexTypos, specCheck } from '../../src/common/delivery/spec-check';
 
 const x = (path: string, body: string) => ({ path, encoding: 'Shift_JIS', text: '<?xml version="1.0" encoding="Shift_JIS"?>\n' + body });
 const index = (inner: string) => x('R/INDEX_C.XML', '<constdata DTD_version="08"><基礎情報><適用要領基準>土木202603-01</適用要領基準></基礎情報>' + inner + '<メディア番号>1</メディア番号><メディア総枚数>1</メディア総枚数></constdata>');
@@ -80,7 +80,7 @@ describe('フォルダの中身 (0.989)', () => {
 });
 
 // 【追加 0.991】要領の版ごとの決まり
-import { specEdition } from '../../src/common/spec-check';
+import { specEdition } from '../../src/common/delivery/spec-check';
 describe('要領の版ごとの決まり (0.991)', () => {
   const KNOWN = new Set(['PHOTO', 'PIC', 'DRAWINGF', 'MEET', 'REGISTER', 'SPEC', 'DRAWINGS']);
   const idx = (dtd: string) => x('R/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "' + dtd + '">\n<constdata DTD_version="09"><基礎情報><適用要領基準>土木202602-01</適用要領基準></基礎情報></constdata>');

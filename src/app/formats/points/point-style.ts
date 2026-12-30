@@ -7,7 +7,7 @@
 //   ・陰影 (Eye-Dome Lighting) のシェーダ: 奥行きの差で点の縁を暗くし、形を読みやすくする (Potree・CloudCompare と同じ考え方を自前で書いた)
 // 画面の部品は読まない (formats/points/point-view が使う)。
 // =================================================================================================
-import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11971】
+import { takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11971】
 import { withPts } from './point-kernels';
 
 /* ASPRS の分類の名前 (LAS 1.4 R15 の表 17)。無い番号は「分類 N」 */

@@ -24,7 +24,7 @@ function geodeticName(code: string): string {
   return 'コード ' + c + ' (要領の表にありません)';
 }
 import { noticeBox } from '../../../src/app/base/prelude';   // 【追加 0.1635】
-import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlParserError } from '../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 const NS = 'http://www.w3.org/2000/svg';
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;

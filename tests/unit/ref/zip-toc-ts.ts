@@ -2,12 +2,12 @@
 // import の位置だけ直し、0.9961 までの zip-crypto.ts の aesInfoOf をこの中に写した。直さない。
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.563】
 import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { aesCheck, aesDecrypt, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from '../../../src/common/zip-crypto';   // 【追加 0.1118】
-import { sjisStrict, textDecoder, utf8LooksLikeSjisKana } from '../../../src/common/text-encoding';   // 【追加 0.2501】
-import type { AesInfo } from '../../../src/common/zip-crypto';
-import { inflate64 } from '../../../src/common/inflate64';   // 【追加 0.1118】
-import { crc32 } from '../../../src/common/crc32';   // 【追加 0.1514】
-import { withKernels } from '../../../src/common/kernels';   // 【追加 0.9401】Deflate の展開
+import { aesCheck, aesDecrypt, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from '../../../src/common/archive/crypto';   // 【追加 0.1118】
+import { sjisStrict, textDecoder, utf8LooksLikeSjisKana } from '../../../src/common/text/encoding';   // 【追加 0.2501】
+import type { AesInfo } from '../../../src/common/archive/crypto';
+import { inflate64 } from '../../../src/common/archive/inflate64';   // 【追加 0.1118】
+import { crc32 } from '../../../src/common/archive/crc32';   // 【追加 0.1514】
+import { withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.9401】Deflate の展開
 import { ignored } from '../../../src/common/ignore';   // 【追加 0.9591】
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
@@ -18,7 +18,7 @@ import { ignored } from '../../../src/common/ignore';   // 【追加 0.9591】
 //
 // 【変更 0.9401】Deflate は rust/kernels の zip_inflate (libdeflate と同じ作り、壊れの見分けは zlib と同じ) だけで展開する
 // (作者の依頼「ZIP の展開も Rust/WebAssembly に移す」2026-12-18)。0.9400 までは DecompressionStream('deflate-raw') に任せていた。
-// 展開の直しは Rust の 1 か所 (rust/kernels/src/zip_inflate.rs) で済む。Deflate64 はまだ common/inflate64 (TS)。
+// 展開の直しは Rust の 1 か所 (rust/kernels/src/zip_inflate.rs) で済む。Deflate64 はまだ common/archive/inflate64 (TS)。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
 export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number;

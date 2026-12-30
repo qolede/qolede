@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';
 import { afterEach, describe, expect, test } from 'vitest';
-import { base64ToBytes, bytesToBase64 } from '../../src/common/base64';
+import { base64ToBytes, bytesToBase64 } from '../../src/common/wasm/base64';
 
 const U = Uint8Array as unknown as { fromBase64?: unknown };
 const P = Uint8Array.prototype as unknown as { toBase64?: unknown };

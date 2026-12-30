@@ -20,8 +20,8 @@
 import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
 import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
 import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
-import { bareXml, xmlPrologEnd } from '../../../../src/common/xml-prolog';
-import { xmlErrorText, xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { bareXml, xmlPrologEnd } from '../../../../src/common/text/xml-prolog';
+import { xmlErrorText, xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { SJIS_WHATWG } from '../sjis-whatwg';
 
 type SpecLevel = 'error' | 'warn' | 'info';
@@ -384,7 +384,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
     // 【追加 0.964】オンライン電子納品の ZIP の、PRODUCT の外のチェック結果 (chkres.pdf) は成果品の一部として見ない (0.963 のレビュー D-4)
     if (segs.length === 1 && fileUp === 'CHKRES.PDF') continue;
     // 【変更 0.1189】図面 (P21・P2Z・SFC・SFZ・SAF と、図面のフォルダの TIF・JPG) の名前は、要領の 8 字の決まりでなく CAD 製図基準の形
-    // (common/cad-name) で見る。0.1188 までは基準どおりの 001C0PL1-全体平面図.P21 に「半角以外の文字」「8 文字を超えています」が出た
+    // (common/delivery/cad-name) で見る。0.1188 までは基準どおりの 001C0PL1-全体平面図.P21 に「半角以外の文字」「8 文字を超えています」が出た
     const isCad = !eizenRoots.has(root) && (CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s))));   // 【変更 0.2951】営繕は 8 文字の決まりで見る
     if (isCad) {
       if (file !== fileUp && /[a-z]/.test(file.slice(0, 8) + file.slice(file.lastIndexOf('.')))) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');

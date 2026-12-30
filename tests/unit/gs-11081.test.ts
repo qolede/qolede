@@ -1,7 +1,7 @@
 // 【追加 0.11081】3D Gaussian Splatting の読み (rust/kernels の gs.rs) を、JS の素直な書き方 (この試験の中) と比べる。
 // PLY・.splat の変換 (色・不透明度・大きさ・回転→共分散)・間引き・中心と広がり・奥から手前の並べ替え・壊れた入力の見分けを確かめる。
 import { describe, expect, test } from 'vitest';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import { plyBytes, splatBytes, compressedPlyBytes, sceneGaussians } from '../regress/gs-samples.mjs';
 
 const SH0 = 0.28209479177387814;

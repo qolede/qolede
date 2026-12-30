@@ -12,7 +12,7 @@ import { SxfAnnot } from './sxf-10971/sxf-annot';   // 【変更 0.10973】src �
 import { SxfConstants } from '../../../src/cad-engine/sxf/constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from '../../../src/cad-engine/jww/solid25d';   // 【追加 0.4303】2.5D の立体の線
-import { trimEndChars } from '../../../src/common/text-clip';
+import { trimEndChars } from '../../../src/common/text/clip';
 import { sjisDecode } from './sjis-whatwg';   // 試験用: ブラウザと同じ Shift_JIS
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }

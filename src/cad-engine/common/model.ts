@@ -7,7 +7,7 @@ export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: 
 import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
 import { ELLIPSE_PARAM_MAX } from '../../common/limits';   // 【追加 0.4461】
-import { KernelsSlot, u16String } from '../../common/kernels';   // 【追加 0.11114】
+import { KernelsSlot, u16String } from '../../common/wasm/kernels';   // 【追加 0.11114】
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録

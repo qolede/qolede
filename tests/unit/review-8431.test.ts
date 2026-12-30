@@ -5,7 +5,7 @@
 //   S2 記述の無い IFC (IfcView) は Chrome で確かめた (手元の review-8311/コードレビュー_8431_採否一覧.md)
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { forgetArchiveList, listArchive, readDeliveryArchive } from '../../src/common/archive';
+import { forgetArchiveList, listArchive, readDeliveryArchive } from '../../src/common/archive/archive';
 import { FormatError } from '../../src/common/errors';
 // @ts-expect-error 試験の道具 (JavaScript)
 import { buildLzh, buildTar } from '../fixtures/lzh-make.mjs';

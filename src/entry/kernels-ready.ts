@@ -4,7 +4,7 @@
 // 0.11381 までは部品を初めて使う所で同期に組み立てていた (new WebAssembly.Module)。Chromium はメインスレッドで 8 MB を超える wasm の
 // 同期の組み立て・起こしを止めるので、速さ優先で組んだ部品 (8 MB 超え) では止まる。組み立てに失敗しても本体は起こす
 // (部品を使う所で「まだ組み立てられていません」の誤りになる)。
-import { initKernels, kernelsPoolStats } from '../common/kernels';
+import { initKernels, kernelsPoolStats } from '../common/wasm/kernels';
 
 try {
   await initKernels();

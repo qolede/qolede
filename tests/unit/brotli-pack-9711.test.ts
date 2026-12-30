@@ -1,8 +1,8 @@
 // 【追加 0.9711】同梱の部品の Brotli (tools/pack-codec.mjs が作り、src/common/base64.ts の unpackGzipBase64 が
-// src/common/brotli.ts (rust/brotli の wasm) で広げる) を確かめる。gzip の部品も前と同じに広がること。
+// src/common/wasm/brotli.ts (rust/brotli の wasm) で広げる) を確かめる。gzip の部品も前と同じに広がること。
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { unpackGzipBase64 } from '../../src/common/base64';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
 // @ts-expect-error 道具は .mjs (型なし)
 import { encodePack, encodeGzipPack, decodePack } from '../../tools/pack-codec.mjs';
 

@@ -1,5 +1,5 @@
 // 【追加 0.9963】ZIP 以外の書庫 (LZH・tar・gz) の目次の読み (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 2 の後半、2026-12-19)。
-// 0.9962 までは TypeScript (src/common/archive.ts の lzhHead・lzhEntry・lzhEntries・lzhHeads の頭探し・tarNum・cstr・tarEntries の見出し・
+// 0.9962 までは TypeScript (src/common/archive/archive.ts の lzhHead・lzhEntry・lzhEntries・lzhHeads の頭探し・tarNum・cstr・tarEntries の見出し・
 // pax の path 探し・gzName・gunzipMembers) で読んでいた。読み方 (壊れた・細工した書庫での振る舞い、件数の上限の数え方も) はそのまま写した:
 //   lzh_find     : 自己解凍の LZH (先頭が MZ) の最初の頭の位置
 //   lzh_head     : LZH の中身 1 つの頭 (レベル 0〜3、拡張ヘッダー、名前・フォルダーの 0xFF を / に)

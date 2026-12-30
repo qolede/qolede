@@ -7,7 +7,7 @@
 // =================================================================================================
 import { errorWithKind } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
-import { kernelsModule } from '../../../common/kernels';
+import { kernelsModule } from '../../../common/wasm/kernels';
 import type { DjvuPageInfo } from './djvu-read';
 import DjvuWorker from './djvu-worker.ts?worker&inline';
 

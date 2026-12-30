@@ -1,6 +1,6 @@
 // 【追加 0.1046】比べ合わせで PDF・Word・Excel の違いを並べる (使う人の目で通しで使った確認_1011 の #9)
 import { expect, test } from 'vitest';
-import { docxParagraphs, pdfDiff, seqDiff, xlsxCells, xlsxDiff, xlsxSharedStrings, xlsxSheets } from '../../src/common/office-diff';
+import { docxParagraphs, pdfDiff, seqDiff, xlsxCells, xlsxDiff, xlsxSharedStrings, xlsxSheets } from '../../src/common/delivery/office-diff';
 
 test('PDF: ページ数・用紙・文書の情報', () => {
   const a = { pages: 2, papers: ['A4 縦', 'A4 縦'], info: { Producer: 'X 1.0', ModDate: '2026-06-01' } };

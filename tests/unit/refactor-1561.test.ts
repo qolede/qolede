@@ -9,8 +9,8 @@ import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
 import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
-import { unpackGzipBase64 } from '../../src/common/base64';
-import { decodeXmlBytes } from '../../src/common/text-encoding';
+import { unpackGzipBase64 } from '../../src/common/wasm/base64';
+import { decodeXmlBytes } from '../../src/common/text/encoding';
 import * as OfficePrelude from '../../src/office-core/common/prelude';
 
 const SRC = path.resolve(__dirname, '../../src');
@@ -40,14 +40,14 @@ describe('0.1561 DWG の parse() は BaseDwgParser に 1 つ', () => {
   });
 });
 
-describe('0.1562 同梱部品の束 (gzip + base64) を解くのは common/base64 の 1 つだけ', () => {
+describe('0.1562 同梱部品の束 (gzip + base64) を解くのは common/wasm/base64 の 1 つだけ', () => {
   test('unpackGzipBase64 は gzip + base64 を元のバイト列に戻す', async () => {
     const src = new Uint8Array(5000).map((_, i) => (i * 7) & 255);
     const b64 = zlib.gzipSync(src).toString('base64');
     expect([...await unpackGzipBase64(b64.replace(/(.{60})/g, '$1\n'))]).toEqual([...src]);   // 改行入りの束も読む
   });
-  test("DecompressionStream('gzip') を書くのは common/base64 と、画像を少しずつ読む svgz と、SPZ (gzip の 3DGS) を少しずつ読む gs-view だけ", () => {
-    const bad = [...text].filter(([f, t]) => /new DecompressionStream\('gzip'\)/.test(t) && !['common/base64.ts', 'app/formats/image/svgz.ts', 'app/formats/points/gs-view.ts'].includes(f)).map(([f]) => f);
+  test("DecompressionStream('gzip') を書くのは common/wasm/base64 と、画像を少しずつ読む svgz と、SPZ (gzip の 3DGS) を少しずつ読む gs-view だけ", () => {
+    const bad = [...text].filter(([f, t]) => /new DecompressionStream\('gzip'\)/.test(t) && !['common/wasm/base64.ts', 'app/formats/image/svgz.ts', 'app/formats/points/gs-view.ts'].includes(f)).map(([f]) => f);
     expect(bad).toEqual([]);
   });
 });

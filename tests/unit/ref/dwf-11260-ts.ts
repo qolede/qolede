@@ -2,13 +2,13 @@
 // 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../../../src/common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
-import { ZipReader, type ZipEntry } from '../../../src/common/zip';
-import { decodeXmlBytes } from '../../../src/common/text-encoding';   // 【追加 0.1514】
+import { ZipReader, type ZipEntry } from '../../../src/common/archive/zip';
+import { decodeXmlBytes } from '../../../src/common/text/encoding';   // 【追加 0.1514】
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
 import type { SxfRaster } from '../../../src/cad-engine/common/model';
 import { dwfImageBytes } from '../../../src/cad-engine/dwf/image';   // 【追加 0.1091】
 import type { DwfImageOut } from '../../../src/cad-engine/dwf/image';
-import { takeF64, takeResult, u16String, utf16Bytes, withKernels } from '../../../src/common/kernels';   // 【追加 0.10989】
+import { takeF64, takeResult, u16String, utf16Bytes, withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.10989】
 import { cadEllipseEntity } from '../../../src/cad-engine/common/curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { decodeW2d, type W2dShape, type W2dStyle } from '../../../src/cad-engine/dwf/w2d';
 

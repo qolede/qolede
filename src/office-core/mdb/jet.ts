@@ -6,8 +6,8 @@
 // name・rowCount・getColumns・getData)。暗号化したデータベースは MdbEncryptedError (パスワードを持たないので読まない)。
 // データベースごとに部品 (openKernels) を起こし、ファイルを部品のメモリーに 1 度だけ置く (使い終われば JS のごみ集めで放される)。
 // =================================================================================================
-import { openKernels, type KernelsExports } from '../../common/kernels';
-import { inflate64 } from '../../common/inflate64';
+import { openKernels, type KernelsExports } from '../../common/wasm/kernels';
+import { inflate64 } from '../../common/archive/inflate64';
 import { MDB_ATTACHMENT_BYTES } from '../../common/limits';
 import { decodeWindows1252 } from './iconv';
 

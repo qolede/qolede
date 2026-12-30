@@ -4,7 +4,7 @@
 // 表に付け替えを書いて、前と同じく壊れ無しで読めるか (表を読まなければ根が読めず壊れ 1) を確かめる
 import zlib from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
-import { discList } from '../../src/common/disc-image';
+import { discList } from '../../src/common/archive/disc-image';
 // @ts-ignore 試験の見本 (.mjs)
 import * as D from '../fixtures/disc-images.mjs';
 

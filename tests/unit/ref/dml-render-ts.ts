@@ -2,7 +2,7 @@
 // 描いたものと比べる。読みは凍結した dml-sp-ts・dml-text-ts・dml-blip-ts・dml-geom-text-ts を使う。直さない
 import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from '../../../src/office-core/common/prelude';
 import { shapeParts } from './dml-geom-text-ts';   // 【追加 0.3484】【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
-import { htmlEl } from '../../../src/common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../../src/common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from '../../../src/office-core/common/prelude';
 import { ignored } from '../../../src/common/ignore';
 import { chartSvg } from '../../../src/office-core/odf/chart';

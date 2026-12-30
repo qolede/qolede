@@ -1,7 +1,7 @@
 // 【追加 0.598】DXF の字句の読み取り。バイナリの長さつきの値 (310・1004)、文字コードの探し方、改行の扱い。見本はここで作る。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { takeResult, withKernels } from '../../src/common/kernels';
+import { takeResult, withKernels } from '../../src/common/wasm/kernels';
 // 【変更 0.10051】findCodePage は rust/kernels (dxf_enc.rs の find_code_page) に移した。試験用の dxf_code_page で確かめる
 const kFind = (t: string): string | null => withKernels((k, put) => { const d = put(new TextEncoder().encode(t)); const f = k.dxf_code_page(d.ptr, d.len); const r = new TextDecoder().decode(takeResult(k)); return f ? r : null; });
 

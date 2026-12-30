@@ -1,6 +1,6 @@
 // 【追加 0.9911】試験用: ODS の表示形式 (number:*-style) → Excel の書式記号を、rust/kernels/src/ods.rs の format_code で作る
 // (0.9840 までの ods.ts の odfFormatCode と同じ呼び方。要素を XML の文字に戻して部品に渡す)
-import { takeResult, withKernels } from '../../src/common/kernels';
+import { takeResult, withKernels } from '../../src/common/wasm/kernels';
 
 const NS = ['office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"', 'style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"',
   'number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"', 'fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"',

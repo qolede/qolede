@@ -3,7 +3,7 @@
 //   定義は rust/kernels/src/office/common/preset_shapes.txt (ECMA-376 第 1 部 附属書 D の presetShapeDefinitions.xml を縮めたもの。元の XML は LibreOffice
 //   と Apache POI が同じものを持つ。手で直さない)。
 //   0.9991 までの TypeScript は tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts
-import { takeResult, utf16Bytes, withKernels } from '../../common/kernels';
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';
 
 /* 経路 1 本 (fill: norm・none・lighten・lightenLess・darken・darkenLess、stroke: 線を引くか、evenodd: 穴の塗り方) */
 export interface GeomPart { d: string; fill: string; stroke: boolean; evenodd?: boolean; }

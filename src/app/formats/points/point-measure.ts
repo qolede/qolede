@@ -7,7 +7,7 @@
 // 点は [x, y, z] (ファイルの座標の順。原点を引いたものでも、差・面積は同じ)。画面の部品は読まない。
 // =================================================================================================
 
-import { f64Bytes, kernelsTextExact, takeF64, takeResult, withKernels } from '../../../common/kernels';
+import { f64Bytes, kernelsTextExact, takeF64, takeResult, withKernels } from '../../../common/wasm/kernels';
 
 export type MeasureKind = 'point' | 'dist' | 'angle' | 'area' | 'line';   // 測り方の区分
 export const MEASURE_LABEL: Record<MeasureKind, string> = { point: '点', dist: '距離', angle: '角度', area: '面積', line: '折れ線' };

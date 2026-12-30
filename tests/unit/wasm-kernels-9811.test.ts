@@ -7,7 +7,7 @@ import { cropKeep, insidePolygon, lasBytes, pointsCsv, polygonMask } from '../..
 import { cloudToGrid, gridAsc, type GridStat } from '../../src/app/formats/points/point-grid';
 import { bandCsv, extractBand } from '../../src/app/formats/points/point-profile';
 import { classBits, withPts } from '../../src/app/formats/points/point-kernels';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 import type { PointSet } from '../../src/app/formats/points/point-read';
 
 const N = Number(process.env.KERNELS_FUZZ || 300);

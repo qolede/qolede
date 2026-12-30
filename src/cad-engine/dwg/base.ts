@@ -9,7 +9,7 @@ import type { WideVertex } from '../common/wide-polyline';
 import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER_ENTRIES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity, SxfRaster } from '../common/model';
-import { kernelsF64 } from '../../common/kernels';   // 【追加 0.9921】
+import { kernelsF64 } from '../../common/wasm/kernels';   // 【追加 0.9921】
 import { DwgKernel, DwgPos } from './kernel';   // 【変更 0.11001】DwgPos (読み手の位置) も。【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
 import { buildDwgHatch, buildDwgMPolygon, mpolygonParts } from './hatch';
 import type { MPolygonTail } from './hatch';

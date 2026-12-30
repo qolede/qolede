@@ -7,11 +7,11 @@ import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, Cad
 import type { CadGeoData, HatchPatLine, SxfRaster } from './common/model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './common/post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.10851】DWG_ITEM_COUNT は dxf_doc.rs の ITEM_COUNT
-import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
+import { sjisLooksJapanese } from '../common/text/encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './common/wide-polyline';
 import type { WideVertex } from './common/wide-polyline';
-import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, withKernels } from '../common/wasm/kernels';   // 【追加 0.6346】DXF の行分け
+import type { KernelsExports } from '../common/wasm/kernels';
 import { DwgHelpers } from './dwg/helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
 import { mpolygonParts } from './dwg/hatch';   // 【変更 0.11002】辺を点にする所 (arcEdgePoints など) は部品 (cad_geom.rs)
 import type { CadEntity } from './common/model';

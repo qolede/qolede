@@ -1,5 +1,5 @@
 // 【追加 0.11946】ファイルの並び (0.11945 までは TypeScript。控えは tests/unit/ref/small-11946/)。
-//   ・catalog_rows・catalog_exts  成果品の目録 (src/common/delivery-catalog.ts)
+//   ・catalog_rows・catalog_exts  成果品の目録 (src/common/delivery/catalog.ts)
 //   ・name_parts・tree_sort・exif_time_of_day  左ツリーのファイルの並べ替え (src/app/shell/tree-sort.ts)
 // 名前の比べ (日本語の並び・数字は数として) はブラウザーの Intl.Collator なので、js_collate で JS を呼ぶ。日付の値 (この PC の時刻帯) も JS が作って渡す
 use crate::base::jsutil::{ja_int, js_sort_by};

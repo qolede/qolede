@@ -1,5 +1,5 @@
 import { OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, mixHex, ooxmlChild, readRels, svgEl } from '../common/prelude';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from '../common/prelude';
 import { ignored } from '../../common/ignore';
 import { chartSvg } from '../odf/chart';

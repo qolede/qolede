@@ -1,7 +1,7 @@
 // 【追加 0.9711】同梱の部品 (src/vendor の *.b64.txt・src/vendor/packs の *.b64) を作る・読む所を 1 つにまとめた。
 // 作者の決定 (2026-12-19、報告 wasm-encoding-9471/埋め込みの符号化の比較_9471.md): 本体の画面で広げる部品は gzip から Brotli に替える。
 //   ・encodePack(bytes): Brotli (品質 11・窓 16 MB) で縮め、頭 "QDBR" + 広げた後の大きさ + 広げた後の CRC-32 (数は 4 バイト LE) を付けて base64 にする (末尾に改行)。
-//     広げるのは src/common/base64.ts の unpackGzipBase64 (頭で見分け、src/common/brotli.ts の WebAssembly で広げる)。
+//     広げるのは src/common/wasm/base64.ts の unpackGzipBase64 (頭で見分け、src/common/wasm/brotli.ts の WebAssembly で広げる)。
 //   ・encodeGzipPack(bytes): gzip -9 + base64 (末尾に改行)。Worker の中で広げる部品 (occt の接続部・Draco) と Brotli の部品そのもの。
 //   ・decodePack(text): どちらの形でも広げる (部品を作り直す道具が、前の中身を読むとき)。
 //   node tools/pack-codec.mjs decode <部品> <出力>   /   node tools/pack-codec.mjs encode <入力> <部品>   (tools/jpfont-pack.py が使う)

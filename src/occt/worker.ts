@@ -6,13 +6,13 @@
 //   ・受け取り {wasm, buffer, format}。返す {ok: true, geom} (頂点の配列は手渡し) か {ok: false, error}。
 //   ・【追加 0.2241】thumb (画素の数) があれば一覧の縮小画像: 形は返さず {ok: true, thumb: {w, h, rgba}} (形が無ければ thumb: null)。
 // =================================================================================================
-import { bundled, runBundledScript } from '../common/bundled-code';
+import { bundled, runBundledScript } from '../common/wasm/bundled-code';
 import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
 import { convertOcct, type OcctResult } from './convert';
 import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
-import { provideKernels } from '../common/kernels';   // 【追加 0.10871】
-import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
+import { provideKernels } from '../common/wasm/kernels';   // 【追加 0.10871】
+import { unpackGzipBase64 } from '../common/wasm/base64';   // 【追加 0.1241】
 
 const unpack = async (b64: string) => new TextDecoder().decode(await unpackGzipBase64(b64));   // 【変更 0.1562】common/base64 の 1 つを使う
 

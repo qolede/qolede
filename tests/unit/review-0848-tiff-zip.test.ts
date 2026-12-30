@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/archive/zip';
 import { FormatError, UserError, errorKind } from '../../src/common/errors';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 

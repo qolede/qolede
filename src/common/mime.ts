@@ -10,7 +10,7 @@
 //   quoted-printable・format=flowed・文字コードの名前の読み替えと推し量りの順)。ここは部品を呼んで結果から MimePart の木を作るだけ。
 //   バイトを文字にする所は、部品の中の encoding_rs (textdec.rs。【変更 0.10041】)。0.9968 までの TypeScript は tests/unit/ref/mime-ts.ts に凍結した。
 // =================================================================================================
-import { kernelsTextExact, takeF64, takeResult, withKernels } from './kernels';
+import { kernelsTextExact, takeF64, takeResult, withKernels } from './wasm/kernels';
 
 export const MIME_DEPTH = 20;   // 読み手は rust/kernels の mime.rs にある同じ値を使う (変えるときは両方)
 export const MIME_PARTS = 2000;

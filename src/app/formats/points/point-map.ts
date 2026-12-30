@@ -8,7 +8,7 @@
 import { POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX, POINT_MAP_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
-import { takeF64 } from '../../../common/kernels';
+import { takeF64 } from '../../../common/wasm/kernels';
 import { checkZone } from '../geo/plane-coords';
 import { canvasPixels, withPts } from './point-kernels';
 import type { PointSet } from './point-read';

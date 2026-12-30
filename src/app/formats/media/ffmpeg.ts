@@ -6,7 +6,7 @@
 //   ・video 要素が MP4 の中で再生できる形式は本体で調べて渡す (canPlayType は Worker に無い)。
 // =================================================================================================
 import ffPack from '../../../vendor/ffmpeg/ffmpeg.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { unpackGzipBase64 } from '../../../common/wasm/base64';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { ffProbe, ffRemux, FfRemuxError, type FfProbeInfo, type FfRemuxResult, type Playable } from './ffmpeg-remux';

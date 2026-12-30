@@ -17,7 +17,7 @@
 // 読めないときは、利用者に見せる理由を message に入れたエラー (FormatError・UserError) を投げる。全体は落とさない。
 // 単体試験 (tests/unit/jxl-jxr.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
-import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
+import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/wasm/bundled-code';
 import { errorDetail, FormatError, UserError } from '../../../common/errors';   // 【変更 0.1971】errorDetail
 import { ignored } from '../../../common/ignore';
 import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
@@ -25,10 +25,10 @@ import { rgbaToBmp } from '../../../tiff/bmp';
 import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
 import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from '../../../common/jxl-core';   // 【追加 0.2161】
-import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9968】
+import { takeF64, takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9968】
 
 export type JxKind = 'jxl' | 'jxr';   // JPEG XL か JPEG XR か
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -149,7 +149,7 @@ export async function readJxHead(file: Blob): Promise<JxHead | null> {
 
 // ---- 部品を起こす (開いたときに初めて。失敗したら次にまた起こし直す) ----
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
-// wasm は data: URL や fetch で読ませず、展開したバイト列から起こす (locateFile は接続部が URL を組み立てないため。起こすのは common/bundled-code の startEmscripten)
+// wasm は data: URL や fetch で読ませず、展開したバイト列から起こす (locateFile は接続部が URL を組み立てないため。起こすのは common/wasm/bundled-code の startEmscripten)
 const moduleOpts = {
   noInitialRun: true,
   locateFile: (p: string) => p,

@@ -8,8 +8,8 @@
 //   ・中身はすべて textContent で入れる (HTML として読まない)。
 // 画面の外の部品を読まない。
 // =================================================================================================
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10945】
+import { htmlEl } from '../../../common/text/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.10945】
 // 【変更 0.10945】XML の読み (DOMParser の代わり)・様式の版 (DTD_version と DOCTYPE)・項目の単位・一覧表の列と行・データシートの塊は
 //   rust/kernels の soil.rs (0.10944 までの TypeScript は tests/unit/ref/soil-table-ts.ts)。ここは返った JSON で表の要素を作るだけ
 

@@ -15,7 +15,7 @@ import { SpecCheck } from '../../src/app/delivery/spec-check-view';
 import { ImageView } from '../../src/app/shell/gallery';
 import { TouchUi } from '../../src/app/shell/touch-ui';
 import { DeliveryCompare } from '../../src/app/delivery/delivery-compare';
-import { pairFiles } from '../../src/common/delivery-diff';
+import { pairFiles } from '../../src/common/delivery/diff';
 
 const keep = { files: AppState.files, map: AppState.fileIdMap, kids: TreeMode.childIds, img: AppState.imgState };
 afterEach(() => {

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.12323】7z の中の Zstandard (方式 04F71101)。前に BCJ・Delta が付いた形も。書庫はその場で組み立てる
 import { describe, expect, test } from 'vitest';
-import '../../src/common/sevenz-pack';
-import { sevenzList } from '../../src/common/sevenz';
-import { readArchive } from '../../src/common/archive';
+import '../../src/common/wasm/sevenz-pack';
+import { sevenzList } from '../../src/common/archive/sevenz';
+import { readArchive } from '../../src/common/archive/archive';
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; });
 const crc = (b: number[]) => { let c = ~0; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };

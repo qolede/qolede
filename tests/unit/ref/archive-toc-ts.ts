@@ -10,28 +10,28 @@
 //   ・tar (.tar): ustar・GNU の長い名前 (L)・pax の path を読む。中身は書庫のファイルから切り出すだけ (丸ごとは読まない)。
 //   ・gz (.gz): 中身 1 つ。名前は gzip の頭の元の名前 (無ければ .gz を外した名前)。展開はブラウザーの DecompressionStream。
 //   ・tar.gz (.tgz・.tar.gz): gz を展開してから tar として読む。
-//   ・ifcZIP (.ifczip) は中身が ZIP なので ZIP の部品 (common/zip) で読む (archiveKind が 'zip' を返す)。
+//   ・ifcZIP (.ifczip) は中身が ZIP なので ZIP の部品 (common/archive/zip) で読む (archiveKind が 'zip' を返す)。
 // 取り出した中身は ZIP と同じ形 (ZipFile。customPath は「base/中のパス」) にし、パスの掃除・深さ・重複・合計の上限の扱いも
 // zip-delivery と同じにする。【変更 0.4842】RAR (.rar) は libarchive (BSD-2-Clause) の読み取りを WebAssembly にしたもの
-//     (common/rar) で読む (RAR の作者の unrar は使用許諾が GPL と両立しないので使わない)。0.4841 までは読まなかった。
+//     (common/archive/rar) で読む (RAR の作者の unrar は使用許諾が GPL と両立しないので使わない)。0.4841 までは読まなかった。
 //   ・【追加 0.1193】7z (.7z): rust/sevenz (zesven) の WebAssembly で読む (common/sevenz)。書庫は丸ごと読み、中身はまとめて取り出す。
 //     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // =================================================================================================
-import { decodeShortText, sjisStrict, textDecoder, utf8LooksLikeSjisKana } from '../../../src/common/text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
+import { decodeShortText, sjisStrict, textDecoder, utf8LooksLikeSjisKana } from '../../../src/common/text/encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from '../../../src/common/errors';
 import { ignored } from '../../../src/common/ignore';
 import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from '../../../src/common/limits';
-import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from '../../../src/common/zip-delivery';
-import type { ZipFile, ZipOpened } from '../../../src/common/zip-delivery';
-import { crc16, lh1Decode, lh5Decode } from '../../../src/common/lh5';
-import { sevenzExtract, sevenzHeadOnly, sevenzList } from '../../../src/common/sevenz';   // 【追加 0.1193】 【変更 0.5621】sevenzHeadOnly
-import { inflate64 } from '../../../src/common/inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
-import { crc32 } from '../../../src/common/crc32';   // 【追加 0.1301】
-import type { SevenzOut } from '../../../src/common/sevenz';
-import { rarExtract, rarList } from '../../../src/common/rar';   // 【追加 0.4842】
-import type { RarOut } from '../../../src/common/rar';
-import { discList, discReader } from '../../../src/common/disc-image';   // 【追加 0.4843】 【変更 0.4941】discReader (小さな読みを塊でまとめる) を tar の目次にも
+import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from '../../../src/common/delivery/zip-delivery';
+import type { ZipFile, ZipOpened } from '../../../src/common/delivery/zip-delivery';
+import { crc16, lh1Decode, lh5Decode } from '../../../src/common/archive/lh5';
+import { sevenzExtract, sevenzHeadOnly, sevenzList } from '../../../src/common/archive/sevenz';   // 【追加 0.1193】 【変更 0.5621】sevenzHeadOnly
+import { inflate64 } from '../../../src/common/archive/inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
+import { crc32 } from '../../../src/common/archive/crc32';   // 【追加 0.1301】
+import type { SevenzOut } from '../../../src/common/archive/sevenz';
+import { rarExtract, rarList } from '../../../src/common/archive/rar';   // 【追加 0.4842】
+import type { RarOut } from '../../../src/common/archive/rar';
+import { discList, discReader } from '../../../src/common/archive/disc-image';   // 【追加 0.4843】 【変更 0.4941】discReader (小さな読みを塊でまとめる) を tar の目次にも
 import { mbText } from '../../../src/common/size-text';   // 【追加 0.1991】
 import { yieldToMain } from '../../../src/common/yield-main';   // 【追加 0.4961】
 
@@ -66,7 +66,7 @@ export function archiveKind(name: string): ArchiveKind | null {
 }
 
 let sjis: TextDecoder | null = null;
-/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text-encoding の decodeShortText) */
+/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text/encoding の decodeShortText) */
 function nameText(b: Uint8Array): string {
   let ascii = true;
   for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
@@ -360,7 +360,7 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
   } catch (e) {
     // 【追加 0.1301】メンバーが 2 つ以上の gzip (pigz・bgzip・cat で足した .gz) と、後ろに 0 の詰め物がある .gz・.tgz (テープの区切りに
     // 合わせて書いたもの) は、ブラウザーの DecompressionStream が 2 つ目のメンバー・詰め物の所で失敗する (Chrome で確かめた)。
-    // そのときだけ、内蔵の inflate (common/inflate64) でメンバーごとに展開し直す。0.1282 までは開けなかった (0.964 のレビューの A-3 の見直し)
+    // そのときだけ、内蔵の inflate (common/archive/inflate64) でメンバーごとに展開し直す。0.1282 までは開けなかった (0.964 のレビューの A-3 の見直し)
     if (!(e instanceof FormatError) || blob.size > limit) throw e;
     const out = gunzipMembers(new Uint8Array(await blob.arrayBuffer()), limit);
     if (!out) throw e;

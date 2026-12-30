@@ -4,7 +4,7 @@
 //
 // LibreOffice などが書く ODF の文書を、doc・RTF と同じ文書の模型 (word-model の DocModel) にして、描くのは
 // doc の renderDoc に任せる (用紙・改ページ・表・罫線・図・脚注の描き方は doc・RTF と同じになる)。
-// 同梱のライブラリは増やさない (ZIP は common/zip.ts、展開は DecompressionStream)。.fodt (1 つの XML) も同じ読み。
+// 同梱のライブラリは増やさない (ZIP は common/archive/zip.ts、展開は DecompressionStream)。.fodt (1 つの XML) も同じ読み。
 // 読むもの: 段落と見出し (text:p・text:h)、文字の書式 (書体 [半角・全角]・大きさ・太字・斜体・下線・取り消し線・色・
 //   蛍光ペン・上付き・下付き)、段落の書式 (揃え・字下げ・前後の間隔・行間・改ページ)、スタイルの継承
 //   (既定 → 親 → 子、文字は段落 → 文字のスタイル)、箇条書きと番号 (記号・番号の形式・字下げ)、表 (列の幅・セルの
@@ -18,7 +18,7 @@
 // =================================================================================================
 import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
-import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
+import { base64ToBytes } from '../../../src/common/wasm/base64';   // 【追加 0.1821】
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from '../../../src/office-core/common/prelude';
 import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/odf/ods';
 import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf/xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた

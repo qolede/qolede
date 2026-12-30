@@ -16,7 +16,7 @@ import * as Ref from './ref/mesh-common-ts';
 import * as RefStl from './ref/stl-ts';
 import type { MeshTexture, RvtGeometry } from '../../src/mesh/types';
 import { MESH_KERNEL_TRIS } from '../../src/common/limits';
-import { openKernels } from '../../src/common/kernels';
+import { openKernels } from '../../src/common/wasm/kernels';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 9791) >>> 0;

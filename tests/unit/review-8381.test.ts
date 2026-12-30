@@ -3,7 +3,7 @@
 //   R2 置換文字の無い DXF は Shift_JIS で読み直さない (文字コードの決め方は前と同じ)
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
-import { takeResult, withKernels } from '../../src/common/kernels';
+import { takeResult, withKernels } from '../../src/common/wasm/kernels';
 // 【変更 0.10051】findCodePage は rust/kernels (dxf_enc.rs の find_code_page) に移した。試験用の dxf_code_page で確かめる
 const kFind = (t: string): string | null => withKernels((k, put) => { const d = put(new TextEncoder().encode(t)); const f = k.dxf_code_page(d.ptr, d.len); const r = new TextDecoder().decode(takeResult(k)); return f ? r : null; });
 

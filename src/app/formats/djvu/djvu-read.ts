@@ -7,8 +7,8 @@
 import { errorDetail, FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { DJVU_FILE_BYTES, DJVU_PAGE_PIXELS } from '../../../common/limits';
-import { kernelsTextExact, openKernels, takeF64, takeResult } from '../../../common/kernels';
-import type { KernelsExports } from '../../../common/kernels';
+import { kernelsTextExact, openKernels, takeF64, takeResult } from '../../../common/wasm/kernels';
+import type { KernelsExports } from '../../../common/wasm/kernels';
 import { mbText } from '../../../common/size-text';
 
 /* 1 ページの大きさ (画素。回転した後) と 1 インチの画素の数、ページの見出し (無ければ空) */
