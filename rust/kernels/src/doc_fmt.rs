@@ -99,6 +99,20 @@ struct Fmt {
     base: Rec, pieces: Vec<Piece>, chpx: Vec<Run>, papx: Vec<Run>, lvls: Vec<(f64, f64)>,
 }
 static mut FMT: Option<Fmt> = None;
+/// タブ位置の変更 1 つ (buf の s〜e。[MS-DOC] の PChgTabsPapx・PChgTabs) を JSON の {"d":[消す位置],"a":[[位置, TBD]]} にする。
+/// 長さが合わないものは None
+fn tab_change(buf: &[u8], s: usize, e: usize, close: bool) -> Option<String> {
+    let b = buf.get(s..e)?;
+    let i16at = |o: usize| i16::from_le_bytes([b[o], b[o + 1]]);
+    let nd = *b.first()? as usize;
+    let mut p = 1 + nd * 2 * if close { 2 } else { 1 };
+    let na = *b.get(p)? as usize;
+    p += 1;
+    if p + na * 3 > b.len() || nd > 64 || na > 64 { return None; }
+    let del: Vec<String> = (0..nd).map(|i| i16at(1 + i * 2).to_string()).collect();
+    let add: Vec<String> = (0..na).map(|i| format!("[{},{}]", i16at(p + i * 2), b[p + na * 2 + i])).collect();
+    Some(format!("{{\"d\":[{}],\"a\":[{}]}}", del.join(","), add.join(",")))
+}
 impl Fmt {
     fn font(&self, a: f64) -> bool { a >= 0.0 && a.fract() == 0.0 && (a as usize) < self.named.len() && self.named[a as usize] }   // 番号 a が名前つきのフォントか
     fn style(&self, i: f64) -> Option<Style> { if i >= 0.0 && i.fract() == 0.0 && (i as usize) < self.styles.len() { self.styles[i as usize] } else { None } }   // i 番目のスタイル (整数で範囲の中でなければ無し)
@@ -203,6 +217,15 @@ impl Fmt {
             else if t == OP_TJC { p.set("tjc", V::N(a)); }
             else if t == OP_ILFO { p.set("ilfo", V::N(a)); }
             else if t == OP_ILVL { p.set("ilvl", V::N(a)); }
+            else if t == OP_ANLD { p.set("anld", pair(a, b)); }
+            else if t == OP_NLVL { p.set("nlvl", V::N(a)); }
+            else if t == OP_W6TB { p.set("w6tb", V::B(true)); }
+            else if t == OP_TABS {
+                if let Some(item) = tab_change(buf, a as usize, b as usize, c == 1.0) {
+                    let v = match p.get("tabs") { Some(V::Raw(x)) if x.len() < 4096 => format!("{},{}]", &x[..x.len() - 1], item), _ => format!("[{item}]") };
+                    p.set("tabs", V::Raw(v));
+                }
+            }
         }
     }
     /// スタイルの文字の書式 (既定の書式に鎖の順で当てる)
@@ -493,6 +516,7 @@ pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, np
                 else if t == OP_VERTICAL { s.set("vertical", V::B(a == 1.0)); }
                 else if t == OP_TITLE_PG { s.set("titlePg", V::B(a == 1.0)); }
                 else if t == OP_IHDT6 { ihdt = a; }
+                else if t == OP_SBKC { s.set("bkc", V::N(a)); }
             }
             let (pr, clm) = (s.num("pitchRaw"), s.num("clm"));
             if pr != 0.0 && !pr.is_nan() && clm != 0.0 && !clm.is_nan() { s.set("pitch", V::N(pr / 20.0)); }

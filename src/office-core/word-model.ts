@@ -25,6 +25,10 @@ export interface DocPap {
   tbrc?: number[]; tbrc80?: number[]; tsetbrc?: number[][]; tjc?: number;
   /* 【追加 0.3529】箇条書き・段落番号 (sprmPIlfo: 1 からの LFO の番号、sprmPIlvl: 段) */
   ilfo?: number; ilvl?: number;
+  /* 【追加】Word 6.0 / 95 の自動の番号 (sprm 12 の ANLD の範囲、sprm 13 の段) */
+  anld?: number[]; nlvl?: number;
+  /* 【追加】タブ位置の変更 (スタイルから順に。d 消す位置、a [位置 twip, TBD])。w6tb: Word 6.0 / 95 の表の罫線の指定がある */
+  tabs?: { d: number[]; a: [number, number][] }[]; w6tb?: boolean;
 }
 /* セクション (用紙。cpEnd は終わりの文字の位置、pitch は行送り pt) */
 export interface DocSect {
@@ -33,6 +37,8 @@ export interface DocSect {
   /* 【追加 0.3531】ヘッダー・フッター (奇数ページ = 普通の、先頭ページ)、先頭ページを別にする印、用紙の端からの位置 (twip) */
   hdr?: DocPara[] | null; ftr?: DocPara[] | null; hdrFirst?: DocPara[] | null; ftrFirst?: DocPara[] | null;
   titlePg?: boolean; hdrTop?: number; ftrBottom?: number;
+  /* 【追加】始め方 (sprmSBkc。0 = 改ページしない) */
+  bkc?: number;
 }
 /* 【追加 0.405】読み終えた図 (RTF。url が無ければ表示できない形式。w・h は px) */
 export interface DocImg { url: string | null; kind: string; w: number; h: number;
@@ -49,7 +55,7 @@ export interface DocTapCell {   // 表のセル 1 つの設定
   brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
 }
 /* 表の行の書式 */
-export interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; tb?: DocTableBrc | null; jc?: number; }   // 【追加 0.3526】tb・jc
+export interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; tb?: DocTableBrc | null; jc?: number; bare?: boolean; }   // 【追加 0.3526】tb・jc
 /* 【追加 0.3526】表全体の罫線: 外の上・左・下・右と、内の横・縦 (セルが罫線を持たないときに使う) */
 export interface DocTableBrc { t: DocBrc | null; l: DocBrc | null; b: DocBrc | null; r: DocBrc | null; h: DocBrc | null; v: DocBrc | null; }
 /* 本文の並び (段落か、表の行) */
