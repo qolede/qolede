@@ -873,6 +873,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
 export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
+  declare ang?: number;   // 【追加 0.13911】点の印 ($PDMODE) の X 軸の角度 (度。DXF の 50)。無ければ 0
   constructor(pos: Point2D, props: EntityProperties) {
     super(props);
     this.pos = pos;

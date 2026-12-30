@@ -58,7 +58,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let st = match kind {
         LINE => line(&mut r, ver),
-        POINT => point(&mut r),
+        POINT => point(&mut r, ver <= 14),
         CIRCLE => circle(&mut r, ver, false),
         ARC => circle(&mut r, ver, true),
         SOLID | 32 => solid(&mut r, ver),
@@ -117,12 +117,14 @@ fn line(r: &mut Bits, v: i32) -> R<()> {   // LINE の端点を読む (版 14 �
     Ok(())
 }
 
-/// POINT (仕様書 20.4.28): REC 2・3 = X・Y (後ろの Z・厚さ・押し出し・角度は使わないので読まない)
-fn point(r: &mut Bits) -> R<()> {
+/// POINT (仕様書 20.4.28): REC 2・3 = X・Y (REC 4 = 点の印の X 軸の角度 (ラジアン。Z・厚さ・押し出しの後)。
+/// 【変更 0.13911】角度を読む (読めないときは 0)
+fn point(r: &mut Bits, pre: bool) -> R<()> {
     let x = r.bd()?;
     let y = r.bd()?;
+    let ang = (|| -> R<f64> { r.bd()?; r.bt(pre)?; r.be(pre)?; r.bd() })().unwrap_or(0.0);
     let o = rec();
-    o[2] = x; o[3] = y;
+    o[2] = x; o[3] = y; o[4] = if ang.is_finite() { ang } else { 0.0 };
     Ok(())
 }
 

@@ -848,14 +848,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const p = pt.properties(), c = pt.pos, r = size / 2, V = CadPolyline.Vertex;
       if (String(p.layerName || '').toUpperCase() === 'DEFPOINTS') return [pt];
       const out: CadEntity[] = [];
-      const L = (x0: number, y0: number, x1: number, y1: number) => out.push(new CadLine(new Point2D(c.x + x0, c.y + y0), new Point2D(c.x + x1, c.y + y1), p));   // 点の中心からの線を足す
+      // 【追加 0.13911】印は点の 50 (描いた時の UCS の X 軸の角度) だけ回す (DXF Reference の POINT の 50。向きは右回り)
+      const t = -(pt.ang || 0) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+      const at = (x: number, y: number) => new Point2D(c.x + x * cs - y * sn, c.y + x * sn + y * cs);
+      const L = (x0: number, y0: number, x1: number, y1: number) => out.push(new CadLine(at(x0, y0), at(x1, y1), p));   // 点の中心からの線を足す
       const m = mode & 7;
       if (m === 0) out.push(pt);
       else if (m === 2) { L(-r, 0, r, 0); L(0, -r, 0, r); }
       else if (m === 3) { L(-r, -r, r, r); L(-r, r, r, -r); }
       else if (m === 4) L(0, 0, 0, r);
       if (mode & 32) out.push(new CadCircle(c, r, p));
-      if (mode & 64) out.push(new CadPolyline([new V(new Point2D(c.x - r, c.y - r), 0), new V(new Point2D(c.x + r, c.y - r), 0), new V(new Point2D(c.x + r, c.y + r), 0), new V(new Point2D(c.x - r, c.y + r), 0)], true, p));
+      if (mode & 64) out.push(new CadPolyline([new V(at(-r, -r), 0), new V(at(r, -r), 0), new V(at(r, r), 0), new V(at(-r, r), 0)], true, p));
       return out;
     };
     const conv = (list: CadEntity[]) => {   // 並びの点を形に置き換えた並びを返す (点が無ければ同じ並び)
@@ -1140,7 +1143,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "LINE") return new CadLine(G(0), G(2), p);
     if (type === "CIRCLE") return new CadCircle(G(0), g[2], p);
     if (type === "ARC") return new CadArc(G(0), g[2], g[3], g[4], p);
-    if (type === "POINT") return new CadPoint(G(0), p);
+    if (type === "POINT") { const pt = new CadPoint(G(0), p); if (g[2]) pt.ang = g[2]; return pt; }   // 【変更 0.13911】50 (点の印の角度)
     if (type === "TEXT" || type === "ATTRIB") return this.textOf(codes, p);   // 【変更 0.10684】73 か 74 かは部品が種類で決める
     if (type === "MTEXT") return this.mtextOf(codes, p);
     if (type === "LWPOLYLINE") return this.lwpolylineOf(codes, p);

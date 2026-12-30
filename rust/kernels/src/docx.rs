@@ -433,6 +433,8 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
             for k in kids(d, kid(d, Some(c), "Fallback"), None) {
                 let kl = &d.els[k].local;
                 if eq(kl, "pict") || eq(kl, "object") { it(s, "v"); s.push(','); json_num(s, pre.at(k) as f64); s.push(']'); }
+                // 【追加 0.13911】Choice が読めない拡張 (w16se の絵文字など) のときは、代わりの中身の文字を出す (ECMA-376 Part 3)
+                else if eq(kl, "t") { it(s, "t"); s.push(','); json_str(s, &d.text(k)); s.push(']'); }
             }
             continue;
         }
@@ -502,7 +504,10 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
                 ops.push(o);
                 walk(d, pre, ops, c, depth + 1);
                 let m = ops.len() - at - 1;
-                ops[at].push(','); json_num(&mut ops[at], m as f64); ops[at].push(']');
+                ops[at].push(','); json_num(&mut ops[at], m as f64);
+                // 【追加 0.13911】fldSimple の書式の指定 \* (17.16.4.3) を当てるため、指定があるときは命令の字も渡す
+                if eq(ln, "fldSimple") { if let Some(v) = attr(d, c, "instr").filter(|v| v.windows(2).any(|w| w[0] == b'\\' as u16 && w[1] == b'*' as u16)) { ops[at].push(','); json_str(&mut ops[at], v); } }
+                ops[at].push(']');
             }
             else if eq(ln, "bookmarkStart") {
                 if let Some(nm) = attr(d, c, "name").filter(|v| !v.is_empty() && !eq(v, "_GoBack")) { o.push_str("[\"b\","); json_str(&mut o, nm); o.push(']'); ops.push(o); }

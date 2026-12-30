@@ -529,7 +529,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
         if (inline) { const e = inline(); v = e.text; rich = e.runs || null; }
         kind = 's';
       } else if (t === 'str') { v = vText !== null ? unescapeX(vText) : ''; kind = 's'; }
-      else if (t === 'b') { v = vText !== null ? vText.trim() === '1' : null; }
+      else if (t === 'b') { v = vText !== null ? vText.trim() === '1' || vText.trim() === 'true' : null; }
       else if (t === 'e') { v = vText; }
       else if (t === 'd') {
         // ISO 形式の日付 → 通し番号

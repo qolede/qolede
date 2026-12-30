@@ -54,7 +54,7 @@ export async function refRenderRun(self: any, r: Element, pb: any, ctx: any, R0:
             if (d) await self.drawing(d, pb, ctx);
             else {
               const fb = ooxmlChild(c, 'Fallback');
-              for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await self.vml(k, pb, ctx);
+              for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await self.vml(k, pb, ctx); else if (k.localName === 't') self.text(pb, k.textContent || '', R, ctx);   // 【追加 0.13911】代わりの中身の文字
             }
             break;
           }

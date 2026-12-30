@@ -2178,6 +2178,7 @@ export class BaseDwgParser {
     const px = r.readBD(),
       py = r.readBD();
     ent = new CadPoint(new Point2D(px, py), P0());
+    try { r.readBD(); r.readBT(); r.readBE(); const a = r.readBD(); if (a && Number.isFinite(a)) (ent as CadPoint).ang = a * 180 / Math.PI; } catch { /* 角度が読めなければ 0 */ }   // 【追加 0.13911】
     return ent;
   }
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)

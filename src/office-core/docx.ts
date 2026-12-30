@@ -154,7 +154,7 @@ export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop
 /* 【追加 0.11031】段落 (w:p) の中の並び (読みは rust/kernels/src/docx.rs の para_items。番号は段落の子孫の文書の順 [descendants]。
  *  r はラン、h はハイパーリンク [関係 Id, anchor, 中の数]、f は fldSimple [種類, w:rPr の番号 (-1 は無し), rStyle, 中の数]、b はしおり、m は数式 [番号, 1 なら oMathPara]。
  *  「中の数」は続く並びのうち入れ物の中のものの数。入れ物 (ins・sdt・AlternateContent など) はほどいてある) */
-export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number] | ['b', string] | ['m', number, 0 | 1];
+export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number, string?] | ['b', string] | ['m', number, 0 | 1];
 /* 【追加 0.11033】並びの頭: 段落スタイル (w:pStyle の val)、w:pPr の重ね方、段落記号の w:rPr の重ね方、w:pPr の w:sectPr の設定 (無ければ null) */
 export type ParaHead = ['P', string | null, PropOps | null, PropOps | null, SectProps | null];
 export function paraItems(p: Element): [ParaHead, ...ParaItem[]] { return propOf(p, 11) as [ParaHead, ...ParaItem[]]; }   // 段落 (w:p) の中の並び (ラン・ハイパーリンク・しおりなど) を読む
@@ -394,7 +394,12 @@ export class DocxDoc {
         if (start) this.notePr[(k + 'Start') as 'fnStart' | 'enStart'] = start;
       }
       const dt = ooxmlAll(sd, 'defaultTabStop')[0];
-      if (dt) this.defTab = ooxmlNum(ooxmlAttr(dt, 'val'), 720) || 720;
+      // 【変更 0.13911】値は単位付き (36pt など。ST_TwipsMeasure) でもよい
+      if (dt) {
+        const m = /^\s*([\d.]+)\s*(mm|cm|in|pt|pc|pi)?\s*$/.exec(ooxmlAttr(dt, 'val') || '');
+        const unit: Record<string, number> = { mm: 1440 / 25.4, cm: 1440 / 2.54, in: 1440, pt: 20, pc: 240, pi: 240 };
+        this.defTab = (m ? Math.round(Number(m[1]) * (m[2] ? unit[m[2]]! : 1)) : 0) || 720;
+      }
       this.evenOdd = !!onOff(ooxmlAll(sd, 'evenAndOddHeaders')[0]);
     }
     // 【追加 0.3485】数式の既定 (m:mathPr。積分は intLim、ほかの大型演算子は naryLim。無ければ積分は右肩、ほかは上下 (ECMA-376 22.1.2.48・70)

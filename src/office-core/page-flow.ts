@@ -373,9 +373,9 @@ const docxFlow = {
           break;
         }
         case 'f': {
-          const [, kind, ri, rs, n] = o;
+          const [, kind, ri, rs, n, instr] = o;
           if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
-            this.text(pb, this.fieldValue(kind, ctx), readRPr(ri >= 0 ? el(ri) : null, this.runBase(R0, rs)), ctx);
+            this.text(pb, this.fieldValue(kind, ctx, instr), readRPr(ri >= 0 ? el(ri) : null, this.runBase(R0, rs)), ctx);
             i += n;
           }
           break;
