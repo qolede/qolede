@@ -831,6 +831,8 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gs_lod_compose(): number;
   gs_lod_drop(id: number): void;
   gs_lod_free(): void;
+  gs_transform(m: number): void;   // 全ガウスを行列 (12 個の f32) で動かす
+  gs_linear_colors(): void;   // 線形の色を sRGB に直す
   gs_accum_begin(): void;   // 【追加 0.11381】LOD の SOG の組を 1 つにつなぐ入れ物
   gs_accum_push(): number;
   gs_accum_end(): number;

@@ -12,6 +12,31 @@ use crate::bytes;
 use std::io::Read;
 
 const MAGIC: u32 = 0x5053_474e;
+const EXT_FLAG: u8 = 0x2;   // 見出しの flags: 拡張の記録がある
+const EXT_COORDINATE_SYSTEM: u32 = 0xADBE_0003;   // 拡張の型: 値が入っている座標系 (Adobe)
+
+/// 拡張の記録 (型 u32・長さ u32・中身 の繰り返し) から、座標系の番号を読む (無ければ 0)
+fn coordinate_system(mut ext: &[u8]) -> u32 {
+    while ext.len() >= 8 {
+        let (kind, len) = (u32le(ext, 0), u32le(ext, 4) as usize);
+        let Some(body) = ext[8..].get(..len) else { break };
+        if kind == EXT_COORDINATE_SYSTEM && len >= 4 { return u32le(body, 0); }
+        ext = &ext[8 + len..];
+    }
+    0
+}
+
+/// 座標系の番号 (1〜16。名前の 3 文字は x y z の向き: L/R・D/U・B/F) から、このビューアーの RDF (右・下・前) への行列
+fn to_rdf(system: u32) -> Option<[[f32; 3]; 3]> {
+    const NAMES: [&[u8; 3]; 16] = [b"LDB", b"RDB", b"LUB", b"RUB", b"LDF", b"RDF", b"LUF", b"RUF", b"LFD", b"RFD", b"LFU", b"RFU", b"LBD", b"RBD", b"LBU", b"RBU"];
+    let name = NAMES.get(system.checked_sub(1)? as usize)?;
+    let mut m = [[0f32; 3]; 3];
+    for (axis, &c) in name.iter().enumerate() {
+        let (row, v) = match c { b'R' => (0, 1.0), b'L' => (0, -1.0), b'D' => (1, 1.0), b'U' => (1, -1.0), b'F' => (2, 1.0), _ => (2, -1.0) };
+        m[row][axis] = v;
+    }
+    Some(m)
+}
 
 fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }   // 位置 at の 32 ビット整数 (リトルエンディアン)
 
@@ -50,6 +75,8 @@ fn ngsp_to_legacy(d: &[u8]) -> Result<Vec<u8>, u32> {
         if out.len() - before != w { return Err(3); }
         at = end;
     }
+    // 拡張の記録 (見出しと目次の間) は、version 2・3 と同じく並びの後ろに付ける
+    if d[14] & EXT_FLAG != 0 && toc > 32 { out.extend_from_slice(&d[32..toc]); }
     Ok(out)
 }
 
@@ -129,5 +156,11 @@ pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -
     }
     crate::points::gs::read::set_out(out);
     if kk > 0 { crate::points::gs::read::set_sh(kk, sh); }
+    // 座標系の拡張があれば、値は RUB でなくその座標系。上では RUB として読んだ (y・z を反転した) ので、戻してから合わせる
+    let body_end = need.unwrap_or(len);
+    if d[14] & EXT_FLAG != 0 && let Some(m) = to_rdf(coordinate_system(&d[body_end..])) {
+        let a: [[f32; 3]; 3] = std::array::from_fn(|r| [m[r][0], -m[r][1], -m[r][2]]);
+        crate::points::gs::read::transform(&a, [0.0; 3]);
+    }
     0
 }}

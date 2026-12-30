@@ -99,14 +99,18 @@ pub extern "C" fn gs_lod_compose() -> usize {
     // 【修正 0.14011】同じ範囲を何度も指す目録は組まない (正しい目録の範囲は重ならない。点の数がいくらでも膨らみ、記憶が足りずに落ちる)
     let held: usize = l.units.iter().flatten().map(|u| u.out.len() / 16).sum();
     if total > held { return 0; }
-    // 高次の係数は、使う組の次数が全部同じときだけ残す
-    let kk = parts[0].0.kk;
-    let kk = if parts.iter().all(|p| p.0.kk == kk) { kk } else { 0 };
+    // 高次の次数が違う組 (背景など) は、少ない方の高次を 0 にして多い方にそろえる
+    let kk = parts.iter().map(|p| p.0.kk).max().unwrap_or(0);
     let mut out = Vec::with_capacity(total * 16);
     let mut sh = Vec::with_capacity(total * 3 * kk);
     for (u, first, n) in parts {
         out.extend_from_slice(&u.out[first * 16..(first + n) * 16]);
-        if kk > 0 { sh.extend_from_slice(&u.sh[first * 3 * kk..(first + n) * 3 * kk]); }
+        if kk == 0 { continue; }
+        if u.kk == kk { sh.extend_from_slice(&u.sh[first * 3 * kk..(first + n) * 3 * kk]); }
+        else {
+            let part = if u.kk > 0 { &u.sh[first * 3 * u.kk..(first + n) * 3 * u.kk] } else { &[][..] };
+            sh.extend_from_slice(&crate::points::gs::read::widen_sh(part, n, u.kk, kk));
+        }
     }
     crate::points::gs::read::set_out(out);
     if kk > 0 { crate::points::gs::read::set_sh(kk, sh); }
