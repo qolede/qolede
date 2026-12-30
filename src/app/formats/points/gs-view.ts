@@ -486,15 +486,15 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
       : r === 2 ? '3D Gaussian Splatting の欄 (f_dc_0〜2・opacity・scale_0〜2・rot_0〜3) が足りません'
       : r === 3 ? '対応していない PLY の形式です (3DGS は 2 進の little endian の float だけ読めます)' : 'PLY の見出しが終わりません');
   }
-  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 8).slice();   // [6] [7] は圧縮 PLY の sh の位置と 1 点のバイト数 (0.11301)
+  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 9).slice();   // [6] [7] は圧縮 PLY の sh の位置と 1 点のバイト数 (0.11301)、[8] は範囲の表の 1 行のバイト数
   const [total, bodyAt, rec] = [h[0], h[1], h[2]];
   const [shAt, shRec] = h[3] === 2 ? [h[6], h[7]] : [0, 0];
   const compressed = h[3] === 2;
   if (compressed) {   // SuperSplat の圧縮 PLY: 256 点ごとの範囲の表を先に置く
-    const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * 72).arrayBuffer());
+    const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * h[8]).arrayBuffer());
     const tp = k.alloc8(tb.length) >>> 0;
     new Uint8Array(k.memory.buffer, tp, tb.length).set(tb);
-    if (tb.length !== h[5] * 72 || k.gs_set_chunks(tp, tb.length) !== 0) throw new FormatError('圧縮 PLY の範囲の表が途中で切れています');
+    if (tb.length !== h[5] * h[8] || k.gs_set_chunks(tp, tb.length) !== 0) throw new FormatError('圧縮 PLY の範囲の表が途中で切れています');
     k.free8(tp, tb.length);
   }
   if (!(total > 0)) throw new FormatError('ガウスがありません');

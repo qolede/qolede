@@ -103,3 +103,44 @@ test('1 を超える不透明度: 中心の塗りつぶしを広げた形は、�
   };
   for (const A of [1.25, 1.5625]) expect(mass(A) / mass(1)).toBeCloseTo(A, 4);
 });
+
+// 1 点だけの PLY (欄は名前と値の組。表の要素が前に付くのが圧縮 PLY)
+function ply(elements: Array<{ name: string; type: string; props: string[]; values: number[] }>): Uint8Array {
+  const head = 'ply\nformat binary_little_endian 1.0\n' + elements.map(e => 'element ' + e.name + ' 1\n' + e.props.map(p => 'property ' + e.type + ' ' + p + '\n').join('')).join('') + 'end_header\n';
+  const body = elements.flatMap(e => [...new Uint8Array((e.type === 'uint' ? Uint32Array : Float32Array).from(e.values).buffer)]);
+  return new Uint8Array([...new TextEncoder().encode(head), ...body]);
+}
+function readPly(b: Uint8Array): { k: KernelsExports; h: number[] } {
+  const k = openKernels();
+  const put = (x: Uint8Array) => { const p = k.alloc8(x.length) >>> 0; new Uint8Array(k.memory.buffer, p, x.length).set(x); return p; };
+  expect(k.gs_head(put(b), b.length)).toBe(0);
+  const h = Array.from(new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 9));
+  if (h[3] === 2) { const tb = b.subarray(h[4], h[4] + h[5] * h[8]); expect(k.gs_set_chunks(put(tb), tb.length)).toBe(0); }
+  k.gs_begin(1, 100);
+  const body = b.subarray(h[1], h[1] + h[2]);
+  expect(k.gs_chunk(put(body), body.length, 0)).toBe(1);
+  return { k, h };
+}
+const BASE = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity', 'scale_0', 'scale_1', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
+
+test('2DGS の PLY (大きさが 2 つ) は 3 つ目の大きさ 0 で読む', () => {
+  const a = one(readPly(ply([{ name: 'vertex', type: 'float', props: BASE, values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] }])).k);
+  expect([a[7], a[10], a[12]]).toEqual([1, 1, 0]);
+});
+
+test('opacity_linear があれば、1 を超える不透明度もそのまま読む', () => {
+  const a = one(readPly(ply([{ name: 'vertex', type: 'float', props: [...BASE, 'scale_2', 'opacity_linear'], values: [0, 0, 0, 0, 0, 0, 30, 0, 0, 1, 0, 0, 0, 0, 1.5] }])).k);
+  expect(a[3]).toBe(1.5);
+});
+
+test('色の範囲が無い (欄が 12 の) 圧縮 PLY も読む', () => {
+  const chunk = ['min_x', 'min_y', 'min_z', 'max_x', 'max_y', 'max_z', 'min_scale_x', 'min_scale_y', 'min_scale_z', 'max_scale_x', 'max_scale_y', 'max_scale_z'];
+  const r = readPly(ply([
+    { name: 'chunk', type: 'float', props: chunk, values: [1, 2, 3, 1, 2, 3, 0, 0, 0, 0, 0, 0] },
+    { name: 'vertex', type: 'uint', props: ['packed_position', 'packed_rotation', 'packed_scale', 'packed_color'], values: [0, 0, 0, 0xff3300ff] },
+  ]));
+  expect(r.h[8]).toBe(48);
+  const a = one(r.k);
+  expect(a.slice(0, 4)).toEqual([1, 2, 3, 1]);
+  [1, 0.2, 0].forEach((v, i) => expect(a[4 + i]).toBeCloseTo(v, 5));
+});

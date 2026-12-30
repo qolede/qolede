@@ -29,9 +29,11 @@ struct Gs {   // 3D Gaussian Splatting の点を読む作業の状態 (並びの
     keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
     acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
+    chunk_w: usize,       // 圧縮 PLY の範囲の表の欄の数 (18。色の範囲が無い古い形は 12)
+    linear: bool,         // PLY の不透明度が opacity_linear (そのままの値。1 を超えてよい)
 }
 struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }   // 複数の塊を 1 つにつなぐ入れ物 (使っているか・高次の係数の数・点・係数)
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0), chunk_w: 18, linear: false };
 fn st() -> &'static mut Gs { unsafe { &mut *(&raw mut G) } }   // 静的な G を返す
 
 fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
@@ -44,7 +46,7 @@ fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     }
 }
 
-/// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数])、
+/// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数, sh の位置, sh の 1 点のバイト数, 塊の表の 1 行のバイト数])、
 /// 1 PLY でない、2 3DGS の欄が足りない、3 対応しない形式 (ascii・big endian・欄の型・頂点が先頭の要素でない)、4 見出しが終わらない。
 /// 種類: 1 = 普通の 3DGS の PLY (欄の位置から読む)、2 = SuperSplat の圧縮 PLY (chunk の表 + vertex の packed_*。256 点ごとの範囲に
 /// 位置・大きさ・色を量子化して詰めたもの。【0.11301】sh の要素 (uchar の f_rest_*) があれば高次の係数も読む)
@@ -82,28 +84,31 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
     if elems.len() >= 2 && elems[0].0 == "chunk" && elems[1].0 == "vertex" {
         let (c, v) = (&elems[0], &elems[1]);
         let names: Vec<&str> = v.2.iter().map(|p| p.1.as_str()).collect();
-        if !little || c.2.len() != 18 || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
+        if !little || (c.2.len() != 18 && c.2.len() != 12) || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
             || names != ["packed_position", "packed_rotation", "packed_scale", "packed_color"] || v.2.iter().any(|p| p.0 != "uint" && p.0 != "uint32") { return 3; }
         if c.1 == 0 || v.1 > c.1 * 256 { return 3; }
-        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0;
+        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0; g.chunk_w = c.2.len(); g.linear = false;
+        let row = g.chunk_w * 4;
         // 【0.11301】sh の要素 (uchar の f_rest_0〜n-1。9・24・45 個 = 1〜3 次) があれば、高次の係数も読む
         let mut sh_at = 0usize;
         if let Some(e) = elems.get(2) {
             let ok_names = e.2.iter().enumerate().all(|(i, p)| p.1 == format!("f_rest_{i}") && (p.0 == "uchar" || p.0 == "uint8"));
             if e.0 == "sh" && e.1 == v.1 && ok_names {
                 g.kk = match e.2.len() { 9 => 3, 24 => 8, 45 => 15, _ => 0 };
-                sh_at = at + c.1 * 72 + v.1 * 16;
+                sh_at = at + c.1 * row + v.1 * 16;
             }
         }
         o.clear();
-        o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64, sh_at as f64, (3 * g.kk) as f64]);
+        o.extend_from_slice(&[v.1 as f64, (at + c.1 * row) as f64, 16.0, 2.0, at as f64, c.1 as f64, sh_at as f64, (3 * g.kk) as f64, row as f64]);
         return 0;
     }
     let v = match elems.first() { Some(e) if e.0 == "vertex" => e, _ => return if elems.iter().any(|e| e.0 == "vertex") { 3 } else { 2 } };
     let mut off = [usize::MAX; 14];
     let mut rest = [usize::MAX; 45];
     let mut rec = 0usize;
+    let mut linear_at = None;   // splat-transform の opacity_linear (そのままの不透明度)。あれば opacity より優先
     for (ty, name) in &v.2 {
+        if name == "opacity_linear" && (ty == "float" || ty == "float32") { linear_at = Some(rec); }
         if let Some(k) = PLY_PROPS.iter().position(|p| *p == name) {
             if ty != "float" && ty != "float32" { bad_type = true; }
             off[k] = rec;
@@ -113,9 +118,11 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
     }
     // 高次の係数: 45 (3 次) か 24 (2 次) か 9 (1 次) がそろっているときだけ使う
     let kk = [15usize, 8, 3].into_iter().find(|&k| (0..3 * k).all(|i| rest[i] != usize::MAX)).unwrap_or(0);
-    if off.contains(&usize::MAX) { return 2; }
+    if let Some(a) = linear_at { off[6] = a; }
+    // 2DGS (大きさが scale_0・scale_1 の 2 つだけの平たい形) は、3 つ目の大きさを 0 にする
+    if off.iter().enumerate().any(|(k, &v)| v == usize::MAX && k != 9) { return 2; }
     if !little || bad_type || rec == 0 { return 3; }
-    g.splat = false; g.compressed = false; g.rec = rec; g.off = off; g.kk = kk; g.rest = rest;
+    g.splat = false; g.compressed = false; g.rec = rec; g.off = off; g.kk = kk; g.rest = rest; g.linear = linear_at.is_some();
     o.clear();
     o.extend_from_slice(&[v.1 as f64, at as f64, rec as f64, 1.0, 0.0, 0.0]);
     0
@@ -124,9 +131,12 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
 /// 圧縮 PLY の chunk の表 (f32 × 18 × 塊の数) を置く。返り 0 = できた、1 = 大きさが合わない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 { unsafe {
-    if len == 0 || !len.is_multiple_of(72) { return 1; }
+    let w = st().chunk_w;
+    if len == 0 || !len.is_multiple_of(w * 4) { return 1; }
     let d = bytes(data, len);
-    st().chunks = d.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let v: Vec<f32> = d.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    // 色の範囲が無い表 (12 欄) は、色の範囲を 0〜1 として 18 欄にそろえる
+    st().chunks = if w == 12 { v.chunks(12).flat_map(|c| c.iter().copied().chain([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).collect() } else { v };
     0
 }}
 
@@ -272,8 +282,8 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
             let v = |k: usize| f32le(b, off[k]);
             let p = [v(0), v(1), v(2)];
             let col = [(0.5 + SH0 * v(3)).clamp(0.0, 1.0), (0.5 + SH0 * v(4)).clamp(0.0, 1.0), (0.5 + SH0 * v(5)).clamp(0.0, 1.0)];
-            let op = 1.0 / (1.0 + (-v(6)).exp());
-            let s = [v(7).exp(), v(8).exp(), v(9).exp()];
+            let op = if g.linear { v(6).clamp(0.0, 1.5625) } else { 1.0 / (1.0 + (-v(6)).exp()) };
+            let s = [v(7).exp(), v(8).exp(), if off[9] == usize::MAX { 0.0 } else { v(9).exp() }];
             if push(&mut g.out, p, col, op, s, [v(10), v(11), v(12), v(13)]) && g.kk > 0 {
                 for i in 0..3 * g.kk { g.sh.push(quant_sh(f32le(b, g.rest[i]))); }
             }
