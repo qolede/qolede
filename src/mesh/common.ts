@@ -67,7 +67,7 @@ export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
 // ------------------------------------------------------------------ 文字の道具
 export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
   let s = '';
-  for (let i = start; i < end; i += 8192) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, Math.min(end, i + 8192))));
+  for (let i = start; i < end; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(end, i + 8192)) as unknown as number[]);   // 【変更 0.14371】配列に写さずに渡す
   return s;
 }
 export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }   // バイト列を UTF-8 の文字列にする (不正なバイトは置き換える)

@@ -67,7 +67,7 @@ function f64Out(k: KernelsExports): Float64Array {
 /* 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
   let s = '';
-  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u8.subarray(i, i + 0x8000)));
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000) as unknown as number[]);   // 【変更 0.14371】配列に写さずに渡す
   return s;
 }
 /* 【追加 0.1084】1 バイトの文字 (0〜255 の文字コード) を並べた文字列を、コードページで読んだ文字列にする (256 以上の字はそのまま) */
