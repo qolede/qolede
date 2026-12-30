@@ -145,6 +145,27 @@ describe('ODP の扇形・弧・透明度', () => {
   });
 });
 
+describe('ODP の傾きと線の透明度', () => {
+  const shape = async (tf: string) => (await odp(page(rect(`svg:width="100px" svg:height="100px" draw:transform="${tf} translate(200px 100px)"`)), '', M)).slides[0]!.shapes[0]!;
+  test('19.228 skewX・skewY (LibreOffice の描き方と同じ向き)', async () => {
+    const a = await shape('skewX (0.4)'), b = await shape('skewY (0.4)');
+    const deg = 0.4 * 180 / Math.PI;
+    expect([a.rot, a.skew]).toEqual([0, expect.closeTo(-deg, 6)]);
+    // skewY: 右の辺ほど上がる (回転と横の傾きに分けて表す)
+    expect(b.rot).toBeCloseTo(-deg, 6);
+    expect([b.w, b.h].map(Math.round)).toEqual([109, 92]);
+    const t = Math.tan(b.skew! * Math.PI / 180), r = b.rot * Math.PI / 180;
+    const lx = t * b.h, ly = b.h;   // 左下の角
+    expect(Math.cos(r) * lx - Math.sin(r) * ly).toBeCloseTo(0, 6);
+    expect(Math.sin(r) * lx + Math.cos(r) * ly).toBeCloseTo(100, 6);
+  });
+  test('svg:stroke-opacity', async () => {
+    const auto = style('G', 'graphic', '<style:graphic-properties draw:stroke="solid" svg:stroke-color="#00ff00" svg:stroke-opacity="50%"/>');
+    const s = (await odp(page(rect(`${wh} draw:style-name="G"`)), auto, M)).slides[0]!.shapes[0]!;
+    expect(s.stroke!.color).toBe('#00FF0080');
+  });
+});
+
 describe('表示用ライブラリへ渡す odp', () => {
   const layers = '<draw:layer-set><draw:layer draw:name="h" draw:display="none"/><draw:layer draw:name="v"/></draw:layer-set>';
   const zip = (master: string, body: string) => {

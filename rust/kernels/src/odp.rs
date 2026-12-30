@@ -60,6 +60,12 @@ fn gradient_angle(raw: Option<&str>, legacy: bool) -> f64 {
 }
 /// draw:transform (19.228) の並びを、書いた順に掛けた行列 [a, b, c, d, e, f] (x' = a x + c y + e、y' = b x + d y + f。長さは px)。
 /// rotate の角はラジアンで、画面の上で反時計回り。skewX・skewY は形を傾けないので、掛けない
+/// 不透明度 (百分率か 0〜1) を 16 進の 2 桁に。指定が無いか、すべて不透明なら None
+fn opacity_hex(v: Option<&str>) -> Option<String> {
+    let v = v?.trim();
+    let n = match v.strip_suffix('%') { Some(p) => p.trim().parse::<f64>().ok()? / 100.0, None => v.parse::<f64>().ok()? };
+    (n.is_finite() && n < 1.0).then(|| format!("{:02X}", (n.max(0.0) * 255.0).round() as u8))
+}
 /// 角度の値 (単位は deg・grad・rad。無ければ度)
 fn angle_deg(v: Option<&str>) -> f64 {
     let Some(v) = v else { return 0.0 };
@@ -94,6 +100,9 @@ fn transform_matrix(s: &str) -> [f64; 6] {
         let op = match name {
             "rotate" => num(0).map(|a| [a.cos(), -a.sin(), a.sin(), a.cos(), 0.0, 0.0]),
             "translate" => Some([1.0, 0.0, 0.0, 1.0, len_of(0), len_of(1)]),
+            // 角度はラジアン。向きは rotate と同じく画面の座標と逆 (LibreOffice の描き方で確かめた)
+            "skewX" => num(0).map(|a| [1.0, 0.0, -a.tan(), 1.0, 0.0, 0.0]),
+            "skewY" => num(0).map(|a| [1.0, -a.tan(), 0.0, 1.0, 0.0, 0.0]),
             "scale" => num(0).map(|a| [a, 0.0, 0.0, num(1).unwrap_or(a), 0.0, 0.0]),
             // matrix の e・f は長さ (単位が付く)
             "matrix" => match (num(0), num(1), num(2), num(3)) { (Some(a), Some(b), Some(c), Some(d)) => Some([a, b, c, d, len_of(4), len_of(5)]), _ => None },
@@ -109,7 +118,7 @@ fn transform_matrix(s: &str) -> [f64; 6] {
 }
 fn s16(x: &[u16]) -> String { String::from_utf16_lossy(x) }   // UTF-16 の列を文字列にする
 
-struct Place { x: f64, y: f64, w: f64, h: f64, rot: f64 }   // 図形の置き場 (位置・大きさ・回転)
+struct Place { x: f64, y: f64, w: f64, h: f64, rot: f64, skew: f64 }   // 図形の置き場 (位置・大きさ・回転・傾き。skew は回した後の横の傾き、度)
 struct Lim { shapes: f64, depth: usize }   // 図形の数と入れ子の深さの上限
 struct Cx<'a> {   // スライドを読む作業の状態
     d: &'a Doc, st: St, off: usize, sroot: Option<usize>, croot: usize, lim: Lim,
@@ -195,8 +204,7 @@ impl<'a> Cx<'a> {
     fn fill_of(&self, g: &Rec) -> String {   // 図形の書式 g から塗りの色を決める
         let f = rget(g, "fill");
         // draw:opacity (百分率) は、色の後ろに不透明度の 2 桁を足す (#RRGGBBAA)
-        let alpha = rget(g, "opacity").and_then(|v| v.strip_suffix('%')).and_then(|v| v.trim().parse::<f64>().ok())
-            .filter(|v| v.is_finite() && *v < 100.0).map(|v| format!("{:02X}", (v.max(0.0) * 255.0 / 100.0).round() as u8));
+        let alpha = opacity_hex(rget(g, "opacity"));
         let with_alpha = |mut c: Vec<u16>| -> Vec<u16> { if let Some(a) = &alpha { if c.len() == 7 { c.extend(a.encode_utf16()); } } c };
         let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &with_alpha(hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def)))); s };
         if f == Some("none") { return "{\"kind\":\"none\"}".into(); }
@@ -217,7 +225,10 @@ impl<'a> Cx<'a> {
         let s = tro(rget(g, "stroke"))?;
         if s == "none" { return None; }
         let mut o = String::from("{\"color\":");
-        json_str(&mut o, &hex6(rget(g, "stroke-color").map(us).as_deref()).unwrap_or_else(|| us("#000000")));
+        let mut color = hex6(rget(g, "stroke-color").map(us).as_deref()).unwrap_or_else(|| us("#000000"));
+        // svg:stroke-opacity (百分率か 0〜1) は、色の後ろに不透明度の 2 桁を足す
+        if let Some(a) = opacity_hex(rget(g, "stroke-opacity")) && color.len() == 7 { color.extend(a.encode_utf16()); }
+        json_str(&mut o, &color);
         o.push_str(",\"width\":"); jn(&mut o, jmax(0.75, px(rget(g, "stroke-width"))));
         o.push_str(",\"dash\":"); o.push_str(if s == "dash" { "true" } else { "false" }); o.push('}');
         Some(o)
@@ -236,14 +247,19 @@ impl<'a> Cx<'a> {
             let ry = if r != 0.0 { r } else { at("ry") };
             x = at("cx") - rx; y = at("cy") - ry; w = rx * 2.0; h = ry * 2.0;
         }
-        let mut rot = 0.0;
+        let (mut rot, mut skew) = (0.0, 0.0);
         if let Some(tf) = tr(&oas(d, Some(el), "transform")) {
             let m = transform_matrix(tf);
             (x, y) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
             rot = m[1].atan2(m[0]) * 180.0 / std::f64::consts::PI;
-            w *= m[0].hypot(m[1]); h *= m[2].hypot(m[3]);
+            // 傾き (skewX・skewY) があれば、回転・横の傾き・拡大に分ける (CSS の rotate(rot) skewX(skew) と同じ形)
+            let sx = m[0].hypot(m[1]);
+            let dot = m[0] * m[2] + m[1] * m[3];
+            let sy = if sx > 0.0 && dot.abs() > 1e-9 * sx.max(1.0) { (m[0] * m[3] - m[1] * m[2]) / sx } else { m[2].hypot(m[3]) };
+            if sx > 0.0 && dot.abs() > 1e-9 * sx.max(1.0) && sy != 0.0 { skew = (dot / sx / sy).atan() * 180.0 / std::f64::consts::PI; }
+            w *= sx; h *= sy.abs();
         }
-        Place { x, y, w, h, rot }
+        Place { x, y, w, h, rot, skew }
     }
 
     // ---- 文字の箱の段落 ----
@@ -404,7 +420,7 @@ impl<'a> Cx<'a> {
     fn group_json(&mut self, el: usize, ch: &[usize]) -> String {
         let gp = self.graphic_props(el);
         let stroke = self.stroke_of(&gp.graphic);
-        let mut s = self.head(&gp, el, "group", Some(Place { x: 0.0, y: 0.0, w: 0.0, h: 0.0, rot: 0.0 }), &stroke, "[]");
+        let mut s = self.head(&gp, el, "group", Some(Place { x: 0.0, y: 0.0, w: 0.0, h: 0.0, rot: 0.0, skew: 0.0 }), &stroke, "[]");
         s.push_str(",\"children\":["); for (i, v) in ch.iter().enumerate() { if i > 0 { s.push(','); } json_num(&mut s, *v as f64); } s.push_str("]}");
         s
     }
@@ -566,6 +582,8 @@ impl<'a> Cx<'a> {
             }
             _ => return Ok(None),
         };
+        let mut out = out;
+        if pl.skew != 0.0 && pl.skew.is_finite() { out.insert_str(1, &format!("\"skew\":{},", pl.skew)); }
         self.list.push(out);
         Ok(Some(self.list.len() - 1))
     }

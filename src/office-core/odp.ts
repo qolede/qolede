@@ -34,6 +34,7 @@ interface OdpPara { runs: OdpRun[]; jc: number; indL: number; indF: number; spB:
 interface OdpShape {   // 図形 1 つ
   kind: 'box' | 'ellipse' | 'roundrect' | 'triangle' | 'diamond' | 'line' | 'poly' | 'path' | 'image' | 'table' | 'object' | 'group';
   x: number; y: number; w: number; h: number; rot: number;   // px と 度 (時計回り)
+  skew?: number;   // 回した後の横の傾き (度。CSS の skewX)
   fill: Fill; stroke: Stroke | null;
   paras: OdpPara[]; vAlign: string; pad: [number, number, number, number];
   pts?: string; d?: string; vb?: string; closed?: boolean; line?: [number, number, number, number];
@@ -209,7 +210,7 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
   }
   const wrap = htmlEl('div');
   wrap.style.cssText = 'position:absolute;left:' + s.x + 'px;top:' + s.y + 'px;width:' + s.w + 'px;height:' + s.h + 'px;' +
-    (s.rot ? 'transform:rotate(' + s.rot.toFixed(3) + 'deg);transform-origin:0 0;' : '');
+    (s.rot || s.skew ? 'transform:rotate(' + s.rot.toFixed(3) + 'deg)' + (s.skew ? ' skewX(' + s.skew.toFixed(3) + 'deg)' : '') + ';transform-origin:0 0;' : '');
   if (s.kind === 'image') {
     if (s.img?.url) {
       const img = htmlEl('img');
