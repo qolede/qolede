@@ -507,7 +507,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         let col = color_of(si, x);
         let mut pts: Vec<(f64, f64)> = Vec::new();
         let prev = acc.clone();
-        let mut pt_at: Vec<usize> = Vec::new();   // 【追加 0.14101】点ごとの項目の番号 (空の項目を飛ばすと点の順番とずれる)
+        let mut pt_at: Vec<usize> = Vec::new();   // 【追加 0.14371】点ごとの項目の番号 (空の項目を飛ばすと点の順番とずれる)
         let st = stk(x) && !x.axis2;
         let mut runs: Vec<Vec<(f64, f64)>> = vec![vec![]];
         let mut i = 0usize;
@@ -533,7 +533,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         if k == "area" {
             let back: Vec<(f64, f64)> = if stk(x) {
                 let mut b: Vec<(f64, f64)> = pts.iter().enumerate().map(|(j, p)| {
-                    let b = prev.get(pt_at[j]).copied().unwrap_or(0.0);   // 【変更 0.14101】下の線は同じ項目の値から
+                    let b = prev.get(pt_at[j]).copied().unwrap_or(0.0);   // 【変更 0.14371】下の線は同じ項目の値から
                     if horizontal { (inside(vy(b)), p.1) } else { (p.0, inside(vy(b))) }
                 }).collect();
                 b.reverse(); b

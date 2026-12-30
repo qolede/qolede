@@ -1132,7 +1132,7 @@ export const PointView = {
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
     // 【変更 0.9811】点を探す回りは計算の部品 (pts_view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
     let shown = P.shownMask();
-    if (P.diff && P.cmpShow) shown = diffShownMask(P.diff, P.cmpShow, P.cmpTol, shown);   // 【追加 0.14101】差の絞り込みで画面に出ていない点は選ばない
+    if (P.diff && P.cmpShow) shown = diffShownMask(P.diff, P.cmpShow, P.cmpTol, shown);   // 【追加 0.14371】差の絞り込みで画面に出ていない点は選ばない
     const best = withPts((q) => q.k.pts_view_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
     if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端
