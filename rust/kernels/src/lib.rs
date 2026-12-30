@@ -6,15 +6,15 @@
 use std::vec::Vec;
 
 mod inflate;   // 【変更 0.9951】Deflate・Deflate64 の展開は zlib-rs と deflate64 (0.1591〜0.9943 の自前の inflate_raw・inflate64・zip_inflate は消した)
-mod lzh;
-mod zip_crypto;
-mod crc32;
-mod e57;
-mod compare;
-mod textpts;
-mod tiff;
-mod jpeg;
-mod jwc;
+mod lzh;   // LZH の展開
+mod zip_crypto;   // 暗号化した ZIP の復号
+mod crc32;   // CRC-32
+mod e57;   // E57 の読み
+mod compare;   // 比べ合わせの計算
+mod textpts;   // 文字の点群の行の読み
+mod tiff;   // TIFF の展開の部品
+mod jpeg;   // JPEG の予備の復号
+mod jwc;   // JWC の展開の部品
 mod jwc_doc;   // 【追加 0.9942】JWC・JWK を図形の並びに (jww.rs の JwcOut)
 mod sha256;   // 【追加 0.1631】0.1630 までは別の部品 rust/sha256
 mod dwg;   // 【追加 0.6341】DWG の区画のページの展開
@@ -149,9 +149,9 @@ mod svgz;   // 【追加 0.9974】SVG・SVGZ の文字を見る所 (SVG らし�
 mod cad_measure;   // 【追加 0.11257】図面で測る・文字を探す (cad-measure.ts)
 mod jpeg_scan;   // 【追加 0.11256】JPEG の区画・DCPMI (photo-auth.ts)
 mod photo_album;   // 【追加 0.11255】工事写真台帳の数の計算 (photo-album.ts)
-mod chart_svg;
-mod boring_svg;
-mod w2d_emit;   // 【追加 0.11260】DWF の形を図形の記録にする (dwf.ts の shapesToEntities の計算と shapesBounds)   // 【追加 0.11259】ボーリング柱状図の SVG の文字列 (boring-draw.ts の buildSvg)
+mod chart_svg;   // グラフの SVG
+mod boring_svg;   // 【追加 0.11259】ボーリング柱状図の SVG の文字列 (boring-draw.ts の buildSvg)
+mod w2d_emit;   // 【追加 0.11260】DWF の形を図形の記録にする (dwf.ts の shapesToEntities の計算と shapesBounds)
 mod dml_chart;   // 【追加 0.9991】Office のグラフ (DrawingML の c:chartSpace)
 mod dml_geom;   // 【追加 0.9992】DrawingML の形の計算 (既定図形 187 種・自由曲線)
 mod dml_sp;   // 【追加 0.10401】DrawingML の図形の性質 (xfrm・塗り・線)
@@ -163,10 +163,10 @@ mod jpx;   // 【追加 0.10717】JPEG 2000 の頭の読み・PDF に包む・RG
 mod numfmt;   // 【追加 0.10718】Excel の表示形式 (office-core/numfmt.ts)
 mod zip_write;   // 【追加 0.10711】ZIP を書く所 (ローカルの見出し・中央の一覧・終わりの記録と DOS の日時)
 mod omml;   // 【追加 0.11211】Word の数式 (OMML) を MathML の木に
-mod omml_letters;
+mod omml_letters;   // 【追加 0.11211】JS の \p{L} と同じ字の範囲 (omml.rs)
 mod odf_math_svg;   // 【追加 0.11213】MathML の木を文字・SVG に
 mod odf_chart;   // 【追加 0.11321】OpenDocument のグラフの読み (控えの表・範囲・系列)
-mod odf_math;   // 【追加 0.11212】OpenDocument の数式 (MathML) の作り直し   // 【追加 0.11211】JS の \p{L} と同じ字の範囲 (omml.rs)
+mod odf_math;   // 【追加 0.11212】OpenDocument の数式 (MathML) の作り直し
 mod docx;   // 【追加 0.10781】Word (docx) の書式の要素 (段落・文字・罫線・網掛け)
 mod tiff_ifd;   // 【追加 0.10974】TIFF の IFD とページの一覧 (tiff-decoder.ts の readIfd・readBigIfd・listPages)
 mod pts_head;   // 【追加 0.10975】点群の LAS・LAZ の見出し (point-read.ts の lasHeader・lasCs・lasNotes・colScaleOf)
@@ -205,7 +205,7 @@ mod text_calc;   // 【追加 0.11973】文書・納品の小さな処理 (CSV�
 mod ifc_detail;   // 【追加 0.11973】IFC の属性の表と STEP の見出し
 mod epub_book;   // 【追加 0.11973】EPUB の目録の組み立て
 mod view_calc;   // 【追加 0.11972】画面に出す形・画素を作る小さな計算 (LandXML・Shapefile の 3D・DM と SXF の押して選ぶ・縮小画像など)
-mod ifc_geom;
+mod ifc_geom;   // IFC の形の計算
 mod cad_flat;   // 【追加 0.11944】図形の並びから計算する小さな処理 (スプライン・線の形・地図の線・図枠・新旧の比べ)
 mod p21_text;   // 【追加 0.11945】P21・SFC の値の文字の読み方 (符号・引用符・引数の並び)
 mod json_check;   // 【追加 0.11946】JSON の確かめと字下げ (src/app/formats/data/data-read.ts から)

@@ -63,12 +63,12 @@ fn log16_y(p: i32) -> f64 {
     let y = (std::f64::consts::LN_2 / 256.0 * (le as f64 + 0.5) - std::f64::consts::LN_2 * 64.0).exp();
     if p & 0x8000 != 0 { -y } else { y }
 }
-fn log10_y(p: u32) -> f64 {
+fn log10_y(p: u32) -> f64 {   // LogLuv の 15 ビットの明るさを数にする
     if p == 0 { 0.0 } else { (std::f64::consts::LN_2 / 64.0 * (p as f64 + 0.5) - std::f64::consts::LN_2 * 12.0).exp() }
 }
 /// 明るさを 8 ビットに (libtiff の表示用の直し: ガンマ 2)
 fn gamma8(v: f64) -> u8 { if v <= 0.0 { 0 } else if v >= 1.0 { 255 } else { (256.0 * v.sqrt()) as u8 } }
-fn rgb_of(l: f64, u: f64, v: f64) -> [u8; 3] {
+fn rgb_of(l: f64, u: f64, v: f64) -> [u8; 3] {   // 明るさ l と色度 u・v を sRGB の 3 バイトにする
     if l <= 0.0 { return [0; 3]; }
     let s = 1.0 / (6.0 * u - 16.0 * v + 12.0);
     let (x, y) = (9.0 * u * s, 4.0 * v * s);
@@ -76,7 +76,7 @@ fn rgb_of(l: f64, u: f64, v: f64) -> [u8; 3] {
     let (xx, yy, zz) = ((x / y * l) as f32 as f64, l as f32 as f64, ((1.0 - x - y) / y * l) as f32 as f64);
     [gamma8(2.690 * xx - 1.276 * yy - 0.414 * zz), gamma8(-1.022 * xx + 1.978 * yy + 0.044 * zz), gamma8(0.061 * xx - 0.224 * yy + 1.163 * zz)]
 }
-fn uv_of(c: u32) -> (f64, f64) {
+fn uv_of(c: u32) -> (f64, f64) {   // 色度の番号を u・v にする
     if c >= 16289 { return (0.210526316, 0.473684211); }
     let vi = UV_ROW.partition_point(|r| r.1 <= c) - 1;
     let (ustart, ncum) = UV_ROW[vi];

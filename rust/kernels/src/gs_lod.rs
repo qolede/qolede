@@ -7,7 +7,7 @@
 struct Unit { out: Vec<f32>, sh: Vec<u8>, kk: usize }
 struct Lod { units: Vec<Option<Unit>>, boxes: Vec<f32>, refs: Vec<u32>, levels: usize, pick: Vec<u8>, need: Vec<u32> }
 static mut L: Lod = Lod { units: Vec::new(), boxes: Vec::new(), refs: Vec::new(), levels: 0, pick: Vec::new(), need: Vec::new() };
-fn st() -> &'static mut Lod { unsafe { &mut *(&raw mut L) } }
+fn st() -> &'static mut Lod { unsafe { &mut *(&raw mut L) } }   // 唯一の状態を借りる
 const NONE: u8 = u8::MAX;
 
 /// 節の表を置く (前の控えは捨てる)。files は組の数
@@ -74,7 +74,7 @@ pub extern "C" fn gs_lod_pick(ex: f32, ey: f32, ez: f32, budget: usize) -> usize
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn gs_lod_need_ptr() -> *const u32 { st().need.as_ptr() }
+pub extern "C" fn gs_lod_need_ptr() -> *const u32 { st().need.as_ptr() }   // 部品が要る塊の並びの位置
 
 /// 直前に選んだ節ごとの段階 (u8、節の数だけ。255 = 点が無い節)
 #[unsafe(no_mangle)]
@@ -115,4 +115,4 @@ pub extern "C" fn gs_lod_compose() -> usize {
 pub extern "C" fn gs_lod_drop(id: usize) { if let Some(u) = st().units.get_mut(id) { *u = None; } }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn gs_lod_free() { let l = st(); l.units = Vec::new(); l.boxes = Vec::new(); l.refs = Vec::new(); l.pick = Vec::new(); l.need = Vec::new(); l.levels = 0; }
+pub extern "C" fn gs_lod_free() { let l = st(); l.units = Vec::new(); l.boxes = Vec::new(); l.refs = Vec::new(); l.pick = Vec::new(); l.need = Vec::new(); l.levels = 0; }   // 配列をすべて解放する

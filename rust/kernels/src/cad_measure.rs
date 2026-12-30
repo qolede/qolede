@@ -119,7 +119,7 @@ fn units(s: &str) -> f64 {
     }
     t
 }
-/// 文字 1 つの数の並び (21 個): 文字か MTEXT か (1 = MTEXT)・高さ・基点の有無・x・y・角度・ap・行間 (無ければ 0)・ha・va・wf・fitW・縦書きか・
+/// 文字 1 つの数の並び (20 個): 文字か MTEXT か (1 = MTEXT)・高さ・基点の有無・x・y・角度・ap・行間 (無ければ 0)・ha・va・wf・fitW・縦書きか・
 /// 揃えの点の有無・x・y・描く基点 x・y・(予備 2 個)。plain は枠に使う文字 (MTEXT は plainText())。左下・右下・右上・左上の順の 8 個、無ければ None
 fn frame(a: &[f64], plain: &str) -> Option<[f64; 8]> {
     let h = a[1].abs();

@@ -19,9 +19,9 @@ const MAX_SIDE: i64 = 1 << 24;   // 絵の 1 辺の上限
 #[derive(Clone)]
 pub(crate) struct Bmp { pub w: usize, pub h: usize, pub bpl: usize, pub d: Vec<u8> }
 impl Bmp {
-    fn new(w: usize, h: usize, fill: bool) -> Self { let bpl = w.div_ceil(8); Bmp { w, h, bpl, d: vec![if fill { 0xFF } else { 0 }; bpl * h] } }
+    fn new(w: usize, h: usize, fill: bool) -> Self { let bpl = w.div_ceil(8); Bmp { w, h, bpl, d: vec![if fill { 0xFF } else { 0 }; bpl * h] } }   // 幅 w・高さ h の 1 ビットの絵を作る (fill なら黒で埋める)
     #[inline]
-    fn get(&self, x: i64, y: i64) -> usize { if x < 0 || y < 0 || x >= self.w as i64 || y >= self.h as i64 { 0 } else { (self.d[y as usize * self.bpl + (x as usize >> 3)] >> (7 - (x & 7)) & 1) as usize } }
+    fn get(&self, x: i64, y: i64) -> usize { if x < 0 || y < 0 || x >= self.w as i64 || y >= self.h as i64 { 0 } else { (self.d[y as usize * self.bpl + (x as usize >> 3)] >> (7 - (x & 7)) & 1) as usize } }   // 画素 (x, y) の値 (外は 0)
     /// 行 y を 1 画素 1 バイトに広げる。out[i] に x = i - from の画素を入れる (絵の外は 0)
     fn unpack(&self, y: i64, from: i64, out: &mut [u8]) {
         out.fill(0);
@@ -29,7 +29,7 @@ impl Bmp {
         let row = &self.d[y as usize * self.bpl..(y as usize + 1) * self.bpl];
         for i in from.max(0)..(from + self.w as i64).min(out.len() as i64) { let x = (i - from) as usize; out[i as usize] = row[x >> 3] >> (7 - (x & 7)) & 1; }
     }
-    fn set_row(&mut self, y: usize, px: &[u8]) { for (b, c) in self.d[y * self.bpl..(y + 1) * self.bpl].iter_mut().zip(px.chunks(8)) { *b = c.iter().fold(0, |v, &x| v << 1 | x) << (8 - c.len()); } }
+    fn set_row(&mut self, y: usize, px: &[u8]) { for (b, c) in self.d[y * self.bpl..(y + 1) * self.bpl].iter_mut().zip(px.chunks(8)) { *b = c.iter().fold(0, |v, &x| v << 1 | x) << (8 - c.len()); } }   // 1 行を 0・1 の画素の並びから詰める
     /// s を (x, y) に重ねる。op: 0 = OR、1 = AND、2 = XOR、3 = XNOR、4 = 置き換え
     fn put(&mut self, s: &Bmp, x: i64, y: i64, op: u8) {
         let (x0, x1) = (x.max(0), (x + s.w as i64).min(self.w as i64));
@@ -52,13 +52,13 @@ impl Bmp {
             }
         }
     }
-    fn cut(&self, x: i64, y: i64, w: usize, h: usize) -> Bmp { let mut o = Bmp::new(w, h, false); o.put(self, -x, -y, 4); o }
+    fn cut(&self, x: i64, y: i64, w: usize, h: usize) -> Bmp { let mut o = Bmp::new(w, h, false); o.put(self, -x, -y, 4); o }   // (x, y) から w × h を切り出す
 }
 
 /// 解く画素の数の残り
 struct Budget(Cell<i64>);
 impl Budget {
-    fn spend(&self, n: i64) -> Res<()> { let v = self.0.get().saturating_sub(n.saturating_add(16)); self.0.set(v); if v < 0 { Err(LIMIT) } else { Ok(()) } }
+    fn spend(&self, n: i64) -> Res<()> { let v = self.0.get().saturating_sub(n.saturating_add(16)); self.0.set(v); if v < 0 { Err(LIMIT) } else { Ok(()) } }   // 使える量を n だけ減らす (尽きたら誤り)
     fn size(&self, w: i64, h: i64) -> Res<(usize, usize)> {   // 作る絵の大きさを確かめる
         if w < 0 || h < 0 { return Err(BAD); }
         if w > MAX_SIDE || h > MAX_SIDE { return Err(LIMIT); }
@@ -132,15 +132,15 @@ impl<'a> Mq<'a> {
 // ---- ハフマン符号 (附属書 B) ------------------------------------------------------------------------
 struct Bits<'a> { d: &'a [u8], p: usize }   // p = ビットの位置
 impl<'a> Bits<'a> {
-    fn read(&mut self, n: u32) -> Res<i64> {
+    fn read(&mut self, n: u32) -> Res<i64> {   // n ビットを読む
         if self.p + n as usize > self.d.len() * 8 { return Err(CUT); }
         let mut v = 0i64;
         for _ in 0..n { v = v << 1 | (self.d[self.p >> 3] >> (7 - (self.p & 7)) & 1) as i64; self.p += 1; }
         Ok(v)
     }
-    fn align(&mut self) { self.p = (self.p + 7) & !7; }
+    fn align(&mut self) { self.p = (self.p + 7) & !7; }   // 次のバイトの区切りへ進む
     fn rest(&self) -> &'a [u8] { &self.d[(self.p >> 3).min(self.d.len())..] }   // バイトの境目から後ろ
-    fn take(&mut self, n: usize) -> &'a [u8] { let r = self.rest(); self.p += n.min(r.len()) * 8; &r[..n.min(r.len())] }
+    fn take(&mut self, n: usize) -> &'a [u8] { let r = self.rest(); self.p += n.min(r.len()) * 8; &r[..n.min(r.len())] }   // 残りから n バイトまで取り出す
 }
 const LOW: u8 = 254;   // 下に開いた区間 (32 ビットを引く)
 const OOB: u8 = 255;   // 区切り
@@ -175,7 +175,7 @@ impl Huff {
         for n in 1..=max { first[n] = (first[n - 1].wrapping_add(count[n - 1])) << 1; start[n] = start[n - 1] + count[n - 1] as usize; }
         Huff { lines, first, count, start }
     }
-    fn std(n: usize) -> Rc<Huff> { Rc::new(Huff::new(STD[n - 1])) }
+    fn std(n: usize) -> Rc<Huff> { Rc::new(Huff::new(STD[n - 1])) }   // 標準のハフマン表 n 番 (1 始まり)
     fn read(&self, b: &mut Bits) -> Res<Option<i64>> {   // 値を 1 つ読む。None = OOB
         let mut code = 0u64;
         for n in 1..self.count.len() {
@@ -187,7 +187,7 @@ impl Huff {
         }
         Err(BAD)
     }
-    fn num(&self, b: &mut Bits) -> Res<i64> { self.read(b)?.ok_or(BAD) }
+    fn num(&self, b: &mut Bits) -> Res<i64> { self.read(b)?.ok_or(BAD) }   // 数を 1 つ読む (帯の外の印なら誤り)
     fn custom(d: &[u8]) -> Res<Huff> {   // 独自の表の区画 (B.2)
         let mut r = Rd { d, p: 0 };
         let (f, low, high) = (r.u8()?, r.u32()? as i32 as i64, r.u32()? as i32 as i64);
@@ -360,17 +360,17 @@ fn text(t: &Text, c: &mut Coder, gr: &mut [u8], syms: &[Rc<Bmp>], bud: &Budget) 
 // ---- 区画 (7.2〜7.4) -------------------------------------------------------------------------------
 struct Rd<'a> { d: &'a [u8], p: usize }   // バイトの読み手
 impl<'a> Rd<'a> {
-    fn take(&mut self, n: usize) -> Res<&'a [u8]> { let s = self.d.get(self.p..self.p.saturating_add(n)).ok_or(CUT)?; self.p += n; Ok(s) }
-    fn u8(&mut self) -> Res<u8> { Ok(self.take(1)?[0]) }
-    fn u16(&mut self) -> Res<u16> { let b = self.take(2)?; Ok(u16::from_be_bytes([b[0], b[1]])) }
-    fn u32(&mut self) -> Res<u32> { let b = self.take(4)?; Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]])) }
-    fn at(&mut self, n: usize) -> Res<At> { let mut a = [(0, 0); 4]; for v in a.iter_mut().take(n) { *v = (self.u8()? as i8 as i32, self.u8()? as i8 as i32); } Ok(a) }
+    fn take(&mut self, n: usize) -> Res<&'a [u8]> { let s = self.d.get(self.p..self.p.saturating_add(n)).ok_or(CUT)?; self.p += n; Ok(s) }   // n バイトを取り出す (足りなければ誤り)
+    fn u8(&mut self) -> Res<u8> { Ok(self.take(1)?[0]) }   // 1 バイト読む
+    fn u16(&mut self) -> Res<u16> { let b = self.take(2)?; Ok(u16::from_be_bytes([b[0], b[1]])) }   // 16 ビット (ビッグエンディアン) を読む
+    fn u32(&mut self) -> Res<u32> { let b = self.take(4)?; Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]])) }   // 32 ビット (ビッグエンディアン) を読む
+    fn at(&mut self, n: usize) -> Res<At> { let mut a = [(0, 0); 4]; for v in a.iter_mut().take(n) { *v = (self.u8()? as i8 as i32, self.u8()? as i8 as i32); } Ok(a) }   // 適応テンプレートの画素の位置 n 個を読む
     fn at_generic(&mut self, n: usize) -> Res<At> {   // 一般領域の適応画素。まだ解いていない画素を指すものは断る
         let a = self.at(n)?;
         if a[..n].iter().any(|&(x, y)| y > 0 || y == 0 && x >= 0) { Err(BAD) } else { Ok(a) }
     }
-    fn at_refine(&mut self) -> Res<At> { let a = self.at(2)?; if a[0].1 > 0 || a[0].1 == 0 && a[0].0 >= 0 { Err(BAD) } else { Ok(a) } }
-    fn rest(&self) -> &'a [u8] { &self.d[self.p..] }
+    fn at_refine(&mut self) -> Res<At> { let a = self.at(2)?; if a[0].1 > 0 || a[0].1 == 0 && a[0].0 >= 0 { Err(BAD) } else { Ok(a) } }   // 改良復号の位置 2 個を読む (後ろの画素を指せば誤り)
+    fn rest(&self) -> &'a [u8] { &self.d[self.p..] }   // まだ読んでいないバイト列
 }
 pub(crate) struct Seg { num: u32, kind: u8, page: u32, refs: Vec<u32>, head: (usize, usize), data: (usize, usize), unknown: bool }   // head・data = バイトの範囲、unknown = 長さが書かれていなかった
 pub(crate) const FILE_ID: [u8; 8] = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -390,7 +390,7 @@ fn seg_head(d: &[u8], p: usize) -> Res<Seg> {   // 区画の見出し。data に
     let len = r.u32()?;
     Ok(Seg { num, kind: flags & 63, page, refs, head: (p, r.p), data: (r.p, len as usize), unknown: len == u32::MAX })
 }
-fn known_kind(k: u8) -> bool { matches!(k, 0 | 4 | 6 | 7 | 16 | 20 | 22 | 23 | 36 | 38 | 39 | 40 | 42 | 43 | 48..=53 | 62) }
+fn known_kind(k: u8) -> bool { matches!(k, 0 | 4 | 6 | 7 | 16 | 20 | 22 | 23 | 36 | 38 | 39 | 40 | 42 | 43 | 48..=53 | 62) }   // 知っている区画の種類か
 
 /// 区画に分ける。ファイルの見出しがあってもなくてもよい。切れていれば、そろっている所まで
 pub(crate) fn segments(d: &[u8]) -> Vec<Seg> {
@@ -457,7 +457,7 @@ fn code_len(n: usize) -> u32 { if n <= 1 { 0 } else { usize::BITS - (n - 1).lead
 
 struct Doc { items: HashMap<u32, Item>, bud: Budget }
 impl Doc {
-    fn symbols(&self, s: &Seg) -> Vec<Rc<Bmp>> { s.refs.iter().filter_map(|n| match self.items.get(n) { Some(Item::Sym(d)) => Some(&d.syms), _ => None }).flatten().cloned().collect() }
+    fn symbols(&self, s: &Seg) -> Vec<Rc<Bmp>> { s.refs.iter().filter_map(|n| match self.items.get(n) { Some(Item::Sym(d)) => Some(&d.syms), _ => None }).flatten().cloned().collect() }   // 区画が参照する記号の辞書の記号を順に集める
     /// 使う表を選ぶ関数を作る: 選び方の値 v が user なら、参照している独自の表を順に、ほかは標準の表 B.(base + v)
     fn tables(&self, s: &Seg) -> impl FnMut(u16, u16, usize) -> Res<Rc<Huff>> {
         let mut own = s.refs.iter().filter_map(|n| match self.items.get(n) { Some(Item::Table(t)) => Some(t.clone()), _ => None }).collect::<Vec<_>>().into_iter();
@@ -669,7 +669,7 @@ impl Doc {
         Ok((info, bmp))
     }
 }
-fn size_std() -> Rc<Huff> { Huff::std(1) }
+fn size_std() -> Rc<Huff> { Huff::std(1) }   // 大きさを読む標準の表 (1 番)
 
 /// 1 ページを解く。壊れた区画は飛ばし、1 つも置けなければ誤りを返す
 pub(crate) fn decode_page(d: &[u8], segs: &[Seg], page: u32, budget: i64) -> Res<Bmp> {

@@ -20,15 +20,15 @@ const TEXT_MAX: usize = 256 << 20;   // ほどいた本文の大きさの上限
 const NONE: u32 = 0xFFFF_FFFF;       // 「無い」の印
 
 fn be32(b: &[u8], p: usize) -> u32 { p.checked_add(4).and_then(|e| b.get(p..e)).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]])) }   // 外なら 0
-fn be16(b: &[u8], p: usize) -> usize { p.checked_add(2).and_then(|e| b.get(p..e)).map_or(0, |x| (x[0] as usize) << 8 | x[1] as usize) }
+fn be16(b: &[u8], p: usize) -> usize { p.checked_add(2).and_then(|e| b.get(p..e)).map_or(0, |x| (x[0] as usize) << 8 | x[1] as usize) }   // 位置 p の 16 ビット (ビッグエンディアン。外は 0)
 fn cut(b: &[u8], a: usize, e: usize) -> &[u8] { let e = e.min(b.len()); if a >= e { &[] } else { &b[a..e] } }   // 外にはみ出さない切り出し
-fn js(s: &str) -> String { let mut o = String::new(); json_str(&mut o, &s.encode_utf16().collect::<Vec<u16>>()); o }
+fn js(s: &str) -> String { let mut o = String::new(); json_str(&mut o, &s.encode_utf16().collect::<Vec<u16>>()); o }   // 文字列を JSON の字列にする
 fn find(h: &[u8], n: &[u8], from: usize) -> Option<usize> { h.get(from..)?.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n)).map(|i| i + from) }   // 大文字・小文字を見ずに探す
 
 /// 記録の並び
 struct Recs<'a> { off: Vec<usize>, data: &'a [u8] }
 impl<'a> Recs<'a> {
-    fn new(b: &'a [u8]) -> Option<Recs<'a>> {
+    fn new(b: &'a [u8]) -> Option<Recs<'a>> {   // 記録の位置の表を読む
         let le = |p: usize| b.get(p..p + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]) as usize);
         let n = le(0)?;
         if n > 1 << 20 { return None; }
@@ -37,7 +37,7 @@ impl<'a> Recs<'a> {
         for i in 1..off.len() { if off[i] < off[i - 1] { off[i] = off[i - 1]; } }
         Some(Recs { off, data: &b[4 + (n + 1) * 4..] })
     }
-    fn len(&self) -> usize { self.off.len() - 1 }
+    fn len(&self) -> usize { self.off.len() - 1 }   // 記録の数
     fn get(&self, i: usize) -> &'a [u8] { if i >= self.len() { &[] } else { cut(self.data, self.off[i], self.off[i + 1]) } }   // 無い番号は空
 }
 
@@ -68,7 +68,7 @@ const WORD_MAX: usize = 64 << 10;    // 【追加 0.12463】辞書の語 1 つ�
 const DICT_MAX: usize = 32 << 20;    // 【追加 0.12463】ほどいて覚えておく辞書の語の合計の上限
 struct Huff { fast: Vec<u32>, min: [u64; 33], max: [u64; 33], dict: Vec<(Vec<u8>, bool)>, grown: usize }
 impl Huff {
-    fn new(r: &Recs, at: usize, n: usize) -> Option<Huff> {
+    fn new(r: &Recs, at: usize, n: usize) -> Option<Huff> {   // HUFF 記録から復号の表を作る
         let h = r.get(at);
         if !h.starts_with(b"HUFF") { return None; }
         let (o1, o2) = (be32(h, 8) as usize, be32(h, 12) as usize);
@@ -202,7 +202,7 @@ fn index(r: &Recs, at: usize) -> Option<(Vec<Entry>, HashMap<u32, Vec<u8>>)> {
 // ---- 見出し ---------------------------------------------------------------------------------------------------
 #[derive(Default)]
 struct Head { comp: usize, ntext: usize, enc: u16, version: u32, cp: u32, title: Vec<u8>, res: usize, huff: usize, nhuff: usize, trail: u32, ncx: u32, fdst: u32, frag: u32, skel: u32, mobi: bool, exth: HashMap<u32, Vec<Vec<u8>>> }
-fn head(b: &[u8]) -> Head {
+fn head(b: &[u8]) -> Head {   // 記録 0 の見出しを読む
     let mut h = Head { comp: be16(b, 0), ntext: be16(b, 8), enc: be16(b, 12) as u16, ncx: NONE, ..Default::default() };
     if b.get(16..20) != Some(b"MOBI") { return h; }
     h.mobi = true;
@@ -236,7 +236,7 @@ impl Head {
         if self.cp == 0 { return guess(b); }
         e.decode_without_bom_handling(b).0.into_owned()
     }
-    fn ex(&self, t: u32) -> Option<&[u8]> { self.exth.get(&t)?.first().map(|v| &v[..]) }
+    fn ex(&self, t: u32) -> Option<&[u8]> { self.exth.get(&t)?.first().map(|v| &v[..]) }   // EXTH の番号 t の最初の値
     fn exs(&self, t: u32) -> String { self.ex(t).map_or(String::new(), |b| plain(&self.text(b))) }   // EXTH の文字
     fn exn(&self, t: u32) -> Option<u32> { self.ex(t).filter(|b| b.len() == 4).map(|b| be32(b, 0)).filter(|&v| v != NONE) }   // EXTH の数
 }
@@ -263,16 +263,16 @@ fn plain(s: &str) -> String {
     o.push_str(r);
     o.trim().to_string()
 }
-fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }   // HTML 用に & < > を逃がす
 
 // ---- 部品 -----------------------------------------------------------------------------------------------------
 struct Part { path: String, kind: &'static str, rec: i64, at: usize, len: usize }
 #[derive(Default)]
 struct Out { parts: Vec<Part>, blob: Vec<u8>, spine: Vec<(String, bool)>, toc: Vec<(String, String, String, u32)> }
 impl Out {
-    fn add(&mut self, path: String, kind: &'static str, b: &[u8]) { self.parts.push(Part { path, kind, rec: -1, at: self.blob.len(), len: b.len() }); self.blob.extend_from_slice(b); }
+    fn add(&mut self, path: String, kind: &'static str, b: &[u8]) { self.parts.push(Part { path, kind, rec: -1, at: self.blob.len(), len: b.len() }); self.blob.extend_from_slice(b); }   // 部品を 1 つ足して中身を blob に置く
 }
-fn image_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
+fn image_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {   // 画像の先頭の印から拡張子と MIME を決める
     Some(if b.starts_with(&[0xFF, 0xD8, 0xFF]) { ("jpg", "image/jpeg") } else if b.starts_with(b"\x89PNG") { ("png", "image/png") } else if b.starts_with(b"GIF8") { ("gif", "image/gif") }
         else if b.starts_with(b"BM") { ("bmp", "image/bmp") } else if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") { ("webp", "image/webp") } else { return None })
 }
@@ -291,7 +291,7 @@ fn font(b: &[u8]) -> Option<Vec<u8>> {
 /// 画像・書体の番号 (1 から) → 部品の名前。使ったものだけを部品にする
 struct Res<'a> { r: &'a Recs<'a>, base: usize, names: HashMap<u32, Option<String>> }   // r はファイル全体の記録 (画像の番号は、ファイルの頭から数える)
 impl Res<'_> {
-    fn path(&mut self, o: &mut Out, n: u32) -> Option<String> {
+    fn path(&mut self, o: &mut Out, n: u32) -> Option<String> {   // 資源の番号から部品の名前を返す (無ければ記録を調べて作る)
         if let Some(x) = self.names.get(&n) { return x.clone(); }
         let rec = self.base.checked_add((n as usize).checked_sub(1)?)?;
         let b = self.r.get(rec);
@@ -344,7 +344,7 @@ fn attr<'a>(t: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
     }
     None
 }
-fn num(b: &[u8]) -> Option<u32> { std::str::from_utf8(b).ok()?.trim().parse().ok() }
+fn num(b: &[u8]) -> Option<u32> { std::str::from_utf8(b).ok()?.trim().parse().ok() }   // 字列を前後の空白を除いて整数にする
 
 /// 差し込みを位置の順に当てる
 fn splice(b: &[u8], from: usize, to: usize, ins: &BTreeMap<usize, Vec<u8>>) -> Vec<u8> {
@@ -510,7 +510,7 @@ impl Kf8<'_> {
 }
 /// XML の宣言を外す (字はもう UTF-8 に直したので、宣言の文字コードで読み直されないように)
 fn undeclare(s: &str) -> &str { let t = s.trim_start_matches(['\u{FEFF}', ' ', '\r', '\n']); if t.starts_with("<?xml") { t.find("?>").map_or(t, |i| &t[i + 2..]) } else { t } }
-fn kf8(h: &Head, r: &Recs, raw: &[u8], o: &mut Out, res: &mut Res) -> bool {
+fn kf8(h: &Head, r: &Recs, raw: &[u8], o: &mut Out, res: &mut Res) -> bool {   // KF8 の本文を部品に分けて組み立てる
     let fd = r.get(h.fdst as usize);
     let mut flows: Vec<&[u8]> = if fd.starts_with(b"FDST") { (0..(be32(fd, 8) as usize).min(fd.len() / 8)).map(|i| cut(raw, be32(fd, 12 + i * 8) as usize, be32(fd, 16 + i * 8) as usize)).collect() } else { Vec::new() };
     if flows.is_empty() { flows.push(raw); }

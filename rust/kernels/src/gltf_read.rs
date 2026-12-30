@@ -11,7 +11,7 @@
 //   gltf_ext(名前 u16, 長さ, 位置, 長さ) = 別のファイル (gltf_open の前に。位置のバイトは gltf_close まで置いたまま)
 //   gltf_open(位置, 長さ) → RESULT {e: ["m", 符号, 文] か ["t"]} か {w: 手順, mo: meshopt を使うか}。ファイルのバイトは gltf_close まで置いたまま
 //   gltf_mats(meshopt を使えるか) → 手順 (材質・画像・場面の知らせ)
-//   gltf_draco_next() → -1 = 終わり。0/1 = RESULT {w: 手順, ids: [番号…]} (1 のときは gltf_draco_ptr・gltf_draco_len の塊を戻す)
+//   gltf_draco_next() → -1 = 終わり、1 = 塊を戻す、2 = 誤り。RESULT {w: 手順, ids: [番号…]} (1 のときは gltf_draco_ptr・gltf_draco_len の塊を戻す)
 //     gltf_draco_attr(番号の順, 位置, 数, 成分, 正規化) と gltf_draco_idx(位置, 数) で戻した値を渡し、gltf_draco_end() → 手順。
 //     戻せなければ gltf_draco_fail()
 //   gltf_walk() → 手順 (要素・入れ物・形・線・知らせ・進み具合)。gltf_end() → 情報。gltf_close() で放す
@@ -1161,7 +1161,7 @@ pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {   // bufferViews・
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1 つ取り出して JS に復号させる準備をする。もう無ければ -1、あれば形の組の番号を返す
+pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1 つ取り出して JS に復号させる準備をする。もう無ければ -1、戻す塊があれば 1、誤りなら 2 を返す
     let s = st();
     s.job = None;
     loop {
@@ -1337,6 +1337,6 @@ pub unsafe extern "C" fn gltf_arr_ptr(id: usize) -> usize {   // 保管庫の配
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_arr_len(id: usize) -> usize { let s = st(); if id < s.store.len() { s.arr_len(id) } else { 0 } }   // 保管庫の配列 id の要素数 (無ければ 0)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gltf_arr_kind(id: usize) -> u32 {   // 保管庫の配列 id の型の番号 (2=浮動小数・3=バイト・無ければ 0)
+pub unsafe extern "C" fn gltf_arr_kind(id: usize) -> u32 {   // 保管庫の配列 id の型の番号 (0 Float32・1 Uint32・2 Float64・3 バイト。無ければ 0)
     match st().store.get(id) { Some(Arr::W(k, _)) => *k as u32, Some(Arr::D(_)) => 2, Some(Arr::B(_)) => 3, None => 0 }
 }

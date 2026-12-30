@@ -116,7 +116,7 @@ impl Svg {
     }
 }
 
-fn scatter_kind(k: &str) -> bool { k == "scatter" || k == "bubble" }
+fn scatter_kind(k: &str) -> bool { k == "scatter" || k == "bubble" }   // 散布図かバブルの種類か
 
 fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -> String {   // ラベルの指定 lb に従って値・割合・分類・系列を並べた文字にする
     let mut out: Vec<String> = Vec::new();

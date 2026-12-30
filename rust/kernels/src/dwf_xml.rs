@@ -427,7 +427,7 @@ struct PathSt { fill: Option<[f64; 4]>, stroke: Option<[f64; 4]>, thick: f64, da
 struct GlyphSt { str_: Option<S>, idx: bool, ox: f64, oy: f64, em: f64, m: Option<Mat>, fill: Option<[f64; 4]> }   // Glyphs 要素の描き方 (文字・字の番号の指定があるか・原点・大きさ・変換・塗りの色)
 
 /// XPS の FixedPage を描く手順にする。ref_figs: これまでのページで参照から作った形の数、cap: その上限。
-/// OUT_F64 = [幅 px, 高さ px, 名前 (位置, 長さ), 参照の形の数, 打ち切り 0/1, 描かない画像の数, 文字コードの無い字の数, 手順の数, 手順…]
+/// OUT_F64 = [幅 px, 高さ px, 名前 (位置, 長さ), 参照の形の数, 打ち切り 0/1, 描かない画像の数, 文字コードの無い字の数, 手順の数, 0, 0, 手順…]
 /// 手順: 1 塗り [r,g,b,a, 輪の数, (点の数×2, 点…)…]・2 線 [r,g,b,a, 破線, 太さ, 閉じ, 点の数×2, 点…]・3 字 [x, y, 高さ, 文字, 角度, 幅係数, r,g,b,a]・
 /// 4 画像 [ImageSource, 4 隅 8 つ]・5 知らせ [0 Path / 1 PathGeometry, 文]
 #[unsafe(no_mangle)]

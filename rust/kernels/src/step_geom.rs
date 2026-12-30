@@ -51,7 +51,7 @@ fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {   // 外枠 bx を点 (
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) { unsafe {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・画像の上限)
+pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) { unsafe {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・三角形の上限)
     ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0, bks: Vec::new(), els: Vec::new() });
 }}
 /// JS の数の並び (種類 0 = Float64Array・1 = Float32Array・2 = Uint32Array。JS の配列は Float64Array にして渡す)

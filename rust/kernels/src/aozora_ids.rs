@@ -76,7 +76,7 @@ fn named(s: &str) -> Option<char> {
     })
 }
 fn open1(t: &Table, x: Ids) -> Ids { if let S(c) = x { t.own.get(&same(c)).map_or(x, |v| v[0].clone()) } else { x } }   // 1 段だけほどく
-fn norm(t: &Table, x: &Ids) -> String { let mut s = String::new(); key(&t.own, x, &mut s, ' ', 0); s }
+fn norm(t: &Table, x: &Ids) -> String { let mut s = String::new(); key(&t.own, x, &mut s, ' ', 0); s }   // 漢字の組み立て方を、引くための決まった形の文字にする
 
 /// 説明の読み取り。項 = 字・部首の呼び名・「○のつくり」・（…）、つなぎ = ＋ (左右か囲み)・／ (上下)・＜ (囲み)・－ (除く)。
 /// （…） の中と全体は 「…」の「…」に代えて「…」 でもよい
@@ -86,7 +86,7 @@ impl P<'_> {
         for c in w.chars() { if self.s.get(self.i) != Some(&c) { return None; } self.i += 1; }
         Some(())
     }
-    fn quoted(&mut self) -> Option<Vec<Ids>> { self.eat("「")?; let v = self.expr()?; self.eat("」")?; Some(v) }
+    fn quoted(&mut self) -> Option<Vec<Ids>> { self.eat("「")?; let v = self.expr()?; self.eat("」")?; Some(v) }   // 「 」で囲まれた式を読む
     fn phrase(&mut self) -> Option<Vec<Ids>> {   // 「X」、「X」の「Y」に代えて「Z」
         let mut x = self.quoted()?;
         while self.s.get(self.i) == Some(&'の') {
