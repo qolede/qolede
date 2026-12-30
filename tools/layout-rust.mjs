@@ -50,7 +50,7 @@ function applyAll(dir, only, area) {
   }
   // 表に無いファイルが分けたフォルダーの外に残っていたら知らせる (枝で足したもの)
   const left = execFileSync('git', ['ls-files', 'src/cad-engine', 'src/office-core'], { cwd: dir, encoding: 'utf8' }).split('\n')
-    .filter((f) => /^src\/(cad-engine|office-core)\/[^/]+\.ts$/.test(f) && !/\/(index|worker|office-open)\.ts$/.test(f));
+    .filter((f) => /^src\/(cad-engine|office-core)\/[^/]+\.ts$/.test(f) && !/\/(index|worker|office-open|dxf)\.ts$/.test(f));
   if (want('2') && !area && left.length) console.log(`表に無いので置き場を変えていない (docs/layout.tsv に段 2 の行を足して流し直せる):\n  ${left.join('\n  ')}`);
   return done;
 }

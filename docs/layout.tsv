@@ -396,6 +396,10 @@
 2	src/common/zip-delivery.ts	src/common/delivery/zip-delivery.ts
 2	src/common/geo-data-check.ts	src/common/delivery/geo-data-check.ts
 2	src/common/thematic.ts	src/common/delivery/thematic.ts
+2	src/cad-engine/sxf-redline.ts	src/cad-engine/sxf/redline.ts
+2	src/office-core/doc-hyphen.ts	src/office-core/word/hyphen.ts
+2	src/office-core/docx-lib-fix.ts	src/office-core/ooxml/docx-lib-fix.ts
+2	src/office-core/xlsx-cf.ts	src/office-core/ooxml/xlsx-cf.ts
 4	src/office-core/jtd/kernels.ts	src/office-core/jtd/wasm.ts
 4	src/common/wasm/exif-kernels.ts	src/common/wasm/exif-wasm.ts
 4	src/common/wasm/metafile-kernels.ts	src/common/wasm/metafile-wasm.ts
