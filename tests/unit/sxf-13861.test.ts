@@ -56,6 +56,10 @@ describe('文字フォント (SFC 編 文字フォントフィーチャ・実装
     for (const s of ['@NoSuch Mincho', 'ＮｏＳｕｃｈＭｉｎｃｈｏ', 'ﾐﾝﾁｮｳ']) expect(css(s)).toMatch(/'MS Mincho'.*, serif$/);
     for (const s of ['架空ゴシック', 'NoSuch Gothic', 'Ｇｏｔｈｉｃ', '架空ｺﾞｼｯｸ', '無い書体']) expect(css(s)).toMatch(/'MS Gothic'.*, sans-serif$/);
     expect(css('MS ｺﾞｼｯｸ')).toBe("'MS Gothic', sans-serif");
+    // 名前の似た書体を先に使う (丸ゴシックは丸ゴシック、行書は行書)
+    for (const n of ['架空丸ゴシック', 'HG丸ゴシックM-PRO', 'ﾅｲ丸ｺﾞｼｯｸ']) expect(css(n)).toMatch(/'HGMaruGothicMPRO', 'Hiragino Maru Gothic ProN', 'MS Gothic'/);
+    expect(css('架空行書体')).toMatch(/'HGGyoshotai', 'MS Mincho'.*, serif$/);
+    expect(css('架空UD明朝')).toMatch(/'BIZ UDMincho', 'MS Mincho'/);
     expect(css('MS明朝')).toContain("'MS Mincho'");
     expect(R._sxfVertFont.call(sx, { style: '@ＭＳ ゴシック', isVert: true })).toBe(true);
     expect(R._sxfVertFont.call(sx, { style: 'ＭＳ ゴシック', isVert: true })).toBe(false);
