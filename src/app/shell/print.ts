@@ -56,10 +56,7 @@ interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; ren
 //   ・パネルを通さずに Edge のメニューから印刷されたときも、beforeprint で
 //     同じ準備を (待たずにできる範囲で) してから印刷させる。
 // =================================================================================================
-// canvas の 2D 描画命令を受け取り、SVG の文字列を組み立てる描き先。
-// CadRenderer が使う命令 (線・円弧・楕円・塗り・切り抜き・文字・変換・線種) を備える。
-// 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
-// 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
+// SVG を書き出すときの Path2D の代わり (下の SvgPrintContext が使う)
 class SvgPrintPath {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare ops: any[];
@@ -74,6 +71,10 @@ class SvgPrintPath {
   // 【追加 0.4441】ハッチングの輪は LoopPath (common/loop-path) が小さな道を addPath で足す
   addPath(p: unknown) { if (p instanceof SvgPrintPath) for (const op of p.ops) this.ops.push(op); }
 }
+// canvas の 2D 描画命令を受け取り、SVG の文字列を組み立てる描き先。
+// CadRenderer が使う命令 (線・円弧・楕円・塗り・切り抜き・文字・変換・線種) を備える。
+// 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
+// 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
 // canvas の 2D と同じ呼び方を受けて SVG の要素にする描き先 (図面を印刷・PDF に描くため。白黒にもできる)
 export class SvgPrintContext {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -1702,7 +1703,7 @@ export type PrintUiType = typeof PrintUi_ & {
   pop: any;
   root: any;
 };
-export const PrintUi: PrintUiType = PrintUi_ as PrintUiType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+export const PrintUi: PrintUiType = PrintUi_ as PrintUiType;
 PrintUi.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
 PrintUi.inspect = null;   // 【追加 0.1063】delivery/inspect-panel が入れる
 PrintUi.catalog = null;   // 【追加 0.1067】delivery/catalog-print が入れる
