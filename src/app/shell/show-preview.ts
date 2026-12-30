@@ -33,6 +33,7 @@ import { RefStrip, renderRefButtons } from '../delivery/ref-strip';
 import { ImageHold } from './image-hold';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
+import { DczPaper } from '../formats/cad/dcz-paper';
 import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
 import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
 // =================================================================================================
@@ -85,6 +86,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   AudioView.dispose();    // 【追加 0.740】
   EpubView.dispose();     // 【追加 0.1140】
   ShpView.dispose3d();   // 【追加 0.972】Shapefile の 3D の表示を閉じる
+  DczPaper.detach();
   Jww25dView.dispose();   // 【追加 0.4303】Jw_cad の 2.5D の立体を閉じる
   GeoOverlay.dispose();   // 【追加 0.955】写真地図・シェープファイルの地図を閉じる (前のファイルの表示は下で全部隠す)
   ViewTurn.reset();   // 【追加 0.2221】表示の欄ごと回していたら、0 度に戻す (写真・図面と同じく、ファイルを替えたら戻す)
