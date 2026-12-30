@@ -73,6 +73,16 @@ test('.wk4 の列にまたがる寄せ: 続く空のセルにも旗を付ける'
   expect(sh.rows.get(1)!.cells.get(3)!.v).toBeNull();
 });
 
+test('.wk4 の直線の両端の向きと矢印', async () => {
+  const place = rec(0xCC, [...w(1), 0, ...w(0, 0), ...w(3), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const line = (flag: number, ...p: number[]) => { const b = new Array(55).fill(0); b[1] = 1; b[6] = 1; b.splice(43, 12, ...w(2, flag, ...p)); return rec(0xCA, b); };
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), line(2, 10, 90, 80, 5), place, line(1, 80, 5, 10, 5), place, line(0, 0, 0, 0, 0), place, rec(1, [])));
+  const got = sh.drawings.map(d => d.diag!);
+  expect(got[0]).toMatchObject({ ends: [0, 1, 1, 0], arrow: 2 });   // 左下から右上へ、終点に矢印
+  expect(got[1]).toMatchObject({ ends: [1, 0, 0, 0], arrow: 1 });   // 右から左へ、始点に矢印
+  expect(got[2]!.ends).toBeUndefined();
+});
+
 test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描かない', async () => {
   const place = (r1: number, c1: number, r2: number, c2: number) => rec(0xCC, [...w(r1), c1, ...w(0, 0), ...w(r2), c2, ...w(50, 6), ...w(0, 0), 0]);
   const shape = (kind: number, ink = 0, style = 1, face = 0, pattern = 0, size = 43) => { const b = new Array(size).fill(0); b[1] = kind; b[5] = ink; b[6] = style; b[8] = face; b[10] = pattern; return rec(0xCA, b); };

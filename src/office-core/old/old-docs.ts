@@ -31,7 +31,7 @@ interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][]; defh?: number; shapes?: RawLotusShape[]; lines?: [number, number, number, number][] }[];
   charts?: RawLotusChart[];
 }
-type RawLotusShape = [number, number, number, number, number, number, number, number, number, number, number, number, number, string];   // [形, 行, 列, x, y, 行, 列, x, y, 線の色, 線の種類, 太さ, 面の色 (-1 は塗らない), 字]
+type RawLotusShape = [number, number, number, number, number, number, number, number, number, number, number, number, number, string, number?];   // [形, 行, 列, x, y, 行, 列, x, y, 線の色, 線の種類, 太さ, 面の色 (-1 は塗らない), 字, 直線の両端と矢印 (-1 は分からない)]
 interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
   name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
   series: { name: string; axis2: boolean; draw: number; values: (number | null)[] }[];
@@ -218,12 +218,17 @@ const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 
 const lotusAlign = (n: number): XlAlign | null => n & 8 ? { ...(align(n & 7) || { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), across: true } : align(n);
 /* .wk4・.wt4 の図形。形は 1 直線、6・7・8 四角・角丸・楕円、13 ボタン、14 文字の箱、16 セルの枠飾り。ほかの形 (折れ線・弧・グラフ・まとまり・図) は描かない。
    ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字は列の幅と同じ px)、縦は pt */
-function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text]: RawLotusShape): XlDrawing[] {
+function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text, ends = -1]: RawLotusShape): XlDrawing[] {
   if (![1, 6, 7, 8, 13, 14, 16].includes(kind)) return [];
   const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: Math.round(x / 100 * maxDigitWidth('ＭＳ ゴシック', 11) * 9525) });
   const d: XlDrawing = { kind: 'twoCellAnchor', from: at(r1, c1, x1, y1), to: at(r2, c2, x2, y2), ext: null, pos: null };
   const color = rgbHex(ink), px = Math.min(width, 4);
-  if (kind === 1) return style ? [{ ...d, diag: { style: style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1, color } }] : [];
+  if (kind === 1) {
+    // 両端は四角のどの角か (ビット 2・3 が始点の右・下、4・5 が終点の右・下)。分からなければ左上から右下へ
+    const bit = (n: number) => ends >> n & 1;
+    const to = ends < 0 ? undefined : { ends: [bit(2), bit(3), bit(4), bit(5)] as [number, number, number, number], arrow: ends & 3 };
+    return style ? [{ ...d, diag: { style: style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1, color, ...to } }] : [];
+  }
   const border = style || kind === 16 ? px + 'px ' + (style > 1 ? 'dashed ' : 'solid ') + color : '';
   if (kind === 13) return [{ ...d, text, box: { fill: '#D4D0C8', border: '2px outset #D4D0C8', center: true } }];
   return [{ ...d, text, behind: kind !== 14 && fill >= 0, box: { fill: fill >= 0 && kind !== 16 ? rgbHex(fill) : undefined, border, radius: kind === 8 ? '50%' : kind === 7 ? '8px' : undefined, center: kind === 14 } }];

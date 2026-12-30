@@ -157,7 +157,7 @@ struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)>, defh: u32, shapes: Vec<Shape>, lines: Vec<[f64; 4]> }   // lines: .123 の直線の両端 (pt、A1 の左上から)。defh: 指定の無い行の高さ (pt × 256、0 は指定なし)。wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 図形 1 つ (.wk4・.wt4)。at は [行 1, 列 1, x 1, y 1, 行 2, 列 2, x 2, y 2] (x は 1/100 文字、y は pt)。kind は形の番号、text はボタン・文字の箱の字 (元のバイト列の位置と長さ)
-struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)> }
+struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32 }
 const SHAPES: usize = 4000;      // 図形の数の上限
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
@@ -642,6 +642,15 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     0
 }
 
+/// 直線の両端と矢印。位置 45 の旗 (ビット 0 始点、1 終点の矢印)、47 から x0, y0, x1, y1 (値の小さいほう・大きいほうが四角の端)。
+/// 結果: 矢印の旗 | 始点が右 4 | 始点が下 8 | 終点が右 16 | 終点が下 32。2 点が同じなら -1
+fn line_ends(b: &[u8], p: usize) -> i32 {
+    let w = |o: usize| u16_at(b, p + o);
+    let (x0, y0, x1, y1) = (w(47), w(49), w(51), w(53));
+    if x0 == x1 && y0 == y1 { return -1; }
+    (w(45) & 3) as i32 | ((x0 > x1) as i32) << 2 | ((y0 > y1) as i32) << 3 | ((x1 > x0) as i32) << 4 | ((y1 > y0) as i32) << 5
+}
+
 /// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、図形ごとに 0x00CA 形・0x00D1 文字・0x00CC 場所の順。場所は直前の形のもの)。崩れた所で止める
 fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
     let (mut inside, mut sheet, mut count) = (false, 0usize, 0usize);
@@ -656,7 +665,7 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
                 0x01 => break,
                 0xC9 if len >= 1 => { sheet = b[p] as usize; pending = None; }
                 0xCA if len >= 43 => {
-                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None });
+                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: if b[p + 1] == 1 && len >= 55 { line_ends(b, p) } else { -1 } });
                 }
                 0xCC if len >= 19 => if let Some(mut s) = pending.take() && count < SHAPES {
                     count += 1;
@@ -881,7 +890,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| text(&b[a..a + l], true))).raw("]");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| text(&b[a..a + l], true))).sep().num(sh.ends as f64).raw("]");
         }
         j.raw("]").k("lines").raw("[");
         for l in &s.lines { j.sep().raw("["); for &v in l { j.sep().num(v); } j.raw("]"); }
