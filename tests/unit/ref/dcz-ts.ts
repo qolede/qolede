@@ -1554,14 +1554,16 @@ function dczEmitter(c: {
         push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), solid));
         count('点の印'); return true;
       }
-      case 0xa4: {   // 矢印の線 (6 行): 4・5 行目が線の 2 点、矢じりは 4 行目の点の側
-        if (n !== 6) return false;
+      case 0xa4: {   // 矢印の線 (6 行か 9 行): 4・5 行目が線の 2 点、矢じりは 4 行目の点の側。9 行の形は 7 行目に長さと角度
+        if (n !== 6 && n !== 9) return false;
         const tip = pt(h0 + 4), end = pt(h0 + 5);
         if (!tip || !end) throw new Error('矢印の線が読めない');
         const l = Math.hypot(end.x - tip.x, end.y - tip.y);
         if (!(l > 0)) { count('大きさ 0 の図形'); return true; }
-        const ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, half = 15 * Math.PI / 180;
-        const size = arrowSize(tip, end, pt(h0), pt(h0 + 1), half);
+        const len = n === 9 ? X(h0 + 7) : 0, ang = n === 9 ? Y(h0 + 7) : 30;
+        if (n === 9 && (!(len > 0) || !ok(len) || !ok(ang))) throw new Error('矢印の線が読めない');
+        const ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, half = (ang / 2) * Math.PI / 180;
+        const size = n === 9 ? len : arrowSize(tip, end, pt(h0), pt(h0 + 1), half);
         push(new CadLine(P(tip, xf), P(end, xf), pr));
         push(new CadPolyline(arrowHead(tip, ux, uy, size, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
         count('矢印'); return true;

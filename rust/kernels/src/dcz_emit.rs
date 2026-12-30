@@ -317,14 +317,17 @@ impl Em<'_> {
                 self.line(P { x: q.x, y: q.y - h }, P { x: q.x, y: q.y + h });
                 self.count(C::Mark); Ok(true)
             }
-            // 矢印の線 (6 行): 0・1 行目が矢じりを含む外形、4・5 行目が線の 2 点。矢じりは 4 行目の点の側 (開き 30 度、大きさは外形に合わせる)
+            // 矢印の線 (6 行か 9 行): 0・1 行目が矢じりを含む外形、4・5 行目が線の 2 点、矢じりは 4 行目の点の側。9 行の形は 7 行目に矢じりの長さと角度、
+            // 6 行の形は開き 30 度で大きさは外形に合わせる
             0xa4 => {
-                if n != 6 { return Ok(false); }
+                if n != 6 && n != 9 { return Ok(false); }
                 let (Some(tip), Some(end)) = (self.pt(h0 + 4)?, self.pt(h0 + 5)?) else { return err("矢印の線が読めない") };
                 let l = hypot(end.x - tip.x, end.y - tip.y);
                 if !(l > 0.0) { self.count(C::Zero); return Ok(true); }
-                let (ux, uy, half) = ((end.x - tip.x) / l, (end.y - tip.y) / l, 15.0 * PI / 180.0);
-                let size = arrow_size(tip, end, self.pt(h0)?, self.pt(h0 + 1)?, half);
+                let (size, ang) = if n == 9 { (self.x(h0 + 7)?, self.y(h0 + 7)?) } else { (0.0, 30.0) };
+                if n == 9 && (!(size > 0.0) || !okv(size) || !okv(ang)) { return err("矢印の線が読めない"); }
+                let (ux, uy, half) = ((end.x - tip.x) / l, (end.y - tip.y) / l, (ang / 2.0) * PI / 180.0);
+                let size = if n == 9 { size } else { arrow_size(tip, end, self.pt(h0)?, self.pt(h0 + 1)?, half) };
                 self.line(pm(tip, xf), pm(end, xf));
                 let vs: Vec<P> = arrow_head(tip, ux, uy, size, half).iter().map(|&p| pm(p, xf)).collect();
                 self.pline(false, &vs, -1);
