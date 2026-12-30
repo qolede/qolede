@@ -8,8 +8,8 @@ import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361�
 import { FileTypeConfig } from './file-kinds';
 import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './ref-index';
 import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
-import { Svgz } from '../formats/image/svgz';
-import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.802】
 import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import type { FileRec } from '../base/file-rec';
