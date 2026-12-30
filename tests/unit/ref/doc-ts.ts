@@ -90,7 +90,7 @@ export function* docSprms(u8: Uint8Array, p: number, end: number): Generator<Doc
       case 7: len = 3; break;
       default:
         if (sprm === 0xD608 || sprm === 0xD606) { len = ((u8[p] | (u8[p + 1] << 8)) - 1); p += 2; }
-        else { len = u8[p]; p += 1; }
+        else { len = u8[p]; p += 1; if (sprm === 0xC615 && len === 255) { const del = u8[p]!, add = u8[p + 1 + del * 4]; len = add === undefined ? -1 : 2 + del * 4 + add * 3; } }
     }
     if (len < 0 || p + len > end) return;
     yield { sprm, p, len };
