@@ -527,6 +527,7 @@ export const DczReader = {
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
     // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
+    viaPlaced(rows, recs, defs, defAt);
     // 【追加 0.13051】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
     const views = head.version !== '7' && !meta.partFile ? unplacedViews(rows, recs, defs, defsEnd, byNo, rowsAll) : [];
     if (head.version === '21') for (const v of views) for (const rec of recs) if (rec.r >= v.from && rec.r < v.end) rec.part = false;
@@ -1017,6 +1018,19 @@ function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | 
 }
 
 // まとまり (グループ) のうち、どのまとまりにも属さない記録の参照 (0x20・0x21・0x90・0x94) から辿れるものを集める。辿れないまとまりは描かない。owner はまとまりを最初に指した記録の行
+/** 配置される部品の中のまとまりへの参照 (0x20) は、部品を置いた所に描く */
+function viaPlaced({ U32 }: DczRows, recs: DczRec[], defs: Def[], defAt: (no: number) => number) {
+  const byRow = new Map(recs.map(r => [r.r, r]));
+  const placed = new Set<number>();
+  for (const rec of recs) if (rec.t === 0x10 && !rec.part && !rec.hidden && rec.n >= 7) placed.add(defAt(U32(rec.r + 2, 4)));
+  for (const k of placed) for (const e of defs[k]?.ents || []) {
+    if (e.t !== 0x20 || e.viaInsert) continue;
+    e.viaInsert = true;
+    const rec = byRow.get(e.rows);
+    if (rec) rec.viaInsert = true;
+  }
+}
+
 function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: number) => number, recs: DczRec[], meta: DczMeta) {
   // 【追加 0.1677】参照から辿れるまとまり
   const reached = new Set<number>();
