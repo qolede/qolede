@@ -326,6 +326,27 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
             o.push('}');
         }
     }
+    // 塗りの一覧のうちグラデーションの項目 (ほかは null)。向きは度 (右から時計回り)
+    o.push_str("],\"fillGrads\":[");
+    if let Some(fl) = first_of(d, root, "fillStyleLst", true) {
+        for (i, f) in kids(d, Some(fl), None).into_iter().enumerate() {
+            if i > 0 { o.push(','); }
+            if !eq(&d.els[f].local, "gradFill") { o.push_str("null"); continue; }
+            let ang = first_of(d, Some(f), "lin", false).map_or(0.0, |l| attr_num(d, l, "ang") / 60000.0);
+            o.push_str("{\"ang\":"); jinf(o, ang);
+            o.push_str(",\"path\":"); o.push_str(if first_of(d, Some(f), "path", false).is_some() { "true" } else { "false" });
+            o.push_str(",\"stops\":[");
+            for (k, gs) in all_of(d, Some(f), "gs", false).into_iter().take(32).enumerate() {
+                if k > 0 { o.push(','); }
+                let (c, ph, t, s, a) = resolve(&read_clr(d, Some(gs)));
+                o.push('['); jinf(o, attr_num(d, gs, "pos") / 100000.0); o.push(','); jos(o, c.as_deref()); o.push(',');
+                o.push_str(if ph { "1" } else { "0" });
+                for v in [t, s, a] { o.push(','); jinf(o, v); }
+                o.push(']');
+            }
+            o.push_str("]}");
+        }
+    }
     // 線の一覧 (効果の様式の組と、コネクタの様式の組 fmtConnectorScheme)
     let j_lines = |o: &mut String, ll: Option<usize>| {
         let Some(ll) = ll else { return };

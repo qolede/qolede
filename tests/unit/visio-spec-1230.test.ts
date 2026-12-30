@@ -53,4 +53,16 @@ describe('Visio の描き方', () => {
     expect(host.querySelector('rect[fill="#FF0000"]')).not.toBeNull();
     expect(textOf(page({ TextBkgnd: '0' }, 'a')).bg).toBeNull();
   });
+  test('テーマの塗りがグラデーションなら、停止点の色で塗る', () => {
+    const theme = {
+      colors: ['#000000', '#FFFFFF', '#4372C4'], variations: [], lines: [], varStyles: [],
+      fills: [{ color: null, ph: true, tint: 1, shade: 0.75 }],
+      fillGrads: [{ ang: 250, path: false, stops: [[0, null, 1, 1, 0.75, 1], [0.82, null, 1, 1, 1, 1]] as [number, string | null, number, number, number, number][] }],
+    };
+    const d = page({ FillForegnd: 'Themed', FillPattern: '1', QuickStyleFillMatrix: '1', QuickStyleFillColor: '2' }, null, theme);
+    d.page.shapes[0].sections.get('Geometry:0')!.rows.set('3', { t: 'LineTo', cells: cells({ X: '2', Y: '1' }) });
+    d.page.shapes[0].sections.get('Geometry:0')!.rows.set('4', { t: 'LineTo', cells: cells({ X: '0', Y: '0' }) });
+    const it = draw(d).items.find(i => i.kind === 'path' && i.fill) as DrawPath;
+    expect(it.paint).toMatch(/^L [^|]+\|0\.0000 #3A64AC 1\.000\|0\.8200 #4372C4 1\.000$/);
+  });
 });

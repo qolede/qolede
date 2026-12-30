@@ -180,6 +180,14 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
     fills(T.fills); lines(T.lines);
     w.num(T.varStyles.length); for (const v of T.varStyles) { w.num(v.length); for (const e of v) { w.num(e.fill); w.num(e.line); w.num(e.font ?? 0); } }
     lines(T.connLines); exs(T.lineEx); exs(T.connLineEx); fills(T.fontStyles); fills(T.connFontStyles); nums(T.fillPatterns);
+    const grads = T.fillGrads ?? [];
+    w.num(grads.length);
+    for (const g of grads) {
+      w.num(g ? g.stops.length : 0);
+      if (!g) continue;
+      w.num(g.ang); w.num(g.path ? 1 : 0);
+      for (const [pos, color, ...rest] of g.stops) { w.num(pos); w.ostr(color); for (const x of rest) w.num(x); }
+    }
   } else w.num(0);
   w.num(doc.styles.size);
   for (const [id, st] of doc.styles) { w.num(id); w.opt(st.lineStyle); w.opt(st.fillStyle); w.opt(st.textStyle); w.cells(st.cells); w.secs(st.sections); }
