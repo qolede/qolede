@@ -560,7 +560,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x90 { grid_rule = grid_lines(values).map(|l| (values.len() as u32, l)); }
                 else if tag == 0x2a && values.first() == Some(&1) && let Some(&n) = values.get(1) {
                     tabs = (0..n as usize).map_while(|k| values.get(3 + 2 * k).map(|&v| v as u32)).filter(|&v| v > 0).collect();
-                    if tab_mm.is_none() && let Some(&v) = tabs.first() { tab_mm = Some(v as f64 / 100.0); }
+                    if tab_mm.is_none() && n > 0 && let Some(&v) = values.get(3) && v > 0 { tab_mm = Some(v as f64 / 100.0); }
                 }
                 else if tag == 0x2a && tab_mm.is_none() && values.first() == Some(&1) && values.get(1).is_some_and(|&v| v > 0) && values.get(3).is_some_and(|&v| v > 0) { tab_mm = Some(values[3] as f64 / 100.0); }
                 j += 2 + n;

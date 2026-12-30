@@ -45,6 +45,7 @@ const noSec = <T,>(v: T): T => {
     delete (x as { noYk?: unknown }).noYk;   // 【追加 0.12921】約物の詰めの指定 (jtd-12921.test.ts)
     delete (x as { mirror?: unknown }).mirror;   // 【追加 0.13221】見開きの指定 (jtd-13211.test.ts)
     delete (x as { tailKeep?: unknown }).tailKeep;   // 【追加 0.13221】末尾の白い用紙を残す指定 (jtd-13211.test.ts)
+    delete (x as { tabs?: unknown }).tabs;   // 【追加 0.14351】行のタブ位置 (jtd-14351.test.ts)
     delete (x as { fontAlt?: unknown }).fontAlt;   // 【追加 0.12881】印の違う形の字の大きさ (jtd-12881.test.ts)
     const below = (x as { lines?: { below?: unknown[][] } }).lines?.below;
     if (Array.isArray(below)) for (const l of below) if (l[2] === 255) l[2] = 0;   // 【追加 0.12881】下の横罫の線種 0 は線なし
@@ -66,7 +67,8 @@ const rec = (cls: number, payload: number[]) => {
 function tlvs(): number[] {
   const out: number[] = [rnd(3)];
   for (let k = rnd(5); k > 0; k--) {
-    const tag = pick([0x20, 0x24, 0x26, 0x8f, 0x8f, 0x2a, 0x50, 0xa3, rnd(300)]);
+    let tag = pick([0x20, 0x24, 0x26, 0x8f, 0x8f, 0x2a, 0x50, 0xa3, rnd(300)]);
+    if (tag === 0x90) tag = 0x91;   // 【追加 0.14351】0x90 (格子の罫線) は前の TypeScript に無い読み方なので、ここでは作らない (jtd-14351.test.ts で確かめる)
     let v: number[];
     if (tag === 0x24) v = [pick([0, 1, 2, 3, 4, 9])];
     else if (tag === 0x26) v = Array.from({ length: pick([5, 5, 2, 7]) }, () => pick([0, 1, 2, 10, 200, 0xffff, rnd(5000)]));
@@ -208,10 +210,15 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
     const head = rnd(15) ? [0, 1, 0, 2, 0x10, 0] : bytes(6);
     return new Uint8Array([...head, ...be32(rnd(10) ? recs.length : rnd(recs.length + 20)), ...recs]);
   }
+  // 【追加 0.14351】用紙の記録 (0x1001) の旗のビット 0 を 2 バイトと数えるようにしたので、それの立つ入力は前の TypeScript と比べない (jtd-14351.test.ts)
+  const oddPaper = (b: Uint8Array) => {
+    for (let p = 10; p + 5 <= b.length; p += 4 + (b[p + 2]! << 8 | b[p + 3]!)) if (b[p] === 0x10 && b[p + 1] === 0x01 && b[p + 4]! & 1) return true;
+    return false;
+  };
   test('pageSetup', () => {
     for (let k = 0; k < N; k++) {
       const b = viewStyles();
-      same('pageSetup ' + k, () => noSec(JtdX.pageSetup(b)), () => RefJtdx.JtdX.pageSetup(b));
+      if (!oddPaper(b)) same('pageSetup ' + k, () => noSec(JtdX.pageSetup(b)), () => RefJtdx.JtdX.pageSetup(b));
     }
     same('pageSetup null', () => JtdX.pageSetup(null), () => RefJtdx.JtdX.pageSetup(null));
   });
