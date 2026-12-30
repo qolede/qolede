@@ -26,7 +26,7 @@ const pl = (pts: Point2D[], closed: boolean, p: EntityProperties) => new CadPoly
 const disc = (cx: number, cy: number, r: number, p: EntityProperties) => {
   const pts: Point2D[] = [];
   for (let i = 0; i < 24; i++) { const a = 2 * Math.PI * i / 24; pts.push(new Point2D(cx + r * Math.cos(a), cy + r * Math.sin(a))); }
-  return Object.assign(new CadHatch([pts], CadHatch.HatchType.SOLID, '', 0, 1, p), { opaque: true });   // 【追加 0.14361】塗りは濃く塗る
+  return Object.assign(new CadHatch([pts], CadHatch.HatchType.SOLID, '', 0, 1, p), { opaque: true });   // 【追加 0.14371】塗りは濃く塗る
 };
 
 export const SxfAnnot = {

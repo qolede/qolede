@@ -311,7 +311,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
-    const solidFill = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === 0);   // 【追加 0.14361】塗りのある図面は定義の順に描く
+    const solidFill = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === 0);   // 【追加 0.14371】塗りのある図面は定義の順に描く
     if (solidFill(expanded) || Object.values(blocks).some(b => solidFill(b.entities()))) p21Doc._drawOrder = p21Doc._fillsUnder = true;
     // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
     //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
@@ -1219,7 +1219,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       }
       if (mapInfos.length) {
         const rest = [];
-        // 【追加 0.14361】定義の順 (部品 rust/kernels の ap202/doc.rs と同じ)
+        // 【追加 0.14371】定義の順 (部品 rust/kernels の ap202/doc.rs と同じ)
         const at = new Map<CadEntity, number>();
         for (const e of entities) {
           const iid = entityToInstanceId.get(e);
@@ -1716,7 +1716,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           if (allPts2.length >= 3) bounds.push(allPts2);
         }
       }
-      if (bounds.length > 0) return Object.assign(new CadHatch(bounds, 0, "", 0, 1.0, props), { opaque: true });   // 【追加 0.14361】塗りは濃く塗る
+      if (bounds.length > 0) return Object.assign(new CadHatch(bounds, 0, "", 0, 1.0, props), { opaque: true });   // 【追加 0.14371】塗りは濃く塗る
     }
     return null;
   }

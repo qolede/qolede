@@ -640,7 +640,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
         for &(e, iid) in &ent_inst {
             match ref_info.get(iid) { Some(&x) => inner.push((iid, infos[x].block, e)), None => {} }
         }
-        // 【追加 0.14361】図形と配置を定義の順 (インスタンスの番号の順) に並べる (実装規約 2-1。塗りが後の文字を隠さないように)。0.14361 までは配置が後ろにまとまった
+        // 【追加 0.14371】図形と配置を定義の順 (インスタンスの番号の順) に並べる (実装規約 2-1。塗りが後の文字を隠さないように)。0.14371 までは配置が後ろにまとまった
         let mut ordered: Vec<(f64, u32)> = Vec::new();
         for &(e, iid) in &ent_inst { if !ref_info.has(iid) { ordered.push((iid, e)); } }
         let mut top: Vec<(u32, usize, f64)> = Vec::new();

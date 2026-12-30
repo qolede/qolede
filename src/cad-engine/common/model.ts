@@ -1545,7 +1545,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfGeo?: { blocks: string[] };   // 【追加 0.7901】SXF の測地座標系の部分図 (SFC の種別 2・P21 の $$SXF_FG_) のブロックの名前。中の座標は平面直角座標 (mm、X が東・Y が北)
   declare _activeView?: CadActiveView;   // 【追加 0.4402】保存したときのモデルの画面 (DWG のビューポートの表の *ACTIVE。縮小画像との見比べに使う)
   declare _textFonts?: Record<string, string>;   // 【追加 0.4062】DXF・DWG の文字スタイルの名前 (大文字) → TrueType の書体名 (SHX・日本語の書体は無し)
-  declare _fillsUnder?: boolean;   // 【追加 0.14361】SXF: 塗りを線と字より先に描く
+  declare _fillsUnder?: boolean;   // 【追加 0.14371】SXF: 塗りを線と字より先に描く
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
