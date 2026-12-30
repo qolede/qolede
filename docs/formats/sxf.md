@@ -7,7 +7,7 @@ SXF は国土交通省の CAD データ交換標準で、仕様書が公開さ�
 - 仕様書と見本の置き場: https://www.cals-ed.go.jp/
 - CAD 製図基準 令和 7 年 12 月版 (2026-01-09 公開): https://www.cals-ed.go.jp/online-ed-20260109/
 - SXF 表示機能及び確認機能要件書 (案) 令和 7 年 12 月版: https://www.cals-ed.go.jp/sxf_ver3-1_20260109/
-- Qolédé の読み取り: `rust/kernels/src/` の `sxf_text.rs` (切り分け)・`sxf_sfc.rs` (引数の数)・`sxf_feat.rs` (SFC と P21 のフィーチャ)・`sxf_ap202.rs`・`sxf_ap202/doc.rs` (AP202)・`p21_text.rs` (文字)、`src/cad-engine/sxf-*.ts`、`src/app/formats/cad/sxf-*.ts`
+- Qolédé の読み取り: `rust/kernels/src/` の `cad/sxf/text.rs` (切り分け)・`cad/sxf/sfc.rs` (引数の数)・`cad/sxf/feat.rs` (SFC と P21 のフィーチャ)・`cad/sxf/ap202.rs`・`cad/sxf/ap202/doc.rs` (AP202)・`cad/sxf/p21_text.rs` (文字)、`src/cad-engine/sxf/`、`src/app/formats/cad/sxf-*.ts`
 
 ## 確かさと出典
 

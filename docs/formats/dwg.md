@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 18・19 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-DWG の作り手は仕様書を公開していません。まとまった資料は、ODA が解析で作った「Open Design Specification for .dwg files」5.4.1 (以下 ODA 資料、https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) で、これも非公式のものです。DWG 全体は数百ページになるので、この文書は Qolédé の読み取り (`rust/kernels/src/dwg_*.rs`・`acis.rs`・`proxy_gfx.rs`・`src/cad-engine/dwg-*.ts`) で分かった次のことに絞ります。
+DWG の作り手は仕様書を公開していません。まとまった資料は、ODA が解析で作った「Open Design Specification for .dwg files」5.4.1 (以下 ODA 資料、https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) で、これも非公式のものです。DWG 全体は数百ページになるので、この文書は Qolédé の読み取り (`rust/kernels/src/cad/dwg/`・`acis.rs`・`proxy_gfx.rs`・`src/cad-engine/dwg/`) で分かった次のことに絞ります。
 
 1. ODA 資料が**誤っていた・あいまいだった所**を、実物で決めた読み方 (2 章)
 2. ODA 資料に**書かれていない所**を、OSS と見本で決めた読み方 (3〜6 章)
@@ -22,7 +22,7 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 
 | 略号 | 出典 |
 |---|---|
-| ソース | Qolédé の rust/kernels/src/dwg_*.rs・acis.rs・proxy_gfx.rs と src/cad-engine/dwg-*.ts・proxy-graphics.ts・acis.ts・sortents.ts・xclip.ts・geodata.ts・cad-thumb.ts (【変更 0.9961】読みは rust/kernels/src/cad_thumb.rs) |
+| ソース | Qolédé の rust/kernels/src/cad/dwg/・acis.rs・proxy_gfx.rs と src/cad-engine/dwg/・proxy-graphics.ts・acis.ts・sortents.ts・xclip.ts・geodata.ts・common/thumb.ts (【変更 0.9961】読みは rust/kernels/src/cad/common/thumb.rs) |
 | ODA 資料 | Open Design Specification for .dwg files 5.4.1 (2026-12-05 時点で最新) |
 | LibreDWG | LibreDWG 0.15 (GPL-3.0 以降) の dwg.spec・dwg2.spec・decode_r2007.c・decode_r11.c・summaryinfo.spec・appinfo.spec など。0.1145〜0.1150・0.1211〜0.1215 で照合 |
 | acad-ts | acad-ts 3.10 (MIT)。0.1179〜0.1185 で照合 |
@@ -39,8 +39,8 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 
 | 先頭 6 バイト | 呼び名 | Qolédé の読み手 |
 |---|---|---|
-| AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005 | AutoCAD 1.2〜2.6・R9 | rust/kernels の dwg_r12.rs (read_r1 ほか。0.9721 までは dwg-r12.ts の readR1) |
-| AC1006 / AC1007・AC1008 / AC1009 | R10 / R11 の試作版 / R11・R12 | rust/kernels の dwg_r12.rs (文字にするのは dwg-r12.ts) |
+| AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005 | AutoCAD 1.2〜2.6・R9 | rust/kernels の cad/dwg/r12.rs (read_r1 ほか。0.9721 までは dwg/r12.ts の readR1) |
+| AC1006 / AC1007・AC1008 / AC1009 | R10 / R11 の試作版 / R11・R12 | rust/kernels の cad/dwg/r12.rs (文字にするのは dwg/r12.ts) |
 | AC1012・AC1014・AC1015 | R13・R14・R2000 | dwg-2000.ts |
 | AC1018 | R2004 | dwg-2004.ts |
 | AC1021 | R2007 | dwg-2007.ts |

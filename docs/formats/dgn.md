@@ -4,7 +4,7 @@
 
 DGN は版で公開の度合いが違います。V7 (と それより前) は ISFF (Intergraph Standard File Formats) として公開されていますが、**V8 は作り手が仕様を公開していません**。この文書は V8 を詳しく書き、V7 は公開の資料で足りない要点だけを 1A 章にまとめます。
 
-Qolédé の読み取りは、バイトを読んで座標を求める所が `rust/kernels/src/cad/dgn.rs`、図形・文字を作る所が `src/cad-engine/dgn/v7.ts`・`dgn-v8.ts` です (0.9421 で TypeScript から移し、読み方は同じ)。形式の決まりは OSS の解析資料で確かめ、コードは写していません。3D は XY へ投影します。
+Qolédé の読み取りは、バイトを読んで座標を求める所が `rust/kernels/src/cad/dgn.rs`、図形・文字を作る所が `src/cad-engine/dgn/v7.ts`・`dgn/v8.ts` です (0.9421 で TypeScript から移し、読み方は同じ)。形式の決まりは OSS の解析資料で確かめ、コードは写していません。3D は XY へ投影します。
 
 - 公開の資料 (V7): ISFF の仕様書 (Intergraph)。読める OSS は ezdgn (MIT、https://github.com/monozukuri-ai/ezdgn)、GDAL の DGN ドライバー (dgnlib、https://gdal.org/drivers/vector/dgn.html)
 - V8: ezdgn の docs/v8、cadkit (MIT OR Apache-2.0) の docs/dgn/FORMAT_NOTES.md
@@ -19,7 +19,7 @@ Qolédé の読み取りは、バイトを読んで座標を求める所が `rus
 
 | 略号 | 出典 |
 |---|---|
-| ソース | rust/kernels/src/cad/dgn.rs、src/cad-engine/dgn/v7.ts・dgn-v8.ts (0.592・0.593・0.1114・0.9421) |
+| ソース | rust/kernels/src/cad/dgn.rs、src/cad-engine/dgn/v7.ts・dgn/v8.ts (0.592・0.593・0.1114・0.9421) |
 | ezdgn | ezdgn (MIT) の docs/v8 とソース。0.592 で照合 |
 | cadkit | cadkit (MIT OR Apache-2.0) の docs/dgn/FORMAT_NOTES.md (MicroStation の表示・DXF 書き出しとの照合つき)。0.1114 で照合 |
 | 見本 | ezdgn の試験用の見本 1 件 (GDAL の試験用、ODA で作られたもの。リポジトリに入れず参照)、試験 tests/unit/dgn-v8-1114.test.ts と見本の作り手 tests/fixtures/dgn-v8-make.mjs |

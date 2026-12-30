@@ -87,4 +87,4 @@
 
 ## 見本での確かめ (2026-12-12、0.2681)
 
-assimp (BSD-3-Clause) の試験の見本の 3DS を tests/unit/mesh-assimp-2681.test.ts で読み、三角形の数と大きさを assimp で読んだものと突き合わせた。三角形の数はすべて同じ、大きさも動きのある 2 個 (RotatingCube・CameraRollAnimWithChildObject) のほかは同じだった。3DS の読み方の直しは要らなかった。
+assimp (BSD-3-Clause) の試験の見本の 3DS を tests/unit/mesh-assimp-3231.test.ts で読み、三角形の数と大きさを assimp で読んだものと突き合わせた。三角形の数はすべて同じ、大きさも動きのある 2 個 (RotatingCube・CameraRollAnimWithChildObject) のほかは同じだった。3DS の読み方の直しは要らなかった。

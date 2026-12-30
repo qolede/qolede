@@ -25,7 +25,7 @@ Microsoft の公開仕様があるのは Word 97・Excel 97・PowerPoint 97 以�
 
 | 略号 | 出典 |
 |---|---|
-| ソース | src/office-core/ (doc.ts・doc-crypt.ts・doc-art.ts・xls.ts・xls-crypt.ts・cfb.ts・ansi-codepage.ts)、rust/kernels/src/ (doc*.rs・xls*.rs・office_crypt.rs) |
+| ソース | src/office-core/ (word/reader.ts・word/crypt.ts・word/art.ts・excel/reader.ts・excel/crypt.ts・common/cfb.ts・common/ansi-codepage.ts)、rust/kernels/src/ (office/word/・office/excel/・codec/office_crypt.rs) |
 | 資料 | 「Word 6.0 / 95 のファイル形式の資料」(sprm の番号と長さ) と、古くから出回っている BIFF5 の説明 |
 | OSS | 読み方の参考にした公開の実装 (LibreOffice、Apache POI、undoc、litchi)。コードは写していない |
 | 見本 | Apache POI (Apache-2.0) の試験用ファイル。tests/fixtures/poi-old-fetch.mjs が取ってくる (リポジトリには入れない) |

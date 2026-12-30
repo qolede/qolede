@@ -6,7 +6,7 @@
 
 | 形式 | 仕様書・参考 | Qolédé の読み手 |
 |---|---|---|
-| ZIP | PKWARE APPNOTE 6.3.10 (<https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.10.TXT>)、WinZip の AES の説明 (<https://www.winzip.com/en/support/aes-encryption/>) | src/common/archive/zip.ts・zip-crypto.ts・zip-delivery.ts |
+| ZIP | PKWARE APPNOTE 6.3.10 (<https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.10.TXT>)、WinZip の AES の説明 (<https://www.winzip.com/en/support/aes-encryption/>) | src/common/archive/zip.ts・archive/crypto.ts・zip-delivery.ts |
 | LZH | 公式の仕様書なし。LHa for UNIX の資料と lhasa (ISC) の説明 | src/common/archive/archive.ts・lh5.ts (展開は rust/kernels) |
 | tar | POSIX.1-2001 の ustar・pax、GNU tar の資料 | src/common/archive/archive.ts |
 | gzip | RFC 1952 | src/common/archive/archive.ts |

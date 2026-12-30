@@ -14,7 +14,7 @@
 | PLY | PLY の形式の説明 |
 | 文字の点群 | 決まった仕様は無い (XYZ・PTS・CSV など) |
 
-Qolédé の読み手は src/app/formats/points/point-read.ts と rust/kernels/src/ の pts.rs (間引き・決まった長さの記録)・pts_head.rs (LAS の見出し)・pts_text_head.rs (PLY・PCD の見出し)・textpts.rs・pts_lines.rs (文字の行)・e57.rs・pts_e57.rs、LAZ は rust/laszip です。どの形式も、ファイルを少しずつ読みながら、画面に出せる数 (既定 500 万点) まで等間隔に間引きます。座標は最初に取った点を原点にした差を Float32 で持ちます (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
+Qolédé の読み手は src/app/formats/points/point-read.ts と rust/kernels/src/ の points/thin.rs (間引き・決まった長さの記録)・points/las_head.rs (LAS の見出し)・points/text_head.rs (PLY・PCD の見出し)・textpts.rs・points/lines.rs (文字の行)・e57.rs・points/e57_feed.rs、LAZ は rust/laszip です。どの形式も、ファイルを少しずつ読みながら、画面に出せる数 (既定 500 万点) まで等間隔に間引きます。座標は最初に取った点を原点にした差を Float32 で持ちます (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 
 ## 確かさ
 
