@@ -41,7 +41,7 @@ import type { DocModel } from './word-model';   // 【追加 0.1693】
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
 import type { JtdModel, JtdUrls } from './jtd-layout';
 import { mbText } from '../common/size-text';   // 【追加 0.2871】
-const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wj4|123)$/i;   // 【追加 0.11921】
+const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wt4|wj4|123)$/i;   // 【追加 0.11921】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
 import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
@@ -115,7 +115,7 @@ function looksScrambled(b: Uint8Array): boolean {
 export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
-export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?: { password?: string; ctl?: Uint8Array | null; atr?: Uint8Array | null }) {   // 【変更 0.11961】opt.ctl: 一太郎 Ver.2・3 の用紙の設定 (同じ名前の .ctl)。【変更 0.8512】opt.password: 暗号化された .doc・.xls を解くパスワード
+export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?: { password?: string; ctl?: Uint8Array | null; atr?: Uint8Array | null; fm3?: Uint8Array | null }) {   // opt.fm3: 1-2-3 の .wk3 の書式 (同じ名前の .fm3)。【変更 0.11961】opt.ctl: 一太郎 Ver.2・3 の用紙の設定 (同じ名前の .ctl)。【変更 0.8512】opt.password: 暗号化された .doc・.xls を解くパスワード
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (' + mbText(FILE_LIMIT) + ' まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
@@ -196,7 +196,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     }
     // 【追加 0.11921】Lotus 1-2-3 のワークシート
     if (isLotus(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)))) {
-      const { wb, cut } = readLotus(new Uint8Array(buf));
+      const { wb, cut } = readLotus(new Uint8Array(buf), opt?.fm3);
       const d = sheetDoc('lotus', wb, {}, destroy);
       return cut ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
     }

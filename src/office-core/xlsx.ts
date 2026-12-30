@@ -47,7 +47,7 @@ export interface XlFont { name: string | null; nameEa?: string | null; sz: numbe
 export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
 /* 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }   // セルの文字の配置
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; }   // セルの文字の配置
 /* セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /* 書式付き文字の 1 区切り */
@@ -68,9 +68,11 @@ export interface XlDrawing {
   behind?: boolean;   // 【追加 0.13541】セルの後ろに置く
   box?: XlTextBox;   // 【追加 0.13541】文字の枠の書式 (あれば白地と枠線を付けない)
   line?: XlLine;   // 【追加 0.13301】表の上の 2 点を結ぶ直線 (三四郎)。from・to は 2 点を囲む範囲
+  diag?: { style: number; color: string; up?: boolean };   // up: 左下から右上へ   // from から to への直線 (1-2-3 の図形)
 }
 export interface XlTextBox { fill?: string; color?: string; sz?: number; b?: boolean; i?: boolean; font?: string;
-  pad?: [number, number, number, number]; }   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
+  pad?: [number, number, number, number];
+  border?: string; radius?: string; center?: boolean; }   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
 /* 【追加 0.13301】直線。点は [列の左の境目, 行の上の境目, 列の幅の半分だけ右へ, 行の高さの半分だけ下へ]。style: 線の種類 (1 細・2 中・3 太・4 破線・7 二重) */
 export interface XlLine { a: [number, number, boolean, boolean]; b: [number, number, boolean, boolean]; style: number; color: string; }
 export interface XlSheet {   // シート 1 枚

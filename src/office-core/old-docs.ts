@@ -26,9 +26,10 @@ interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, nu
 interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?, [number, number, number, number, number, number, number[]]?][]; fonts: [string, number, number, number][];
-  sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][] }[];
+  sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][]; defh?: number; shapes?: RawLotusShape[]; lines?: [number, number, number, number][] }[];
   charts?: RawLotusChart[];
 }
+type RawLotusShape = [number, number, number, number, number, number, number, number, number, number, number, number, number, string];   // [形, 行, 列, x, y, 行, 列, x, y, 線の色, 線の種類, 太さ, 面の色 (-1 は塗らない), 字]
 interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
   name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
   series: { name: string; axis2: boolean; draw: number; values: (number | null)[] }[];
@@ -144,9 +145,9 @@ export function isLotus(b: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(b.subarray(0, 8)); return k.lotus_is(d.ptr, d.len) === 1; });   // 【変更 0.11946】判定は lotus.rs に 1 つ
 }
 /* Lotus 1-2-3 のワークシートを読む。式は計算し直さず、保存されている結果を出す */
-export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
+export function readLotus(bytes: Uint8Array, fm3?: Uint8Array | null): { wb: XlWorkbook; cut: boolean } {   // fm3: .wk3 と同じ名前の書式のファイル
   const { rc, r } = withKernels((k, put) => {
-    const d = put(bytes), rc = k.lotus_book(d.ptr, d.len, LOTUS_CELLS);
+    const d = put(bytes), f = put(fm3 || new Uint8Array(0)), rc = k.lotus_book(d.ptr, d.len, f.ptr, f.len, LOTUS_CELLS);
     return { rc, r: rc === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawLotus : null };
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
@@ -177,8 +178,8 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
       // 【追加 0.12931】.123 の書式: [地の色, 字の色, 大きさ, 縦の位置, 折り返し, 両端, 罫線の色]
       const [fill, color, size, va, wrap, justify, ink] = more || [-1, -1, 0, 0, 0, 0, undefined];
       const font: XlFont | null = face || u || bold || big || color >= 0 || size ? { name: face ? face[0] : null, sz: size || sz, b: !!face?.[2] || !!bold, i: !!face?.[3], u: u ? 'single' : null, strike: false, color: color >= 0 ? rgbHex(color) : null, va: null } : null;
-      const al = align(a), v = va === 1 ? 'top' : va === 2 ? 'center' : null;
-      return { font, fill: fill >= 0 ? rgbHex(fill) : null, border: line ? borderOf(line, ink) : null, align: al || v || wrap || justify ? { h: justify ? 'justify' : al?.h ?? null, v, wrap: !!wrap, indent: 0, rot: 0, shrink: false } : null, fmt };
+      const al = lotusAlign(a), v = va === 1 ? 'top' : va === 2 ? 'center' : null;
+      return { font, fill: fill >= 0 ? rgbHex(fill) : null, border: line ? borderOf(line, ink) : null, align: al || v || wrap || justify ? { h: justify ? 'justify' : al?.h ?? null, v, wrap: !!wrap, indent: 0, rot: 0, shrink: false, ...(al?.across ? { across: true } : {}) } : null, fmt };
     }),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
@@ -211,6 +212,42 @@ function lotusChart(c: RawLotusChart): OdfChart {
   };
 }
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
+// Lotus 1-2-3 のそろえ。8 は「右に続く同じ指定の空のセルにまたがって寄せる」
+const lotusAlign = (n: number): XlAlign | null => n & 8 ? { ...(align(n & 7) || { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), across: true } : align(n);
+/* .wk4・.wt4 の図形。形は 1 直線、6・7・8 四角・角丸・楕円、13 ボタン、14 文字の箱、16 セルの枠飾り。ほかの形 (折れ線・弧・グラフ・まとまり・図) は描かない。
+   ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字を 7 px とする)、縦は pt */
+function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text]: RawLotusShape): XlDrawing[] {
+  if (![1, 6, 7, 8, 13, 14, 16].includes(kind)) return [];
+  const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: x / 100 * 7 * 9525 });
+  const d: XlDrawing = { kind: 'twoCellAnchor', from: at(r1, c1, x1, y1), to: at(r2, c2, x2, y2), ext: null, pos: null };
+  const color = rgbHex(ink), px = Math.min(width, 4);
+  if (kind === 1) return style ? [{ ...d, diag: { style: style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1, color } }] : [];
+  const border = style || kind === 16 ? px + 'px ' + (style > 1 ? 'dashed ' : 'solid ') + color : '';
+  if (kind === 13) return [{ ...d, text, box: { fill: '#D4D0C8', border: '2px outset #D4D0C8', center: true } }];
+  return [{ ...d, text, behind: kind !== 14 && fill >= 0, box: { fill: fill >= 0 && kind !== 16 ? rgbHex(fill) : undefined, border, radius: kind === 8 ? '50%' : kind === 7 ? '8px' : undefined, center: kind === 14 } }];
+}
+/* .123 の直線。両端は A1 の左上からの pt なので、列の幅と行の高さ (pt) を足してセルの中の位置に直す。色・太さ・線種は分かっていないので黒の細線 */
+function lotusLines(s: RawLotus['sheets'][number]): XlDrawing[] {
+  if (!s.lines?.length) return [];
+  const axis = (sizes: Map<number, number>, def: number, max: number) => {
+    const list = [...sizes].sort((a, b) => a[0] - b[0]);
+    return (pos: number): [number, number] => {   // 位置 (pt) の番号と、その中の位置
+      let next = 0, start = 0;
+      for (const [i, size] of list) {
+        if (pos < start + (i - next) * def) break;
+        start += (i - next) * def;
+        if (pos < start + size) return [i, pos - start];
+        start += size; next = i + 1;
+      }
+      const k = Math.min(max - next, Math.max(0, Math.floor((pos - start) / def)));
+      return [next + k, Math.max(0, pos - start - k * def)];
+    };
+  };
+  const col = axis(new Map(s.wide || []), s.defpt || 60, 255), row = axis(new Map(s.heights), s.defh || 15, 8191);
+  const at = (x: number, y: number) => { const [c, cx] = col(x), [r, ry] = row(y); return { r, c, rOff: Math.round(ry * 12700), cOff: Math.round(cx * 12700) }; };
+  return s.lines.map(([x1, y1, x2, y2]) => ({ kind: 'twoCellAnchor', from: at(Math.min(x1, x2), Math.min(y1, y2)), to: at(Math.max(x1, x2), Math.max(y1, y2)), ext: null, pos: null,
+    diag: { style: 1, color: '#000000', up: (x2 - x1) * (y2 - y1) < 0 } }));
+}
 // 【追加 0.11961】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
 function borderOf([l, r, t, b]: number[], ink?: number[]): XlBorder {
   const side = (n: number, k: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: ink ? rgbHex(ink[k]!) : '#000000' } : null;   // 線の種類の番号を罫線に (0 = 線なし)
@@ -230,13 +267,15 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
     row.cells.set(c + 1, cell);
   }
   for (const [r, h] of s.heights) rowOf(r).ht = h;
+  const drawings = (s.shapes || []).flatMap(lotusShape);
   const chars = (pt: number) => Math.round(pt * 96 / 72 / 7.33 * 100) / 100;   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
   const defw = s.defpt ? chars(s.defpt) : s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
   for (const [c, pt] of s.wide || []) widths.set(c, chars(pt));
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);
+  drawings.push(...lotusLines(s));
   const cols = [...widths].sort((a, b) => a[0] - b[0]).map(([c, w]) => ({ min: c + 1, max: c + 1, width: w, hidden: w === 0 || hidden.has(c), s: 0 }));
-  return { rows, cols, merges: [], links: new Map(), drawings: [], freeze: null, showGrid: true, showZeros: true, defRowHt: null, defColW: defw, baseColW: defw, zeroHeight: false };
+  return { rows, cols, merges: [], links: new Map(), drawings, freeze: null, showGrid: true, showZeros: true, defRowHt: s.defh || null, defColW: defw, baseColW: defw, zeroHeight: false };
 }
 
 // ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
