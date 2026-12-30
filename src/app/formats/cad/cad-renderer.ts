@@ -2445,7 +2445,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (ent instanceof CadEllipse) {
       const me = ent.majorAxisEndpoint();
       rot = Math.atan2(me.y, me.x);
-      a = Math.hypot(me.x, me.y) * this.view.scale; b = a * ent.minorRatio();
+      a = Math.hypot(me.x, me.y) * this.view.scale; b = Math.abs(a * ent.minorRatio());
       t0 = ent.startParam(); t1 = t0 + ccw(t0, ent.endParam());
     } else {
       a = b = Math.abs(ent.radius() * this.view.scale);
@@ -3010,14 +3010,19 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const n = (name || '').trim().replace(/^@/, '').replaceAll('\'', '');
     const key = n.normalize('NFKC');
     if (!n || /^MS ?ゴシック$/.test(key)) return CadRenderer.DEFAULT_FACE;
+    const hit = CadRenderer._sxfFaces.get(n);   // 【変更 0.14101】書体名ごとに 1 度だけ作る (字を描くたびに正規表現を当て直していた)
+    if (hit) return hit;
     const known: Record<string, string> = { 'MS明朝': 'MS Mincho', 'MSP明朝': 'MS PMincho', 'MSPゴシック': 'MS PGothic' };
     const k = key.replaceAll(' ', '');
     const like = CadRenderer.SXF_LIKE_FACES.filter(([re]) => re.test(k)).flatMap(([, faces]) => faces);
     const mincho = /明朝|ミンチョ|mincho|行書|楷書|教科書/i.test(k);
     const rest = mincho ? ['MS Mincho', 'Yu Mincho', 'Hiragino Mincho ProN'] : ['MS Gothic', 'Yu Gothic', 'Hiragino Kaku Gothic ProN'];
     const list = [...new Set([...(Object.hasOwn(known, k) ? [known[k]] : []), n, key, ...like, ...rest])];
-    return { css: list.map(f => `'${f}'`).join(', ') + (mincho ? ', serif' : ', sans-serif'), k: 1 };
+    const face = { css: list.map(f => `'${f}'`).join(', ') + (mincho ? ', serif' : ', sans-serif'), k: 1 };
+    if (CadRenderer._sxfFaces.size < 64) CadRenderer._sxfFaces.set(n, face);
+    return face;
   }
+  static _sxfFaces = new Map<string, { css: string; k: number }>();
   // 名前 (空白を除いて NFKC) と、似た書体 (Windows・Office・macOS にある名前)。端末に無ければ次の候補に進む
   static SXF_LIKE_FACES: ReadonlyArray<[RegExp, string[]]> = [
     [/丸ゴ|丸ゴシック|maru ?gothic|rounded/i, ['HGMaruGothicMPRO', 'Hiragino Maru Gothic ProN']],
@@ -3459,7 +3464,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const wMe = ent.majorAxisEndpoint();
     const rotation = Math.atan2(wMe.y, wMe.x);
     const majorLen = Math.sqrt(wMe.x * wMe.x + wMe.y * wMe.y) * this.view.scale;
-    const minorLen = majorLen * ent.minorRatio();
+    const minorLen = Math.abs(majorLen * ent.minorRatio());   // 【修正 0.14101】短軸の比が負の壊れた楕円で canvas が例外を出し、後の図形が描かれなかった
     // SFC/DXFのEllipseパラメータ角は標準的に反時計回りのため anticlockwise=false
     // 【変更 0.2161】save・translate・scale(1, -1)・rotate・restore をやめ、上下を返した座標で 傾き・媒介変数の符号と回る向きを返して描く (_paintArc と同じ)
     ctx.beginPath();
