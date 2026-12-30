@@ -353,7 +353,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         let mut lts0 = e[8];
         // 【追加 0.12991】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
         let jww_screen = lts0 < 0.0 && lts0 != JWW_SCREEN_FIT && r.thin_ok;   // 画面では、いちばん短い区間も 1 画素にする
-        // 【追加 0.13871】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)。尺度は -倍率にする
+        // 【追加 0.14061】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)。尺度は -倍率にする
         if lts0 == JWW_SCREEN_FIT {
             let mut p = 0.0f64;
             for &d in &s.dashes[pi] { p += d.abs(); }

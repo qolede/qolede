@@ -112,7 +112,7 @@ void main() {
 //   bool j0 = mod(vEnds.y, 2.0) >= 1.0, j1 = vEnds.y >= 2.0;  … 端: つなぎ目なら線分の中だけ (隣と重ねて濃くしない)、切りっぱなしの端は半画素で滑らかに
 //   float dd = length(vec2(vT - vEnds.x, vEdge.x));  … つなぎ目の終わりは丸く塗り、曲がりの外の隙間を埋める (次の線分と重なるのは丸の中だけ。色が不透明なら見た目は変わらない)
 //   float f = vLts == 0.0 ? 1.0 : …  … 尺度 0 は画面の画素の模様 (Jw_cad の点線・鎖線)。倍率を掛けない
-//   if (vLts < -1e29) …  … 【追加 0.13871】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)
+//   if (vLts < -1e29) …  … 【追加 0.14061】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)
 //   int m = (nc % 2 == 1) ? nc * 2 : nc;  … 奇数の模様は 2 回つなぐ (canvas の setLineDash と同じ)
 //   float pos = mod(max(vAlong, 0.0), total);  … 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
 const FS = `#version 300 es

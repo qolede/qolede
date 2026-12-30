@@ -2394,13 +2394,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static jwwScreenDash(px: number[] | undefined): number[] | undefined {
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     if (!px || dpr === 1) return px;
-    // 【変更 0.13871】同じ模様には同じ配列を返す (命令の束と GPU の模様の表が、図形の数だけ増えないように)
+    // 【変更 0.14061】同じ模様には同じ配列を返す (命令の束と GPU の模様の表が、図形の数だけ増えないように)
     let m = CadRenderer._screenDashMemo.get(px);
     if (!m || m.dpr !== dpr) { m = { dpr, arr: px.map((v) => v / dpr) }; CadRenderer._screenDashMemo.set(px, m); }
     return m.arr;
   }
   static _screenDashMemo = new WeakMap<number[], { dpr: number; arr: number[] }>();
-  /* 【追加 0.13871】Jw_cad の画面の直線の点線: 長さ len (画素) に模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率 (cad_draw.rs・cad-gl と同じ) */
+  /* 【追加 0.14061】Jw_cad の画面の直線の点線: 長さ len (画素) に模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率 (cad_draw.rs・cad-gl と同じ) */
   static jwwScreenFit(pattern: number[], len: number): number {
     let p = 0;
     for (const d of pattern) p += Math.abs(d);
@@ -2603,7 +2603,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const curveDash = screenPx && CadRenderer.isJwwCurve(ent) ? screenPx : undefined;
     if (curveDash) { /* 実線のまま (dashKey は空) */ }
     else if (screenPx) {
-      // 【追加 0.13871】画面の直線は、模様が整数個入るように伸ばす (線ごとに先頭から)
+      // 【追加 0.14061】画面の直線は、模様が整数個入るように伸ばす (線ごとに先頭から)
       if (ent instanceof CadLine) { const s = ent.start(), t = ent.end(), f = CadRenderer.jwwScreenFit(screenPx, Math.hypot(t.x - s.x, t.y - s.y) * this.view.scale); finalDashPattern = screenPx.map((v) => v * f); }
       else finalDashPattern = screenPx;
       dashKey = finalDashPattern.join(',');

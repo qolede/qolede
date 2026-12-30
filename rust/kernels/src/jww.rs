@@ -211,7 +211,7 @@ fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
     rot.extend_from_slice(&runs[..longest]);
     rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * size).collect()
 }
-/// 【追加 0.13871】画面の模様 (画素)。Jw_cad は形のビット 0 から描き始める (画面で画素を数えた) ので、ビット 0 から線・空きの順に並べる。
+/// 【追加 0.14061】画面の模様 (画素)。Jw_cad は形のビット 0 から描き始める (画面で画素を数えた) ので、ビット 0 から線・空きの順に並べる。
 /// 先頭が空きなら長さ 0 の線を、奇数個なら長さ 0 の空きを足して、いつも線と空きの組にする
 fn screen_runs(x: &Pat) -> Vec<f64> {
     if pattern_runs(x, 1.0).is_empty() { return Vec::new(); }
