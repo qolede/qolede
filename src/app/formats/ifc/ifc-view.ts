@@ -434,7 +434,7 @@ export const IfcView = {
       if (m.type(id) === 'IFCBUILDINGSTOREY') { ids.push(id); continue; }   // 階の中の階は見ない
       for (const k of m.kids(id)) st.push(k);
     }
-    // 【変更 0.11943】床の高さを決める計算は rust/kernels の ifc/geom.rs (iv_storeys)。ここは階ごとに物の下と上を集めて渡す
+    // 【変更 0.11943】床の高さを決める計算は rust/kernels の ifc/geom.rs (ifc_geom_storeys)。ここは階ごとに物の下と上を集めて渡す
     const f: number[] = [];
     for (const id of ids) {
       const boxes = IfcView.ordsUnder(id).map(o => IfcView.elems[o]?.box).filter(b => !!b);

@@ -71,7 +71,7 @@ const nameText = archiveNameText;
 /*
  * 【追加 0.2501】書庫の中の名前の文字コードを、書庫ごとにまとめて決める (P7)。どれも UTF-8 として正しく、Shift_JIS の半角カナの
  * 見間違いらしくないなら UTF-8、どれも Shift_JIS として正しければ Shift_JIS、どちらでもなければ 1 つずつ。
- * 【変更 0.9972】決めて文字にするのは text_encoding.rs (te_names) でまとめて 1 回。渡した名前 (同じ物) はその答えを返し、ほかは 1 つずつ読む。
+ * 【変更 0.9972】決めて文字にするのは text_encoding.rs (text_enc_names) でまとめて 1 回。渡した名前 (同じ物) はその答えを返し、ほかは 1 つずつ読む。
  *   0.9971 までの TypeScript は tests/unit/ref/archive-names-ts.ts
  */
 function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {

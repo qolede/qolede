@@ -97,7 +97,7 @@ export function convertOcct(res: OcctResult): StepGeom {
   });
 }
 
-/* 【追加 0.10984】sg_end の後の部品と束を写して StepGeom にする (convertOcct と mesh/convert の meshToStepGeom が使う)。nameOf は部品の名前 */
+/* 【追加 0.10984】step_geom_end の後の部品と束を写して StepGeom にする (convertOcct と mesh/convert の meshToStepGeom が使う)。nameOf は部品の名前 */
 export function takeStepGeom(k: KernelsExports, nameOf: (ord: number) => string, root: OcctNode, rest: number): StepGeom {
   const o = takeF64(k);
   const mem = k.memory.buffer;

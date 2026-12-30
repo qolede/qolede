@@ -198,7 +198,7 @@ const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(mod
 // 【変更 0.699】物 1 つの形を、いったん物ごとの置き場で作り終えてから共有の束へ移す。0.680 までは形状ごとに束へ書いたので、
 // 2 つ目の形状の取り出しで例外になると、1 つ目の三角形が束に残り、次の物の通し番号 (ord) を持って描かれ、選択もいっしょに光った。
 // 三角形の数もバッチと集計で食い違った (0.653 のレビューの X14)。形状と flat mesh は失敗しても必ず手放す
-// 【変更 0.11943】頂点の計算 (置き方・法線の逆転置・色・範囲) は部品の ig_part。途中で失敗した物の部分は次の ig_elem が捨てる
+// 【変更 0.11943】頂点の計算 (置き方・法線の逆転置・色・範囲) は部品の ifc_geom_part。途中で失敗した物の部分は次の ifc_geom_elem が捨てる
 // IFC の物 1 つの形を三角形にして、不透明か半透明かで分けて溜める
 function addElement(mod: WebIfcMod, k: KernelsExports, arg: number, model: number, id: number, res: IfcGeomResult, sink: IfcGeomSink) {
   const fm = mod.GetFlatMesh(model, id, true);
@@ -257,7 +257,7 @@ export function addReserveElems(list: IosElem[], firstOrd: number, sink: IfcGeom
 // 線形は面にならない (IfcAlignment は形を持たない) ので、web-ifc が計算した 3D の線を重ねる。
 // 線の点は「原点へ寄せた分」は入っているが、線形自身の置き場所 (ObjectPlacement) が入っていない。形と揃うよう、ここで掛ける。
 // 置き場所の行列は高さが z の座標 (ファイルのまま) なので、いったん寄せる前の z の座標に戻して掛ける
-// 【変更 0.11943】掛ける計算は部品の ig_align。ここは web-ifc の点を部品の置き場へ写す
+// 【変更 0.11943】掛ける計算は部品の ifc_geom_align。ここは web-ifc の点を部品の置き場へ写す
 function readAlignments(mod: WebIfcMod, model: number, k: KernelsExports) {
   const out: Float32Array[] = [];
   const list = mod.GetAllAlignments(model);
@@ -283,7 +283,7 @@ function readAlignments(mod: WebIfcMod, model: number, k: KernelsExports) {
 /* 最初に見せる範囲。形の大半から遠く離れた小さな物 (原点や測地基準の印など) があると全体が点になるので、
  *  三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、その範囲を返す。それ以外は null (全体を見せる) */
 export function mainBox(elems: IfcElem[]): number[] | null {
-  // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ig_main_box)
+  // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ifc_geom_main_box)
   if (elems.length < 3) return null;
   const f = new Float64Array(elems.length * 7);
   elems.forEach((e, i) => { f.set(e.box, i * 7); f[i * 7 + 6] = e.tris; });
