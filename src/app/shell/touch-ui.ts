@@ -24,9 +24,6 @@ import { normQuery } from '../../common/fulltext';   // 【追加 0.1321】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 // =================================================================================================
-// 初期化
-// =================================================================================================
-// =================================================================================================
 // 【追加 0.194】指の操作と画面の配置 (TouchUi)
 //
 // 0.193 までは、写真 (img#view-image) と図面 (canvas#view-cad-drawing) が
@@ -73,8 +70,8 @@ const TouchUi_ = {
   //   信憑性確認は移してよく、閲覧履歴を進むはなるべく移さない (作者の言葉) ので、それぞれ先頭近くと末尾に置いた
   FOLDED: ['tb-second', 'tb-fts', 'tb-dmap', 'tb-compare', 'tb-inspect', 'tb-auth', 'tb-open', 'tb-root', 'fullscreen-btn', 'tb-up', 'btn-forward'],
   FOLDED_ALWAYS: ['tb-search-entry'],
-  SIDE_MIN: 1400,
-  PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
+  SIDE_MIN: 1400,   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
+  PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)
   lastIndex: -1,
   // 画面の作りを整える入口 (操作盤の並べ替え・追加のボタン・回転・幅の調整など)
   init() {
@@ -105,7 +102,7 @@ const TouchUi_ = {
   CAPS: [['tb-settings', '設定'], ['tb-help', 'ヘルプ'], ['tb-more', 'その他'],
     ['dock-prev', '前'], ['dock-next', '次'], ['dock-rotl', '左回転'], ['dock-rotr', '右回転'],
     ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']] as [string, string][],
-  // 小さな画面でボタンの下に出す短い名前を付ける
+  // 記号・アイコンだけのボタンに短い名前を付け、⚙ に「ボタンの名前」の欄を足す
   initCaps() {
     for (const [id, text] of TouchUi.CAPS) {
       const b = document.getElementById(id);
@@ -158,12 +155,12 @@ const TouchUi_ = {
     if (k === 'text') return 'text';
     return null;
   },
-  toggleMode() {   // 操作のモード (動かす・選ぶ) を替える
+  toggleMode() {   // 操作のモード (図面・文書) を入れ替える
     const k = TouchUi.modeKind();
     if (!k) return;
     ViewMode.set(ViewMode.of(k) === 'draw' ? 'doc' : 'draw');
   },
-  // 表示の形 (図面・文書) の切り替えのボタンを作る
+  // 操作のモードのボタン (#dock-mode) と、文字の表示の帯を開くボタン (#dock-text) を作る
   initMode() {
     const dock = pageEl('view-dock');
     const g = document.createElement('div');
@@ -217,7 +214,7 @@ const TouchUi_ = {
     const b = pageEl('dock-text-btn');
     if (b.textContent !== label) b.textContent = label;
   },
-  // 表示の形の切り替えのボタンを、今のファイルに合わせて出す・隠す
+  // 操作のモードのボタンと状態表示を、今のファイルに合わせて書き直す
   updateMode() {
     const g = document.getElementById('dock-mode');
     if (!g) return;
@@ -380,7 +377,7 @@ const TouchUi_ = {
     else if (document.body.classList.contains('tree-hidden')) TouchUi.toggleTree();
     pageEl('tb-search').focus();
   },
-  // 表示の枠・棚・引き出しのツリーなど、画面の組み立てを作り直す
+  // 内容の列と下の棚、属性の入れ物、左の欄の上の操作、⚙ の「閲覧領域の配置」を組み立てる
   initPhase3() {
     const pane = pageEl('content-pane');
     const workspace = pageEl('workspace');
@@ -747,7 +744,7 @@ const TouchUi_ = {
       n.append(head, rest, ' ', more);
     });
   },
-  // 設定の欄の項目を、まとまりごとに名前の順に並べる
+  // ⚙ の行を分類の見出しの下へ、SET_GROUPS の順に並べ直す (検索の欄も作る)
   sortSettings() {
     const pop = pageEl('settings-pop');
     const name = (r: Element) => {   // 設定の行の見出しの文字 (印は除く)
@@ -879,7 +876,7 @@ const TouchUi_ = {
       list.appendChild(line);
     }
   },
-  // 操作盤 (拡大縮小・合わせ方・PDF の表示方式・レイヤなど) のボタンを置き場に並べる
+  // ツールバーのボタンを操作盤 (拡大縮小・合わせ方・PDF の表示方式・レイヤなど) と ⚙ の設定へ移し、設定の行を作る
   arrangeToolbar() {
     const dock = pageEl('view-dock');
     const pop = pageEl('settings-pop');
@@ -930,7 +927,7 @@ const TouchUi_ = {
     dock.appendChild(cad);   // 【追加 0.1064】
     dock.appendChild(pho);   // 【追加 0.1065】
     dock.appendChild(geo);
-    // 設定: 背景色 / ホイールの向き / ツールバーの大きさ / 共通キー優先
+    // 設定: 背景色・ホイールの向き・ボタンの大きさ・最初の倍率など
     const row = (label: string, node: Node | null, note?: string) => {
       if (!node) return;
       const r = document.createElement('div');
@@ -1172,7 +1169,7 @@ const TouchUi_ = {
   //   ・今の合わせ方と倍率「全体 · 83%」。押すと合わせ方と倍率を選べる
   //   ・サムネイルの列数のボタンを「小さく / 大きく」に (＋で小さくなるのが分かりにくかった)
   //   ・PDF の表示方式のボタンに目的を書く
-  // あわせて ⚙ の設定に「ファイルを送る範囲」を足し、ツールバーに「開く」を置く。
+  // あわせて ⚙ の設定に「ファイルを送る範囲」と「押しっぱなしの送り方」を足し、ツールバーの「開く」を働かせる。
   initExtras() {
     const dock = pageEl('view-dock');
     // ファイルの位置と前 / 次
@@ -1355,6 +1352,7 @@ const TouchUi_ = {
   //     「…」の「その他」メニューへ移し、ツールバーを 1 段に収める。幅 900px 以下では
   //     分類 / フォルダもここへ。元のボタンは隠すだけで、メニューは元のボタンを押す。
   //     マウスの画面は今の並びのまま (CSS の pointer: coarse のときだけ)。
+  //   【変更 0.982・0.996】今はマウスの画面にも「…」を出し、幅に収まらないボタンを移す (initPhase2 の fit)
   initPhase1() {
     const root = document.documentElement;
     const tb = pageEl('toolbar');
