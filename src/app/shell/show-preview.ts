@@ -107,6 +107,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   const token = ++AppState.previewToken;
   const attrToken = ++AppState.attrToken;
   cancelCadParse('preview');   // 【追加 0.212】前の図面の解析を止める (コードレビュー_0209 の M1)
+  cancelCadParse('redline-base');   // 【追加 0.14101】朱書きの元の図面の解析も止める
   PdfFocus.handed = false;
   clearTimeout(PdfFocus.timer);
   const fileData = AppState.files[index];

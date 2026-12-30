@@ -70,6 +70,7 @@ export function resetAppState() {
   AudioView.dispose();    // 【追加 0.740】
   EpubView.dispose();     // 【追加 0.1140】
   cancelCadParse('preview');   // 【追加 0.212】
+  cancelCadParse('redline-base');   // 【追加 0.14101】
   ++AppState.previewToken;
   ++AppState.attrToken;
   ++AppState.datasetGeneration;

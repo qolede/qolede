@@ -158,7 +158,7 @@ void main() {
       float k = (!screen && mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int m = (nc % 2 == 1) ? nc * 2 : nc;
       float total = 0.0;
-      for (int i = 0; i < ${MAX_DASH}; i++) {
+      for (int i = 0; i < ${MAX_DASH * 2}; i++) {
         if (i >= m) break;
         float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
         total += (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
@@ -166,7 +166,7 @@ void main() {
       if (total > 0.0) {
         float pos = mod(max(vAlong, 0.0), total);
         float lo = pos - 0.5, hi = pos + 0.5, on = 0.0, acc = 0.0;
-        for (int i = 0; i < ${MAX_DASH}; i++) {
+        for (int i = 0; i < ${MAX_DASH * 2}; i++) {
           if (i >= m) break;
           float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
           v = (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
