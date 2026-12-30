@@ -333,6 +333,7 @@ function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
     if (tag === 0x4001 && len === 4) box.fill ??= rgb(d);
     else if (tag === 0x8005 && len === 4) box.color ??= rgb(d);
     else if (tag === 0x8000 && len === 2) box.sz ??= u16(d) * 72 / 2540;
+    else if (tag === 0x4000 && len === 8) box.pad ??= [u16(d), u16(d + 2), u16(d + 4), u16(d + 6)];   // 【追加 0.13871】内側の余白
     else if (tag === 0x0003 && len >= 32 && box.font === undefined) {
       box.font = utf16(d + 30, d + len - (len - 30) % 2).split('\0')[0]!;
       box.b = (u16(d + 18) | u16(d + 20) << 16) >= 600;

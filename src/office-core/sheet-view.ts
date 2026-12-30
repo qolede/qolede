@@ -949,6 +949,10 @@ export class SheetView {
           const t = d.box;
           e.classList.add('ocs-tbox');
           Object.assign(e.style, { background: t.fill || '', color: t.color || '#000000', fontSize: t.sz ? t.sz + 'pt' : '', fontWeight: t.b ? 'bold' : '', fontStyle: t.i ? 'italic' : '', fontFamily: t.font ? JSON.stringify(t.font) + ', sans-serif' : '' });
+          if (t.pad) {   // 【追加 0.13871】指定のある枠は、その余白にする (0.01 mm → px)。指定の無い枠はこれまでどおり
+            const [top, bottom, left, right] = t.pad.map(v => +(v * 96 / 2540).toFixed(2));
+            Object.assign(e.style, { padding: top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px', boxSizing: 'border-box' });
+          }
         }
         layer.appendChild(e);
         continue;
