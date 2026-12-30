@@ -4,7 +4,7 @@
 //   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
-import { CadInsert, CadText, DocumentPostProcessor, markRasterBlue, SxfCheck } from '../../../cad-engine/index';
+import { CadInsert, CadText, DocumentPostProcessor, markRasterBlue, SxfAttrPick, SxfCheck, SxfFeatureParser } from '../../../cad-engine/index';
 import type { SxfAttrGroup } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { SAF_FILE_BYTES, SXF_CHECK_ENTITIES } from '../../../common/limits';   // 【追加 0.705】
@@ -25,6 +25,14 @@ export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追
 // local は要素の名前 (名前空間の接頭辞を除く)。row は属性の 1 行の HTML
 const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
+
+// 【追加 0.14151】属性タイプのデフォルト単位 (附属書 属性付加機構編 5-1。単位を省略した属性はこの単位)
+const DEFAULT_UNITS: Record<string, string> = { ANG: 'rad', SAN: 'sr', LEN: 'm', ARE: 'm2', VOL: 'm3', TIM: 's', AVL: 'rad/s', VEL: 'm/s', ACC: 'm/s2', FRE: 'Hz', RVL: 's-1',
+  AFR: 'rad/s', MAS: 'kg', MDN: 'kg/m3', LDN: 'kg/m', IMT: 'kg*m2', MOT: 'kg*m/s', FRC: 'N', FCM: 'N*m', PRS: 'Pa', STS: 'Pa', AHR: 'Pa*s', DAR: 'm2/s', SFT: 'N/m',
+  WRK: 'J', PWR: 'W', TMT: 'K', CLT: 'CC', LEC: 'K-1', HET: 'J', HCD: 'W/(m*K)', HCC: 'W/(M2*K)', HBC: 'm2*K/W', HCP: 'J/K', ENT: 'J/K', ECR: 'A', ECG: 'C' };
+const unitOf = (unit: string, type: string, value: string) => unit || (value && Object.hasOwn(DEFAULT_UNITS, type) ? DEFAULT_UNITS[type] : '');
+// 表題の行の名前と、表題欄属性の名前 (「表題_」の後ろ)
+const sameText = (a: string, b: string) => a.normalize('NFKC').replace(/\s/g, '') === b.normalize('NFKC').replace(/\s/g, '');
 
 export const SxfSaf = {
   /* 【追加 0.1100】図面ごとに読んだ SAF */
@@ -74,7 +82,10 @@ export const SxfSaf = {
         for (const a of Array.from(c.getElementsByTagName('*'))) {
           if (local(a) !== 'Attr' || rows.length >= 500) continue;
           const pe = a.parentElement;
-          rows.push({ set: st ? st.name : '', group: pe && local(pe) === 'AttrGroup' ? pe.getAttribute('name') || '' : '', name: a.getAttribute('name') || '',
+          // 【変更 0.14151】属性グループは 2 階層まで (附属書 3-3)。外側の名前も出す
+          const groups: string[] = [];
+          for (let p = pe; p && local(p) === 'AttrGroup'; p = p.parentElement) groups.unshift(p.getAttribute('name') || '');
+          rows.push({ set: st ? st.name : '', group: groups.filter(Boolean).join(' / '), name: a.getAttribute('name') || '',
             value: (a.textContent || '').trim(), type: a.getAttribute('type') || '', unit: a.getAttribute('unit') || '' });
         }
       }
@@ -116,11 +127,13 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[]) {   // SXF の属性ファイルの行の HTML
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[], texts?: Map<string, string>, targets?: string[]) {   // SXF の属性ファイルの行の HTML
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     // 【変更 0.13941】複数行の値は「1 行目$$2 行目」で入るので、そのままは出さない (共通属性セット編 2-5)
-    if (title) for (const [k, v] of title) h += row('表題 ' + k, v.split('$$').filter(Boolean).join(' '));
+    // 【変更 0.14151】表題欄属性の付いた図面中の文字があれば、そちらを出す (共通属性セット編 2-7)
+    const shown = SxfSaf.titleRows(title || [], texts || new Map());
+    for (const [k, v] of shown) h += row('表題 ' + k, v);
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString('ja-JP') + ' 件' +
       (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString('ja-JP') + ' 件)' : '')).join('、') : '') +
       (safFrom ? ' (' + safFrom + ')' : ''));   // 【追加 0.1097】書庫の中の SAF なら、どれを読んだか
@@ -128,14 +141,42 @@ export const SxfSaf = {
     const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
     if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString('ja-JP') + ' 件' : ''));
     if (rasters) h += row('ラスタ', rasters.toLocaleString('ja-JP') + ' 枚');
-    if (saf && atrf && atrf.length) h += row('SXF 属性の対応', SxfSaf.matchText(atrf, saf.figIds || []));
+    if (saf && atrf && atrf.length) h += row('SXF 属性の対応', SxfSaf.matchText(atrf, saf.figIds || [], targets));
     return h;
   },
   // 【追加 0.1099】図面の $$ATRF$$ の図形識別番号と、SAF の Figure の id を照らす (附属書 属性付加機構編 3 章。MIT の SXF 読み取り (zumen) の
   //   sxf.saf-figure.missing・dropped と同じ見方)。0.1098 までは件数だけを出し、片方にしか無い図形に気付けなかった
-  matchText(atrf: string[], figIds: string[]) {
+  // 【追加 0.14151】表題の行。図面中の文字 (表題欄属性) が表題欄の情報と違えば文字を出し、表題欄の情報も添える
+  titleRows(title: Array<[string, string]>, texts: Map<string, string>): Array<[string, string]> {
+    const t = new Map(texts);
+    const date = t.get('作成年月日');
+    if (date && !t.has('年月日')) t.set('年月日', date);
+    const total = t.get('図面総数');
+    const out: Array<[string, string]> = [];
+    const keys = new Set(title.map(r => r[0]));
+    const add = (k: string, info: string) => {
+      let v = t.get(k) || '';
+      if (k === '図面番号' && (v || total)) v = (v || info.split(' / ')[0]) + (total ? ' / ' + total : '');
+      if (!v || (info && sameText(v, info))) out.push([k, info || v]);
+      else out.push([k, v + (info ? ' (図面の文字。図面表題欄の情報は「' + info + '」)' : '')]);
+    };
+    for (const [k, v] of title) add(k, v.split('$$').filter(Boolean).join(' '));
+    for (const k of t.keys()) if (!keys.has(k) && k !== '作成年月日' && k !== '図面総数') add(k, '');
+    return out.filter(r => r[1]);
+  },
+  // 【追加 0.14151】ターゲット属性の指す図形識別番号 (SAF の属性と $$ATRU$$)。指される図形は、SAF に属性が無くてよい (附属書 2-4)
+  targetsOf(doc: CadDocument, saf: SafInfo | null): string[] {
+    const out: string[] = [];
+    for (const f of saf?.attrs?.values() || []) for (const r of f.rows) if (r.name === 'ターゲット') out.push(r.value);
+    for (const n of Object.keys(doc.blocks?.() || {}).concat(Object.values(doc._sxfGroupNames || {}))) {
+      const a = n.includes('$$ATRU') ? SxfFeatureParser.parseAttrName(n) : null;
+      if (a && a.attr === 'ターゲット') out.push(a.value);
+    }
+    return out;
+  },
+  matchText(atrf: string[], figIds: string[], targets: string[] = []) {
     const inSaf = new Set(figIds), inDwg = new Set(atrf);
-    const noSaf = [...inDwg.difference(inSaf)], noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
+    const noSaf = [...inDwg.difference(inSaf)].filter(id => !targets.includes(id)), noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
     // 識別番号を 10 個まで並べ、残りは「ほか N 件」
     const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString('ja-JP') + ' 件' : '');
     let t = '図面の図形 ' + inDwg.size.toLocaleString('ja-JP') + ' 件・SAF の図形 ' + inSaf.size.toLocaleString('ja-JP') + ' 件';
@@ -187,8 +228,14 @@ export const SxfSaf = {
       const head = '図形識別番号 ' + a.figId;
       // 【追加 0.13941】属性値 "$$$" は、その図形の文字の中身が値
       const val = (v: string) => v === '$$$' ? c.ents.map(e => e instanceof CadText ? e.txt : '').filter(Boolean).join(' ') || v : v;
+      if (a.kind === 'ATRS') {   // 【追加 0.14151】文字そのものが属性値 (附属書 2-4-3)
+        const v = val('$$$'), u = unitOf(a.unit, a.type, v);
+        add(head + ' ・ ' + a.attr + ': ' + (v === '$$$' ? '(空)' : v) + (u ? ' ' + u : '') + (a.type ? ' (' + a.type + ')' : ''));
+        continue;
+      }
       if (a.kind === 'ATRU') {
-        add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (val(a.value) || '(空)') + (a.unit ? ' ' + a.unit : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
+        const u = unitOf(a.unit, a.type, a.value);
+        add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (val(a.value) || '(空)') + (u ? ' ' + u : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
         continue;
       }
       const fig = saf?.attrs ? saf.attrs.get(a.figId) : undefined;
@@ -198,7 +245,7 @@ export const SxfSaf = {
       let set = '';
       for (const r of fig.rows) {
         if (r.set && r.set !== set) { set = r.set; add('［' + set + '］'); }
-        add('  ' + (r.group ? r.group + ' / ' : '') + r.name + ': ' + (val(r.value) || '(空)') + (r.unit ? ' ' + r.unit : ''));
+        add('  ' + (r.group ? r.group + ' / ' : '') + r.name + ': ' + (val(r.value) || '(空)') + (unitOf(r.unit, r.type, r.value) ? ' ' + unitOf(r.unit, r.type, r.value) : ''));
       }
     }
     return out;
@@ -219,7 +266,7 @@ export const SxfSaf = {
           SxfSaf.applyImages(doc, saf);
         } catch (e) { note = nm + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
       }
-      return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, saf ? nm : '', doc._sxfAtrf);
+      return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, saf ? nm : '', doc._sxfAtrf, SxfAttrPick.titleTexts(doc), SxfSaf.targetsOf(doc, saf));
     }
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
@@ -232,6 +279,6 @@ export const SxfSaf = {
         SxfSaf.applyImages(doc, saf);
       } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
     }
-    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, '', doc._sxfAtrf);
+    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, '', doc._sxfAtrf, SxfAttrPick.titleTexts(doc), SxfSaf.targetsOf(doc, saf));
   }
 };

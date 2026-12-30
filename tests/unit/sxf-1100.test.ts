@@ -88,6 +88,6 @@ describe('入れ子と $$ATRU$$', () => {
     const doc = docOf(nb, [new CadInsert('*SXF_MAP 1\u0000測地', new Point2D(0, 0), 1, 1, 0, P())], { '*SXF_MAP 1': '$$ATRU$$6$$支承$$高さ$$1.2$$実数$$m' });
     expect(SxfAttrPick.attrOf(doc, '*SXF_MAP 1\u0000測地')!.figId).toBe('6');
     expect(SxfAttrPick.collect(doc).length).toBe(1);
-    expect(SxfAttrPick.attrOf(doc, '$$ATRS$$1$$a')).toBeNull();
+    expect(SxfAttrPick.attrOf(doc, '$$ATRS$$1$$a')!.kind).toBe('ATRS');   // 【変更 0.14151】文字の属性も出す (附属書 2-4-3)
   });
 });

@@ -4,7 +4,7 @@
 // ($$ATRF$$図形識別番号[$$属性ファイル名] は SAF の Figure へ、$$ATRU$$図形識別番号$$図形名称$$属性名$$属性値… は名前そのもの) に付く。
 // 配置をほどいた用紙の座標の図形を、いちばん内側の属性のグループごとに集め、押した点に近い図形のグループを返す
 // =================================================================================================
-import { Bounds2D, CadInsert, CadLine, CadPolyline } from './model';
+import { Bounds2D, CadInsert, CadLine, CadPolyline, CadText } from './model';
 import type { CadDocument, CadEntity, SxfAttrName } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
@@ -39,14 +39,14 @@ function flatOf(groups: SxfAttrGroup[]) {   // グループの図形の並びと
 }
 
 export const SxfAttrPick = {
-  /* ブロック名 (P21 は '*SXF_MAP n' なので doc._sxfGroupNames で元の名前に戻す。測地の写しは '\0測地' を除く) の属性。ATRS (属性の定義) は除く */
+  /* ブロック名 (P21 は '*SXF_MAP n' なので doc._sxfGroupNames で元の名前に戻す。測地の写しは '\0測地' を除く) の属性。【変更 0.14151】ATRS (文字フィーチャ用: 文字そのものが属性値。附属書 2-4-3) も含める */
   attrOf(doc: CadDocument, blockName: string): SxfAttrName | null {
     const base = blockName.split('\u0000')[0];
     const names = doc._sxfGroupNames;
     const nm = names && Object.hasOwn(names, base) ? names[base] : base;
     if (!nm.includes('$$ATR')) return null;
     const a = SxfFeatureParser.parseAttrName(nm);
-    return a && a.kind !== 'ATRS' ? a : null;
+    return a;
   },
   /*
    * 属性のグループと、その中の図形 (用紙の座標)。いちばん外の配置ごとに展開し (DocumentPostProcessor.transformInsertEntities)、
@@ -90,6 +90,26 @@ export const SxfAttrPick = {
       for (let p = g.parent; p && g.box; p = p.parent) p.box = p.box ? p.box.expand(g.box) : g.box;
     }
     return out.filter(g => g.box);
+  },
+  /*
+   * 【追加 0.14151】表題欄属性セット ($$ATRS$$…$$表題_図面名 など) の付いた図面中の文字。鍵は「表題_」の後ろ (行の番号を除く)。
+   * 共通属性セット編 2-7: 図面表題欄フィーチャと違うときは、図面中の文字列が正しい
+   */
+  titleTexts(doc: CadDocument): Map<string, string> {
+    const out = new Map<string, string>(), names = doc._sxfGroupNames;
+    if (!Object.keys(doc.blocks?.() || {}).concat(Object.values(names || {})).some(n => n.includes('$$ATRS$$'))) return out;
+    const lines = new Map<string, Map<number, string>>();
+    for (const g of SxfAttrPick.collect(doc)) {
+      const m = g.attr.kind === 'ATRS' ? /^表題_(.+?)([0-9]*)$/.exec(g.attr.attr) : null;
+      if (!m) continue;
+      const text = g.ents.map(e => e instanceof CadText ? e.txt.trim() : '').filter(Boolean).join(' ');
+      if (!text) continue;
+      let l = lines.get(m[1]);
+      if (!l) lines.set(m[1], l = new Map());
+      if (!l.has(+m[2])) l.set(+m[2], text);
+    }
+    for (const [k, l] of lines) out.set(k, [...l].sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' '));
+    return out;
   },
   /* 押した点から tol (図面の単位) までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ)。無ければ null */
   pick(groups: SxfAttrGroup[], x: number, y: number, tol: number): SxfAttrGroup | null {
