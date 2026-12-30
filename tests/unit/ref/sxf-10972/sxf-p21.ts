@@ -1716,7 +1716,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           if (allPts2.length >= 3) bounds.push(allPts2);
         }
       }
-      if (bounds.length > 0) return new CadHatch(bounds, 0, "", 0, 1.0, props);
+      if (bounds.length > 0) return Object.assign(new CadHatch(bounds, 0, "", 0, 1.0, props), { opaque: true });   // 【追加 0.14281】塗りは濃く塗る
     }
     return null;
   }
