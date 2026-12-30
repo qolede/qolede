@@ -62,6 +62,13 @@ describe('DGN V7 の寸法', () => {
     expect(read(dim({ pts: [pts[0]!, [3, 0, 0, 1]] }))).toEqual([]);
     expect(read(dim({ kind: 7, pts }))).toEqual([]);
   });
+  test('3D は、向きの回っていない引出線つきの注記だけ描く', () => {
+    const three = (d: Uint8Array) => { const u = new Uint8Array([...new Uint8Array(fs.readFileSync(path.resolve(__dirname, '../fixtures/dgn/v7-3d.dgn'))).subarray(0, 1536), ...d, 0xff, 0xff]); return (DgnV7Reader.parse(u.buffer as ArrayBuffer) as unknown as { _entities: CadEntity[] })._entities; };
+    const note = dim({ kind: 53, pts, dirs: [1, 0, 0, 0] });
+    expect(kinds(three(note))).toEqual(['CadHatch', 'CadPolyline']);
+    expect(three(dim({ kind: 53, pts, dirs: [1, 0, 0, 1] }))).toEqual([]);
+    expect(three(dim({ pts, dirs: [1, 0, 0, 0] }))).toEqual([]);
+  });
   test('引出線つきの注記は折れ線と矢じり', () => {
     expect(kinds(read(dim({ kind: 53, pts })))).toEqual(['CadHatch', 'CadPolyline']);
   });

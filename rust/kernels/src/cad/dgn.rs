@@ -363,16 +363,18 @@ impl<'a> V7<'a> {
         Ok(())
     }
     /**
-     * 型 33 の寸法 (2D。種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D・ほかの種類・結び付いた点 (点の旗の下の 1 ビット)
+     * 型 33 の寸法 (種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D の長さの寸法 (と向きの回った注記)・ほかの種類・結び付いた点 (点の旗の下の 1 ビット)
      * の座標が出せない寸法・範囲の足りない記録は false。値はふつうのリトルエンディアン
      */
     fn dimension(&mut self, r: &Rec) -> R<bool> {
         let b = self.rb(r);
-        if self.three || b.len() < 136 { return Ok(false); }
+        if b.len() < 136 { return Ok(false); }
         let end = Self::attr_offset(b);
         let end = if end >= 0 { end as usize } else { b.len() };
         let (kind, n) = (b[47], b[49] as usize);
         if (kind != 1 && kind != 53) || !(2..=64).contains(&n) || 136 + 20 * n > end { return Ok(false); }
+        // 3D は、向き (+120 の四元数) が回っていない引出線つきの注記だけ描く。長さの寸法と回した向きは読み方が分からない
+        if self.three && !(kind == 53 && b[124..136].iter().all(|&c| c == 0)) { return Ok(false); }
         let int = |o: usize| i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64;
         let (mut pts, mut values) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for k in 0..n {
