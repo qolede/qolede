@@ -10,7 +10,7 @@
 // 手順の並び (OUT_F64) の形は dgn-v7.ts の DgnReplay (run) に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
 use crate::bytes;
 use crate::inflate::{run as inflate, E as IE};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
@@ -810,6 +810,7 @@ const PROP_HIDDEN: u32 = 0x0080; const PROP_HOLE: u32 = 0x8000;
 const LT_BY_LEVEL: u32 = 0x7fffffff; const LT_BY_CELL: u32 = 0x7ffffffe;   // 線種の番号の「レベルに従う」「セルに従う」
 const BSPLINE_MAX_POLES: usize = 20000;   // これより制御点の多い曲線は制御点の折れ線のままにする
 const BSPLINE_MAX_STEPS: usize = 100000;  // 1 本の曲線を分ける点の数の上限
+const SURFACE_MAX_LINES: usize = 32;      // 曲面の 1 つの向きに引く線の本数の上限
 const LT_MAX_DASHES: u64 = 1024;          // 線種の模様の区切りの数の上限
 const EXT_TRIES: usize = 256;             // 拡張の色の表を探して展開を試す回数の上限
 const EXT_BYTES: usize = 1 << 20;         // 拡張の色の表 1 つを展開する大きさの上限
@@ -827,6 +828,21 @@ fn line_scale_linkage(b: &[u8], attr: u64) -> f64 {
         true
     });
     k
+}
+/** t (0〜1) での基底の値 n 個。節点は両端を重ねたもの (長さは点の数 + 階数) */
+fn bspline_basis(t: f64, k: usize, n: usize, u: &[f64]) -> Vec<f64> {
+    let span = (k - 1..n).rev().find(|&i| u[i] <= t && u[i] < u[i + 1]).unwrap_or(k - 1);
+    let mut b = vec![0.0; n + k];
+    b[span] = 1.0;
+    for d in 1..k {
+        for i in span.saturating_sub(d)..=span {
+            let left = if u[i + d] > u[i] { (t - u[i]) / (u[i + d] - u[i]) * b[i] } else { 0.0 };
+            let right = if u[i + d + 1] > u[i + 1] { (u[i + d + 1] - t) / (u[i + d + 1] - u[i + 1]) * b[i + 1] } else { 0.0 };
+            b[i] = left + right;
+        }
+    }
+    b.truncate(n);
+    b
 }
 /** 節点ベクトル (長さは点の数 + 階数) のとおりに B スプライン (重みがあれば有理) の点を求める。節点の区間ごとに 16 等分 (1 次は端だけ) */
 fn nurbs_points(p: &[Xy], w: Option<&[f64]>, k: usize, u: &[f64]) -> Vec<Xy> {
@@ -934,7 +950,7 @@ struct Xf8 { a: f64, b: f64, c: f64, d: f64, ox: f64, oy: f64 }   // V8 のセ�
 struct Mr<'d> {   // V8 の図形を手順にする作業の状態 (レイヤ・セルの定義・尺度・今の変換・入れ子の深さ・読み飛ばした数・上限)
     t: &'d mut Tape, levels: &'d HashMap<u32, Level>, defs: &'d HashMap<i64, Def>, names: &'d mut Names,
     scale: f64, origin: Xy, xf: Option<Xf8>, cell_sym: Option<[u32; 3]>, depth: f64, count: f64, fill_target: bool,
-    lt: &'d mut LineStyles, lt_scale: f64, model_lt: f64, ext_len: u32, eaten: Option<usize>,
+    lt: &'d mut LineStyles, lt_scale: f64, model_lt: f64, ext_len: u32, eaten: HashSet<usize>,
     sk_shared: f64, sk_dim: f64, sk_hidden: f64, sk_tags: f64, lim_depth: f64, lim_ents: f64,
 }
 impl<'d> Mr<'d> {
@@ -1011,7 +1027,7 @@ impl<'d> Mr<'d> {
         if b.len() < 0x68 { return Ok(()); }
         if o.typ != 34 && u32le(b, 0x28) & PROP_HIDDEN != 0 { self.sk_hidden += 1.0; return Ok(()); }
         self.lt_scale = line_scale_linkage(b, o.attr);
-        if o.typ == 21 && self.eaten == Some(o.s) { self.eaten = None; return Ok(()); }   // B スプラインとして描いた制御点
+        if o.typ == 21 && self.eaten.remove(&o.s) { return Ok(()); }   // B スプラインの曲線か曲面として描いた制御点
         let three = u32le(b, 0x28) & 0x800 != 0; let w: u64 = if three { 24 } else { 16 };
         let bl = b.len() as u64;
         match o.typ {
@@ -1063,6 +1079,8 @@ impl<'d> Mr<'d> {
                 self.t.n(p.0); self.t.n(p.1); self.t.n(h); self.t.n(rot); self.t.n(if hm > 0.0 && wm > 0.0 { wm / hm } else { 1.0 });
                 self.t.p4(pr);
             }
+            23 => if three { self.cylinder(b)?; },
+            24 => self.surface(buf, objs, i)?,
             27 => self.bspline(buf, objs, i)?,
             34 => {}
             35 => self.shared_cell(buf, &o)?,
@@ -1125,7 +1143,119 @@ impl<'d> Mr<'d> {
         let curve = nurbs_points(&pts, weights.as_deref(), k, &knots);
         let p = self.props(h, None);
         self.poly(&curve, false, p);
-        self.eaten = Some(pc.s);
+        self.eaten.insert(pc.s);
+        Ok(())
+    }
+    /**
+     * 型 23 (円柱・円錐、3D)。端の円の面の軸は四元数の共役で回した X・Y。2 つの端の円を XY に投影して描き (真横から見た円は線分)、
+     * 投影した軸に直角な向きのいちばん外の点を結ぶ 2 本を足す (側面の線の出し方は推測)
+     */
+    fn cylinder(&mut self, b: &[u8]) -> R<()> {
+        if b.len() < 0xd0 { return Ok(()); }
+        let q = [f64le(b, 0x70)?, f64le(b, 0x78)?, f64le(b, 0x80)?, f64le(b, 0x88)?];
+        let len = q.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if !(len > 0.0 && len.is_finite()) { return Ok(()); }
+        let [w, x, y, z] = q.map(|v| v / len);
+        let ax: Xy = (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z));
+        let ay: Xy = (2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z));
+        let radii = [f64le(b, 0xa8)?, f64le(b, 0xc8)?];
+        if radii.iter().any(|r| !(r.is_finite() && *r >= 0.0)) { return Ok(()); }
+        let ends = [self.pt(b, 0x90)?, self.pt(b, 0xb0)?];
+        if ends.iter().any(|c| !(c.0.is_finite() && c.1.is_finite())) { return Ok(()); }
+        let axes = radii.map(|r| { let r = r * self.scale; (self.vec(r * ax.0, r * ax.1), self.vec(r * ay.0, r * ay.1)) });
+        let p = self.props(b, None);
+        // 向き d でいちばん外の点 (半径が 0 なら中心)
+        let outer = |c: Xy, (u, v): (Xy, Xy), d: Xy| -> Xy {
+            let (a, e) = (u.0 * d.0 + u.1 * d.1, v.0 * d.0 + v.1 * d.1);
+            let l = hypot(a, e);
+            if l > 0.0 { (c.0 + (u.0 * a + v.0 * e) / l, c.1 + (u.1 * a + v.1 * e) / l) } else { c }
+        };
+        for (c, (u, v)) in ends.into_iter().zip(axes) {
+            let big = hypot(u.0, u.1).max(hypot(v.0, v.1));
+            if !(big > 0.0) { continue; }
+            if (u.0 * v.1 - u.1 * v.0).abs() > 1e-6 * big * big {
+                self.t.n(ELLIPSE); self.t.ellipse(&Geom { c, ux: u.0, uy: u.1, vx: v.0, vy: v.1, start: 0.0, sweep: 360.0 }); self.t.p4(p);
+            } else {   // 真横から見た円は線分
+                let d = if hypot(u.0, u.1) >= hypot(v.0, v.1) { u } else { v };
+                let (s0, s1) = (outer(c, (u, v), d), outer(c, (u, v), (-d.0, -d.1)));
+                self.poly(&[s0, s1], false, p);
+            }
+        }
+        let d = (ends[1].0 - ends[0].0, ends[1].1 - ends[0].1);
+        let l = hypot(d.0, d.1);
+        let big = axes.iter().map(|(u, v)| hypot(u.0, u.1).max(hypot(v.0, v.1))).fold(0.0, f64::max);
+        if l > 1e-6 * big && l > 0.0 {
+            for n in [(-d.1 / l, d.0 / l), (d.1 / l, -d.0 / l)] {
+                let (a, e) = (outer(ends[0], axes[0], n), outer(ends[1], axes[1], n));
+                self.poly(&[a, e], false, p);
+            }
+        }
+        Ok(())
+    }
+    /**
+     * 型 24 (B スプライン曲面)。続く部品は 行ごとの 型 21 (制御点)・型 28 (重み、有理のときだけ)。4 辺と、表示用の本数で等間隔の
+     * 中の線を描く (中の線の出し方は推測)。節点のある曲面・並びが合わないものは何もしない (型 21 が折れ線になる)
+     */
+    fn surface(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+        let o = objs[i]; let h = &buf[o.s..o.e];
+        if h.len() < 0x8c { return Ok(()); }
+        let (ku, kv) = ((b8(h, 0x6c) & 0x0f) as usize + 2, (b8(h, 0x7c) & 0x0f) as usize + 2);
+        let rational = (b8(h, 0x6c) | b8(h, 0x7c)) & 0x80 != 0;
+        let (nu, nv) = (u32le(h, 0x70) as usize, u32le(h, 0x80) as usize);
+        if u32le(h, 0x74) != 0 || u32le(h, 0x84) != 0 || nu < 2 || nv < 2 || nu < ku || nv < kv || nu.saturating_mul(nv) > BSPLINE_MAX_POLES { return Ok(()); }
+        let (mut rows, mut used, mut j) = (Vec::with_capacity(nv), Vec::with_capacity(nv), i + 1);
+        while rows.len() < nv {
+            let Some(&pc) = objs.get(j) else { return Ok(()); };
+            let pb = &buf[pc.s..pc.e];
+            if pc.role != 0x40000000 || pc.typ != 21 || pb.len() < 0x70 || u32le(pb, 0x28) & PROP_HIDDEN != 0 || u32le(pb, 0x68) as usize != nu { return Ok(()); }
+            let pts = self.vertices(pb, u32le(pb, 0x28) & 0x800 != 0)?;
+            j += 1;
+            let mut weights = vec![1.0; nu];
+            if rational {
+                let Some(&wc) = objs.get(j) else { return Ok(()); };
+                let wb = &buf[wc.s..wc.e];
+                let end = wc.attr.min(wb.len() as u64);
+                if wc.role != 0x40000000 || wc.typ != 28 || end < 0x20 + 8 * nu as u64 { return Ok(()); }
+                for (k, w) in weights.iter_mut().enumerate() {
+                    *w = f64le(wb, 0x20 + 8 * k as u64)?;
+                    if !(w.is_finite() && *w > 0.0) { return Ok(()); }
+                }
+                j += 1;
+            }
+            used.push(pc.s);
+            rows.push((pts, weights));
+        }
+        let clamped = |n: usize, k: usize| -> Vec<f64> {
+            let spans = n - k + 1;
+            let mut u = vec![0.0; k];
+            u.extend((1..spans).map(|j| j as f64 / spans as f64));
+            u.extend(std::iter::repeat_n(1.0, k));
+            u
+        };
+        let (knots_u, knots_v) = (clamped(nu, ku), clamped(nv, kv));
+        let p = self.props(h, None);
+        // 片方の値を決めると、残りの向きの曲線になる: 制御点は Σ(基底 × 重み × 点) ÷ Σ(基底 × 重み)、重みは Σ(基底 × 重み)
+        for along_u in [true, false] {
+            let lines = (u32le(h, if along_u { 0x88 } else { 0x78 }) as usize).clamp(2, SURFACE_MAX_LINES);
+            let (fixed_n, fixed_k, fixed_knots, n) = if along_u { (nv, kv, &knots_v, nu) } else { (nu, ku, &knots_u, nv) };
+            for line in 0..lines {
+                let basis = bspline_basis(line as f64 / (lines - 1) as f64, fixed_k, fixed_n, fixed_knots);
+                let (mut poles, mut weights) = (Vec::with_capacity(n), Vec::with_capacity(n));
+                for a in 0..n {
+                    let (mut x, mut y, mut w) = (0.0, 0.0, 0.0);
+                    for (first, value) in basis.iter().enumerate().filter(|(_, v)| **v != 0.0) {
+                        let (pts, ws) = if along_u { (&rows[first].0, &rows[first].1) } else { (&rows[a].0, &rows[a].1) };
+                        let at = if along_u { a } else { first };
+                        let m = value * ws[at];
+                        x += m * pts[at].0; y += m * pts[at].1; w += m;
+                    }
+                    poles.push((x / w, y / w)); weights.push(w);
+                }
+                let curve = nurbs_points(&poles, Some(&weights), if along_u { ku } else { kv }, if along_u { &knots_u } else { &knots_v });
+                self.poly(&curve, false, p);
+            }
+        }
+        self.eaten.extend(used);
         Ok(())
     }
     fn complex_shape_fill(&mut self, buf: &[u8], objs: &[Obj], i: usize, in_cell: bool) -> R<()> {   // V8 の複合の形 (型 14) の塗りの輪を、続く部品 (線・折れ線) の点から作って塗る
@@ -1467,7 +1597,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
             let mut m = Mr { t: &mut *t, levels: &levels, defs: &defs, names: &mut names, scale,
                 origin: if origin.0.is_finite() && origin.1.is_finite() { origin } else { (0.0, 0.0) },
                 xf: None, cell_sym: None, depth: 0.0, count: 0.0, fill_target: false,
-                lt: &mut lt, lt_scale: 1.0, model_lt, ext_len: ext.len() as u32, eaten: None,
+                lt: &mut lt, lt_scale: 1.0, model_lt, ext_len: ext.len() as u32, eaten: HashSet::new(),
                 sk_shared: 0.0, sk_dim: 0.0, sk_hidden: 0.0, sk_tags: 0.0, lim_depth: prm[3], lim_ents: prm[4] };
             let mut gp = st.clone(); gp.extend(units("/Dgn^G/"));
             for page in sorted_pages(&cf.names, &gp) {
