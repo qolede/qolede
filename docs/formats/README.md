@@ -37,6 +37,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5)、Word 97 以降と BIFF8 で仕様だけでは表示が合わない所 | 一部のみ |
 | [ppt.md](ppt.md) | PowerPoint 97〜2003 の .ppt で仕様だけでは表示が合わない所 | 有り |
 | [ms-project.md](ms-project.md) | MS Project の計画 (.mpp・.mpt) | 無し (XML は有り) |
+| [visio.md](visio.md) | Visio の図面 (.vsd・.vss・.vst・.vsdx・.vsdm) | XML の形式は有り、バイナリは無し |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
 | [tex-dvi.md](tex-dvi.md) | TeX の DVI・LaTeX の文書 (.dvi・.tex) | 有り (DVI。日本語の拡張は pTeX の資料) |
 | [dm.md](dm.md) | 数値地形図データ (DM・拡張 DM、.dm・.dmi) | 有り |
