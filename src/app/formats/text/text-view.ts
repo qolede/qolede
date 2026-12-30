@@ -34,10 +34,10 @@ import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッド
 import type { GridKind } from '../geo/grid-read';
 import { GridView } from '../geo/grid-view';
 import { msgToEml } from '../../../common/msg';   // 【追加 0.12101】
-import { fileExt } from '../../../common/file-ext';
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { latexPage, MATHML_EXTS, mathmlPage, TEX_EXTS } from '../tex/tex-page';   // 【追加 0.12371】
 import { EpubView } from '../ebook/epub-view';   // 【追加 0.12391】青空文庫のテキストを本の形に
-import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.3391】HTML をページの形で   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.3391】HTML をページの形で
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -449,7 +449,7 @@ const TextView_ = {
       if (k >= 0) notes.splice(k, 1);
       notes.push('大きな LandXML のため、図はファイル全体を流し読みして描いています (木はありません)');
     }
-    if ((TextView.isIfc || TextView.step || TextView.gridKind) && mode === 'draw') {   // 【追加 0.543】【変更 0.756】STEP も形はファイル全体から階層はファイル全体を流し読みする (文字だけが先頭の TEXT_FILE_BYTES)
+    if ((TextView.isIfc || TextView.step || TextView.gridKind) && mode === 'draw') {   // 【追加 0.543】【変更 0.756】IFC・STEP・グリッドの図はファイル全体を読む (文字だけが先頭の TEXT_FILE_BYTES)
       const k = notes.indexOf(CUT_NOTE);
       if (k >= 0) notes.splice(k, 1);
     }
