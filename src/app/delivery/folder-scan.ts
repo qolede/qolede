@@ -248,6 +248,11 @@ export function unlockFolderBtn() {   // フォルダを選ぶボタンと起動
   folderBtn.hidden = false;   // 【変更 0.3755】隠すのは hidden 属性 (0.3754 までは style.display。K5)
 }
 
+// 【追加 0.929】組み立ての終わりを「最近開いた成果品」に知らせる (組み上がったときだけ残す)
+function afterBuild(ok: boolean) {
+  try { void RecentOpen.built(ok); } catch (e) { console.warn(e); }
+}
+
 // 【新設 0.109】解析の入口をここ 1 か所にまとめた。
 //
 // 0.108 まではフォルダ選択の 2 経路 (showDirectoryPicker と
@@ -261,10 +266,6 @@ export function unlockFolderBtn() {   // フォルダを選ぶボタンと起動
 //
 // 成功・失敗・0 件の 3 つの行き先をこの関数だけが決める形にして、
 // 失敗と 0 件は必ず選び直せる状態へ戻す。
-// 【追加 0.929】組み立ての終わりを「最近開いた成果品」に知らせる (組み上がったときだけ残す)
-function afterBuild(ok: boolean) {
-  try { void RecentOpen.built(ok); } catch (e) { console.warn(e); }
-}
 // フォルダの読み込みの入口 (中止の受け付けを始め、組み立てが済んだら最初の表示へ)
 export async function startBuild(filesArray: ScanFile[]) {
   LoadCancel.begin();   // 【追加 0.960】フォルダの <input> (まとめて渡される) と試験の入口はここから

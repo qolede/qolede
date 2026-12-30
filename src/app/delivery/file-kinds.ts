@@ -71,9 +71,9 @@ export const FileTypeConfig = {
     // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
     exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'jws', 'jwk', 'dgn', 'dwf', 'dwfx', 'w2d',   // 【変更 0.1035】jws (Jw_cad の図形登録)   // 【変更 0.4521】jwk (DOS 版 Jw_cad の図形)
       'shp',   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。formats/geo/shapefile-view)
-      'sim', 'sima',
-      'dm',
-      'dcz', 'bcz', 'pzd'],   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。線・円・円弧・文字などを描く参考表示。cad-engine/dcz)。bcz は保存前の控えで同じ形   // 【追加 0.957】数値地形図データ (DM・拡張 DM)。図郭・要素を図にし、要素を押すと属性を出す (cad-engine/dm、formats/geo/dm-view)   // 【追加 0.956】SIMA (測量データ共通フォーマット)。座標・画地・縦断・横断を図にする (cad-engine/sima、formats/geo/sima-view)
+      'sim', 'sima',   // 【追加 0.956】SIMA (測量データ共通フォーマット)。座標・画地・縦断・横断を図にする (cad-engine/sima、formats/geo/sima-view)
+      'dm',   // 【追加 0.957】数値地形図データ (DM・拡張 DM)。図郭・要素を図にし、要素を押すと属性を出す (cad-engine/dm、formats/geo/dm-view)
+      'dcz', 'bcz', 'pzd'],   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。線・円・円弧・文字などを描く参考表示。cad-engine/dcz)。bcz は保存前の控えで同じ形
     icon: '📐'
   },
   // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)
@@ -90,13 +90,13 @@ export const FileTypeConfig = {
       'rtf',   // 【追加 0.405】RTF
       'ods', 'ots', 'fods',   // 【追加 0.614】OpenDocument の表計算
       'odt', 'ott', 'fodt',   // 【追加 0.684】OpenDocument の文書
-      'odp', 'otp', 'fodp', 'odg', 'otg', 'fodg', 'odi', 'oti', 'fodi',
+      'odp', 'otp', 'fodp', 'odg', 'otg', 'fodg', 'odi', 'oti', 'fodi',   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
       'odc', 'otc', 'fodc',   // 【追加 0.854】OpenDocument のグラフ
-      'odf', 'fodf',
-      'odm', 'otm',
-      'mdb', 'accdb', 'mde', 'accde', 'accdr',
-      'vsdx', 'vsdm', 'vssx', 'vssm', 'vstx', 'vstm', 'vsd', 'vss', 'vst',
-      'mpp', 'mpt'],   // 【追加 0.3504】MS Project の計画 (office-core/mpp)   // 【追加 0.3502】Visio の図面 (office-core/visio)   // 【追加 0.3501】Access のデータベース (テーブルを表で。office-core/mdb)   // 【追加 0.856】OpenDocument のマスター文書   // 【追加 0.855】OpenDocument の数式 (テンプレートの .otf は書体の OpenType と同じ拡張子なので入れない)   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
+      'odf', 'fodf',   // 【追加 0.855】OpenDocument の数式 (テンプレートの .otf は書体の OpenType と同じ拡張子なので入れない)
+      'odm', 'otm',   // 【追加 0.856】OpenDocument のマスター文書
+      'mdb', 'accdb', 'mde', 'accde', 'accdr',   // 【追加 0.3501】Access のデータベース (テーブルを表で。office-core/mdb)
+      'vsdx', 'vsdm', 'vssx', 'vssm', 'vstx', 'vstm', 'vsd', 'vss', 'vst',   // 【追加 0.3502】Visio の図面 (office-core/visio)
+      'mpp', 'mpt'],   // 【追加 0.3504】MS Project の計画 (office-core/mpp)
     icon: '📄'
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
