@@ -188,6 +188,7 @@ impl Tree<'_> {
                     self.visited.insert(ptr.offset);
                     s.children = self.children5(&s, depth)?;
                 }
+                if hi == 5 && shape_t(ptr.typ).is_some() { shape_stream5(&mut s, self.lim_chunks); }
             } else if hi == 0xd || hi == 0xc || hi == 8 {
                 s.chunks = Some(chunks5(&s.data, 0, self.lim_chunks));
             }
@@ -264,26 +265,50 @@ fn chunks5(data: &[u8], start: usize, max: usize) -> Vec<Chunk> {
         let a = pos + 12;
         let b = a.saturating_add(len).min(data.len());
         out.push(Chunk { typ, id, level, trailer: 0, a, b });
-        if (typ == 0x2c || typ == 0x32 || (0x64..=0x76).contains(&typ)) && b - a >= 4 {
-            let n = g16(b - 4) as usize;
-            let end = g16(b - 2) as usize;
-            if 4 * (n + 1) <= b - a {
-                let table = b - 4 * (n + 1);
-                let mut subs: Vec<(usize, u32)> = (0..n).map(|i| (g16(table + i * 4 + 2) as usize, g16(table + i * 4) as u32)).collect();
-                subs.sort_by_key(|x| x.0);
-                let starts: Vec<usize> = subs.iter().map(|x| x.0.div_ceil(4) * 4).collect();
-                for (i, &(_, t)) in subs.iter().enumerate() {
-                    if out.len() >= max { break; }
-                    let s = a.saturating_add(starts[i]).min(table);
-                    let e = a.saturating_add(starts.get(i + 1).copied().unwrap_or(end)).min(table).max(s);
-                    out.push(Chunk { typ: t, id: i as u32, level: level + 1.0, trailer: 0, a: s, b: e });
-                }
-            }
-        }
+        split_list(data, typ, a, b, level, max, &mut out);
         if b == data.len() { break; }
         pos = b;
     }
     out
+}
+
+/// まとめの記録 (種類 0x2C・0x32・0x64〜0x76) の中身 a..b を、末尾の表で中の記録に分けて 1 つ深い段で足す
+fn split_list(data: &[u8], typ: u32, a: usize, b: usize, level: f64, max: usize, out: &mut Vec<Chunk>) {
+    if !(typ == 0x2c || typ == 0x32 || (0x64..=0x76).contains(&typ)) || b - a < 4 { return; }
+    let g16 = |p: usize| u16::from_le_bytes([data[p], data[p + 1]]);
+    let n = g16(b - 4) as usize;
+    let end = g16(b - 2) as usize;
+    if 4 * (n + 1) > b - a { return; }
+    let table = b - 4 * (n + 1);
+    let mut subs: Vec<(usize, u32)> = (0..n).map(|i| (g16(table + i * 4 + 2) as usize, g16(table + i * 4) as u32)).collect();
+    subs.sort_by_key(|x| x.0);
+    let starts: Vec<usize> = subs.iter().map(|x| x.0.div_ceil(4) * 4).collect();
+    for (i, &(_, t)) in subs.iter().enumerate() {
+        if out.len() >= max { break; }
+        let s = a.saturating_add(starts[i]).min(table);
+        let e = a.saturating_add(starts.get(i + 1).copied().unwrap_or(end)).min(table).max(s);
+        out.push(Chunk { typ: t, id: i as u32, level: level + 1.0, trailer: 0, a: s, b: e });
+    }
+}
+
+/// 版 5 以前の、指しの流れに置かれた図形 (ひとかたまりが図形の記録、下の指しが 0x68 や画像) を、記録の並びに組み直す
+fn shape_stream5(s: &mut Stream, max: usize) {
+    let Some(head) = s.blob() else { return };
+    let mut data = head.to_vec();
+    let mut chunks = vec![Chunk { typ: s.ptr.typ, id: s.idx as u32, level: 1.0, trailer: 0, a: 0, b: data.len() }];
+    for c in &s.children {
+        if chunks.len() >= max { break; }
+        let Some(b) = c.blob() else { continue };
+        let a = data.len();
+        data.extend_from_slice(b);
+        let e = data.len();
+        chunks.push(Chunk { typ: c.ptr.typ, id: c.idx as u32, level: 2.0, trailer: 0, a, b: e });
+        split_list(&data, c.ptr.typ, a, e, 2.0, max, &mut chunks);
+    }
+    s.data = data;
+    s.shift = 0;
+    s.blob = None;
+    s.chunks = Some(chunks);
 }
 
 // ---- チャンクの木 ----
@@ -734,8 +759,8 @@ fn compound_unit(ct: u8, v: f64) -> Option<String> {
         67 => { let (f, rest) = split(12.0); format!("{sign}{}' {}\"", num(f), num(rest)) }
         73 => {
             let (mut w, rest) = split(1.0);
-            let (mut n, mut d) = ((rest * 64.0).round() as u32, 64u32);
-            if n == 64 { w += 1.0; n = 0; }
+            let (mut n, mut d) = ((rest * 32.0).round() as u32, 32u32);
+            if n == 32 { w += 1.0; n = 0; }
             while n > 0 && n % 2 == 0 { n /= 2; d /= 2; }
             if n == 0 { format!("{sign}{} in", num(w)) } else if w == 0.0 { format!("{sign}{n}/{d} in") } else { format!("{sign}{} {n}/{d} in", num(w)) }
         }
