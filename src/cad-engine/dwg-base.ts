@@ -1095,8 +1095,15 @@ export class BaseDwgParser {
       if (pend.kind === 'pface' || pend.kind === 'mesh') {
         // 【変更 0.977】メッシュは旗の閉じる指定 (1・32) も渡す (0.976 までは 16 だけで、DXF と違い閉じる辺を引かなかった)
         const flags = pend.kind === 'pface' ? 64 : 16 | ((pend.flags || 0) & 33);
-        return DwgHelpers.buildMeshEntities(recs, flags, pend.m || 0, pend.n || 0, props);
+        return DwgHelpers.buildMeshEntities(this.headerVars?.splFrame === 1 ? recs.map(r => ({ ...r, idx: r.idx.map(Math.abs) })) : recs, flags, pend.m || 0, pend.n || 0, props);
       }
+      // 【追加 0.13901】$SPLFRAME が 1 の当てはめたポリラインは、枠の頂点 (フラグ 16) を結んだ折れ線も出す
+      const ctrl = this.headerVars?.splFrame === 1 && (pend.kind === 'poly2d' || pend.kind === 'poly3d') ? recs.filter(v => (v.flags & 16) !== 0).map(v => new Point2D(v.x, v.y)) : [];
+      const framed = (out: CadEntity[]) => {
+        if (ctrl.length < 2) return out;
+        const f = DwgHelpers.frameLine(ctrl, !!pend.closed, this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties));
+        return [...out, f].map((e, i) => (i === out.length && pend.ex ? DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0) : e));
+      };
       // 【追加 0.953】幅のある古い形の 2D ポリライン (PLINE の矢印・太い枠)。DXF の POLYLINE (0.616) と同じく、頂点の幅が無ければ既定の幅を
       // 使い、帯の形にする。0.952 までは DWG では幅を読み捨て、細い線になった (0.952 のレビュー G-10)
       if (pend.kind === 'poly2d') {
@@ -1105,7 +1112,7 @@ export class BaseDwgParser {
         if (dsw > 0 || dew > 0 || shown2.some(v => fin(v.sw) > 0 || fin(v.ew) > 0)) {
           const wv: WideVertex[] = shown2.map(v => { const own = fin(v.sw) > 0 || fin(v.ew) > 0; return { x: v.x, y: v.y, bulge: v.b, sw: own ? fin(v.sw) : dsw, ew: own ? fin(v.ew) : dew }; });
           const wide = expandWidePolyline(wv, !!pend.closed, props);
-          if (wide) return pend.ex ? wide.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : wide;   // 【変更 0.8202】傾いた押し出しも
+          if (wide) return framed(pend.ex ? wide.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : wide);   // 【変更 0.8202】傾いた押し出しも
         }
       }
       // 曲線にした 2D・3D ポリラインの制御点 (頂点のフラグ 16) は描かない
@@ -1113,7 +1120,8 @@ export class BaseDwgParser {
       if (verts.length < 1) return null;
       const pl = new CadPolyline(verts, !!pend.closed, props);
       if (pend.segDash) pl.segDash = true;   // 【追加 0.2841】
-      return pend.ex ? DwgHelpers.applyOcs(pl, pend.ex, pend.ez || 0) : pl;   // 【変更 0.8202】傾いた押し出しも
+      const done = pend.ex ? DwgHelpers.applyOcs(pl, pend.ex, pend.ez || 0) : pl;   // 【変更 0.8202】傾いた押し出しも
+      return ctrl.length < 2 ? done : framed([done]);
     }
     if (pend && pend.kind === 'wide') {
       const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);   // 【変更 0.1561】_pend を置いたとき ent0 は属性
@@ -1886,6 +1894,8 @@ export class BaseDwgParser {
     // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
     // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
     if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
+    // 【追加 0.13901】$SPLFRAME が 1 のつる巻き (HELIX) は制御の枠も出す
+    if (o.type === 1012 && this.headerVars?.splFrame === 1 && sp.cpts.length > 1) return [sp, DwgHelpers.frameLine(sp.cpts, false, P0())];
     return sp;
   }
   // 【変更 0.10661】DIMENSION の読みは dwg_ent.rs (LibreDWG の COMMON_ENTITY_DIMENSION と種類ごとの尾部)。ここは読んだ数から寸法を作るだけ。
@@ -1933,7 +1943,7 @@ export class BaseDwgParser {
   _entFace3d(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】3DFACE。見える辺を線で描く
     const R = this._kernOf(o.r).body(28, o.r, this.ver);
     const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];   // 並びの i 番目の 3 次元の点
-    return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], R[14], entityP0());
+    return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], this.headerVars?.splFrame === 1 ? 0 : R[14], entityP0());
   }
   // 【変更 0.10662】LEADER の読みは dwg_ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
   // 原点・押し出し・X の向き・挿入点のずれ・(R13c3 以降) 端の投影・(R13・R14) DIMGAP・(R2007 まで) 枠の高さ・幅・引っかけ線の向き B・矢印あり B・

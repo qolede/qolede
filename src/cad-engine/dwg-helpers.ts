@@ -340,6 +340,11 @@ export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
   // 【変更 0.11511】辺の選びは rust/kernels の cad_geom.rs (cad_mesh の 0)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
+  /* 【追加 0.13901】$SPLFRAME が 1 の図面で出すスプラインの制御の枠 (当てはめたポリラインの枠の頂点・HELIX の制御点)。実線で描く */
+  static frameLine(pts: Point2D[], closed: boolean, props: EntityProperties): CadPolyline {
+    props.lineTypeName = 'CONTINUOUS';
+    return new CadPolyline(pts.map(q => new CadPolyline.Vertex(q, 0)), closed, props);
+  }
   static faceEdges(p: number[][], inv: number, props: EntityProperties) {
     return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
   }
