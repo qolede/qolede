@@ -51,7 +51,7 @@ export function changeIds(files) {
     m.get(id).add(from);
   };
   for (const { name, text } of files) {
-    const from = Number(name.replace(/\.md$/, ''))   // 【変更 0.9951】0.10000 から 5 桁;
+    const from = Number(name.replace(/\.md$/, ''))   // 【変更 0.9951】0.10000 から 5 桁
     const lines = text.split('\n');
     const head = (lines.find(l => /での変更点/.test(l)) || '');
     const versOf = (l) => [...l.matchAll(/0\.(\d{3})(?:〜0\.\d{3})?\s*の[^。、)]*?レビュー/g)].map(x => Number(x[1]));

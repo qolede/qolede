@@ -1,7 +1,7 @@
-// 【追加 0.594】rust/ の部品を WebAssembly に組み立て、Brotli + base64 にして src/vendor/<名前> に置く (【変更 0.9712】0.9711 までは gzip。brotli 自身は gzip、kernels は縮めない)。
+// 【追加 0.594】rust/ の部品を WebAssembly に組み立て、Brotli + base64 にして src/vendor/<名前> に置く (【変更 0.9712】0.9711 までは gzip。brotli と draco は gzip、kernels は縮めない)。
 //   npm run wasm          (Rust と wasm32-unknown-unknown が要る。リンカーは要らない)
 //   【変更 0.1018】jxl は外の crate (jxl-oxide・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
-//   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。kernels は crate を使わない
+//   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。kernels なども外の crate を使う
 //   npm run wasm -- --check   (作り直して、コミットされた pack と同じバイトか確かめる。書き換えない)
 //   npm run wasm -- --only jxl   (【追加 0.1018】名前を挙げた部品だけ書く・確かめる。Rust の版が違うと、ほかの部品のバイトも変わるため)
 // できた pack はコミットするので、Rust が無くても npm run release は通る。大きさとハッシュは docs/wasm.txt に残す。
@@ -37,12 +37,12 @@ const MODULES = [
   { name: 'laszip', pack: 'laszip/laszip.wasm.br.b64.txt' },
   // 【追加 0.10012】glTF の Draco 圧縮 (draco-core)。mesh/draco.ts が 3D メッシュの Worker の中で ?raw で読む。Worker の中では Brotli を広げられないので gzip + base64
   { name: 'draco', pack: 'draco/draco.wasm.gz.b64.txt', gzip: true },
-  // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
-  // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'ppt', pack: 'ppt/ppt.wasm.br.b64.txt' },   // 【追加 0.10751】PowerPoint 97-2003 (.ppt) の予備の読み取り (自前、[MS-PPT] ほかの公開仕様から)。formats/office/ppt-wasm.ts が ?pack で読む
   // 【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する (rusty_jpx)。formats/image/jpx-reduce.ts が ?pack で読む
   { name: 'jpx', pack: 'jpx/jpx.wasm.br.b64.txt' },
   { name: 'tex', pack: 'tex/tex.wasm.br.b64.txt' },   // 【追加 0.12371】DVI を PDF に、LaTeX を HTML と MathML に (自前 + math-core)。formats/tex/tex-wasm.ts が ?pack で読む
+  // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
+  // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
 ];
 const check = process.argv.includes('--check');
