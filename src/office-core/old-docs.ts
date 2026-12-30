@@ -340,7 +340,7 @@ function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
       box.i = !!b[d + 22];
     }
   }
-  return { text: utf16(10, end).replace(/\0+$/, '').replace(/\r/g, ''), box };
+  return { text: utf16(10, end).replace(/\0+$/, '').replaceAll('\r', ''), box };
 }
 /* 【追加 0.13541】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
 function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
