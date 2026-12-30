@@ -55,6 +55,7 @@ export const ViewTheme = {
         b.setAttribute('aria-pressed', t === choice ? 'true' : 'false');
       }
     });
+    if (!silent) window.currentCadRenderer?.userBackground(theme);   // 図面が背景色を指定していても、押した色にする
     // 【追加 0.223】同じ色のままなら図面・サムネイルは描き直さない
     // (「黒」から、OS がダークの「システム」へ移ったときなど)
     if (!changed) return;

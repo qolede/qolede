@@ -73,8 +73,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare lastY: number;
   declare _theme: string;
   static printing = false;   // 【追加 0.13051】用紙への印刷の間 (図面の用紙の色と表のままの色を使わない)
-  /* 【追加 0.13051】図面に用紙の色があるとき (DynaCAD) はその色。印刷は白い紙なので使わない */
-  _paper(): string | null { const d = this.doc as { _dcz?: { background?: string } } | null | undefined; return d?._dcz?.background && !(this as unknown as { _printing?: boolean })._printing ? d._dcz.background : null; }
+  declare paperChoice: string | null;   // SXF の背景色のある図面で、利用者が選んだ地の色 (無ければ図面どおり)
+  /* 背景色のボタン・キー (白・黒・システム) を押したとき。背景色の指定がある SXF の図面も、押した色にする */
+  userBackground(theme: string) {
+    if (!(this.doc as { _sxfBg?: string } | null | undefined)?._sxfBg) return;
+    this.paperChoice = CadRenderer.themeBg(theme);
+    const sel = document.getElementById('tb-paper') as HTMLSelectElement | null;
+    if (sel) sel.value = theme === 'white' ? '#ffffff' : '#000000';
+    this._queueDraw();
+  }
+  /* 【追加 0.13051】図面に用紙の色があるとき (DynaCAD、SXF の背景色) はその色。印刷は白い紙なので使わない */
+  _paper(): string | null { const d = this.doc as { _dcz?: { background?: string }; _sxfBg?: string } | null | undefined; const bg = d?._dcz?.background || (d?._sxfBg && (this.paperChoice || d._sxfBg)); return bg && !(this as unknown as { _printing?: boolean })._printing ? bg : null; }
   /* 図面の地の明るさに合う背景の名前。用紙の色の無い図面は利用者の選んだ背景 */
   get theme(): string {
     const p = this._paper();
@@ -989,7 +998,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   ・描き終えた絵は、1 回で描いたものと画素まで同じ (同じ手順を裏の画面に描いて、そのまま写す)。
   _viewKey() {
     const v = this.view;
-    return v.scale + ',' + v.tx + ',' + v.ty + ',' + this.rot + ',' + this.canvas.width + ',' + this.canvas.height + ',' + (window.devicePixelRatio || 1) + ',' + this.theme + ',' + this._sheetIndex + ',' + (this._contentVer || 0);
+    return v.scale + ',' + v.tx + ',' + v.ty + ',' + this.rot + ',' + this.canvas.width + ',' + this.canvas.height + ',' + (window.devicePixelRatio || 1) + ',' + this.theme + ',' + this.bgColor() + ',' + this._sheetIndex + ',' + (this._contentVer || 0);
   }
   _devMatrix(k: number) {
     // 世界の点 (0,0)・(1,0)・(0,1) の装置の画素の位置

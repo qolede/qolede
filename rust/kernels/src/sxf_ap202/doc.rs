@@ -667,12 +667,28 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     let first = |n: &[u8]| kept.iter().find(|i| name_of(i) == n).copied();
     let strp = |i: Option<Inst>, k: usize| -> U16s { match i { Some(i) => match par(&i, k) { Some(b) if b != b"$" => trim_u(&unquote(b)), _ => Vec::new() }, None => Vec::new() } };
     let mut title: Vec<(&str, U16s)> = Vec::new();
-    title.push(("図面名", strp(first(b"DRAUGHTING_TITLE"), 2)));
+    // 表題の DRAUGHTING_TITLE は図面の版 (DRAUGHTING_DRAWING_REVISION) を指す。用紙の版を指すものは別 (AP202 編 2-1-1・2-1-2)
+    let refs_of = |i: &Inst| par(i, 0).and_then(tx::ref_list).unwrap_or_default();
+    let ref_at = |i: &Inst, k: usize| par(i, k).and_then(tx::parse_ref).and_then(get);
+    let titled = kept.iter().filter(|i| name_of(i) == b"DRAUGHTING_TITLE").find_map(|t| {
+        refs_of(t).into_iter().filter_map(get).find(|r| name_of(r) == b"DRAUGHTING_DRAWING_REVISION").map(|r| (*t, r))
+    });
+    let (heading, revision) = match titled { Some((t, r)) => (Some(t), Some(r)), None => (first(b"DRAUGHTING_TITLE"), first(b"DRAUGHTING_DRAWING_REVISION")) };
+    title.push(("図面名", strp(heading, 2)));
+    if let Some(def) = titled.and_then(|(_, r)| ref_at(&r, 1)).filter(|d| name_of(d) == b"DRAWING_DEFINITION") {
+        // drawing_number は「図面番号$$図面総数」(図面総数は省略できる)
+        let raw = strp(Some(def), 0);
+        let dd: Vec<&[u16]> = crate::sxf_feat::split_dd(&raw);
+        let mut no = dd.first().map(|s| s.to_vec()).unwrap_or_default();
+        if let Some(total) = dd.get(1).filter(|t| !t.is_empty()) { no.extend(us(" / ")); no.extend(total.iter()); }
+        title.push(("図面番号", no));
+        title.push(("図面種別", strp(Some(def), 1)));
+    }
     let contract = first(b"CONTRACT");
     title.push(("工事名", strp(contract, 0)));
     title.push(("事業名", strp(contract, 1)));
     title.push(("契約区分", strp(first(b"CONTRACT_TYPE"), 0)));
-    title.push(("尺度", strp(first(b"DRAUGHTING_DRAWING_REVISION"), 2)));
+    title.push(("尺度", strp(revision, 2)));
     if let Some(dt) = first(b"CALENDAR_DATE")
         && pars(&dt).len() >= 3 {
             let (y, dd, m) = (pint10(par(&dt, 0).unwrap()), pint10(par(&dt, 1).unwrap()), pint10(par(&dt, 2).unwrap()));

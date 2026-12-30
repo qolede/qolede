@@ -641,7 +641,14 @@ impl<'a> Ctx<'a> {
     }
     fn arrow_line(&mut self, out: &mut Vec<u32>, f: F, k: usize, a: (f64, f64), b: (f64, f64), other: Option<usize>) -> R<()> {   // 直線の端の矢印を足す。寸法線の両端のうち k 番目の矢印の位置と向きを、もう一方の矢印 other があればその位置の向きから、無ければ線の近い端から決める (io 2 は向きが逆)
         let Some((code, io, at)) = self.arrow_at(f, k)? else { return Ok(()) };
-        let o = match other { Some(q) => self.arrow_at(f, q)?, None => None };
+        let mut o = match other { Some(q) => self.arrow_at(f, q)?, None => None };
+        // もう一方が「矢印なし」(内外 0) でも、寸法線の上の別の点が書いてあれば、そちら側を寸法の相手とする
+        //   (寸法線が文字の側へ延びて矢印が端に無いと、近い端からは向きが決まらない)
+        if let Some(q) = other && o.is_none() && f.i_(q)? > 0.0 {
+            let p = (f.d(q + 2)?, f.d(q + 3)?);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            if fin(p.0) && fin(p.1) && ((p.0 - a.0) * dy - (p.1 - a.1) * dx).abs() <= 1e-3 * (dx * dx + dy * dy) { o = Some((0.0, 0.0, p)); }
+        }
         let (ux, uy);
         match o {
             Some((_, _, oat)) if hypot(oat.0 - at.0, oat.1 - at.1) > 1e-9 => {
@@ -1492,7 +1499,7 @@ impl<'a> Ctx<'a> {
     }
 }
 /// split('$$') の最初の 2 つ (残りは使わない)
-fn split_dd(s: &[u16]) -> Vec<&[u16]> {
+pub(crate) fn split_dd(s: &[u16]) -> Vec<&[u16]> {
     let mut out = Vec::new();
     let mut a = 0;
     let mut i = 0;

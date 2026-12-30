@@ -61,6 +61,7 @@ import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.12371】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
+import { SxfRedlineView } from '../formats/cad/sxf-redline-view';
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
 import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
 import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
@@ -477,6 +478,11 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
       // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
+      // SXF の朱書きファイルは、元の図面を下に重ねて表示する。図面確認は朱書きだけを見る
+      let checkDoc = doc;
+      const redline = await SxfRedlineView.open(fileData, doc);
+      if (redline) { doc = redline.doc; renderer.sxfRows += redline.rows; }
+      if (!redline || doc === checkDoc) checkDoc = null;
       renderer.sxfRows += JwwInfo.rows(doc);   // 【追加 0.1032】JWW の文字コードなど
       Jww25dView.offer(doc);   // 【追加 0.4303】2.5D の線があれば「立体」を出す
       if (/\.(dwg|dxf)$/i.test(fileData.name)) renderer.sxfRows += DwgInfo.rows(doc);   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ・単位 【変更 0.4611】DXF も (作者の依頼)
@@ -502,7 +508,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       renderer.drawAfter(() => {
         renderer.render(doc);
         CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4721】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える
-        if (doc._sxfCheck) renderer.sxfRows = (renderer.sxfRows || '') + SxfSaf.checkRows(doc, renderer._sxfSeq);   // 【追加 0.974】図面確認
+        if (doc._sxfCheck) renderer.sxfRows = (renderer.sxfRows || '') + (checkDoc ? SxfSaf.checkRows(checkDoc, null) : SxfSaf.checkRows(doc, renderer._sxfSeq));   // 【追加 0.974】図面確認
         // 【修正 0.904】背景の色が作ったときと違うときだけ直す (0.877 のレビューの P3)。0.902 までは必ず setTheme を呼んだので、render が描いた
         // すぐ後の次のコマで、同じ絵をもう 1 回全部描いた (30 万図形で 1.0 秒 + 0.8 秒)。色は Renderer を作るときに今の設定を入れてある
         if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);

@@ -47,19 +47,20 @@ export const SxfCheck = {
   },
   /*
    * 【追加 0.2544】属性付加機構の背景色 (作図グループの名前 $$ATRU$$番号$$背景色$$色$$R_G_B。作図した CAD の画面の地の色) を、図面確認の欄に知らせる。
-   *   Qolédé は図面の背景を設定 (白・黒) で決め、色は背景に合わせて見やすくするので、描き方には使わない (bdf は暗い地のときの地の色に使う)。
+   *   画面ではこの色を地にして表示する (作者の決定 2026-12-30。無ければ設定の白・黒)。
    *   text はファイルの中身 (P21 の名前は \X2\…\X0\ のまま)。無ければ null
    */
-  backgroundNote(text: string): SxfCheckNote | null {
+  background(text: string): { note: SxfCheckNote; color: string } | null {
     // $$ATRU$$ の所だけを 256 個ずつ部品に渡す (大きなファイルの中身を丸ごと渡さない)
     for (let at = text.indexOf(ATRU), seen = 0; at >= 0 && seen < 64;) {
       const part: string[] = [];
       for (; at >= 0 && part.length < 256; at = text.indexOf(ATRU, at + 1)) part.push(text.slice(at, at + 400));
-      const r = withKernels((k, put) => { const t = put(utf16Bytes(part.join('\0'))); seen = k.sxf_background(t.ptr, t.len / 2, seen); return seen < 0 ? notes(k)[0] : null; });
+      const r = withKernels((k, put) => { const t = put(utf16Bytes(part.join('\0'))); seen = k.sxf_background(t.ptr, t.len / 2, seen); return seen < 0 ? { note: notes(k)[0], color: '#' + (-seen - 1).toString(16).padStart(6, '0') } : null; });
       if (r) return r;
     }
     return null;
   },
+  backgroundNote(text: string): SxfCheckNote | null { return SxfCheck.background(text)?.note ?? null; },
   /* 読み取りで分かる確認 (表 2 の 1・5・6・9・11・12・14・15・16) */
   atParse(f: SxfParseFacts): SxfCheckNote[] {
     const v = f.version || '';
