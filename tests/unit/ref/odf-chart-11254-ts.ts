@@ -498,6 +498,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     const col = colorOf(si, s);
     const pts: [number, number][] = [];
     const prev = acc.slice();
+    const ptAt: number[] = [];   // 【修正 0.14101】本体の直しに合わせる (空の項目を飛ばした点の、項目の番号)
     const vv = vyOf(s), st = stk(s) && !s.axis2;
     // 【追加 0.3486】空のセル: gap は線を切る (切れ目ごとに描く)、zero は 0 とする。無い (ODF) ときと span は今までどおりつなぐ
     const runs: [number, number][][] = [[]];
@@ -512,12 +513,13 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
       const pt: [number, number] = c.horizontal ? [vv(val), cpos(i)] : [cpos(i), vv(val)];
       pts.push(pt);
       runs[runs.length - 1].push(pt);
+      ptAt.push(i);
       if (s.labels && (k === 'area' || inBox(pt))) label(pt[0], pt[1] - 6, labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name));
     }
     if (!pts.length) return;
     const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
     if (k === 'area') {
-      const back = stk(s) ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [inside(vy(b)), p[1]] : [p[0], inside(vy(b))]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
+      const back = stk(s) ? pts.map((p, j) => { const i = ptAt[j]; const b = prev[i] || 0; return c.horizontal ? [inside(vy(b)), p[1]] : [p[0], inside(vy(b))]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
       parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
     } else {
       const showLine = s.line ?? c.lines;

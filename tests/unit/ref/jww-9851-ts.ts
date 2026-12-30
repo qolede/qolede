@@ -1644,6 +1644,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.13271】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
+        if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【修正 0.14101】本体の直しに合わせる (倍率を掛けた写しに特殊文字などを残す)
+        if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;
+        if (t.bold) nt.bold = true;
+        if (t.oblique) nt.oblique = t.oblique;
         entities[i] = nt;
       }
     }
