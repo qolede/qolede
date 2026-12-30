@@ -19,7 +19,7 @@ const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 
 const classTable = () => { const t = new Uint8Array(1024); for (let k = 0; k < 256; k++) t.set(CLASS_RGB[k] || [153, 153, 179], k * 4); return t; };
 const MODES: Record<PointColor, number> = { rgb: 0, height: 1, inten: 2, class: 3 };   // 色の付け方の番号 (rust/kernels の pts_map_color)
 
-// 【変更 0.11971】間引き・位置の計算・色・画素に描く所は rust/kernels の pts_draw.rs (pm_*)。0.11951 までの TypeScript は tests/unit/ref/points-11971/
+// 【変更 0.11971】間引き・位置の計算・色・画素に描く所は rust/kernels の pts_draw.rs (pts_map_*)。0.11951 までの TypeScript は tests/unit/ref/points-11971/
 // 点群を地図 (Leaflet) の上に canvas で重ねる (平面直角座標を緯度経度にして)
 export class PointMap {
   map: L.Map | null = null;

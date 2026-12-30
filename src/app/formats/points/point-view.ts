@@ -1130,7 +1130,7 @@ export const PointView = {
     // 【変更 0.813】描いた点の上 (点の半径の内) にある点のうち一番手前を選ぶ。その中に無ければ、カーソルに一番近い点 (同じ近さなら手前)。
     // 0.766 までは 14 px の内で一番手前を選び、カーソルの真下の点より、離れた手前の点を測った (0.680 のレビューの点群測定のクリック位置)
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
-    // 【変更 0.9811】点を探す回りは計算の部品 (points/view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
+    // 【変更 0.9811】点を探す回りは計算の部品 (points/view.rs の pts_view_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
     const shown = P.shownMask();
     const best = withPts((q) => q.k.pts_view_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
@@ -1397,7 +1397,7 @@ export const PointView = {
     P.schedule();
   },
   /* 残した点の数 (use があればそれも満たす点) */
-  countKept(use?: Uint8Array | null): number {   // 【変更 0.9811】use は印の並び。数えるのは計算の部品 (pv_count)
+  countKept(use?: Uint8Array | null): number {   // 【変更 0.9811】use は印の並び。数えるのは計算の部品 (pts_view_count)
     const P = PointView, ps = P.ps;
     if (!ps) return 0;
     const keep = P.keep;
@@ -1621,7 +1621,7 @@ export const PointView = {
     P.showHint();
     P.openProfile();
   },
-  /* 点の色の付け方 (今のもの。断面図が使う)。【変更 0.11971】点ごとの色は rust/kernels の pf_draw が決める */
+  /* 点の色の付け方 (今のもの。断面図が使う)。【変更 0.11971】点ごとの色は rust/kernels の pts_prof_draw が決める */
   profilePaint(): ProfilePaint {
     const P = PointView, ps = P.ps as PointSet;
     const [lo, hi] = P.colorRange();

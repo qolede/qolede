@@ -26,7 +26,7 @@ const CLASS_RGB: Record<number, [number, number, number]> = {
 };
 export const classColor = (k: number): [number, number, number] => CLASS_RGB[k] || [153, 153, 179];   // 分類の番号の色 (決まっていなければ灰)
 
-/* 分類ごとの点の数 (256 個)。【変更 0.11971】数えは rust/kernels の pd_class_counts (0.11951 までの TypeScript は tests/unit/ref/points-11971/)。
+/* 分類ごとの点の数 (256 個)。【変更 0.11971】数えは rust/kernels の pts_draw_class_counts (0.11951 までの TypeScript は tests/unit/ref/points-11971/)。
  *  key は点群の位置の並び (渡すと、分類を置いたままの部品を使い回す) */
 export function classCounts(cls: Uint8Array | null, n: number, key?: ArrayBufferView): Uint32Array {
   if (!cls) { const c = new Uint32Array(256); c[0] = n; return c; }
@@ -52,7 +52,7 @@ export function classTable(hidden: ReadonlySet<number>): Uint8Array {
  * 返す値は升の幅 (範囲の 1/4096) の粗さ。値が無ければ null
  */
 export function percentileRange(v: Float32Array, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number, key?: ArrayBufferView): [number, number] | null {
-  // 【変更 0.11971】計算は rust/kernels の pd_percentile (断面図の合わせも同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)。key は classCounts と同じ
+  // 【変更 0.11971】計算は rust/kernels の pts_draw_percentile (断面図の合わせも同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)。key は classCounts と同じ
   return withPts(q => {
     if (!q.k.pts_draw_percentile(q.hold(v), v.length, n, stride, off, min, max, lo, hi)) return null;
     const r = takeF64(q.k);
@@ -62,7 +62,7 @@ export function percentileRange(v: Float32Array, n: number, stride: number, off:
 
 /* 部品の色 (下から R・G・B の 8 ビットずつ) を [R, G, B] に */
 export const unpackRgb = (c: number): [number, number, number] => [c & 255, c >> 8 & 255, c >> 16 & 255];
-/* 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pd_ramp (断面図の点の色と同じもの) */
+/* 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pts_draw_ramp (断面図の点の色と同じもの) */
 export const rampRgb = (t: number): [number, number, number] => unpackRgb(withKernels(k => k.pts_draw_ramp(t)));
 
 /* 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */

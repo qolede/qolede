@@ -25,7 +25,7 @@ export interface Band {   // 断面の帯に入った点
 /*
  * 線 a → b (原点からの差の x, y) に沿った、幅 width (線から左右に width / 2 ずつ) の帯の点を取り出す。
  * 線の両端より外の点は入れない。shown の印が 0 の点 (隠した分類など) は入れない (null は全部)。
- * 【変更 0.9811】計算の部品 (rust/kernels の pts_view.rs の pv_band)。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts
+ * 【変更 0.9811】計算の部品 (rust/kernels の pts_view.rs の pts_view_band)。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts
  */
 export function extractBand(pos: Float32Array, n: number, a: number[], b: number[], width: number, shown?: Uint8Array | null): Band {
   return withPts((q) => {
@@ -42,7 +42,7 @@ export function shiftLine(a: number[], b: number[], d: number): [number[], numbe
 }
 
 /* 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする。距離の順 (同じ距離は元の順)。
- *  【変更 0.9811】行は計算の部品 (points/view.rs の pv_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
+ *  【変更 0.9811】行は計算の部品 (points/view.rs の pts_view_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
 export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
   const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
   return [head, withPts((q) => {
@@ -163,7 +163,7 @@ export class ProfileView {
   }
   fit() {   // 断面図の全体が入る大きさに合わせる
     const b = this.band, W = this.cv.clientWidth || 1, H = this.cv.clientHeight || 1;
-    // 帯の高さの範囲。飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除く (【変更 0.11971】計算は rust/kernels の pf_fit)
+    // 帯の高さの範囲。飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除く (【変更 0.11971】計算は rust/kernels の pts_prof_fit)
     const [lo, hi] = b ? withPts(q => { q.k.pts_prof_fit(q.slot('band.z', b.z), b.n); return takeF64(q.k); }, this.o.pos) : [0, 1];
     const zr = Math.max(hi - lo, 1e-3), tr = Math.max(this.L, 1e-3);
     this.k = Math.min((W - 100) / tr, (H - 50) / (zr * this.vex));
@@ -183,7 +183,7 @@ export class ProfileView {
   pickAt(x: number, y: number) {
     const b = this.band;
     if (!b || !b.n) return;
-    // 14 画素の内で一番近い点。無ければ、その縦の筋 (左右 6 画素) の点のうち、高さの近いもの (地面などに吸い付く)。【変更 0.11971】rust/kernels の pf_pick
+    // 14 画素の内で一番近い点。無ければ、その縦の筋 (左右 6 画素) の点のうち、高さの近いもの (地面などに吸い付く)。【変更 0.11971】rust/kernels の pts_prof_pick
     const best = withPts(q => q.k.pts_prof_pick(q.slot('band.t', b.t), q.slot('band.z', b.z), b.n, this.cv.clientWidth, this.cv.clientHeight, this.cx, this.cz, this.k, this.vex, x, y), this.o.pos);
     if (best < 0) return;
     if (this.picks.length >= 2) this.picks = [];
@@ -227,7 +227,7 @@ export class ProfileView {
     if (!c) return;
     const dark = this.o.dark();
     const bg = dark ? [20, 23, 28] : [246, 246, 248], ink = dark ? '#ccc' : '#333', grid = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.10)';
-    // 点は画素に直に書く (数十万点でも速い)。【変更 0.11971】点の色と画素は rust/kernels の pf_draw (0.11951 までの TypeScript は tests/unit/ref/points-11971/)
+    // 点は画素に直に書く (数十万点でも速い)。【変更 0.11971】点の色と画素は rust/kernels の pts_prof_draw (0.11951 までの TypeScript は tests/unit/ref/points-11971/)
     c.putImageData(this.pixels(pw, ph, dpr, W, H, ((255 << 24) | (bg[2] << 16) | (bg[1] << 8) | bg[0]) >>> 0), 0, 0);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     // 目盛り (横は距離、縦は高さ)

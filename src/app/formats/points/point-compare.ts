@@ -225,7 +225,7 @@ export class HeightGrid {
   /* cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
   cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pos: Float32Array, n: number, org: number[], cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.cell = cell;
-    // 【変更 0.11252】升分け (範囲・升の大きさ・升ごとの和と数) は rust/kernels の hg_build (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)。
+    // 【変更 0.11252】升分け (範囲・升の大きさ・升ごとの和と数) は rust/kernels の pts_cmp_hg_build (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)。
     //   座標・升の大きさが有限でなければ空 (升は 0)
     const mask = shown ? maskOf(shown, n) : null;
     const { h, b } = withKernels((k, put) => {
@@ -258,7 +258,7 @@ export class HeightGrid {
     const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
     return i < 0 || j < 0 || i >= this.nx || j >= this.ny ? -1 : j * this.nx + i;
   }
-  /* 升の高さの平均 (点が無ければ NaN)。【変更 0.11252】引く計算は rust/kernels の hg_z (zNear・zSmooth も) */
+  /* 升の高さの平均 (点が無ければ NaN)。【変更 0.11252】引く計算は rust/kernels の pts_cmp_hg_z (zNear・zSmooth も) */
   zAt(x: number, y: number): number { return this.z(x, y, 0); }
   /* 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
   zNear(x: number, y: number): number { return this.z(x, y, 1); }

@@ -628,7 +628,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   audio_run(size: number, name: number, nameLen: number): number;
   wav_codec_name(tag: number): number;
   mpa_header(data: number, len: number, from: number): number;
-  // 【追加 0.9971】文字コードの見分け (text_encoding.rs)。te_detect は 0 答え・1 次に置く所 (OUT_F64)。te_op は小さな確かめ
+  // 【追加 0.9971】文字コードの見分け (text_encoding.rs)。text_enc_detect は 0 答え・1 次に置く所 (OUT_F64)。text_enc_op は小さな確かめ
   text_enc_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
   text_enc_op(op: number, p: number, n: number): number;
   text_enc_names(mode: number, data: number, n: number, meta: number, count: number): number;
@@ -888,12 +888,12 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   step_geom_begin(limV: number, limT: number): void;
   /* 【追加 0.10983】部品 1 つ (長さが負なら無い。kinds は並びの種類 2 ビットずつ、faces は面ごとに 8 つ、col は 4 つ)。2 = 三角形の上限 */
   step_geom_mesh(ord: number, pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, ix: number, nIx: number, kinds: number, faces: number, nFaces: number, col: number): number;
-  /* 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
+  /* 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は step_geom_free まで部品の中) */
   step_geom_end(): void;
   step_geom_free(): void;
   /* 【追加 0.10984】3D メッシュの入れ物 1 つ (位置・法線・uv は Float32Array、番号は Uint32Array、col は [長さ, r, g, b]、ranges は [要素の id, 始まり, 数]…) */
   step_geom_bucket(pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, idx: number, nIdx: number, col: number, texNum: number, tex: number, ranges: number, nRanges: number): void;
-  /* 【追加 0.10984】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
+  /* 【追加 0.10984】要素の id の並びで部品を作る (step_geom_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
   step_geom_els(ids: number, n: number): void;
   step_geom_els_out(): void;
   /* 【追加 0.10985】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
@@ -935,7 +935,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
-  // 【追加 0.10812】3D の形の断面と光線 (mesh/cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
+  // 【追加 0.10812】3D の形の断面と光線 (mesh/cut.rs)。結果は mesh_cut_ptr・mesh_cut_len (0 線・1 ふた・2 ふたの色) と mesh_cut_stat
   mesh_cut_ptr(k: number): number;
   mesh_cut_len(k: number): number;
   mesh_cut_stat(k: number): number;
@@ -945,9 +945,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mesh_cut_add(data: number, nv: number, idx: number, ni: number): number;
   mesh_cut_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
   mesh_cut_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
-  /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
+  /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mesh_cut_ptr(0) に置き、本数を返す */
   mesh_cut_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
-  // 【追加 0.9811】点群の画面の操作 (points/view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
+  // 【追加 0.9811】点群の画面の操作 (points/view.rs)。結果は pts_view_ptr・pts_view_len (0 U8・1〜3 F32・4 U32) と pts_view_stat
   pts_view_ptr(k: number): number;
   pts_view_len(k: number): number;
   pts_view_stat(k: number): number;

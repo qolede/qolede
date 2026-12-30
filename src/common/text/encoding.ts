@@ -199,7 +199,7 @@ export function decodeShortText(b: Uint8Array): string | null { return opBytes(5
 export function sjisLooksJapanese(u8: Uint8Array): boolean { return opBytesNum(7, u8) === 1; }
 
 /*
- * 【追加 0.9972】書庫の中の名前をまとめて文字にする (text_encoding.rs の te_names)。zip は ZIP の決め方 (flags は名前ごとに 1 = UTF-8 の印、
+ * 【追加 0.9972】書庫の中の名前をまとめて文字にする (text_encoding.rs の text_enc_names)。zip は ZIP の決め方 (flags は名前ごとに 1 = UTF-8 の印、
  * 2 = Unicode Path があるので読まない (空を返す))、ほか (LZH・tar・ISO・RAR) は書庫ごとに UTF-8・Shift_JIS・1 つずつを決める
  * (0.2501 の archiveNameMode)。0.9971 までの決め方は common/archive/zip.ts の _nameAll と common/archive/archive.ts の archiveNameMode
  */
