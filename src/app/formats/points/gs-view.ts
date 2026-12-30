@@ -31,7 +31,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
+interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; aa?: boolean; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -465,7 +465,7 @@ function finish(k: KernelsExports, total: number, splat: boolean, compressed: bo
   if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
   k.gs_bounds();
   const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
-  return { k, n, shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
+  return { k, n, aa: !!k.gs_antialiased(), shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
 }
 
 // .splat と PLY の 3DGS を読む。.splat は大きさから、PLY は頭を部品 (gs_head) に調べさせ、点の並びを作って Loaded にする。中止 (alive が偽) なら途中でやめる
@@ -696,6 +696,7 @@ export const GsView = {
         view: mat4LookAt(eye, target, UP_VEC[up]), proj: mat4Perspective(fovy, W / H, near, Math.max(d.radius * 200, dist * 4)),
         w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near, eye,
         bg: lightBg ? [0.94, 0.94, 0.94] : [0.05, 0.05, 0.06],
+        aa: d.aa,
       };
       if (shDeg > 0 && !gpuSh && (!lastEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > d.radius * 0.01)) {
         // 描き手が高次の色を作れないときの控え: 動きが止まってから CPU で作る (数百万個では 1 回に時間がかかる)

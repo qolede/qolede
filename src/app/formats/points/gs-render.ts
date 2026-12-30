@@ -11,6 +11,7 @@ import { DrawEngine } from '../../base/view-prefs';
 
 export type GsKind = 'webgpu' | 'webgl2' | 'canvas';   // 描き方の区分
 export interface GsCam {   // 目の位置と画面の大きさ
+  aa?: boolean;   // にじみ止め (mip) を掛けて学習したもの
   view: Float32Array;   // 世界 → 目 (WebGL の並び)
   proj: Float32Array;
   w: number; h: number; // 描き場の画素
@@ -92,7 +93,7 @@ uniform highp sampler2D uCol;
 uniform float uUseCol;
 uniform mat4 uView, uProj;
 uniform vec2 uViewport, uFocal;
-uniform float uNear;
+uniform float uNear, uAa;
 in uint aIdx;
 in vec2 aCorner;
 out vec4 vColor;
@@ -109,7 +110,10 @@ void main() {
   mat3 J = mat3(uFocal.x / tz, 0.0, 0.0,  0.0, uFocal.y / tz, 0.0,  uFocal.x * cam.x / (tz * tz), uFocal.y * cam.y / (tz * tz), 0.0);
   mat3 T = J * mat3(uView);
   mat3 V = T * cov * transpose(T);
-  float a = V[0][0] + 0.3, b = V[0][1], c = V[1][1] + 0.3;
+  // にじみ止めを掛けて学習したものは、学習と同じ 0.1 画素² のぼかしを掛け、広がった分だけ薄くする
+  float d = uAa > 0.5 ? 0.1 : 0.3;
+  float a = V[0][0] + d, b = V[0][1], c = V[1][1] + d;
+  float keep = uAa > 0.5 ? sqrt(max(0.0, V[0][0] * V[1][1] - b * b) / max(a * c - b * b, 1e-12)) : 1.0;
   float mid = 0.5 * (a + c);
   float rad = sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
   float l1 = mid + rad, l2 = max(mid - rad, 0.1);
@@ -120,7 +124,7 @@ void main() {
   vec2 minor = min(sqrt(2.0 * l2), 1024.0) * vec2(dv.y, -dv.x);
   vec3 rgb = t1.xyz;
   if (uUseCol > 0.5) rgb = texelFetch(uCol, ivec2(int(aIdx & 4095u), int(aIdx >> 12u)), 0).rgb;
-  vColor = vec4(rgb, t0.w);
+  vColor = vec4(rgb, t0.w * keep);
   vPos = aCorner;
   vec2 off = aCorner.x * major + aCorner.y * minor;
   gl_Position = vec4(ndc + off * 2.0 / uViewport, 0.0, 1.0);
@@ -146,7 +150,7 @@ function webgl2Renderer(): GsRenderer | null {
   let prog: WebGLProgram;
   try { prog = compileGlProgram(gl, VS, FS); } catch (e) { console.debug('3DGS の WebGL2 のシェーダー', e); return null; }
   const U = (n: string) => gl.getUniformLocation(prog, n);   // シェーダーの uniform の場所
-  const uTex = U('uTex'), uCol = U('uCol'), uUseCol = U('uUseCol'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear');
+  const uTex = U('uTex'), uCol = U('uCol'), uUseCol = U('uUseCol'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear'), uAa = U('uAa');
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const cb = gl.createBuffer();
@@ -281,6 +285,7 @@ function webgl2Renderer(): GsRenderer | null {
       gl.uniform2f(uViewport, cam.w, cam.h);
       gl.uniform2f(uFocal, cam.fx, cam.fy);
       gl.uniform1f(uNear, cam.near);
+      gl.uniform1f(uAa, cam.aa ? 1 : 0);
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       gl.bindVertexArray(null);
@@ -316,7 +321,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   let W = mat3x3f(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
   let T = J * W;
   let V = T * cov * transpose(T);
-  let a = V[0][0] + 0.3; let b = V[0][1]; let c = V[1][1] + 0.3;
+  let d = select(0.3, 0.1, u.pad1 > 0.5);
+  let a = V[0][0] + d; let b = V[0][1]; let c = V[1][1] + d;
+  let keep = select(1.0, sqrt(max(0.0, V[0][0] * V[1][1] - b * b) / max(a * c - b * b, 1e-12)), u.pad1 > 0.5);
   let mid = 0.5 * (a + c);
   let rad = sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
   let l1 = mid + rad; let l2 = max(mid - rad, 0.1);
@@ -331,7 +338,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   o.pos = vec4f(ndc + off * 2.0 / u.viewport, 0.0, 1.0);
   var rgb = t1.xyz;
   if (u.pad0 > 0.5) { rgb = unpack4x8unorm(cols[i]).rgb; }
-  o.color = vec4f(rgb, t0.w);
+  o.color = vec4f(rgb, t0.w * keep);
   o.p = corner;
   return o;
 }
@@ -426,7 +433,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
       if (canvas.height !== cam.h) canvas.height = cam.h;
       const ud = new Float32Array(40);
       ud.set(cam.view, 0); ud.set(cam.proj, 16);
-      ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, useCol ? 1 : 0, 0, 0], 32);
+      ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, useCol ? 1 : 0, cam.aa ? 1 : 0, 0], 32);
       device.queue.writeBuffer(ub, 0, ud);
       const enc = device.createCommandEncoder();
       if (shPipe && cam.eye.join() !== shEye) {   // 【追加 0.12021】目が動いたコマは、描く前に色を作る

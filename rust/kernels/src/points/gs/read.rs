@@ -30,11 +30,27 @@ struct Gs {   // 3D Gaussian Splatting の点を読む作業の状態 (並びの
     acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
     chunk_w: usize,       // 圧縮 PLY の範囲の表の欄の数 (18。色の範囲が無い古い形は 12)
+    aa: bool,             // にじみ止め (mip) を掛けて学習したもの。描くときに同じ小さなぼかしを掛け、その分薄くする
     linear: bool,         // PLY の不透明度が opacity_linear (そのままの値。1 を超えてよい)
 }
 struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }   // 複数の塊を 1 つにつなぐ入れ物 (使っているか・高次の係数の数・点・係数)
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0), chunk_w: 18, linear: false };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0), chunk_w: 18, linear: false, aa: false };
 fn st() -> &'static mut Gs { unsafe { &mut *(&raw mut G) } }   // 静的な G を返す
+
+/// PLY の見出しの注記から、にじみ止めを掛けて学習したものかを読む (Brush の SplatRenderMode: mip、Postshot の postshot.anti_aliasing=1)。後の行が優先
+fn antialiased(head: &str) -> bool {
+    let mut aa = false;
+    for line in head.lines() {
+        let Some(c) = line.trim().strip_prefix("comment ") else { continue };
+        let c = c.trim().to_ascii_lowercase();
+        if let Some(m) = c.strip_prefix("splatrendermode:") { match m.trim() { "mip" => aa = true, "default" | "2dgs" => aa = false, _ => {} } }
+        if let Some(v) = c.strip_prefix("postshot.anti_aliasing=") { match v.trim() { "1" => aa = true, "0" => aa = false, _ => {} } }
+    }
+    aa
+}
+pub(crate) fn set_antialiased(v: bool) { st().aa = v; }
+#[unsafe(no_mangle)]
+pub extern "C" fn gs_antialiased() -> u32 { u32::from(st().aa) }
 
 fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     match t {
@@ -79,6 +95,7 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
         }
     }
     let g = st();
+    g.aa = antialiased(&txt);
     let o = &mut *(&raw mut OUT_F64);
     // SuperSplat の圧縮 PLY: chunk (f32 × 18) の表 → vertex (u32 × 4) → sh
     if elems.len() >= 2 && elems[0].0 == "chunk" && elems[1].0 == "vertex" {
@@ -145,7 +162,7 @@ pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 { uns
 pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 { unsafe {
     if len == 0 || !len.is_multiple_of(32) { return 1; }
     let g = st();
-    g.splat = true; g.compressed = false; g.rec = 32; g.kk = 0;
+    g.splat = true; g.compressed = false; g.rec = 32; g.kk = 0; g.aa = false;
     let o = &mut *(&raw mut OUT_F64);
     o.clear();
     o.extend_from_slice(&[(len / 32) as f64, 0.0, 32.0, 0.0, 0.0, 0.0]);

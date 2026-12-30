@@ -144,3 +144,15 @@ test('色の範囲が無い (欄が 12 の) 圧縮 PLY も読む', () => {
   expect(a.slice(0, 4)).toEqual([1, 2, 3, 1]);
   [1, 0.2, 0].forEach((v, i) => expect(a[4 + i]).toBeCloseTo(v, 5));
 });
+
+test('にじみ止め (mip) の印を PLY の注記と SPZ の見出しから読む', () => {
+  const plain = ply([{ name: 'vertex', type: 'float', props: [...BASE, 'scale_2'], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0] }]);
+  const withComment = (c: string) => new TextEncoder().encode(new TextDecoder('latin1').decode(plain).replace('element', 'comment ' + c + '\nelement'));
+  expect(readPly(plain).k.gs_antialiased()).toBe(0);
+  expect(readPly(withComment('SplatRenderMode: mip')).k.gs_antialiased()).toBe(1);
+  expect(readPly(withComment('postshot.anti_aliasing=1')).k.gs_antialiased()).toBe(1);
+  const b = spz(0), k = openKernels();
+  b[14] = 1;
+  build(k, b);
+  expect(k.gs_antialiased()).toBe(1);
+});

@@ -104,6 +104,7 @@ pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -
     let (col_at, scale_at) = (alpha_at + n, alpha_at + n * 4);
     let rot_at = scale_at + n * 3;
     let step = crate::points::gs::read::begin(n, max);
+    crate::points::gs::read::set_antialiased(d[14] & 1 != 0);
     let inv = 1.0 / (1u32 << frac) as f32;
     let mut out = Vec::with_capacity(n.div_ceil(step) * 16);
     // 【0.11304】SH の高次: 3 次まで (sh_dim 3・8・15・24 の先頭の 3・8・15 個)
