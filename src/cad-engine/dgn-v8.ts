@@ -71,12 +71,32 @@ export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes
 
 interface Level { name: string; flags: number | null; }   // レベル 1 つ
 
+/*
+ * 名前の付いた線種の区切り (長さ, 線なら真) を、描画の模様 (線, -隙間, …) にする。続く同じ種類はまとめ、隙間で始まるものは
+ * 後ろへ回す。線だけ・隙間だけになるものは null (実線)
+ */
+export function dgnDashPattern(segs: [number, boolean][]): number[] | null {
+  const runs: [number, boolean][] = [];
+  for (const [len, on] of segs) {
+    const last = runs[runs.length - 1];
+    if (last && last[1] === on) last[0] += len; else runs.push([len, on]);
+  }
+  if (runs.length > 1 && runs[0][1] === runs[runs.length - 1][1]) runs[0][0] += (runs.pop() as [number, boolean])[0];
+  if (runs.length < 2) return null;
+  if (!runs[0][1]) runs.push(runs.shift() as [number, boolean]);
+  return runs.map(([len, on]) => on ? len : -len);
+}
+
 // DGN V8 を読む。【変更 0.9421】部品 (dgn8_read) の手順を、モデルごとに図形にして 1 枚ずつのシートにする
 class DgnV8Reader extends DgnReplay {
   colors = dgnDefaultColors();
   cache = new Map<string, EntityProperties>();
   levels = new Map<number, Level>();
   used = new Set<string>();
+  extColors: ([number, number, number] | null)[] = [];
+  namedTypes = new Map<number, string>();   // 線種の番号 → 模様の名前
+  lineTypes = new Map<string, number[]>(Object.entries(LINE_TYPES));
+  lineStyles: { name: string; scale: number }[] = [];
   defNames: string[] = [];
   sheets: { name: string; ents: CadEntity[]; unit: number; bounds: Bounds2D }[] = [];
   model: { name: string; scale: number; tags: number } | null = null;
@@ -136,7 +156,7 @@ class DgnV8Reader extends DgnReplay {
       const fb = new Bounds2D(b.minX, b.minY, b.maxX, b.maxY);
       return new PaperLayout(s.ents, fb, fb, [], 0, 0, 0, s.name);
     });
-    const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
+    const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, Object.fromEntries(this.lineTypes));
     let span = 0;
     for (const s of sheets) { const b = s.bounds; span = Math.max(span, b.width(), b.height()); }
     (doc.header() as CadHeader).variables = { $DGNVERSION: this.dim, $MMPERUNIT: span > 0 && Number.isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
@@ -149,8 +169,11 @@ class DgnV8Reader extends DgnReplay {
     const key = name + '|' + color + '|' + style + '|' + weight;
     let p = this.cache.get(key);
     if (!p) {
-      const c = color < 256 ? this.colors[color] : null;
-      p = EntityProperties.of(name, c ? new CadColor(CadColor.RGB, c[0], c[1], c[2]) : CadColor.byIndex(7), style ? 'DGN_' + style : '', dgnWeightMm(weight));
+      // 255 を超える色は拡張の色の表 (番号 ÷ 256 が 1 始まりの順番)
+      const c = color < 256 ? this.colors[color] : color < 0xfffffffe ? this.extColors[(color >>> 8) - 1] : null;
+      const named = style < 0 ? this.lineStyles[-style - 1] : null;
+      p = EntityProperties.of(name, c ? new CadColor(CadColor.RGB, c[0], c[1], c[2]) : CadColor.byIndex(7), named ? named.name : style > 0 ? 'DGN_' + style : '', dgnWeightMm(weight));
+      if (named && named.scale !== 1) p.ltScale = named.scale;   // 模様の長さは UOR の単位。図面の単位にする尺度と要素の線種の尺度
       this.cache.set(key, p);
       this.used.add(name);
     }
@@ -179,6 +202,37 @@ class DgnV8Reader extends DgnReplay {
   extra(op: number, dead: boolean) {   // V8 だけの記録を読む
     const n = () => this.n();   // 並びの次の数
     switch (op) {
+      case DGN_OP.COLORS: {
+        const c: [number, number, number][] = [];
+        for (let k = 0; k < 256; k++) c.push([n(), n(), n()]);
+        if (!dead) this.colors = c;
+        return;
+      }
+      case DGN_OP.EXTCOLORS: {
+        const c: ([number, number, number] | null)[] = [];
+        for (let k = n(); k > 0; k--) { const r = n(), g = n(), b = n(); c.push(r < 0 ? null : [r, g, b]); }
+        if (!dead) this.extColors = c;
+        return;
+      }
+      case DGN_OP.LTDEF: {
+        const id = n(), raw = this.bytes(), segs: [number, boolean][] = [];
+        for (let k = n(); k > 0; k--) segs.push([n(), n() === 1]);
+        const pattern = dgnDashPattern(segs);
+        if (!pattern) return;
+        const base = new TextDecoder('utf-16le').decode(raw).trim() || 'DGN ' + id;
+        let name = base;
+        // 描画は Continuous・ByBlock を実線とみなす。同じ名前で模様の違う線種には番号を付ける
+        for (let i = 2; /^(continuous|byblock)$/i.test(name) || (this.lineTypes.has(name) && String(this.lineTypes.get(name)) !== String(pattern)); i++) name = base + ' (' + i + ')';
+        this.lineTypes.set(name, pattern);
+        this.namedTypes.set(id, name);
+        return;
+      }
+      case DGN_OP.LSTYLE: {
+        // 捨てる組の中でも覚える (部品は通し番号を 1 度しか送らない)
+        const i = n(), id = n(), scale = n();
+        this.lineStyles[i] = { name: this.namedTypes.get(id) || '', scale };
+        return;
+      }
       case DGN_OP.TAG: {
         const type = n(), raw = this.bytes(), len = n(), num = n(), px = n(), py = n(), h = n(), rot = n(), wf = n(), ha = n(), va = n(), hasAt = n(), p = this.raw4();
         if (dead) return;
@@ -261,6 +315,10 @@ class DgnV8Reader extends DgnReplay {
       case DGN_OP.MODEL: this.i += 3; return;
       case DGN_OP.MODEL_OK: this.i += 4; return;
       case DGN_OP.INFO8: this.i += 1; return;
+      case DGN_OP.COLORS: this.i += 768; return;
+      case DGN_OP.EXTCOLORS: { const k = n(); this.i += 3 * k; return; }
+      case DGN_OP.LTDEF: { this.i += 3; const k = n(); this.i += 2 * k; return; }
+      case DGN_OP.LSTYLE: this.i += 3; return;
     }
   }
 }

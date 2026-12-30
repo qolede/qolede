@@ -122,7 +122,7 @@ export function dgnBoxesUnion(bb: Float64Array, keep: (i: number) => boolean = (
 /* 手順の番号 (dgn.rs の BEGIN など)。引数の並びは dgn.rs の定義の注釈のとおり。P4 は属性の 4 つの数 (V7: 段・色・線種・太さ、V8: レベルの番号・色・線種・太さ) */
 export const DGN_OP = {
   BEGIN: 1, END: 2, FAIL: 3, NOTE: 4, PROPS: 10, LINE: 11, POINT: 12, POLY: 13, CURVE: 14, ELLIPSE: 15, HATCH: 16, FILL: 17, HOLE: 18,
-  H7B: 19, H7P: 20, H7E: 21, H7END: 22, TEXT: 23, TAG: 24, DIMTEXT: 25, COLORS: 26, LEVEL: 27, MODEL_OK: 28, INFO7: 29, INFO8: 30, MODEL: 31
+  H7B: 19, H7P: 20, H7E: 21, H7END: 22, TEXT: 23, TAG: 24, DIMTEXT: 25, COLORS: 26, LEVEL: 27, MODEL_OK: 28, INFO7: 29, INFO8: 30, MODEL: 31, LTDEF: 32, LSTYLE: 33, EXTCOLORS: 34
 } as const;
 // 知らせ・例外の文 (0.9420 までの TypeScript の文のまま)
 const CFB_MSG = ['短すぎる', 'セクタの大きさ', 'DIFAT が輪になっている', 'DIFAT', '鎖が壊れている', '流れの大きさがファイルより大きい', '流れが途中で切れている',
