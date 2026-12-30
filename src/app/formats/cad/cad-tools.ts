@@ -342,7 +342,7 @@ export const CadTools = {
     const scale = r.view?.scale || 1;
     // 【変更 0.1354】吸い付く点は格子の索引で引く (画面の 12 画素 = 図面の 12 / 倍率。0.1353 までは全部の点を画面の座標に直して比べた)
     const s = CadTools.sgrid ? nearestSnapIn(CadTools.snaps, CadTools.sgrid, x, y, SNAP_PX / scale) : null;
-    // 【追加 0.1351】交点。端点などと重なるときは端点などを先にする (2 画素より近いときだけ交点)
+    // 【追加 0.1351】交点。端点などと重なるときは端点などを先にする (交点のほうが 2 画素より近いときだけ交点)
     if (CadTools.pieces && CadTools.pgrid) {
       const c = nearestIntersection(CadTools.pieces, CadTools.pgrid, x, y, SNAP_PX / scale);
       if (c) {
