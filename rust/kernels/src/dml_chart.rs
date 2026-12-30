@@ -236,6 +236,11 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     // 【追加 0.13811】値の軸の反転、散布図の横軸の反転、項目の軸の反転 (棒の並び・軸の文字の側・凡例の順に使う)
     let rev = |a: Option<usize>| is(val(d, kid(d, a, "scaling"), "orientation"), "maxMin");
     let (y_rev, x_rev, cat_rev) = (!pie && rev(y_ax), kind == "scatter" && rev(x_ax), !pie && kind != "scatter" && rev(x_ax));
+    // 【追加 0.13831】第 2 軸の反転と、軸の文字を相手の軸の最大の側に置く指定 (目盛りの札の位置が high、または札が軸の隣で軸が最大で交わる)
+    let far = |a: Option<usize>| !pie && match val(d, a, "tickLblPos") { Some(v) if eq(v, "high") => true, Some(v) if eq(v, "low") => false, _ => is(val(d, a, "crosses"), "max") };
+    let (y2_rev, x_far, y_far) = (!pie && rev(y2_ax), far(x_ax), far(y_ax));
+    let at = |w: &str| !pie && kind != "scatter" && is(val(d, x_ax, "crosses"), w);
+    let (x_at_max, x_at_min) = (at("max"), at("min"));
     let ysc = kid(d, y_ax, "scaling");
     let yv = |n: &str| -> f64 { if ysc.is_some() && kid(d, ysc, n).is_some() { val(d, ysc, n).map_or(0.0, js_number) } else { f64::NAN } };
     let (y_min, y_max) = (yv("min"), yv("max"));
@@ -287,6 +292,11 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     if y_rev { s.push_str(",\"yRev\":true"); }
     if x_rev { s.push_str(",\"xRev\":true"); }
     if cat_rev { s.push_str(",\"catRev\":true"); }
+    if y2_rev { s.push_str(",\"y2Rev\":true"); }
+    if x_far { s.push_str(",\"xFar\":true"); }
+    if y_far { s.push_str(",\"yFar\":true"); }
+    if x_at_max { s.push_str(",\"xAtMax\":true"); }
+    if x_at_min { s.push_str(",\"xAtMin\":true"); }
     if x_min.is_finite() { s.push_str(",\"xMin\":"); json_num(s, x_min); }
     if x_max.is_finite() { s.push_str(",\"xMax\":"); json_num(s, x_max); }
     if !pie && (eq(&blanks, "gap") || eq(&blanks, "zero") || eq(&blanks, "span")) { s.push_str(",\"blanks\":"); json_str(s, &blanks); }

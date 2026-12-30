@@ -256,7 +256,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const pie = c.kind === 'circle' || c.kind === 'ring';
   // 凡例
   // 【追加 0.13811】軸の反転と凡例の順 (chart_svg.rs と同じ)
-  const yRev = !!c.yRev, xRev = !!c.xRev, catRev = !!c.catRev;
+  const yRev = !!c.yRev, xRev = !!c.xRev, catRev = !!c.catRev, y2Rev = !!c.y2Rev, xFar = !!c.xFar, yFar = !!c.yFar;
   const items = pie ? c.categories.map((name, i) => ({ name, color: (c.series[0]?.pointColors || [])[i] || PALETTE[i % PALETTE.length] }))
     : c.series.map((s, i) => ({ name: s.name, color: colorOf(i, s) }));
   if (!pie && c.kind !== 'scatter' && c.kind !== 'bubble' && ((c.horizontal && !c.stacked && !c.catRev && c.series.every(s => (s.kind || c.kind) === 'bar')) || (!c.horizontal && c.stacked && (c.legend === 'start' || c.legend === 'end')))) items.reverse();
@@ -349,6 +349,11 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   else if (fixHi !== null && fixHi > ys.lo) ys.hi = fixHi;
   ys.ticks = ys.ticks.filter(t => t >= ys.lo - 1e-9 && t <= ys.hi + 1e-9);
   // 散布図の横軸
+  if (ys.ticks.length > 1) {
+    const step = ys.ticks[1] - ys.ticks[0];
+    if (c.xAtMin && fixLo === null && vmin < 0 && ys.lo >= vmin) { ys.lo -= step; ys.ticks.unshift(ys.lo); }
+    if (c.xAtMax && fixHi === null && vmax > 0 && ys.hi <= vmax) { ys.hi += step; ys.ticks.push(ys.hi); }
+  }
   let xs = { lo: 0, hi: 1, step: 1, ticks: [0, 1] };
   if (scatter) {
     let xmin = Infinity, xmax = -Infinity;
@@ -363,17 +368,21 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   // 余白: 縦の目盛りの文字・軸の題名・項目名
   const valLabels = ys.ticks.map(v => fmtNum(v, c.percent));
   const valW = Math.max(...valLabels.map(s => s.length)) * 7 + 8;
-  if (c.yTitle) { if (c.horizontal) bottom -= 18; else { text(left + 8, (top + bottom) / 2, c.yTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } }
-  if (c.xTitle) { if (c.horizontal) { text(left + 8, (top + bottom) / 2, c.xTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } else { text((left + right) / 2, bottom - 4, c.xTitle, 11); bottom -= 18; } }
+  const topX = c.horizontal ? catRev !== yFar : yRev !== xFar, rightV = c.horizontal ? yRev !== xFar : ((catRev || xRev) !== yFar) && !y2;
+  const sideTitle = c.horizontal ? c.xTitle : c.yTitle, acrossTitle = c.horizontal ? c.yTitle : c.xTitle;
+  if (sideTitle) { const x = rightV ? right - 8 : left + 8; text(x, (top + bottom) / 2, sideTitle, 11, 'middle', 'transform="rotate(-90 ' + f(x) + ' ' + f((top + bottom) / 2) + ')"'); if (rightV) right -= 18; else left += 18; }
+  let acrossY = 0;
+  if (acrossTitle) { if (topX) { acrossY = top + 12; top += 18; } else { bottom -= 18; acrossY = bottom + 14; } }
   const catW = c.horizontal ? Math.min(w * 0.3, Math.max(0, ...c.categories.map(s => s.length)) * 11 + 8) : 0;
   const val2Labels = y2 ? y2.ticks.map(v => fmtNum(v, false)) : [];
   const val2W = y2 && !c.horizontal ? Math.max(...val2Labels.map(s => s.length)) * 7 + 8 + (c.y2Title ? 18 : 0) : 0;
   if (y2 && c.horizontal) top += 16;
-  const topX = c.horizontal ? catRev : yRev, rightV = c.horizontal ? yRev : (catRev || xRev) && !y2, vW = c.horizontal ? catW : valW;
-  const px0 = left + (rightV ? 4 : vW), px1 = right - 4 - val2W - (rightV ? vW : 0), py0 = top + (topX ? 22 : 4), py1 = bottom - (topX && !(c.horizontal && y2) ? 0 : 18);
+  const labelled = c.series.some(s => !!s.labels);
+  const vW = c.horizontal ? catW : valW;
+  const px0 = left + (c.horizontal && yRev && labelled ? 30 : 0) + (rightV ? 4 : vW), px1 = right - 4 - val2W - (rightV ? vW : 0), py0 = top + (topX ? 22 : 4), py1 = bottom - (topX && !(c.horizontal && y2) ? (!c.horizontal && yRev && labelled ? 14 : 0) : 18);
   const under = topX ? py0 - 6 : py1 + 13;
   const sideX = rightV ? px1 + 4 : px0 - 4, sideAnchor = rightV ? 'start' : 'end';
-  if (c.horizontal && c.yTitle) text((px0 + px1) / 2, bottom + 14, c.yTitle, 11);
+  if (acrossTitle) text((px0 + px1) / 2, acrossY, acrossTitle, 11);
   const W = Math.max(10, px1 - px0), H = Math.max(10, py1 - py0);
   // 値 → 位置
   const vy = (v: number) => { const d = (v - ys.lo) / (ys.hi - ys.lo); return c.horizontal ? (yRev ? px0 + W - d * W : px0 + d * W) : yRev ? py1 - H + d * H : py1 - d * H; };
@@ -385,7 +394,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   });
   parts.push('<rect x="' + f(px0) + '" y="' + f(py0) + '" width="' + f(W) + '" height="' + f(H) + '" fill="none" stroke="#b3b3b3" stroke-width="0.6"/>');
   // 【追加 0.3486】第 2 軸の目盛り (縦の棒・折れ線は右、横の棒は上)
-  const vy2 = (v: number) => !y2 ? vy(v) : c.horizontal ? px0 + (v - y2.lo) / (y2.hi - y2.lo) * W : py1 - (v - y2.lo) / (y2.hi - y2.lo) * H;
+  const vy2 = (v: number) => !y2 ? vy(v) : c.horizontal ? (y2Rev ? px0 + W - (v - y2.lo) / (y2.hi - y2.lo) * W : px0 + (v - y2.lo) / (y2.hi - y2.lo) * W) : y2Rev ? py1 - H + (v - y2.lo) / (y2.hi - y2.lo) * H : py1 - (v - y2.lo) / (y2.hi - y2.lo) * H;
   const vyOf = (s: ChartSeries) => (s.axis2 && y2 ? vy2 : vy);
   if (y2) {
     y2.ticks.forEach((v, i) => { const p = vy2(v); if (c.horizontal) text(p, topX ? py1 + 13 : py0 - 4, val2Labels[i], 10); else text(px1 + 4, p + 3.5, val2Labels[i], 10, 'start'); });
@@ -439,7 +448,8 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   });
   const inside = (p: number) => c.horizontal ? Math.max(px0, Math.min(px0 + W, p)) : Math.max(py1 - H, Math.min(py1, p));   // 【追加 0.13331】棒と面は枠の中に切り詰める
   const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
-  const base = vy(Math.max(ys.lo, Math.min(ys.hi, 0)));
+  const cross = c.xAtMax ? ys.hi : c.xAtMin ? ys.lo : Math.max(ys.lo, Math.min(ys.hi, 0));
+  const base = vy(cross);
   const labelParts: string[] = [];   // データラベルは最後に (図の上に) 重ねる
   // label はデータラベルを後で重ねる並びに足す (空の字は足さない)。pctOf は積み上げの合計に対する割合 (%)
   const label = (x: number, y: number, t: string, anchor = 'middle') => { if (t) labelParts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="10" text-anchor="' + anchor + '" stroke="#fff" stroke-width="2.5" paint-order="stroke">' + esc(t) + '</text>'); };
@@ -464,7 +474,8 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
         if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
         let a0 = 0;
         if (stk(s) && !s.axis2) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
-        const p0 = inside(vv(a0)), p1 = inside(vv(a0 + v));
+        const from = (c.xAtMax || c.xAtMin) && !stk(s) && !s.axis2 ? cross : 0;
+        const p0 = inside(vv(a0 + from)), p1 = inside(vv(from !== 0 ? v : a0 + v));
         const at = catRev ? nb - 1 - bi : bi;
         const off = c.stacked && !s.axis2 ? -bw / 2 : c.horizontal ? slot * 0.35 - (at + 1) * bw : -slot * 0.35 + at * bw;
         if (s.labels) {

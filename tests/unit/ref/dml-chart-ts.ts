@@ -224,6 +224,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   }
   // 【追加 0.13811】軸の反転の印 (dml_chart.rs と同じ)
   const rev = (a: typeof yAx) => val(ooxmlChild(a, 'scaling'), 'orientation') === 'maxMin';
+  const far = (a: typeof yAx) => { const p = val(a, 'tickLblPos'); return !pie && (p === 'high' ? true : p === 'low' ? false : val(a, 'crosses') === 'max'); };
   const ysc = ooxmlChild(yAx, 'scaling');
   const yMin = ysc && ooxmlChild(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && ooxmlChild(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
   // 【追加 0.13721】散布図の横軸の最小・最大の指定 (dml_chart.rs と同じ)
@@ -240,6 +241,8 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     ...(seriesAll > series.length ? { seriesAll } : {}),
     ...(!pie && Number.isFinite(yMin) ? { yMin } : {}), ...(!pie && Number.isFinite(yMax) ? { yMax } : {}),
     ...(!pie && rev(yAx) ? { yRev: true } : {}), ...(kind === 'scatter' && rev(xAx) ? { xRev: true } : {}), ...(!pie && kind !== 'scatter' && rev(xAx) ? { catRev: true } : {}),
+    ...(!pie && rev(y2Ax) ? { y2Rev: true } : {}), ...(far(xAx) ? { xFar: true } : {}), ...(far(yAx) ? { yFar: true } : {}),
+    ...(!pie && kind !== 'scatter' && val(xAx, 'crosses') === 'max' ? { xAtMax: true } : {}), ...(!pie && kind !== 'scatter' && val(xAx, 'crosses') === 'min' ? { xAtMin: true } : {}),
     ...(Number.isFinite(xMin) ? { xMin } : {}), ...(Number.isFinite(xMax) ? { xMax } : {}),
     ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),
     ...(y2Ax && axTitle(y2Ax) ? { y2Title: axTitle(y2Ax) } : {})

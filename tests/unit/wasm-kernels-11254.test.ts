@@ -58,6 +58,11 @@ function chart(): OdfChart {
   if (r() < 0.2) c.yRev = true;
   if (r() < 0.2) c.xRev = true;
   if (r() < 0.2) c.catRev = true;
+  if (r() < 0.2) c.y2Rev = true;
+  if (r() < 0.2) c.xFar = true;
+  if (r() < 0.2) c.yFar = true;
+  if (r() < 0.15) c.xAtMax = true;
+  if (r() < 0.15) c.xAtMin = true;
   if ((kind === 'circle' || kind === 'ring') && c.series[0]) c.series[0].pointColors = Array.from({ length: ri(n + 1) }, () => r() < 0.5 ? '#abcdef' : null);
   return c;
 }
