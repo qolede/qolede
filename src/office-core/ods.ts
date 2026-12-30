@@ -97,7 +97,21 @@ export function metaProps(m: Record<string, string>): DocProps {
   if (created) out.created = created;
   if (modified) out.modified = modified;
   if (m.generator) out.application = m.generator;
+  addOdfMeta(out, m.keywords || '', m.description || '', m['print-date'] || '', m['editing-cycles'] || '', m['editing-duration'] || '',
+    (m['user-defined'] || '').split('\n').filter(Boolean).map(l => { const i = l.indexOf('\t'); return [l.slice(0, i), l.slice(i + 1)] as [string, string]; }));
   return out;
+}
+/* キーワード・説明・最終印刷・改訂の回数・編集の時間・利用者の項目を足す (内蔵の読み取りと、meta.xml を直に読む所で分け合う) */
+function addOdfMeta(out: DocProps, keywords: string, description: string, printed: string, cycles: string, duration: string, custom: [string, string][]) {
+  if (keywords) out.keywords = keywords;
+  if (description) out.description = description;
+  const lastPrinted = propDate(printed);
+  if (lastPrinted) out.lastPrinted = lastPrinted;
+  if (cycles) out.revision = cycles;
+  const t = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+(?:\.\d+)?S)?)?$/.exec(duration);   // ISO 8601 の期間
+  const minutes = t ? Number(t[1] || 0) * 1440 + Number(t[2] || 0) * 60 + Number(t[3] || 0) : 0;
+  if (minutes) out.totalTime = minutes;
+  if (custom.length) out.custom = custom;
 }
 // 部品の返すシートを帳簿の形に
 function toSheet(r: RawSheet, mdw: number, src: OdsSources): Promise<XlSheet> {
@@ -246,6 +260,10 @@ export function readOdfMeta(doc: Document | null): DocProps {
   if (!out.created) delete out.created;
   if (!out.modified) delete out.modified;
   if (tx('generator')) out.application = tx('generator');
+  const many = (n: string) => Array.from(meta.children).filter(e => e.localName === n);
+  const text = (e: Element) => (e.textContent || '').trim();
+  addOdfMeta(out, many('keyword').map(text).filter(Boolean).join(', '), tx('description'), tx('print-date'), tx('editing-cycles'), tx('editing-duration'),
+    many('user-defined').slice(0, 64).map(e => [odfAttr(e, 'name') || '', text(e)] as [string, string]));
   return out;
 }
 /* ZIP の ods を読む (open から呼ぶ) */

@@ -13,8 +13,9 @@ const ri = (n: number) => Math.floor(r() * n);
 const pick = <T>(a: T[]): T => a[ri(a.length)];
 let budget = 0;
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+// 【変更】maction は、選ばれた子を出すようにした (仕様どおり) ので、比べる名前に入れない。確かめは tests/unit/odf-spec.test.ts
 const TAGS = ['mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace', 'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'munder', 'mover', 'munderover', 'mtable', 'mtr', 'mtd', 'mstyle', 'mpadded', 'mphantom',
-  'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr', 'annotation', 'annotation-xml', 'maction', 'script', 'unknown'];
+  'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr', 'annotation', 'annotation-xml', 'script', 'unknown'];
 const ATTRS = ['mathvariant', 'display', 'stretchy', 'fence', 'separator', 'lspace', 'width', 'mathcolor', 'bevelled', 'notation', 'onclick', 'style', 'href', 'class', 'open', 'close', 'separators', 'columnspan', 'largeop'];
 const VALS = ['red', '#fff', '1em', '50%', 'url(x)', 'javascript:1', 'a b', '', 'x'.repeat(64), 'x'.repeat(65), 'true', '日本', '-1.5', 'a_b', '(', ')', '[', '{', ',', ';', ' , ;', '|', '〈〉', '😀', '123456789', '  ( ', '\u00a0x', ' '];
 const TEXTS = ['x', ' ', '', '  a  ', '+', '12', '日本', '😀', '\n', '\u00a0', 'a<b'];

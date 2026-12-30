@@ -30,6 +30,13 @@ fn first_chars(v: &[u16], k: usize) -> Vec<u16> {
 fn walk(d: &Doc, e: usize, depth: usize) -> Option<Node> {   // MathML の要素 e を、使ってよい要素と属性だけの木にする (知らない要素・深すぎる所は None)
     if depth > DEPTH { return None; }
     let ln = local(d, e);
+    // maction は、選ばれている子 (selection、既定は 1 番目) を出す (MathML 3 の 3.7.1)
+    if is_name(&ln, "maction") {
+        let sel = d.els[e].attrs.iter().find(|a| is_name(strip(&a.local), "selection")).and_then(|a| String::from_utf16_lossy(&a.value).trim().parse::<usize>().ok()).unwrap_or(1);
+        let kids = d.kids(Some(e), None);
+        let pick = kids.get(sel.saturating_sub(1)).or_else(|| kids.first()).copied();
+        return pick.and_then(|c| walk(d, c, depth + 1));
+    }
     let tag: &'static str = TAGS.iter().find(|t| is_name(&ln, t))?;
     if tag == "semantics" {
         // 最初の子 (式そのもの) だけ。annotation (StarMath の元の式) は描かない
