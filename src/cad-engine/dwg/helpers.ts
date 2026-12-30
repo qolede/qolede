@@ -238,7 +238,7 @@ export class DwgHelpers {
   // 【追加 0.953】法線が下向き (0, 0, -1) のだ円弧のパラメーター。だ円の中心と長軸は WCS だが、パラメーターは法線のまわりを反時計回りに
   // 進むので、上から見ると時計回りになる。始まりと終わりを入れ替えて符号を返す (0.952 のレビュー G-9)
   // 【変更 0.11481】計算は rust/kernels の cad_geom.rs (ellipse_params)。押し出しの向き (OCS) の計算 (ocsMatrix・ocsApply・applyOcs・flipOcs・
-  //   0.11441 までの flipText・hatchPatLinear) も cad_geom.rs の cad_ocs で、ここは図形の値を渡して答えを図形に戻すだけ。
+  //   0.11441 までの flipText・hatchPatLinear) も cad/common/geom.rs の cad_ocs で、ここは図形の値を渡して答えを図形に戻すだけ。
   //   0.11441 までの写しは tests/unit/ref/ocs-ts.ts
   static ellipseParams(sp: number, ep: number, nz: number): [number, number] { return ellipseParams(sp, ep, nz); }
   // 任意軸のアルゴリズム。OCS の (x, y) を WCS の XY へ写す線形の部分 (a b; c d) (【変更 0.8202】DxfReader (0.971) から移した)
@@ -478,7 +478,7 @@ export class DwgHelpers {
   // 【変更 0.11281】区画の表の読み (区画ごとの大きさ・ページの数・圧縮・暗号・名前とページの並び) は rust/kernels の dwg_maps.rs (dwg_sec_map) に
   //   移した。ここはページを開いて展開 (dwg_lz77) するだけ。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
   // 【変更 0.11461】区画の表の読み・ページを開いて展開する所・図形の区画の壊れたページを 0 で埋める所・大きさの上限・ページを置く所
-  //   (0.11411 までの assemblePages) は rust/kernels の dwg_r2004.rs (dwg_r2004_secs) に移した。ここは起きた順に知らせを出し、区画を
+  //   (0.11411 までの assemblePages) は rust/kernels の cad/dwg/r2004.rs (dwg_r2004_secs) に移した。ここは起きた順に知らせを出し、区画を
   //   受け取るだけ。pages はページの表 (同じ番号は後ろが勝つ)。0.11411 までの写しは tests/unit/ref/dwg-r2004-secs-ts.ts
   static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pages: readonly { id: number; addr: number }[], names: string[]) {
     const P = new Float64Array(pages.length * 2);
