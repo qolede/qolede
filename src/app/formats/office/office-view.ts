@@ -14,6 +14,7 @@ import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 �
 import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
+import { withDocHyphen } from '../../../office-core/doc-hyphen';   // 【追加】
 import { withXlsAxes } from '../../../office-core/xls-axes';
 import { withXlsxAxes } from '../../../office-core/xlsx-axes';
 import { pptRepair } from './ppt-wasm';   // 【追加 0.13011】
@@ -519,7 +520,7 @@ const OfficeView_ = {
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
+    if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : legacy === 'doc' ? withDocHyphen(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
     else {
       try { await v.load(await pptRepair(buf)); }   // 【変更 0.13011】.ppt は手直ししてから
       catch (e) {
