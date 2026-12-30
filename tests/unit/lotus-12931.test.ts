@@ -78,3 +78,10 @@ test('.wk4 の書式の塗りの色と書体の字の色。終わりの印の後
   expect(at(3)).toBeFalsy();   // 白は塗らない
   expect(r.cut).toBe(false);
 });
+
+test('【追加 0.13871】後ろの、初めの名前 (Sheet + 番号) のままの空のシートは出さない。名前を付けたシートと、その前の空のシートは残す', () => {
+  const name = (sheet: number, s: string) => rec(0x1b, [...u16(0x36b0), ...u16(sheet), ...[...s].map(c => c.charCodeAt(0)), 0]);
+  const names = (...body: number[][]) => readLotus(file(cell(0, 0, 1), ...body)).wb.sheets.map(s => s.name);
+  expect(names(name(1, 'Sheet2'), name(2, 'Sheet3'))).toHaveLength(1);
+  expect(names(name(1, 'Sheet2'), name(2, 'memo'), name(3, 'Sheet4'))).toEqual([expect.any(String), 'Sheet2', 'memo']);
+});

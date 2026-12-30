@@ -668,6 +668,12 @@ fn charts_json(b: &[u8], bk: &Book, ja: bool, j: &mut Json) {
     }
 }
 
+/// シートの名前が無いか、初めの名前 (Sheet + 番号) のままか
+fn initial_name(name: &str) -> bool {
+    let t = name.trim_end_matches('\0').trim();
+    t.is_empty() || t.strip_prefix("Sheet").is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+
 /// Lotus 1-2-3 のワークシートを読む (cap: セルの数の上限)。
 /// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え, [左, 右, 上, 下] の線 か 0, 書体の番号 か -1, 下線 0/1, 太字 0/1, 倍角 0/1/2]], fonts: [[名前, 大きさ pt, 太字 0/1, 斜体 0/1]],
 ///   sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], heights: [[行, 高さ pt]], cells: [[行, 列, 書式, 値]] }], charts: (0.13311。charts_json) }。
@@ -694,7 +700,9 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
     // 【追加 0.11961】何も入っていない名前だけのシート・空のシートが並ぶときは、後ろの空のシートを出さない (実物は使っていないシートも書いてある)
     bk.sheet(0);
     let used = bk.cells.last().map_or(1, |c| c.sheet + 1);
-    while bk.sheets.len() > used && bk.sheets.last().is_some_and(|s| s.name.is_none()) { bk.sheets.pop(); }
+    // 【追加 0.13871】初めの名前 (Sheet + 番号) のままの空のシートも、後ろにあるものは出さない
+    let unnamed = |s: &Sheet| s.name.is_none_or(|(a, l)| initial_name(&text(&b[a..a + l], ja)));
+    while bk.sheets.len() > used && bk.sheets.last().is_some_and(unnamed) { bk.sheets.pop(); }
     let mut faces: Vec<(u8, Face)> = std::mem::take(&mut bk.faces).into_iter().collect();
     faces.sort_by_key(|f| f.0);
     let mut xfs: Vec<(String, u8, usize)> = vec![("General".into(), 0, 0)];
