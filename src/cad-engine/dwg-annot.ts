@@ -18,6 +18,7 @@ export interface DwgMLeader {
   block: { loc: DwgPoint3; scale: DwgPoint3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
   /* 文字・ブロックの後ろの、図形の欄 */
   leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
+  arrowBlock?: string | null;   // 【追加 0.13901】矢印のブロック (342)
 }
 // 【変更 0.10721】MULTILEADER の読み (readDwgMLeader) は rust/kernels の dwg_ent.rs に移した (読み終えた形は上の DwgMLeader)
 

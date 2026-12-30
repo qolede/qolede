@@ -2,7 +2,7 @@
 //!   0.11056 までの src/cad-engine/transform.ts の計算をそのまま写した (凍結した写しは tests/unit/ref/spline-fit-ts.ts)。
 //!   作り方 (Piegl・Tiller『The NURBS Book』9.2 の 3 次の全体の補間) の説明は transform.ts の注釈。hypot は JS の Math.hypot。
 //!
-//! 入力 (f64): [点の数 n, 閉じ, 頭の接線があるか, x, y, 尻の接線があるか, x, y, 頭の接線の Z, 尻の接線の Z, 媒介変数の取り方, 高さの数 nz,
+//! 入力 (f64): [点の数 n, 閉じ (0・1、【追加 0.13901】2 = 周期: 継ぎ目も 2 階微分までつなぐ), 頭の接線があるか, x, y, 尻の接線があるか, x, y, 頭の接線の Z, 尻の接線の Z, 媒介変数の取り方, 高さの数 nz,
 //!   点 (x, y) × n, 高さ × nz]。結果 (OUT_F64): 求まらなければ [0]、求まれば [1, ノットの数, ノット…, 制御点の数, (番号, x, y) × …]。
 //!   番号は通過点 (入力の何番目 + 1) そのものを使う制御点 (頭と尻)、0 は新しい点
 use crate::acis::hypot3;
@@ -66,6 +66,24 @@ pub(crate) fn fit(d: &[f64], o: &mut Vec<f64>) -> Option<()> {   // 通過点か
     p[n + 2] = Some(qs[n]);
     let (k4, k5, ka, kb) = (knots[4], knots[5], 1.0 - knots[n + 2], 1.0 - knots[n + 1]);
     let np = |x: f64, y: f64| Some(Q { x, y, id: 0.0 });
+    // 【追加 0.13901】接線の無い周期のスプラインは、継ぎ目の微分を巡回の連立一次方程式で求める (対角が大きいので反復で解ける)
+    if d[1] == 2.0 && n >= 3 && t0.and_then(|v| unit(Some(v), t0z)).is_none() && t1.and_then(|v| unit(Some(v), t1z)).is_none() {
+        let (mut mx, mut my) = (vec![0.0; n], vec![0.0; n]);
+        for _ in 0..60 {
+            for k in 0..n {
+                let (i, j) = ((k + n - 1) % n, (k + 1) % n);
+                let (h0, h1) = (u[i + 1] - u[i], u[k + 1] - u[k]);
+                let rhs = |a: f64, b: f64, c: f64| 3.0 * (h1 * (b - a) / h0 + h0 * (c - b) / h1);
+                mx[k] = (rhs(qs[i].x, qs[k].x, qs[j].x) - h1 * mx[i] - h0 * mx[j]) / (2.0 * (h0 + h1));
+                my[k] = (rhs(qs[i].y, qs[k].y, qs[j].y) - h1 * my[i] - h0 * my[j]) / (2.0 * (h0 + h1));
+            }
+        }
+        if mx[0].is_finite() && my[0].is_finite() {
+            p[1] = np(qs[0].x + mx[0] * k4 / 3.0, qs[0].y + my[0] * k4 / 3.0);
+            p[n + 1] = np(qs[n].x - mx[0] * ka / 3.0, qs[n].y - my[0] * ka / 3.0);
+            s = None; e = None;
+        }
+    }
     if let Some((sx, sy)) = s { p[1] = np(qs[0].x + sx * total * k4 / 3.0, qs[0].y + sy * total * k4 / 3.0); }
     if let Some((ex, ey)) = e { p[n + 1] = np(qs[n].x - ex * total * ka / 3.0, qs[n].y - ey * total * ka / 3.0); }
     let (sa, sb) = (k5 / (k4 + k5), k4 / (k4 + k5));
