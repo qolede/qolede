@@ -25,7 +25,7 @@ pub(crate) fn text_end(o: &[f64], i: usize) -> usize {
 fn op_end(o: &[f64], i: usize) -> Option<usize> {
     let op = o[i];
     Some(if op == OP_LINE { i + 6 } else if op == OP_TEXT { text_end(o, i) } else if op == OP_CIRCLE { i + 5 } else if op == OP_ARC { i + 7 }
-    else if op == OP_ELLIPSE { i + 9 } else if op == OP_INSERT { i + 8 } else if op == OP_POINT { i + 5 } else if op == OP_MARK { i + 10 }
+    else if op == OP_ELLIPSE { i + 9 } else if op == OP_INSERT { i + 9 } else if op == OP_POINT { i + 5 } else if op == OP_MARK { i + 10 }
     else if op == OP_SOLID { i + 10 } else if op == OP_D25 { i + 6 } else if op == OP_IMAGE { i + 27 }
     else if op == OP_HATCH {
         let mut k = i + 3;

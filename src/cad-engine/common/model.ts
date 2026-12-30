@@ -932,6 +932,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare sx: number;
   declare sy: number;
   declare rot: number;
+  declare jwwTextMirror?: boolean;   // 【追加】JWW の［文字も倍率］。中の文字を倍率の符号ごと移す (倍率が負なら鏡文字。仕様書 8A.1)
   declare clip?: Point2D[];   // 【追加 0.1185】ブロックの切り抜き (XCLIP) の境界 (ブロックの座標。cad-engine/xclip.ts)
   declare clipInv?: boolean;   // 【追加 0.3436】反転した切り抜き (境界の内を消し、外を残す)
   declare clipFrame?: boolean;   // 【追加 0.13901】$XCLIPFRAME が 1 の図面は切り抜きの境界も線で描く
@@ -1400,6 +1401,7 @@ export class CadText extends CadEntity {
   declare halfSp?: boolean;
   declare halfUpright?: boolean;   // 【追加 0.12871】縦字の半角の字を倒さず立てる (Jw_cad の属性の旗の縦字)
   declare jwwEmbed?: number;   // 【追加 0.3405】Jw_cad の埋め込み文字 (jww-embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
+  declare jwwKeepSize?: boolean;   // 【追加】部分図の中で位置だけを移し、大きさを変えない JWW の文字 (仕様書 8A.1)
   declare jwwEnd?: number;   // 【追加 0.12991】JWW の文字のファイルの始点と終点の距離 (字は大きさと間隔どおりに描く。裏返した部分図だけ終点の位置を使う)
   declare jwwCell?: boolean;   // 【追加 0.3403】JWW・JWC の文字。始点は字の枠 (MS ゴシックの em) の下の端 (描く側がベースラインを上げる)
   declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)

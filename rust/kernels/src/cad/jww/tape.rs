@@ -35,7 +35,7 @@ pub(crate) const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
 //   寸法の文字 (1 なら空の文字は足さない)
 pub(crate) const OP_TEXT: f64 = 2.0;   // 【変更 0.9941】属性, sx, sy, 高さ, 角度, 2.5D の文字, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww_text.rs)
 pub(crate) const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
-pub(crate) const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号
+pub(crate) const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号, ［文字も倍率］(0・1)
 pub(crate) const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
 pub(crate) const OP_SOLID: f64 = 6.0;    // 属性, CadSolid の 4 つの角 (x, y)
 pub(crate) const OP_BLOCK: f64 = 7.0;    // 部分図の始まり: 名前 (位置, 長さ), 番号
@@ -446,6 +446,7 @@ struct Doc<'a> {   // JWW を図形の並びにする作業の状態
     mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
     in_block: bool,                  // 部分図の中の図形を読んでいる (設定の文字を除くのは図形の一覧だけ)
     keep_flag: bool,                 // 線種の 0x40 の位を除かない (部分図を置くレコード)
+    wide_bit: bool,                  // 【追加】部分図を置くレコードの線幅の欄の 0x8000 ([文字も倍率]。仕様書 3・8A.1)
 }
 fn hex_up(n: u32) -> String { format!("{n:X}") }   // 大文字の 16 進にする
 fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
@@ -528,7 +529,8 @@ impl<'a> Doc<'a> {
         self.r.i32()?;
         let line_style = self.r.u8()?;
         let color_num = self.r.u16()?;
-        let width = if version >= 351 { self.r.u16()? } else { 0 };
+        let mut width = if version >= 351 { self.r.u16()? } else { 0 };
+        if self.keep_flag { self.wide_bit = width & 0x8000 != 0; width &= 0x7FFF; }   // 【追加】0x8000 は線幅でない
         let layer_num = self.r.u16()?;
         let group_num = self.r.u16()?;
         self.r.flag = self.r.u16()?;
@@ -652,7 +654,8 @@ impl<'a> Doc<'a> {
         if by_flag { sets.push(SET_UPRIGHT); n += 1; }
         if fit.is_none() && dist > 0.0 && !reread { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
         // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
-        let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::cad::jww::image::has_embed(&text) { 2.0 } else { 0.0 };
+        let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::cad::jww::image::has_embed(&text) { 2.0 } else { 0.0 }
+            + if flag & 0x80C0 != 0 { 4.0 } else { 0.0 };   // 【追加】部分図の中で大きさを変えない文字 (仕様書 8A.1)
         self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
         self.ops.extend_from_slice(&sets);
         Ok(())
@@ -718,7 +721,7 @@ impl<'a> Doc<'a> {
                 let mut a = [0f64; 5];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 let idx = self.r.i32()?;
-                self.ops.extend_from_slice(&[OP_INSERT, p as f64, a[0], a[1], a[2], a[3], a[4] * 180.0 / PI, idx as f64]);
+                self.ops.extend_from_slice(&[OP_INSERT, p as f64, a[0], a[1], a[2], a[3], a[4] * 180.0 / PI, idx as f64, if self.wide_bit { 1.0 } else { 0.0 }]);
                 Ok(())
             }
             b"CDataTen" => self.ten(v, false),
@@ -924,7 +927,7 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
 fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {   // バイト列 b から空の Doc を作る
-    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false }
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false, wide_bit: false }
 }
 fn err_of(e: E) -> (&'static str, String) {   // エラーを (JS の種類名, メッセージ) にする
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
