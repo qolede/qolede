@@ -326,6 +326,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
 
 fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }   // 図面の座標 (x, y) を画面の座標にする (拡大して移動し、y を反転)
 
+pub(crate) const JWW_SCREEN_FIT: f64 = -1e30;   // 線種の尺度の欄の印: 画面の模様を直線の長さに合わせて伸ばす
 fn jww_dash_factor(pattern: &[f64], dx: f64, dy: f64, scale: f64, unit: f64) -> f64 {   // Jw_cad の直線の模様の伸び縮みの倍率
     let (mut sum, mut max) = (0.0f64, 0.0f64);
     for &d in pattern { let a = d.abs(); sum += a; if a > max { max = a; } }
@@ -351,8 +352,14 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         let pi = pat as usize;
         let mut lts0 = e[8];
         // 【追加 0.12991】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
-        let jww_screen = lts0 < 0.0 && r.thin_ok;   // 画面では、いちばん短い区間も 1 画素にする
-        if lts0 < 0.0 {
+        let jww_screen = lts0 < 0.0 && lts0 != JWW_SCREEN_FIT && r.thin_ok;   // 画面では、いちばん短い区間も 1 画素にする
+        // 【追加 0.13871】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)。尺度は -倍率にする
+        if lts0 == JWW_SCREEN_FIT {
+            let mut p = 0.0f64;
+            for &d in &s.dashes[pi] { p += d.abs(); }
+            let len = hypot(g[2] - g[0], g[3] - g[1]) * r.scale;
+            lts0 = if p > 0.0 && len > 0.0 && len.is_finite() { -(len / (jmax(1.0, (len / p + 1e-6).floor()) * p)) } else { 0.0 };
+        } else if lts0 < 0.0 {
             lts0 = -lts0;
             if k == K_LINE { lts0 *= jww_dash_factor(&s.dashes[pi], g[2] - g[0], g[3] - g[1], r.scale, eff * lts0); }
         }
@@ -361,13 +368,13 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             let src = &s.dashes[pi];
             let lts = lts0;
             // 【追加 0.12991】尺度 0 は画面の画素の模様 (Jw_cad の点線・鎖線)。倍率を掛けない
-            let scaled: Vec<f64> = src.iter().map(|d| if lts == 0.0 { d.abs() } else { d.abs() * eff * lts }).collect();
+            let scaled: Vec<f64> = src.iter().map(|d| if lts == 0.0 { d.abs() } else if lts < 0.0 { d.abs() * -lts } else { d.abs() * eff * lts }).collect();
             let mut max_seg = 0.0f64;
             for &d in &scaled { if d > max_seg { max_seg = d; } }
             let mut min_seg = max_seg;
             for &d in &scaled { if d > 0.0 && d < min_seg { min_seg = d; } }
             let base = if jww_screen { min_seg } else { max_seg };
-            let arr: Vec<f64> = if base > 0.0 && base < 1.0 { scaled.iter().map(|d| d * (1.0 / base)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
+            let arr: Vec<f64> = if lts <= 0.0 { scaled } else if base > 0.0 && base < 1.0 { scaled.iter().map(|d| d * (1.0 / base)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
             unsafe { MEMO_VER += 1; m.ver = MEMO_VER; }
             m.scale = eff; m.lts = lts0; m.arr = arr; m.valid = true;
         }

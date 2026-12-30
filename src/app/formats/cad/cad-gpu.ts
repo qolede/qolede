@@ -8,8 +8,11 @@ import type { GpuBackend } from './cad-gl';
 
 /* かけら 1 つのバイト数 (cad_gl.rs の STRIDE 16 個の f32) */
 const BYTES = 64;
-/* 模様の表の 1 行の数 (cad-gl.ts の MAX_DASH + 2) */
-const DASH_ROW = 18;
+/* 模様 1 つの区間の数の上限 (これを超える模様のある図面は canvas で描く)。WebGL2 の描き方 (cad-gl.ts) もこの値を使う。
+   【変更 0.13871】16 → 34 (ビット 0 から並べた画面の模様は、32 ビットで最大 34 個) */
+export const MAX_DASH = 34;
+/* 模様の表の 1 行の数 ([数, 最大の値, 値…])。【変更 0.13871】上限から作る (別々に書くと、行の幅がずれて WebGPU だけ模様が崩れた) */
+export const DASH_ROW = MAX_DASH + 2;
 
 // 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
 //   let lw = line.x;  … 線の太さ (renderEntity と同じ式。CSS 画素)
@@ -30,6 +33,7 @@ struct VOut {
   @location(5) @interpolate(flat) pat: f32,
   @location(6) @interpolate(flat) lts: f32,
   @location(7) @interpolate(flat) fill: f32,
+  @location(8) @interpolate(flat) seg: f32,
 };
 fn dev(p: vec2f) -> vec2f {
   let s = vec2f(p.x * u.view.x + u.view.y, -p.y * u.view.x + u.view.z);
@@ -38,7 +42,7 @@ fn dev(p: vec2f) -> vec2f {
 fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y / u.dev1.w * 2.0, 0.0, 1.0); }
 @vertex fn vs(@builtin(vertex_index) vid: u32, @location(0) head: vec4f, @location(1) p01: vec4f, @location(2) p23: vec4f, @location(3) line: vec4f) -> VOut {
   var o: VOut;
-  o.pat = head.w; o.lts = line.z; o.fill = 0.0; o.edge = vec2f(0.0, 1.0); o.along = 0.0; o.t = 0.0; o.ends = vec2f(0.0, 0.0);
+  o.pat = head.w; o.lts = line.z; o.fill = 0.0; o.edge = vec2f(0.0, 1.0); o.along = 0.0; o.t = 0.0; o.ends = vec2f(0.0, 0.0); o.seg = 0.0;
   o.color = vec4f(0.0);
   if (vis[u32(head.y)] == 0u) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
   let t = head.x;
@@ -70,15 +74,16 @@ fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y
   let p = select(a - uu * e0, b + uu * e1, atEnd) + n * side * off;
   o.edge = vec2f(side * off, hw);
   let wl = length(p01.zw - p01.xy);
+  o.seg = wl * u.view.x;
   let s = select(-e0, len + e1, atEnd);
   o.t = s; o.ends = vec2f(len, ext);
   o.along = line.y * u.view.x + select(0.0, s / len * wl * u.view.x, len > 0.0);
   o.pos = clipp(p);
   return o;
 }
-fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
-  let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * select(u.lw2.y * lts, 1.0, lts == 0.0) * k;
-  return select(max(0.3, v), v, mx > 0.0 && mx < 1.0);
+fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, f: f32, screen: bool) -> f32 {
+  let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * f * k;
+  return select(max(0.3, v), v, screen || (mx > 0.0 && mx < 1.0));
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   var cover = 1.0;
@@ -98,11 +103,19 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
     if (i.pat >= 0.0) {
       let row = i32(i.pat);
       let nc = i32(dash[row * ${DASH_ROW}]);
-      let mx = dash[row * ${DASH_ROW} + 1] * select(u.lw2.y * i.lts, 1.0, i.lts == 0.0);
-      let k = select(1.0, 1.0 / mx, mx > 0.0 && mx < 1.0);
+      var f = select(u.lw2.y * i.lts, 1.0, i.lts == 0.0);
+      let screen = i.lts <= 0.0;
+      if (i.lts < -1e29) {
+        var p = 0.0;
+        for (var q = 0; q < nc; q++) { p += abs(dash[row * ${DASH_ROW} + 2 + q]); }
+        f = 1.0;
+        if (p > 0.0 && i.seg > 0.0) { f = i.seg / (max(1.0, floor(i.seg / p + 1e-4)) * p); }
+      }
+      let mx = dash[row * ${DASH_ROW} + 1] * f;
+      let k = select(1.0, 1.0 / mx, !screen && mx > 0.0 && mx < 1.0);
       let m = select(nc, nc * 2, nc % 2 == 1);
       var total = 0.0;
-      for (var q = 0; q < m; q++) { total += dashv(row, q, nc, mx, k, i.lts); }
+      for (var q = 0; q < m; q++) { total += dashv(row, q, nc, mx, k, f, screen); }
       if (total > 0.0) {
         let pos = max(i.along, 0.0) % total;
         let lo = pos - 0.5;
@@ -110,7 +123,7 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
         var on = 0.0;
         var acc = 0.0;
         for (var q = 0; q < m; q++) {
-          let v = dashv(row, q, nc, mx, k, i.lts);
+          let v = dashv(row, q, nc, mx, k, f, screen);
           if (q % 2 == 0) {
             for (var c = -1; c <= 1; c++) {
               let a0 = acc + f32(c) * total;

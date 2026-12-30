@@ -11,12 +11,11 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
-import { webgpuBackend, webgpuFail } from './cad-gpu';
+import { DASH_ROW, MAX_DASH, webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
 /* 線種の模様の値の上限の数 */
-const MAX_DASH = 16;
 /* 1 つの図面で GPU に送るかけらの上限 (およそ 64 MB) */
 const MAX_INST = 1 << 20;
 
@@ -61,6 +60,7 @@ flat out vec2 vEnds;
 flat out float vPat;
 flat out float vLts;
 flat out float vFill;
+flat out float vLen;
 vec2 dev(vec2 p) {
   vec2 s = vec2(p.x * uView.x + uView.y, -p.y * uView.x + uView.z);
   return (uDev * vec3(s, 1.0)).xy;
@@ -69,7 +69,7 @@ vec4 clip(vec2 d) { return vec4(d.x / uSize.x * 2.0 - 1.0, 1.0 - d.y / uSize.y *
 void main() {
   float t = aHead.x;
   float vis = texelFetch(uVis, ivec2(int(aHead.y), 0), 0).r;
-  vPat = aHead.w; vLts = aLine.z;
+  vPat = aHead.w; vLts = aLine.z; vLen = 0.0;
   if (vis < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   int vid = gl_VertexID;
   if (t >= 1.5) {
@@ -99,6 +99,7 @@ void main() {
   vec2 p = (atEnd ? b + u * e1 : a - u * e0) + n * side * off;
   vEdge = vec2(side * off, hw);
   float wl = length(aP01.zw - aP01.xy);
+  vLen = wl * uView.x;
   float s = atEnd ? (len + e1) : -e0;
   vT = s; vEnds = vec2(len, ext);
   vAlong = (aLine.y * uView.x) + (len > 0.0 ? s / len * wl * uView.x : 0.0);
@@ -111,6 +112,7 @@ void main() {
 //   bool j0 = mod(vEnds.y, 2.0) >= 1.0, j1 = vEnds.y >= 2.0;  … 端: つなぎ目なら線分の中だけ (隣と重ねて濃くしない)、切りっぱなしの端は半画素で滑らかに
 //   float dd = length(vec2(vT - vEnds.x, vEdge.x));  … つなぎ目の終わりは丸く塗り、曲がりの外の隙間を埋める (次の線分と重なるのは丸の中だけ。色が不透明なら見た目は変わらない)
 //   float f = vLts == 0.0 ? 1.0 : …  … 尺度 0 は画面の画素の模様 (Jw_cad の点線・鎖線)。倍率を掛けない
+//   if (vLts < -1e29) …  … 【追加 0.13871】画面の模様の直線は、整数個の模様が入るように伸ばす (cad-renderer の jwwScreenFit と同じ)
 //   int m = (nc % 2 == 1) ? nc * 2 : nc;  … 奇数の模様は 2 回つなぐ (canvas の setLineDash と同じ)
 //   float pos = mod(max(vAlong, 0.0), total);  … 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
 const FS = `#version 300 es
@@ -123,6 +125,7 @@ flat in vec2 vEnds;
 flat in float vPat;
 flat in float vLts;
 flat in float vFill;
+flat in float vLen;
 uniform sampler2D uDash;
 uniform vec2 uLw2;
 out vec4 o;
@@ -144,23 +147,29 @@ void main() {
       int row = int(vPat);
       float cnt = texelFetch(uDash, ivec2(0, row), 0).r;
       float f = vLts == 0.0 ? 1.0 : uLw2.y * vLts;
-      float mx = texelFetch(uDash, ivec2(1, row), 0).r * f;
-      float k = (mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int nc = int(cnt);
+      bool screen = vLts <= 0.0;
+      if (vLts < -1e29) {
+        float p = 0.0;
+        for (int i = 0; i < ${MAX_DASH}; i++) { if (i >= nc) break; p += abs(texelFetch(uDash, ivec2(2 + i, row), 0).r); }
+        f = (p > 0.0 && vLen > 0.0) ? vLen / (max(1.0, floor(vLen / p + 1e-4)) * p) : 1.0;
+      }
+      float mx = texelFetch(uDash, ivec2(1, row), 0).r * f;
+      float k = (!screen && mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int m = (nc % 2 == 1) ? nc * 2 : nc;
       float total = 0.0;
-      for (int i = 0; i < 32; i++) {
+      for (int i = 0; i < ${MAX_DASH}; i++) {
         if (i >= m) break;
         float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
-        total += (mx > 0.0 && mx < 1.0) ? v : max(0.3, v);
+        total += (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
       }
       if (total > 0.0) {
         float pos = mod(max(vAlong, 0.0), total);
         float lo = pos - 0.5, hi = pos + 0.5, on = 0.0, acc = 0.0;
-        for (int i = 0; i < 32; i++) {
+        for (int i = 0; i < ${MAX_DASH}; i++) {
           if (i >= m) break;
           float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
-          v = (mx > 0.0 && mx < 1.0) ? v : max(0.3, v);
+          v = (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
           if (i % 2 == 0) {
             for (int q = -1; q <= 1; q++) {
               float a0 = acc + float(q) * total, a1 = a0 + v;
@@ -260,7 +269,7 @@ const webgl2: GpuBackend = {
     }
     gl.bindVertexArray(null);
     const dashTex = gl.createTexture()!;
-    tex2d(gl, dashTex, gl.R32F, MAX_DASH + 2, rows, gl.RED, gl.FLOAT, dash);
+    tex2d(gl, dashTex, gl.R32F, DASH_ROW, rows, gl.RED, gl.FLOAT, dash);
     const h: GlHandle = { buf, vao, colTex: gl.createTexture()!, dashTex };
     return h;
   },
@@ -341,7 +350,7 @@ function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene 
   }
   // 線種の模様の表 ([数, 最大の値, 値…])
   const pats: number[][] = sc.dashes;
-  const dw = MAX_DASH + 2, dh = Math.max(1, pats.length);
+  const dw = DASH_ROW, dh = Math.max(1, pats.length);
   const dd = new Float32Array(dw * dh);
   pats.forEach((p, i) => {
     let mx = 0;
