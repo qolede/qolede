@@ -309,7 +309,7 @@ impl Plus {
         if o.is_none() && kind < 8 { self.miss(0x4008, g); }
         if let Some(s) = self.objs.get_mut((id & 255) as usize) { *s = o; }
     }
-    fn miss(&self, t: u32, g: &mut Gdi) { if !g.skipped.contains(&t) { g.skipped.push(t); } }   // 描かなかった命令を覚える
+    fn miss(&self, t: u32, g: &mut Gdi) { if g.skipped.len() < 1000 && !g.skipped.contains(&t) { g.skipped.push(t); } }   // 描かなかった命令を覚える
 
     /// 注釈 1 つに入った EMF+ の命令を順に実行する。返り値: この後の EMF の命令を描くか (GetDC で終わったとき)
     pub fn play(&mut self, b: &[u8], g: &mut Gdi) -> bool {
