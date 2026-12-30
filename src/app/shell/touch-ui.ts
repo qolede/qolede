@@ -2023,6 +2023,7 @@ const TouchUi_ = {
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);   // 【追加 0.14101】指を離した知らせが来ないまま捕まえが外れたら、その指を忘れる (残ると次の 1 本が 2 本指になる)
   }
 };
 // 【追加 0.306】型 (中身は TouchUi_ のとおり。後から足す値はここに足す)

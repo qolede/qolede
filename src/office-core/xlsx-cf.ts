@@ -49,6 +49,7 @@ const todaySerial = (date1904: boolean) => {
 };
 /* 式 1 つを関数にする。読めない式は null */
 function compile(src: string, get: (r: number, c: number) => Val | typeof ERR, date1904: boolean): Node | null {
+  if (src.length > 8192) return null;   // 【追加 0.14101】Excel の式の長さの上限。長い式は計算のときに呼び出しが深くなりすぎる
   const toks = src.replace(/^=/, '').match(/"(?:[^"]|"")*"|<>|<=|>=|\$?[A-Za-z]{1,3}\$?\d+(?![\w(])|\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?|[A-Za-z_][\w.]*(?=\()|TRUE|FALSE|[-+*/^&=<>(),%]|\S/gi) || [];
   let i = 0, depth = 0, bad = false;
   const eat = (t: string) => toks[i] === t && (i++, true);

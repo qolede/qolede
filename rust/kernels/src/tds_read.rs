@@ -230,14 +230,13 @@ pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 { unsafe {
     }
     if r.bad > 0 { let m = format!("壊れた塊 {} 個を読み飛ばしました", r.bad); r.warn(&m); }
     // キーフレームの親子 (番号 → 名前は後のものが勝つ)
-    let parent_of = |name: &[u16]| -> Option<Vec<u16>> {
-        let mut found = None;
-        for h in &r.hier {
-            if h.0 == name && h.1 >= 0 && h.0 != xml::u("$$$DUMMY")
-                && let Some(p) = r.hier.iter().rev().find(|x| x.2 == h.1) { found = Some(p.0.clone()); }
-        }
-        found
-    };
+    // 【変更 0.14101】番号と名前の表を 1 回だけ作る。物ごとに節の並びを見直すと、節が数万ある壊れたファイルで終わらなかった
+    let by_nid: std::collections::HashMap<i32, &Vec<u16>> = r.hier.iter().map(|h| (h.2, &h.0)).collect();
+    let dummy = xml::u("$$$DUMMY");
+    let mut parents: std::collections::HashMap<&[u16], &Vec<u16>> = Default::default();
+    for h in &r.hier {
+        if h.1 >= 0 && h.0 != dummy && let Some(&p) = by_nid.get(&h.1) { parents.insert(&h.0, p); }
+    }
     let mut s = String::from("{\"ev\":[");
     for (i, (k, m, p)) in r.ev.iter().enumerate() {
         if i > 0 { s.push(','); }
@@ -267,7 +266,7 @@ pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 { unsafe {
         if i > 0 { s.push(','); }
         s.push('['); xml::json_str(&mut s, &ob.name); s.push(',');
         s.push_str(if ob.verts.is_some() && ob.faces.is_some() { "1," } else { "0," });
-        match parent_of(&ob.name) { Some(p) => xml::json_str(&mut s, &p), None => s.push_str("null") }
+        match parents.get(ob.name.as_slice()) { Some(p) => xml::json_str(&mut s, p), None => s.push_str("null") }
         let mir = ob.matrix.is_some_and(|m| m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]) < 0.0);
         s.push_str(if mir { ",1]" } else { ",0]" });
     }

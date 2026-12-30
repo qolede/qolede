@@ -484,6 +484,12 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       const redline = await SxfRedlineView.open(fileData, doc);
       if (redline) { doc = redline.doc; renderer.sxfRows += redline.rows; }
       if (!redline || doc === checkDoc) checkDoc = null;
+      // 【追加 0.14101】元の図面を読んでいる間に別のファイルへ移ったら、次のファイルの表示 (ボタンなど) に触らずに捨てる
+      if (redline && isPreviewStale(token)) {
+        if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
+        renderer.destroy();
+        return;
+      }
       renderer.sxfRows += JwwInfo.rows(doc);   // 【追加 0.1032】JWW の文字コードなど
       Jww25dView.offer(doc);   // 【追加 0.4303】2.5D の線があれば「立体」を出す
       if (/\.(dwg|dxf)$/i.test(fileData.name)) renderer.sxfRows += DwgInfo.rows(doc);   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ・単位 【変更 0.4611】DXF も (作者の依頼)

@@ -60,6 +60,8 @@ pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, u
     let norm_vi = |x: f64| if x < 0.0 { -x - 1.0 } else { x };
     let mut poly_start = 0usize;
     let mut poly = 0f64;
+    // 【変更 0.14101】組は表で引く (頂点の色で組が千を超えると、面ごとに順に探すのは遅い)
+    let mut groups: std::collections::HashMap<(u64, Option<[u8; 3]>), usize> = std::collections::HashMap::new();
     let last = pvi.len().wrapping_sub(1);
     for k in 0..pvi.len() {
         let raw = pvi[k];
@@ -77,10 +79,8 @@ pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, u
                 let step = if s.acc.len() >= TINTS { 51.0 } else { 1.0 };
                 (got > 0.0).then(|| sum.map(|v| ((v / got * 255.0 / step).round() * step) as u8))
             };
-            let ai = match s.acc.iter().rposition(|a| a.tint == tint && (a.mi == m || (a.mi.is_nan() && m.is_nan()))) {
-                Some(i) => i,
-                None => { s.acc.push(Acc { mi: m, tint, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new() }); s.acc.len() - 1 }
-            };
+            let key = (if m.is_nan() { f64::NAN.to_bits() } else { m.to_bits() }, tint);
+            let ai = *groups.entry(key).or_insert_with(|| { s.acc.push(Acc { mi: m, tint, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new() }); s.acc.len() - 1 });
             let ok = (0..cnt).all(|j| !(norm_vi(pvi[poly_start + j]) >= nvf));
             if ok {
                 let a = &mut s.acc[ai];

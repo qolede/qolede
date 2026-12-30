@@ -210,10 +210,15 @@ fn text(r: &[u8], ver: i64) -> Option<String> {
         Some(f) => f,
         None => {   // 見た目の表が読めなければ、文字を探して黒で出す
             let u = words(r.get(bbox + 8..)?);
-            let (p, end) = u.iter().enumerate().filter(|&(_, &c)| c == 13).find_map(|(p, _)| {
-                let end = if n >= 2 { Some(p + n).filter(|&e| ends(&u, e)) } else { u[p + 1..].windows(2).position(|w| w == [13, 13]).map(|k| p + 1 + k) };
-                end.map(|e| (p, e))
-            })?;
+            // 【変更 0.14101】字数が分からないときは、初めの 000D の後だけを探す。そこに 000D 000D が無ければ後の 000D の後にも無いので、
+            //   000D の数だけ探し直すと、壊れた長い記録で終わらなかった
+            let mut starts = u.iter().enumerate().filter(|&(_, &c)| c == 13).map(|(p, _)| p);
+            let (p, end) = if n >= 2 {
+                starts.find_map(|p| Some(p + n).filter(|&e| ends(&u, e)).map(|e| (p, e)))?
+            } else {
+                let p = starts.next()?;
+                (p, p + 1 + u[p + 1..].windows(2).position(|w| w == [13, 13])?)
+            };
             (u, p, end, Vec::new())
         }
     };
