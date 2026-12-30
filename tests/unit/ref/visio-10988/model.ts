@@ -221,12 +221,14 @@ export function colorOf(v: string | null, colors: string[], d: string | null): s
   return d;
 }
 /** 線の模様 (LinePattern) の破線。2〜は Visio の模様の大まかな形 */
+// 【変更】解析の仕様に合わせた線の模様の表 (前の版の TypeScript から変えた所)
 function dashOf(p: number, w: number): string | null {
-  if (p <= 1) return null;
+  if (p <= 1 || p === 254) return null;
   const u = Math.max(1, w);
   const pats: Record<number, number[]> = {
-    2: [4, 3], 3: [1, 3], 4: [4, 3, 1, 3], 5: [4, 3, 1, 3, 1, 3], 6: [8, 3, 4, 3], 7: [10, 3], 8: [10, 3, 1, 3],
-    9: [2, 2], 10: [1, 2], 11: [3, 2, 1, 2], 12: [3, 2, 1, 2, 1, 2], 13: [6, 2, 3, 2], 14: [8, 2], 15: [8, 2, 1, 2], 16: [12, 4],
+    2: [6, 3], 3: [1, 3], 4: [6, 3, 1, 3], 5: [6, 3, 1, 3, 1, 3], 6: [6, 3, 6, 3, 1, 3], 7: [14, 2, 6, 2], 8: [14, 2, 6, 2, 6, 2],
+    9: [3, 2], 10: [1, 2], 11: [3, 2, 1, 2], 12: [3, 2, 1, 2, 1, 2], 13: [3, 2, 3, 2, 1, 2], 14: [7, 2, 3, 2], 15: [7, 2, 3, 2, 3, 2],
+    16: [11, 5], 17: [1, 5], 18: [11, 5, 1, 5], 19: [11, 5, 1, 5, 1, 5], 20: [11, 5, 11, 5, 1, 5], 21: [27, 5, 11, 5], 22: [27, 5, 11, 5, 11, 5], 23: [2, 2],
   };
   const a = pats[p] || [4, 3];
   return a.map(x => (x * u).toFixed(2)).join(' ');
@@ -564,7 +566,7 @@ function textItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null,
     const font = c('Font');
     const fontName = font === null ? null : /^\d+$/.test(font) ? (ctx.doc.fonts.get(+font) || null) : font;
     return {
-      size: Math.max(1, num(c('Size'), 1 / 6) * PX), color: colorOf(c('Color'), ctx.doc.colors, '#000000') || '#000000',
+      size: Math.max(1, num(c('Size'), 1 / 6) * PX), color: (c('Color') === 'Themed' ? ctx.doc.theme?.colors[0] : colorOf(c('Color'), ctx.doc.colors, '#000000')) || '#000000',   /* 【変更】テーマに従う文字の色はテーマの文字の色 */
       bold: !!(st & 1), italic: !!(st & 2), underline: !!(st & 4), font: fontName && fontName !== 'Themed' ? fontName : null,
     };
   };

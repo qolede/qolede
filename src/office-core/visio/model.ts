@@ -57,14 +57,31 @@ export interface VDoc {   // Visio の図面の全体
 export interface DrawPath {   // 描く道 1 つ
   kind: 'path'; d: string; fill: string | null; fillOpacity: number;
   stroke: string | null; strokeOpacity: number; width: number; dash: string | null;
-  arrows: { x: number; y: number; ang: number; size: number }[];
+  arrows: { x: number; y: number; ang: number; size: number; shape: number }[];   // shape は Visio の矢印の番号
+  cap: number;        // 線の端 (0 丸・1 端で切る・2 延長)
+  compound: number;   // 二重線などの種類 (0 は 1 本)
   /* 【追加 0.12324】1 色でない塗り (グラデーション・模様)。形は vsd_layout.rs の paint_of の注釈 */
   paint: string | null;
 }
 export interface DrawText {   // 描く文字 1 つ
   kind: 'text'; x: number; y: number; w: number; h: number; angle: number;
-  paras: { align: number; runs: { text: string; size: number; color: string; bold: boolean; italic: boolean; underline: boolean; font: string | null }[] }[];
+  paras: DrawPara[];
   valign: number; margin: [number, number, number, number];   // 左・右・上・下
+  bg: string | null; bgOpacity: number;   // 文字の背景
+  vertical: boolean;                      // 縦書き
+  tabStep: number; tabs: [number, number][];   // タブの既定の間隔と、[位置, 揃え (0 左・1 中央・2 右・3 小数点)]
+}
+export interface DrawRun {   // 同じ書式の文字の続き
+  text: string; size: number; color: string; bold: boolean; italic: boolean; underline: boolean; font: string | null;
+  deco: number;   // 1 取り消し線・2 二重取り消し線・4 二重下線・8 上線・16 小型大文字
+  pos: number;    // 1 上付き・2 下付き
+  scale: number; spacing: number; asian: string | null;   // 字幅の倍率・字送りの追加 (px)・東アジアの字の書体
+}
+export interface DrawPara {   // 段落 1 つ
+  align: number; runs: DrawRun[];
+  indent: [number, number, number];   // 1 行目・左・右 (px)
+  space: [number, number, number];    // 前・後・行 (行は正なら px、負なら大きい字の大きさの倍数)
+  bullet: string | null;
 }
 export interface DrawImage { kind: 'image'; bytes: Uint8Array; imgKind: string; m: Matrix2D; w: number; h: number; }   // 描く画像 1 つ
 export type DrawItem = DrawPath | DrawText | DrawImage;   // 描くもの 1 つ
@@ -91,9 +108,14 @@ const USED_CELLS = new Set([
   'VerticalAlign', 'LeftMargin', 'RightMargin', 'TopMargin', 'BottomMargin',
   'PageScale', 'DrawingScale', 'PageWidth', 'PageHeight', 'VariationColorIndex', 'VariationStyleIndex',
   'NoFill', 'NoLine', 'NoShow', 'X', 'Y', 'A', 'B', 'C', 'D', 'E', 'Size', 'Color', 'Style', 'Font', 'HorzAlign', 'Visible',
+  'Rounding', 'LineCap', 'CompoundType', 'ShdwPattern', 'ShdwForegnd', 'ShdwForegndTrans', 'ShapeShdwType', 'ShapeShdwOffsetX', 'ShapeShdwOffsetY', 'ShdwOffsetX', 'ShdwOffsetY',
+  'BeginX', 'ObjType', 'QuickStyleType', 'QuickStyleVariation', 'QuickStyleFontColor', 'QuickStyleFontMatrix',
+  'TextBkgnd', 'TextBkgndTrans', 'TextDirection', 'DefaultTabStop', 'IndFirst', 'IndLeft', 'IndRight', 'SpBefore', 'SpAfter', 'SpLine', 'Bullet', 'BulletStr',
+  'Case', 'Pos', 'Strikethru', 'DoubleStrikethrough', 'DblUnderline', 'Overline', 'FontScale', 'Letterspace', 'AsianFont',
 ]);
+const TAB_CELL = /^(?:Position|Alignment)\d*$/;   // タブの区画の行のセル
 /* 引く区画 (鍵の頭か区画の名前) */
-const usedSec = (k: string, x: VSection) => x.n === 'Geometry' || x.n === 'FillGradient' || k.startsWith('Geometry:') || k.startsWith('Character:') || k.startsWith('Paragraph:') || k.startsWith('Layer:');
+const usedSec = (k: string, x: VSection) => x.n === 'Geometry' || x.n === 'FillGradient' || x.n === 'Tabs' || k.startsWith('Geometry:') || k.startsWith('Character:') || k.startsWith('Paragraph:') || k.startsWith('Layer:');
 /* 文字をつなぐ置き場 (UTF-16) */
 class StrBuf { u = new Uint16Array(1 << 15); m = 0; }
 /* 数の並びの書き手 (Float64Array に直に書く。配列の push と Map の分割代入より 3 倍ほど速い) */
@@ -118,7 +140,7 @@ class NumBuf {
   /* セルの数は後から書く (引く名前だけ詰める) */
   private cnt = 0;
   cells(c: Map<string, string>) { const at = this.n; this.num(0); this.cnt = 0; c.forEach(this.cell); this.f[at] = this.cnt; }   // セルの組を、数を先に付けて書く
-  private cell = (v: string, k: string) => { if (USED_CELLS.has(k)) { this.str(k); this.str(v); this.cnt++; } };
+  private cell = (v: string, k: string) => { if (USED_CELLS.has(k) || TAB_CELL.test(k)) { this.str(k); this.str(v); this.cnt++; } };
   secs(m: Map<string, VSection>) { const at = this.n; this.num(0); let n = 0; for (const [k, x] of m) if (usedSec(k, x)) { this.sec(x, k); n++; } this.f[at] = n; }   // 使う節だけを、数を先に付けて書く
   private sec = (x: VSection, k: string) => {
     this.str(k); this.str(x.n); this.str(x.ix); this.num(x.del ? 1 : 0); this.cells(x.cells);
@@ -150,9 +172,14 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
     w.num(1);
     w.num(T.colors.length); for (const c of T.colors) w.ostr(c);
     w.num(T.variations.length); for (const v of T.variations) { w.num(v.length); for (const c of v) w.str(c); }
-    w.num(T.fills.length); for (const x of T.fills) { w.ostr(x.color); w.num(x.ph ? 1 : 0); w.num(x.tint); w.num(x.shade); }
-    w.num(T.lines.length); for (const x of T.lines) { w.ostr(x.color); w.num(x.ph ? 1 : 0); w.num(x.tint); w.num(x.shade); w.num(x.w); }
-    w.num(T.varStyles.length); for (const v of T.varStyles) { w.num(v.length); for (const e of v) { w.num(e.fill); w.num(e.line); } }
+    const fill = (x: VTheme['fills'][number]) => { w.ostr(x.color); w.num(x.ph ? 1 : 0); w.num(x.tint); w.num(x.shade); w.num(x.alpha ?? 1); };
+    const fills = (a: VTheme['fills'] = []) => { w.num(a.length); for (const x of a) fill(x); };
+    const lines = (a: VTheme['lines'] = []) => { w.num(a.length); for (const x of a) { fill(x); w.num(x.w); w.num(x.cap ?? -1); } };
+    const nums = (a: number[] = []) => { w.num(a.length); for (const x of a) w.num(x); };
+    const exs = (a: number[][] = []) => { w.num(a.length); for (const x of a) nums(x); };
+    fills(T.fills); lines(T.lines);
+    w.num(T.varStyles.length); for (const v of T.varStyles) { w.num(v.length); for (const e of v) { w.num(e.fill); w.num(e.line); w.num(e.font ?? 0); } }
+    lines(T.connLines); exs(T.lineEx); exs(T.connLineEx); fills(T.fontStyles); fills(T.connFontStyles); nums(T.fillPatterns);
   } else w.num(0);
   w.num(doc.styles.size);
   for (const [id, st] of doc.styles) { w.num(id); w.opt(st.lineStyle); w.opt(st.fillStyle); w.opt(st.textStyle); w.cells(st.cells); w.secs(st.sections); }
@@ -265,24 +292,32 @@ export function layoutPage(doc: VDoc, page: VPage, opts: LayoutOpts): DrawPage {
     if (kind === 1) {
       const d = S()!, fill = S(), fillOpacity = f[i++], stroke = S(), strokeOpacity = f[i++], width = f[i++], dash = S();
       const arrows: DrawPath['arrows'] = [];
-      for (let k = f[i++]; k > 0; k--) { arrows.push({ x: f[i], y: f[i + 1], ang: f[i + 2], size: f[i + 3] }); i += 4; }
-      items.push({ kind: 'path', d, fill, fillOpacity, stroke, strokeOpacity, width, dash, arrows, paint: S() });
+      for (let k = f[i++]; k > 0; k--) { arrows.push({ x: f[i], y: f[i + 1], ang: f[i + 2], size: f[i + 3], shape: f[i + 4] }); i += 5; }
+      const paint = S(), cap = f[i++], compound = f[i++];
+      items.push({ kind: 'path', d, fill, fillOpacity, stroke, strokeOpacity, width, dash, arrows, paint, cap, compound });
     } else if (kind === 2) {
       const x = f[i++], y = f[i++], w = f[i++], h = f[i++], angle = f[i++];
       const paras: DrawText['paras'] = [];
       for (let np = f[i++]; np > 0; np--) {
         const align = f[i++];
-        const runs: DrawText['paras'][number]['runs'] = [];
+        const indent: DrawPara['indent'] = [f[i], f[i + 1], f[i + 2]], space: DrawPara['space'] = [f[i + 3], f[i + 4], f[i + 5]];
+        i += 6;
+        const bullet = S();
+        const runs: DrawRun[] = [];
         for (let nr = f[i++]; nr > 0; nr--) {
           const text = S()!, size = f[i++], color = S()!, bold = !!f[i++], italic = !!f[i++], underline = !!f[i++], font = S();
-          runs.push({ text, size, color, bold, italic, underline, font });
+          const deco = f[i++], pos = f[i++], scale = f[i++], spacing = f[i++], asian = S();
+          runs.push({ text, size, color, bold, italic, underline, font, deco, pos, scale, spacing, asian });
         }
-        paras.push({ align, runs });
+        paras.push({ align, runs, indent, space, bullet });
       }
       const valign = f[i++];
       const margin: [number, number, number, number] = [f[i], f[i + 1], f[i + 2], f[i + 3]];
       i += 4;
-      items.push({ kind: 'text', x, y, w, h, angle, paras, valign, margin });
+      const bg = S(), bgOpacity = f[i++], vertical = !!f[i++], tabStep = f[i++];
+      const tabs: DrawText['tabs'] = [];
+      for (let k = f[i++]; k > 0; k--) { tabs.push([f[i], f[i + 1]]); i += 2; }
+      items.push({ kind: 'text', x, y, w, h, angle, paras, valign, margin, bg, bgOpacity, vertical, tabStep, tabs });
     } else {
       const img = P.images[f[i++]];
       const m: Matrix2D = [f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]];
