@@ -345,6 +345,17 @@ export class DwgHelpers {
     props.lineTypeName = 'CONTINUOUS';
     return new CadPolyline(pts.map(q => new CadPolyline.Vertex(q, 0)), closed, props);
   }
+  /* 【追加 0.13901】RASTERVARIABLES の枠の表示 (DXF の 70) が 0 でない図面は、中身を描けた画像にも枠を出す。画像の枠 (rasterIdx の付いた
+   *  4 点の折れ線) は中身が描けないときの代わりなので、同じ形の枠をもう 1 つ足す */
+  static addImageFrames(lists: CadEntity[][]) {
+    for (const list of lists) for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      if (!(e instanceof CadPolyline) || e.vertices().length !== 4) continue;
+      const q = e.properties();
+      if (q.rasterIdx === undefined) continue;
+      list.splice(i + 1, 0, new CadPolyline(e.vertices(), true, EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm)));
+    }
+  }
   static faceEdges(p: number[][], inv: number, props: EntityProperties) {
     return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
   }

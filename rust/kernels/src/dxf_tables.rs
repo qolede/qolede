@@ -398,6 +398,15 @@ fn wipeout_frame(d: &Doc, s: usize, e: usize) -> bool {
     }
     true
 }
+/// 【追加 0.13901】RASTERVARIABLES の画像の枠の表示 (70)。無ければ出さない
+fn raster_frame(d: &Doc, s: usize, e: usize) -> bool {
+    let mut in_r = false;
+    for i in s..e {
+        if d.is(i, 0) { in_r = tv(d, i) == "RASTERVARIABLES"; }
+        else if in_r && d.is(i, 70) { return pi(d, i) != 0.0; }
+    }
+    false
+}
 /// 定義のハンドル (大文字) → ファイル名 (1)。IMAGEDEF (parseImageDefs) と下敷きの定義 (parseUnderlayDefs)
 fn defs(d: &Doc, s: usize, e: usize, is_def: fn(&str) -> bool, j: &mut Json) {
     j.raw("[");
@@ -480,6 +489,7 @@ pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usi
     let mut styles = std::collections::HashMap::new();
     j.k("dimStyles"); dim_styles(d, ts, te, &d0, &brh, &mut j, &mut styles);
     j.k("wipeoutFrame").raw(if wipeout_frame(d, os, oe) { "1" } else { "0" });
+    j.k("rasterFrame").raw(if raster_frame(d, os, oe) { "1" } else { "0" });
     j.k("imageDefs"); defs(d, os, oe, |v| v == "IMAGEDEF", &mut j);
     j.k("underlays"); defs(d, os, oe, |v| v == "PDFDEFINITION" || v == "DWFDEFINITION" || v == "DGNDEFINITION", &mut j);
     j.k("mlineStyles"); mline_styles(d, os, oe, &mut j);

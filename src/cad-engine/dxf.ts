@@ -107,6 +107,7 @@ interface DxfTablesJson {
   dimDefault: DxfDimVars;
   dimStyles: [string, DxfDimVars][];
   wipeoutFrame: number;
+  rasterFrame?: number;
   imageDefs: [string, string][];
   underlays: [string, string][];
   dimVars?: DxfDimVars[];   // 【追加 0.10852】図形の寸法の変数 (計画の記録が番号で指す)
@@ -346,6 +347,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     try { XClip.attach([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], this.xclipOf(objects)); } catch (e) { ParseWarn.skip('DxfReader.xclip', e); }
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
+    if (tj.rasterFrame) DwgHelpers.addImageFrames([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())]);   // 【追加 0.13901】画像の枠
     const blockViewports = this.paperViewportsOf(paper);
     // 【追加 0.3432】寸法のブロック (*D…) の無い寸法は、寸法スタイルどおりに組み立てたブロックを作って指させる
     try { this.buildMissingDimBlocks([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], blocks); } catch (e) { ParseWarn.skip('DxfReader.dimBlocks', e); }
