@@ -104,6 +104,9 @@ function apply(root) {
     for (const m of s.matchAll(/^\s*(?:pub(?:\(crate\))? )?use crate::([a-z0-9_]+)(?=\s*;)/gm)) {
       if (mods.has(m[1]) && pathOf(m[1]).split('::').at(-1) !== m[1]) bare.push(m[1]);
     }
+    for (const m of s.matchAll(/\buse crate::([a-z0-9_]+)::\{[^}]*\bself\b/g)) {
+      if (mods.has(m[1]) && pathOf(m[1]).split('::').at(-1) !== m[1]) bare.push(m[1]);
+    }
     s = s.replace(/\bcrate::([a-z0-9_]+)/g, (all, name) => `crate::${pathOf(name)}`);
     // 部品の名前だけを use していた所は、本文の「古い名前::」も新しい名前に
     for (const name of new Set(bare)) s = s.replace(new RegExp(`(?<![A-Za-z0-9_:])${name}::`, 'g'), `${pathOf(name).split('::').at(-1)}::`);
