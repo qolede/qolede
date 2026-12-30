@@ -987,6 +987,24 @@ test('DczReader: 種類 0x87 は、点を全部通る閉じたなめらかな曲
   }
 });
 
+test('DczReader: 種類 0x86 は、点を全部通る開いたなめらかな曲線 (両端は曲げない。rust と ref)', () => {
+  nextId = 1;
+  const pts: [number, number][] = [[0, 0], [10, 10], [20, 0]];
+  const rec = [...head(0x86, pts.length + 2, 2, 1, [0, 0], [20, 10]), ...pts.map(([x, y], k) => (k ? P(0x86, x, y) : u32(P(0x86, x, y), 4, pts.length)))];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities();
+    expect(es.map(e => e.constructor.name)).toEqual(['CadPolyline']);
+    const l = es[0] as CadPolyline, vs = l.vertices().map(v => v.point);
+    expect(l.closed()).toBe(false);
+    expect(vs).toHaveLength(33);
+    pts.forEach(([x, y], i) => { expect(vs[i * 16]!.x).toBeCloseTo(x, 9); expect(vs[i * 16]!.y).toBeCloseTo(y, 9); });
+    // 区間の中ほどは直線 (y = 5) より外にある。両端の 2 階の傾きが 0 の 3 次スプラインの値
+    expect(vs[8]!.x).toBeCloseTo(5, 9);
+    expect(vs[8]!.y).toBeCloseTo(6.875, 9);
+  }
+});
+
 test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
