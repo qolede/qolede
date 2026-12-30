@@ -5,6 +5,7 @@ import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
 import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyTimeFormat, applyXlsSmooth, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { registerMsFaces } from './ms-faces';
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -217,7 +218,7 @@ export const OoxmlLib = {
     return Object.assign({ cjkFallback: 'jp', regionalFormat: 'ja-JP' }, await OoxmlLib.extras());
   },
   async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
-    await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind)]);
+    await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind), registerMsFaces()]);   // 【変更 0.14291】MS 系の日本語の書体の太字 (ms-faces.ts)
     return await importBundled(OoxmlLib.url(kind + '.mjs'));
   }
 };
