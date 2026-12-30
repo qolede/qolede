@@ -34,6 +34,7 @@
 //              まとまりの中身として描ける。枠での切り取りはしない)、0x91 (境界。0x94 が使う)。
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
+import { readCfb } from '../../../src/office-core/common/cfb';
 import { FormatError } from '../../../src/common/errors';
 import { withKernels } from '../../../src/common/wasm/kernels';   // 【追加 0.6344】
 import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.3351】
@@ -349,14 +350,22 @@ export const DczReader = {
     const out = new Map<number, Uint8Array>();
     heads.forEach((hd, j) => {
       const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
+      const pres = olePresentation(u8.slice(hd.at, until));
+      if (pres) {
+        if (out.size < DCZ_IMAGES) { const data = DczReader.wrapWmf(pres.wmf, pres.w, pres.h); if (pres.icon) OLE_ICONS.set(data, [pres.w / 100, pres.h / 100]); out.set(j + 1, data); }
+        return;
+      }
+      let pick: [number, number, number, number] | null = null;   // 見た目の図: 決まった頭のそろった物、無ければ最初の物
       for (let k = hd.at + 20; k + 18 <= until; k++) {
         if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
         if (rd(k - 20) !== 2 || rd(k - 16) !== 0) continue;
         const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
         if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
-        if (!out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
-        break;
+        const full = k >= hd.at + 24 && rd(k - 24) === 0xffffffff && rd(k - 4) === size;
+        if (full || !pick) pick = [k, size, w, h];
+        if (full) break;
       }
+      if (pick && !out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(pick[0], pick[0] + pick[1]), pick[2], pick[3]));
     });
     return out;
   },
@@ -518,7 +527,7 @@ export const DczReader = {
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
-    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows, recs.reduce((m, x) => x.t === 0x10 && !x.part && !x.hidden && x.n >= 7 ? Math.max(m, rows.U32(x.r + 2, 4)) : m, 0));
+    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows);
     // 【追加 0.6732】部品の番号 (1 から) → defs の位置
     const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
     meta.parts = defs.length;
@@ -609,6 +618,21 @@ const REPAIR_MAX = 8;
 const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
 const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
 // 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+/** 矢印の線の矢じりの長さ: 外形が 2 点の範囲より外へ出ていれば、外形に収まる一番大きい長さ (線の半分まで)。分からなければ 2.8 と線の 1/4 の小さい方 */
+function arrowSize(tip: Point2D, end: Point2D, a: Point2D | null, b: Point2D | null, half: number): number {
+  const l = Math.hypot(end.x - tip.x, end.y - tip.y), ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, e = l * 1e-6;
+  const other = Math.min(2.8, l / 4);
+  if (!a || !b) return other;
+  if (!(a.x < Math.min(tip.x, end.x) - e || a.y < Math.min(tip.y, end.y) - e || b.x > Math.max(tip.x, end.x) + e || b.y > Math.max(tip.y, end.y) + e)) return other;
+  let fit = Infinity;
+  for (const sgn of [1, -1]) {
+    const c = Math.cos(sgn * half), s = Math.sin(sgn * half);
+    for (const [w, at, lo, hi] of [[ux * c - uy * s, tip.x, a.x, b.x], [ux * s + uy * c, tip.y, a.y, b.y]] as const) {
+      if (w > 1e-9) fit = Math.min(fit, (hi - at) / w); else if (w < -1e-9) fit = Math.min(fit, (lo - at) / w);
+    }
+  }
+  return fit > e && Number.isFinite(fit) ? Math.min(fit, l / 2) : other;
+}
 /** 点を順に全部通る開いた曲線 (弦の長さを媒介変数にした 3 次スプライン。両端の 2 階の傾きは 0) の折れ線の点 */
 function openSpline(v: Point2D[]): Point2D[] {
   const n = v.length;
@@ -655,6 +679,27 @@ function closedSpline(v: Point2D[]): Point2D[] {
   return out;
 }
 
+/** 枠 (左下・左上・右上・右下) の中央に、元の大きさ (枠より大きければ収まる大きさ) の 4 隅を置く */
+function centerIcon(q: Point2D[], [w, h]: [number, number]): Point2D[] {
+  const [bl, tl, tr, br] = q as [Point2D, Point2D, Point2D, Point2D];
+  const fw = Math.hypot(br.x - bl.x, br.y - bl.y), fh = Math.hypot(tl.x - bl.x, tl.y - bl.y);
+  if (!(fw > 0 && fh > 0)) return q;
+  const k = Math.min(1, fw / w, fh / h), a = w * k / fw / 2, b = h * k / fh / 2;
+  const cx = (bl.x + tr.x) / 2, cy = (bl.y + tr.y) / 2, ux = (br.x - bl.x) * a, uy = (br.y - bl.y) * a, vx = (tl.x - bl.x) * b, vy = (tl.y - bl.y) * b;
+  return [new Point2D(cx - ux - vx, cy - uy - vy), new Point2D(cx - ux + vx, cy - uy + vy), new Point2D(cx + ux + vx, cy + uy + vy), new Point2D(cx + ux - vx, cy + uy - vy)];
+}
+/** アイコンで貼った物の図 (wrapWmf の結果) → 元の大きさ (mm) */
+const OLE_ICONS = new WeakMap<Uint8Array, [number, number]>();
+/** 貼り付けた物を複合ファイルとして開き、流れ "\x02OlePres000" の見た目の WMF を読む。開けないときは null */
+function olePresentation(obj: Uint8Array): { wmf: Uint8Array; w: number; h: number; icon: boolean } | null {
+  try {
+    const f = readCfb(obj.buffer as ArrayBuffer), v = f.stream('\u0002OlePres000');
+    if (!v || v.length < 58 || v[40] !== 1 || v[41] !== 0 || v[42] !== 9 || v[43] !== 0 || v[44] !== 0 || v[45] !== 3) return null;
+    const d = new DataView(v.buffer, v.byteOffset, v.byteLength), w = d.getUint32(28, true), h = d.getUint32(32, true), size = d.getUint32(36, true);
+    if (!w || !h || size < 18 || size > v.length - 40) return null;
+    return { wmf: v.slice(40, 40 + size), w, h, icon: f.has('\u0001Ole10Native') };
+  } catch { return null; }
+}
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
 /** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
@@ -974,7 +1019,7 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
+function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
   // 【追加 0.6732】部品の番号 − 1 → defs の位置 (角度の付いた行は -1)。角度の付いた行が無ければ null (番号 − 1 がそのまま位置)
@@ -990,9 +1035,9 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
     if (all) found.push(r);
   }
-  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える (7 行の先頭の 2 バイト目は見ない)
+  // 1 件目には縮尺の文字の無い図面がある。中身の行がすき間なく続く 7 行を前へたどって、いつも数える (7 行の先頭の 2 バイト目は見ない)
   let unnamed = 0;
-  while (found.length && found.length < maxNo) {
+  while (found.length) {
     const r0 = found[0]!;
     if (r0 < 13 || (U32(r0 - 13, 0) & ~0xff00) !== 0 || [12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
     const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);
@@ -1485,13 +1530,15 @@ function dczEmitter(c: {
         if (n < 6 || U32(h0 + 2, 4) !== 4 || c.some(p => !p)) throw new Error('画像の枠が読めない');
         const [bl, br, tr, tl] = c as Point2D[];
         const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : imgData[idx - 1];
+        const icon = t === 0x96 && data ? OLE_ICONS.get(data) : undefined;
+        const quad = [bl, tl, tr, br].map(p => P(p!, xf));
         pr.lineTypeName = '';
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
         const paper = meta.version !== '7';   // 【追加 0.13051】
         rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
-        (paper && t === 0x96 ? pushPasted : push)(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
+        (paper && t === 0x96 ? pushPasted : push)(new CadPolyline((icon ? centerIcon(quad, icon) : quad).map(p => new CadPolyline.Vertex(p)), true, pr));
         meta.images++; count('画像'); return true;
       }
       case 0x9b: return true;   // 【追加 0.1361】画像の名前 (上で読んだ)
@@ -1506,6 +1553,20 @@ function dczEmitter(c: {
         push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), solid));
         push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), solid));
         count('点の印'); return true;
+      }
+      case 0xa4: {   // 矢印の線 (6 行か 9 行): 4・5 行目が線の 2 点、矢じりは 4 行目の点の側。9 行の形は 7 行目に長さと角度
+        if (n !== 6 && n !== 9) return false;
+        const tip = pt(h0 + 4), end = pt(h0 + 5);
+        if (!tip || !end) throw new Error('矢印の線が読めない');
+        const l = Math.hypot(end.x - tip.x, end.y - tip.y);
+        if (!(l > 0)) { count('大きさ 0 の図形'); return true; }
+        const len = n === 9 ? X(h0 + 7) : 0, ang = n === 9 ? Y(h0 + 7) : 30;
+        if (n === 9 && (!(len > 0) || !ok(len) || !ok(ang))) throw new Error('矢印の線が読めない');
+        const ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, half = (ang / 2) * Math.PI / 180;
+        const size = n === 9 ? len : arrowSize(tip, end, pt(h0), pt(h0 + 1), half);
+        push(new CadLine(P(tip, xf), P(end, xf), pr));
+        push(new CadPolyline(arrowHead(tip, ux, uy, size, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+        count('矢印'); return true;
       }
       case 0x95: {
         const tip = pt(h0 + 2), dir = pt(h0 + 3), len = X(h0 + 4), ang = Y(h0 + 4);

@@ -414,7 +414,23 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
     put_u32s(&o);
     found.len() as u32
 }}
-/// 【DczReader.oleImages】貼り付けた OLE の物の見た目の WMF。結果は 1 件 5 つの u32 (番号、始まり、長さ、幅、高さ)、番号の順
+/// 貼り付けた物を複合ファイルとして開き、流れ "\x02OlePres000" の見た目の WMF を読む (36 バイト目が長さ、40 バイト目から中身)。
+/// 流れはファイルの中で飛び飛びに置かれることがある。返り値は (WMF、幅、高さ、アイコンで貼った物か)。開けないときは None
+fn ole_presentation(obj: &[u8]) -> Option<(Vec<u8>, u32, u32, bool)> {
+    use std::io::Read;
+    let mut f = cfb::CompoundFile::open(std::io::Cursor::new(obj)).ok()?;
+    let mut v = Vec::new();
+    f.open_stream("/\u{2}OlePres000").ok()?.take(obj.len() as u64).read_to_end(&mut v).ok()?;
+    if v.len() < 58 || !is_wmf(&v, 40) { return None; }
+    let (w, h, size) = (rd32(&v, 28), rd32(&v, 32), rd32(&v, 36) as usize);
+    if w == 0 || h == 0 || size < 18 || size > v.len() - 40 { return None; }
+    let icon = f.is_stream("/\u{1}Ole10Native");
+    v.truncate(40 + size);
+    v.drain(..40);
+    Some((v, w, h, icon))
+}
+/// 【DczReader.oleImages】貼り付けた OLE の物の見た目の WMF。結果は u32 の件数、1 件 6 つの u32 (番号、WMF の並びの中の始まり、長さ、幅、高さ、
+/// アイコンか) を件数分、続けて WMF の並び。番号の順
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
@@ -427,23 +443,39 @@ pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, 
             && ((s[k - 24] == 1 && s[k - 23] == 0x80) || is_ole_class_name(s, k as i64 - 22)) { heads.push(k); }
         k += 1;
     }
-    let mut o = Vec::new();
+    let mut o: Vec<u32> = Vec::new();
+    let mut blob: Vec<u8> = Vec::new();
     let mut cnt = 0;
     for (j, &hd) in heads.iter().enumerate() {
         let until = if j + 1 < heads.len() { heads[j + 1] } else { n };
+        if cnt >= max { break; }
+        let add = |wmf: &[u8], w: u32, h: u32, icon: bool, o: &mut Vec<u32>, blob: &mut Vec<u8>| {
+            o.extend_from_slice(&[j as u32 + 1, blob.len() as u32, wmf.len() as u32, w, h, icon as u32]);
+            blob.extend_from_slice(wmf);
+        };
+        if let Some((wmf, w, h, icon)) = ole_presentation(&s[hd..until]) { add(&wmf, w, h, icon, &mut o, &mut blob); cnt += 1; continue; }
+        // 複合ファイルとして読めないときは、並んだバイトから探す
         let mut k = hd + 20;
+        // 見た目の図は、直前に決まった頭 (0xFF 4 つ、2、0、幅、高さ、図の長さ) を持つ。物の中身にも WMF の形の並びが入ることがあるので、
+        // 頭のそろった物を選び、無いときだけ 2 と 0 が合う最初の物にする
+        let mut pick: Option<[u32; 4]> = None;
         while k + 18 <= until {
             if is_wmf(s, k) && rd32(s, k - 20) == 2 && rd32(s, k - 16) == 0 {
                 let (w, h, size) = (rd32(s, k - 12), rd32(s, k - 8), rd32(s, k + 6) as u64 * 2);
                 if w > 0 && h > 0 && size >= 18 && k as u64 + size <= n as u64 {
-                    if cnt < max { o.extend_from_slice(&[j as u32 + 1, k as u32, size as u32, w, h]); cnt += 1; }
-                    break;
+                    let full = k >= hd + 24 && rd32(s, k - 24) == u32::MAX && rd32(s, k - 4) as u64 == size;
+                    if full || pick.is_none() { pick = Some([k as u32, size as u32, w, h]); }
+                    if full { break; }
                 }
             }
             k += 1;
         }
+        if let Some([at, size, w, h]) = pick { add(&s[at as usize..(at + size) as usize], w, h, false, &mut o, &mut blob); cnt += 1; }
     }
-    put_u32s(&o);
+    let mut out = Vec::with_capacity(4 + o.len() * 4 + blob.len());
+    for x in std::iter::once(&(cnt as u32)).chain(&o) { out.extend_from_slice(&x.to_le_bytes()); }
+    out.extend_from_slice(&blob);
+    set_result(out);
     cnt as u32
 }}
 
