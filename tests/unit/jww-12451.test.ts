@@ -31,7 +31,7 @@ describe('SXF 対応線種の使っていない欄 (0.12451)', () => {
     h[at + 5] = 32;
     const { doc, es, warn } = await parse([...h, ...w(1), ...newClass('CDataSen', 700), ...line(0, 0, 10, 0, base({ style: 32, color: 103 })), ...w(0), ...dw(0)]);
     expect(warn).toBe(0);
-    expect(doc._lineTypes?.JWW_SXF2 ?? doc.lineTypes?.().JWW_SXF2).toEqual([6.09375, -1.40625]);   // 【変更 0.14101】32 番は決まった模様
+    expect(doc._lineTypes?.JWW_SXF2 ?? doc.lineTypes?.().JWW_SXF2).toEqual([6.09375, -1.40625]);   // 【変更 0.14351】32 番は決まった模様
     expect(es[0]._props.lineTypeName).toBe('JWW_SXF2');
     expect(es[0]._props.lineWeightMm).toBeCloseTo(0.7);
   });

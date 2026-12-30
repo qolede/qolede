@@ -6,7 +6,7 @@ import type { DiffResult } from './cad-diff';
 import type { StyleInfo, StyleKind } from './cad-style-filter';
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { jwwEmbedText } from '../../../cad-engine/jww/embed';   // 【追加 0.3405】
-import { JwwReader } from '../../../cad-engine/jww/reader';   // 【追加 0.14101】
+import { JwwReader } from '../../../cad-engine/jww/reader';   // 【追加 0.14351】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
@@ -1567,7 +1567,7 @@ export class CadRenderer {
   }
   // -------------------------------------------------------------------------------------------------
   /*
-   * 【追加 0.1231】JWW の描く順。【変更 0.14101】並びの順を基にする (0.14091 まではレイヤごとにまとめていた)。first 1: 画像 → ソリッド → ほか、
+   * 【追加 0.1231】JWW の描く順。【変更 0.14351】並びの順を基にする (0.14091 まではレイヤごとにまとめていた)。first 1: 画像 → ソリッド → ほか、
    * 2: ソリッド → 画像 → ほか (分け方と順は JwwReader.stages)。ブロックから展開した図形は「ほか」(ブロックの中の順は読むときに直してある)。
    * textLast なら文字は全部その後 (同じ並びのまま)
    */
@@ -2596,7 +2596,7 @@ export class CadRenderer {
     // 【追加 0.12991】Jw_cad の点線・鎖線: 印刷はドット単位の図面の長さに直し、画面は 1 ドットを 1 画素より小さくしない
     const jwwDash = !!(dashPattern && jw && jw.dashStretch && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
     const printing = !!(this as unknown as { _printing?: boolean })._printing;
-    if (jwwDash && printing && !ent.properties().lineTypeName.startsWith('JWW_SXF')) lts0 *= jw!.dashPrint || 1;   // 【変更 0.14101】SXF の線種は線幅の単位によらない
+    if (jwwDash && printing && !ent.properties().lineTypeName.startsWith('JWW_SXF')) lts0 *= jw!.dashPrint || 1;   // 【変更 0.14351】SXF の線種は線幅の単位によらない
     if (stretched) {
       const e = ent as CadLine, s = e.start(), t = e.end();
       lts0 *= CadRenderer.jwwDashFactor(dashPattern!, t.x - s.x, t.y - s.y, this.view.scale, effectiveScale * lts0);

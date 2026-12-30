@@ -23,7 +23,7 @@ function fingerprint(doc: object, old = false): string {
   const seen = new WeakSet<object>();
   const rep = (_k: string, v: unknown) => {
     if (old && _k === 'lineWeightMm') return undefined;
-    // 【追加 0.14101】描く順の設定 (値 0 も持つ)・ブロックから展開した印・SXF の線種の形と名前は変えた (jww-14101.test.ts で確かめる)
+    // 【追加 0.14351】描く順の設定 (値 0 も持つ)・ブロックから展開した印・SXF の線種の形と名前は変えた (jww-14101.test.ts で確かめる)
     if (_k === 'order' || _k === 'jwwInBlock' || _k === 'jwwMark' || /^JWW_SXF\d+$/.test(_k)) return undefined;
     if (_k === 'lineTypeName' && /^JWW_SXF\d+$/.test(String(v))) return '';
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
@@ -45,7 +45,7 @@ function fingerprint(doc: object, old = false): string {
     return v;
   };
   const dd = doc as Record<string, unknown>;
-  // 【追加 0.14101】ブロックは置いた所で展開するようにしたので (前は一覧の後ろ)、図形の並びは順を問わずに比べる (順は jww-14101.test.ts で確かめる)
+  // 【追加 0.14351】ブロックは置いた所で展開するようにしたので (前は一覧の後ろ)、図形の並びは順を問わずに比べる (順は jww-14101.test.ts で確かめる)
   const skip = new Set(['jwwMark', 'fitW', 'fitSp', 'jwwEnd', 'halfSp', 'jwwInBlock', 'penAttr', 'jwwScreenColor', 'lineWeightMm', 'jwwRefLayer', 'halfUpright', 'lineTypeName']);
   const key = (e: unknown) => String((e as object)?.constructor?.name) + JSON.stringify(e, (k, v) => (skip.has(k) ? undefined : v));
   const sorted = (a: unknown) => { if (Array.isArray(a)) a.sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0)); };

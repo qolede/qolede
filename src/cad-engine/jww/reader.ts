@@ -187,7 +187,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] })),
       dashStretch: true   // 【追加 0.12991】点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる (仕様書 5.1)
     };
-    if (hdr.order) doc._jww.order = hdr.order;   // 【変更 0.14101】値 0 の図面も持つ (並びの順に描く)
+    if (hdr.order) doc._jww.order = hdr.order;   // 【変更 0.14351】値 0 の図面も持つ (並びの順に描く)
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
     if (hdr.dashPrint) doc._jww.dashPrint = hdr.dashPrint;   // 【追加 0.12991】印刷の点線の長さの倍率
@@ -255,10 +255,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【変更 0.10021】画像を置く「^@BM」の文字は部品が枠 (OP.IMAGE) に替えた。並べた枠の画像は ctx.rasters (部品が決めた番号の所)
     const rasters = ctx.rasters!;
     JwwReader.scaleTexts(entities, ops[0]);   // 【変更 0.10022】倍率は部品 (text_scale) が並びの頭に置いた
-    // 【追加 0.14101】描く順が 1・2 の図面は、ブロックの中身も画像・ソリッドを先に並べる (JWW の仕様書 4B)
+    // 【追加 0.14351】描く順が 1・2 の図面は、ブロックの中身も画像・ソリッドを先に並べる (JWW の仕様書 4B)
     const jo = ctx.j.hdr?.order;
     if (jo && (jo.first === 1 || jo.first === 2)) for (const k in blocks) { const s = JwwReader.stages(blocks[k].entitiesArr, jo); blocks[k].entitiesArr = s.head.concat(s.rest); }
-    const placed: CadEntity[] = [];   // 【変更 0.14101】ブロックは置いた所で展開する (0.14091 までは図形の一覧の後ろにまとめた)
+    const placed: CadEntity[] = [];   // 【変更 0.14351】ブロックは置いた所で展開する (0.14091 までは図形の一覧の後ろにまとめた)
     const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
     // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
     // 【追加 0.1234】Jw_cad は裏返して置いた部分図の文字を裏返さない (向きだけ裏返す)。展開のあいだだけその扱いにする
@@ -292,7 +292,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   /* 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
   /*
-   * 【追加 0.14101】描く順が 1・2 の図面の 3 段の分け方 (JWW の仕様書 4B)。head は先に描く画像とソリッド (1 は画像 → ソリッド、2 はソリッド → 画像)、
+   * 【追加 0.14351】描く順が 1・2 の図面の 3 段の分け方 (JWW の仕様書 4B)。head は先に描く画像とソリッド (1 は画像 → ソリッド、2 はソリッド → 画像)、
    * rest はその他 (並びの順)。点マーク (jwwMark) はその他。画像どうしはレイヤの小さい順、ソリッドどうしはソリッドの順 (0 レイヤ順、
    * 1・2 同じレイヤを線色の昇順・降順、3〜5 レイヤの大きい順で同様、ほかはレイヤ順)。skip が真の図形は分けない (ブロックから展開した図形)
    */
@@ -312,7 +312,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const im = imgs.map((e, i) => ({ e, i, l: layerNo(e) })).sort((a, b) => a.l - b.l || a.i - b.i).map(k => k.e), so = key.map(k => k.e);
     return { head: jo.first === 2 ? so.concat(im) : im.concat(so), rest };
   }
-  /* 【追加 0.14101】じかに置いた図形、次にブロックから展開した図形の順。レイヤの一覧・2.5D・重なった文字の数え方は、この順のまま変えない */
+  /* 【追加 0.14351】じかに置いた図形、次にブロックから展開した図形の順。レイヤの一覧・2.5D・重なった文字の数え方は、この順のまま変えない */
   static directFirst(list: CadEntity[]) { return list.filter(e => !e._props.jwwInBlock).concat(list.filter(e => e._props.jwwInBlock)); }
   static props(ctx: JwwCtx, n: number) {
     const q = ctx.j.props[n];
@@ -520,8 +520,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const q = e.properties();
       if (q === p) continue;
       q.penNumber = p.penNumber;
-      q.jwwMark = true;   // 【追加 0.14101】
-      if (e instanceof CadHatch) e.opaque = true;   // 【追加 0.14251】塗りの丸は点の線色で濃く塗る (薄い塗りにしない)
+      q.jwwMark = true;   // 【追加 0.14351】
+      if (e instanceof CadHatch) e.opaque = true;   // 【追加 0.14351】塗りの丸は点の線色で濃く塗る (薄い塗りにしない)
       if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
     }
     return out;

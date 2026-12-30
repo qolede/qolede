@@ -624,8 +624,8 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare penNumber: number;
   declare penAttr: number;
-  declare jwwMark?: boolean;   // 【追加 0.14101】JWW の点マークの形 (ブロックに置いても回転だけを受け、裏返さない。描く順では「その他」)
-  declare jwwInBlock?: boolean;   // 【追加 0.14101】JWW のブロックから展開した図形 (用紙のソリッド・画像を先に描く対象にしない)
+  declare jwwMark?: boolean;   // 【追加 0.14351】JWW の点マークの形 (ブロックに置いても回転だけを受け、裏返さない。描く順では「その他」)
+  declare jwwInBlock?: boolean;   // 【追加 0.14351】JWW のブロックから展開した図形 (用紙のソリッド・画像を先に描く対象にしない)
   declare jwwRefLayer?: boolean;   // 【追加 0.12871】JWW のブロックの参照で「元データのレイヤを優先する」が無い (中身は参照のレイヤで表示を決める)
   declare sxfColorCode: number;
   declare handle: string;

@@ -1,4 +1,4 @@
-// 【追加 0.14311】Jw_cad の図面で、GPU の絵の上に描く図形のうち順を守るもの (cad-gl-order)
+// 【追加 0.14351】Jw_cad の図面で、GPU の絵の上に描く図形のうち順を守るもの (cad-gl-order)
 import { describe, expect, test } from 'vitest';
 import { jwwKeepOrder } from '../../src/app/formats/cad/cad-gl-order';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';

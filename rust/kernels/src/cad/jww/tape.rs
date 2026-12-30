@@ -187,7 +187,7 @@ impl<'a> Rd<'a> {
 #[derive(Clone, Copy)]
 struct Pat { pattern: u32, unit: i32, screen_pitch: i32, printer_pitch: i32 }
 /// patternMm: 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
-/// 【追加 0.14101】SXF の定義済みの線種 31〜46 (模様、1 単位のビット数、プリンタのピッチ)。仕様書 5.6
+/// 【追加 0.14351】SXF の定義済みの線種 31〜46 (模様、1 単位のビット数、プリンタのピッチ)。仕様書 5.6
 const SXF_PATTERNS: [(u32, i32, i32); 16] = [
     (0xFFFF_FFFF, 32, 10), (0xFE3F_FE3F, 16, 15), (0xF00F_F00F, 16, 24), (0xFFFB_BFFF, 32, 15), (0xFFEE_EFFF, 32, 17), (0xFFBB_BBFF, 32, 19),
     (0x1010_1010, 8, 7), (0xFFFD_BFFF, 32, 19), (0xFFF6_DFFF, 32, 24), (0xFFE0_83FF, 32, 9), (0xFC7F_F11F, 32, 17), (0xFF84_21FF, 32, 11),
@@ -385,7 +385,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         if info.point_mm.is_some() && ext_ten.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_ext_mm = Some(ext_ten); }
         let mut sxf_p: Vec<Pat> = Vec::new();
         for _ in 0..33 { sxf_p.push(pattern(r)?); }
-        // 【変更 0.14101】SXF の線種の区間の長さ (mm) は、画面にも印刷にも使わない (仕様書 5.6)。ここは読み飛ばすだけ
+        // 【変更 0.14351】SXF の線種の区間の長さ (mm) は、画面にも印刷にも使わない (仕様書 5.6)。ここは読み飛ばすだけ
         for _ in 0..33 {
             r.cstring(true)?;
             r.i32()?;
@@ -393,7 +393,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         }
         // 【変更 0.13031】拡張線色の幅の欄は、ドット単位の図面でも 値 ÷ 100 mm (既定の 18 はほぼ確か、ほかの値は推測)。dpi は基本の線色だけに当てる
         info.pen_ext_mm = Some(ext_w.iter().map(|&w| if width100 { to_mm(w) } else if w > 0 && w as f64 <= PEN_WIDTH_MAX { w as f64 / 100.0 } else { 0.0 }).collect());
-        // 【変更 0.14101】SXF の線種 31〜46 はファイルの値を使わず決まった模様、47〜62 はファイルの模様 (仕様書 5.6)。
+        // 【変更 0.14351】SXF の線種 31〜46 はファイルの値を使わず決まった模様、47〜62 はファイルの模様 (仕様書 5.6)。
         //   印刷は 1 ビット = プリンタのピッチ ÷ 32 mm (線幅の単位によらない)。画面は、定義済みが 1 ビット = 1 画素、利用者定義は画面のピッチの画素
         for n in 1..33 {
             let p = match SXF_PATTERNS.get(n - 1) {

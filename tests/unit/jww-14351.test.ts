@@ -1,4 +1,4 @@
-// 【追加 0.14101】JWW の仕様書の版 13: 点マークの形 (8・10)、ブロックの中の点マーク (回転だけ)、描く順 (並びの順・ブロックの中の 3 段)、SXF の線種 31〜62
+// 【追加 0.14351】JWW の仕様書の版 13: 点マークの形 (8・10)、ブロックの中の点マーク (回転だけ)、描く順 (並びの順・ブロックの中の 3 段)、SXF の線種 31〜62
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { CadBlock, CadColor, CadInsert, CadLine, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/common/model';

@@ -1,4 +1,4 @@
-// 【追加 0.14251】Worker から届いた JWW の図面でも、塗りの点マークがソリッドの上に出る (印が落ちない)。code 7 の丸は濃く塗る
+// 【追加 0.14351】Worker から届いた JWW の図面でも、塗りの点マークがソリッドの上に出る (印が落ちない)。code 7 の丸は濃く塗る
 import { expect, test } from 'vitest';
 import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
