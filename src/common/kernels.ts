@@ -823,6 +823,14 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gs_cols_ptr(): number;
   gs_sh_ptr(): number;   // 【追加 0.12021】量子化した高次の係数の並び (GPU で色を作る)
   gs_sh_pending(data: number, len: number): void;   // 【追加 0.11301】圧縮 PLY の sh の塊
+  gs_lod_tree(boxes: number, refs: number, nodes: number, levels: number, files: number): void;   // 段階つき SOG を見ている所に合わせる (gs_lod.rs)
+  gs_lod_put(id: number, out: number, n: number, sh: number, kk: number): void;
+  gs_lod_pick(ex: number, ey: number, ez: number, budget: number): number;
+  gs_lod_need_ptr(): number;
+  gs_lod_pick_ptr(): number;
+  gs_lod_compose(): number;
+  gs_lod_drop(id: number): void;
+  gs_lod_free(): void;
   gs_accum_begin(): void;   // 【追加 0.11381】LOD の SOG の組を 1 つにつなぐ入れ物
   gs_accum_push(): number;
   gs_accum_end(): number;
