@@ -588,6 +588,9 @@ const Large = {
     let dec = new TextDecoder('utf-8');
     let first = true;
     let buf = '', rest = '';
+    // 【修正 0.14011】rest の終わりの 8,192 字 (面の名前を探す所)。0.14001 までは面ごとに rest.slice(-8192) を取り、追い足した文字列を
+    //   面ごとに 1 本につなぎ直していた (面の数 × rest の長さの時間。rest が 10 MB で面が 200 なら約 0.7 秒)
+    let tail = '';
     let mode: 'out' | 'pnts' | 'faces' = 'out';
     let cur: RawTin | null = null;
     const tins: RawTin[] = [];
@@ -627,6 +630,7 @@ const Large = {
       if (over) return;
       if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + mbText(LANDXML_LARGE_REST_CHARS) + ' まで)。'; rest = ''; return; }
       rest += s;
+      tail = (tail + s.slice(-8192)).slice(-8192);
     };
     // 溜めた文字 (buf) を読み進める。面 (Pnts・Faces) の外では次の面の始まりを探し、中では点・面を 1 つずつ読む
     const run = () => {
@@ -645,7 +649,7 @@ const Large = {
           if (mm[2] === 'Pnts') {
             cur = mk(); tins.push(cur); mode = 'pnts';
             // 【追加 0.1074】面の名前 (直前の <Surface name="…">)。点群と比べる面を選ぶときに出す
-            const sm = /<(?:[\w.-]+:)?Surface\b[^>]*?\bname\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(?![\s\S]*<(?:[\w.-]+:)?Surface\b)/.exec(rest.slice(-8192));
+            const sm = /<(?:[\w.-]+:)?Surface\b[^>]*?\bname\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(?![\s\S]*<(?:[\w.-]+:)?Surface\b)/.exec(tail);
             if (sm) cur.name = unent(sm[1] ?? sm[2]);
           } else { mode = 'faces'; }
         } else {
