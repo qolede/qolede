@@ -5,6 +5,7 @@ import { pageEl, showToast } from '../base/prelude';
 import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { DczPaper } from '../formats/cad/dcz-paper';
+import { TouchUi } from './touch-ui';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
@@ -496,6 +497,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         return;
       }
       // 【変更 0.12182】参照図面のボタン・ページの帯などがそろってから 1 回だけ描く (0.12181 までは render ですぐ描き、覆う高さが変わって次のコマで全部を描き直していた)
+      // DynaCAD の用紙の欄は、図面を全体に合わせる前に出して上の帯の並びを決める (後から出すと、帯が一時 2 段になった高さで合わせてしまい、図面が下に寄る)
+      DczPaper.attach(renderer, fileData, doc);
+      TouchUi.fitToolbarNow?.();
       renderer.drawAfter(() => {
         renderer.render(doc);
         CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4721】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える
@@ -543,7 +547,6 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
         CadEmpty.sync(renderer);
         CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
-        DczPaper.attach(renderer, fileData);   // DynaCAD の用紙の色の切り替え
         CadDiffView.attach(renderer);   // 【追加 0.3345】重ねて比べているときは、この図面と元を比べる
       });
     } catch (e) {
