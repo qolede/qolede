@@ -20,7 +20,7 @@ fn color(b: &[u8], o: usize) -> String { b.get(o..o + 3).map_or_else(|| "#000000
 /// 記録の太さが 0 のときは一番細い線
 fn pen(r: &[u8]) -> String {
     let w = u16_at(r, 8).filter(|w| (1..=400).contains(w)).unwrap_or(HAIR).clamp(HAIR, 400);
-    let dash = hana_kind(u16_at(r, 6).unwrap_or(0) & 0xFF, 0);
+    let dash = hana_kind(u16_at(r, 6).unwrap_or(0) & 0xFF, w);   // 太い線は、1 升が線の太さ
     format!(" stroke=\"{}\" stroke-width=\"{w}\" stroke-linejoin=\"round\" stroke-linecap=\"{}\"{dash}", color(r, 10), if dash.is_empty() { "round" } else { "butt" })
 }
 /// 点の数の語 (o) と、その後ろの点と曲線の向きから path の d を作る

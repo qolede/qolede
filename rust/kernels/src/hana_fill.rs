@@ -140,7 +140,7 @@ fn middle(c0: &str, c1: &str) -> Option<String> {
     Some(format!("#{r:02x}{g:02x}{b:02x}"))
 }
 /// 色の並びを stop にする。隣り合う色の間の真ん中に中ほどの色を置き、その前後は RGB を直線で混ぜる
-/// (途中の色がある塗りでも、区間ごとに同じとみなす)
+/// (途中の色がある塗りでも、区間ごとに同じ)
 fn stops_of(marks: &[(f64, String)]) -> String {
     let stop = |o: f64, c: &str| format!("<stop offset=\"{o}\" stop-color=\"{c}\"/>");
     let mut s = marks.first().map_or_else(String::new, |m| stop(m.0, &m.1));

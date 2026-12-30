@@ -72,6 +72,11 @@ describe('古い花子の図面', () => {
     expect(s).toContain('d="M0 0L100 0L100 100"');
     expect(r.cut).toBe(false);
   });
+  test('太い点線は、1 升が線の太さ', () => {
+    const l = line(1);
+    l[8] = 240;
+    expect(svgOf(readOldHanako(file(3, [[4, l]])))).toContain('stroke-dasharray="240.0 240.0"');
+  });
   test('曲線・円弧・まとめた図形', () => {
     const curve = rec(9, 0, [...style(), ...w16(2, 0, 0, 100, 0), ...w16(10, 10, -10, 10)]);
     const circle = rec(4, 0, [...style(), ...w16(50, 60, 30, 30, 0, 0, 0)]);
