@@ -267,9 +267,14 @@ export const DczReader = {
     const found: { at: number; data: Uint8Array }[] = [];
     let i = Math.max(0, from);
     while (found.length < DCZ_IMAGES) {
-      let s = -1;
-      for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
+      let s = -1, bmp = 0;
+      for (let k = i; k + 3 <= u8.length; k++) {
+        if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
+        const l = bmpLen(u8, k);
+        if (l) { s = k; bmp = l; break; }
+      }
       if (s < 0) break;
+      if (bmp) { found.push({ at: s, data: u8.slice(s, s + bmp) }); i = s + bmp; continue; }
       // 【追加 0.13051】区分をたどって終わりを決め、たどれないときだけ FF D9 の後の 0 で見分ける。MPF の索引があれば控えの画像まで
       let e = u8.length;
       const walked = jpegEnd(u8, s);
@@ -699,6 +704,14 @@ function olePresentation(obj: Uint8Array): { wmf: Uint8Array; w: number; h: numb
     if (!w || !h || size < 18 || size > v.length - 40) return null;
     return { wmf: v.slice(40, 40 + size), w, h, icon: f.has('\u0001Ole10Native') };
   } catch { return null; }
+}
+/** 位置 k が Windows の BMP (BM、ファイル長、0 が 4 バイト、画素の始まり、40 バイトの見出し) なら、ファイル長 (ほかは 0) */
+function bmpLen(u8: Uint8Array, k: number): number {
+  if (k + 54 > u8.length || u8[k] !== 0x42 || u8[k + 1] !== 0x4d) return 0;
+  const d = new DataView(u8.buffer, u8.byteOffset + k, 54);
+  if (d.getUint32(6, true) !== 0 || d.getUint32(14, true) !== 40) return 0;
+  const size = d.getUint32(2, true), off = d.getUint32(10, true);
+  return size >= 54 && size <= u8.length - k && off >= 54 && off < size ? size : 0;
 }
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
