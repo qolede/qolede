@@ -3,8 +3,8 @@ import { escapeHtml, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from './show-preview';
 import { Icons } from '../delivery/file-kinds';
-import { TreeAuth } from '../delivery/tree-auth';
-import { InspectStore } from '../delivery/inspect-store';   // 【追加 0.1063】検査の印   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { InspectStore } from '../delivery/inspect-store';   // 【追加 0.1063】検査の印
 import { updateNavState } from './history-nav';
 import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
 // -------------------------------------------------------------------------------------------------
@@ -457,8 +457,6 @@ const TreeView_ = {
    * 検索。一致したノードとその祖先だけを表示対象にする。
    * ノード数に対して O(n) の 2 パスで済ませる。
    */
-  // 【追加 0.206】検索欄の右に、一致したファイルの数を出す (フォルダ・分類の行は数えない)。
-  // n < 0 で消す。UI改善提案_0204 の 6.3。
   // 【追加 0.838】検索の帯の「前へ・次へ」。ツリーの順で、合ったファイルの行を巡る (端では反対の端へ回る)
   stepMatch(dir: number) {
     const ids = TreeView.nodes.filter(n => n.match && !n.isFolder && !n.isGroup && !n.hasKids).map(n => n.id);
@@ -476,7 +474,9 @@ const TreeView_ = {
     }
     TreeView._open(ids[next]);
   },
-  showHits(n: number) {   // 検索で見つかった数を出す
+  // 【追加 0.206】検索欄の右に、一致したファイルの数を出す (フォルダ・分類の行は数えない)。
+  // n < 0 で消す。UI改善提案_0204 の 6.3。
+  showHits(n: number) {
     TreeView.searchHits = n;
     const c = document.getElementById('tb-search-count');
     if (!c) return;
@@ -527,7 +527,7 @@ const TreeView_ = {
     TreeView._kindCounts = { nodes: TreeView.nodes, counts };
     return counts;
   },
-  filtering() { return !!(TreeView.filterText || TreeView.kindFilter); },
+  filtering() { return !!(TreeView.filterText || TreeView.kindFilter); },   // 検索の文字か形式で絞っているか
   // 【追加 0.902】ファイルの行の実際のファイル名 (小文字)。フォルダ・分類の行と、ファイルの記録の無い行は ''
   fileNameOf(n: TreeNode) {
     if (n.isFolder || n.isGroup || n.hasKids) return '';
