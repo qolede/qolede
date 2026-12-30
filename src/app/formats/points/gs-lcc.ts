@@ -5,7 +5,7 @@
  */
 import { openKernels, type KernelsExports } from '../../../common/wasm/kernels';
 import { FormatError, UserError } from '../../../common/errors';
-import { GS_LOD_BUDGET as LOD_BUDGET, GS_LOD_META_BYTES as META_BYTES, GS_MAX_SPLATS as MAX_SPLATS } from '../../../common/limits';
+import { GS_LCC_BATCH as BATCH, GS_LCC2_NODES as NODES, GS_LOD_BUDGET as LOD_BUDGET, GS_LOD_META_BYTES as META_BYTES, GS_MAX_SPLATS as MAX_SPLATS } from '../../../common/limits';
 
 export interface LccDeps {
   sib: (name: string) => Blob | null;                        // 目録と同じフォルダのファイル
@@ -16,7 +16,6 @@ export interface LccDeps {
 }
 export interface LccResult { k: KernelsExports; total: number; lods: Array<{ i: number; n: number }>; lodAt: number; env: number }
 
-const BATCH = 500_000;   // 1 回に部品へ渡す点の数の目安
 const Z_UP = [1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0];   // Z が上 → Y が下 (gs_transform の 12 個)
 
 function json(text: string): Record<string, unknown> {
@@ -131,7 +130,7 @@ export async function readLcc2(file: Blob, deps: LccDeps): Promise<LccResult> {
   const per = Array.from({ length: levels }, () => new Map<number, number>());
   const todo: Array<{ node: Node2; depth: number }> = [{ node: meta.root!, depth: 0 }];
   for (let seen = 0; todo.length; seen++) {
-    if (seen > 1_000_000) throw new FormatError('.lcc2 の木が大きすぎます');
+    if (seen > NODES) throw new FormatError('.lcc2 の木が大きすぎます');
     const { node, depth } = todo.pop()!;
     const d = depth ? node?.data?.['3dgs'] : undefined, level = levels - depth;
     if (d && d.name !== envAt && level >= 0) {
