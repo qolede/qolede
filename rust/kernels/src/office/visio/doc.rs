@@ -310,7 +310,7 @@ impl<'a> Forest<'a> {
 // ---- 文書の物 ----
 struct Run { text: S, cp: S, pp: S }   // 文字の並び 1 つ (文字・文字の書式の番号・段落の書式の番号)
 #[derive(Clone)]
-struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S>, pic: Option<S> }   // 文字の中の欄 1 つ (文字か、数と表示形式)
+struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S>, pic: Option<S>, area: u8 }   // 文字の中の欄 1 つ (文字か、数と表示形式)
 struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・セル・文字・子・貼った物)
     id: f64, typ: &'static str, master: Option<u32>, master_shape: Option<u32>, line: Option<u32>, fill: Option<u32>, text_style: Option<u32>,
     cells: Cells, sections: OMap<Sec>, text: Option<Vec<Run>>, children: Vec<usize>, foreign: Option<(usize, usize, &'static str)>,
@@ -417,7 +417,7 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             setn(cells, "_ForeignType", t as f64); setn(cells, "_ForeignFormat", format as f64);
         }
         0xa7 => {
-            r.skip(13)?;
+            r.skip(if ctx.version < 6 { 9 } else { 13 })?;
             let n = r.u8()? as i64;
             let b = r.bytes(r.left().min(if ctx.version >= 11 { n * 2 } else { n }))?;
             cells.set(u("LayerMember"), decode_text(b, ctx.version >= 11, false));
@@ -627,7 +627,7 @@ fn shape_head5(d: &[u8]) -> Head {
 }
 /// 版 5 以前の差し込みの項目
 fn field_raw5(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {
-    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None };
+    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None, area: 0 };
     let mut r = R::new(d, 3);
     let _ = (|| -> Result<(), E> {
         o.ct = r.u8()?;
@@ -683,13 +683,14 @@ fn list_order(f: &Forest, n: usize) -> Vec<usize> {
     ks
 }
 fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 差し込みの項目の塊から、種類・値・書式の番号と名前を読む (種類 232 は名前の表の文字そのもの)
-    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None };
+    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None, area: 0 };
     let mut r = R::new(d, 0);
     let _ = (|| -> Result<(), E> {
         r.skip(7)?;
         o.ct = r.u8()?;
         if o.ct == 232 { let k = r.i32()? as i64; o.str = Some(names.get(&k).cloned().unwrap_or_default()); return Ok(()); }
         o.str = None;
+        if o.ct == 233 && let Some((v, unit)) = area_of(d, version) { o.v = v; o.ct = 233; o.area = unit; o.fmt = 1.0; return Ok(()); }
         o.v = r.f64()?;
         r.skip(2)?;
         let k = r.i32()? as i64;
@@ -698,6 +699,48 @@ fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 
         Ok(())
     })();
     o
+}
+/// 面積の項目の値 (平方インチ) と単位の番号を、後ろの小さなチャンク (+4 が 4、+5 が 0) の末尾 11 バイトから読む
+fn area_of(d: &[u8], version: u8) -> Option<(f64, u8)> {
+    let mut at: usize = if version < 11 { 0x24 } else { 0x36 };
+    while at + 6 < d.len() {
+        let len = u32::from_le_bytes(d[at..at + 4].try_into().unwrap()) as usize;
+        if len < 6 { break; }
+        let end = at.checked_add(len)?;
+        if d[at + 4] == 4 && d[at + 5] == 0 && len >= 17 && end <= d.len() && d[end - 11] == 0x46 {
+            return Some((f64::from_le_bytes(d[end - 10..end - 2].try_into().unwrap()), d[end - 2]));
+        }
+        at = end;
+    }
+    None
+}
+/// 面積の単位の番号から (平方インチを割る数, 単位の文字)
+fn area_unit(n: u8) -> Option<(f64, &'static str)> {
+    Some(match n {
+        36 => (6272640.0, " acres"), 37 => (15500031.0, " ha"), 65 => (1.0, " in^2"), 66 => (144.0, " ft^2"), 69 => (0.15500031, " cm^2"),
+        72 => (1550003100.0, " km^2"), 68 => (4014489600.0, " mi^2"), 70 => (0.0015500031, " mm^2"), 71 => (1550.0031, " m^2"), 75 => (1296.0, " yd^2"), _ => return None,
+    })
+}
+/// 単位の番号 49・52・67・73 (パイカ・シセロ・フィートとインチ・分数のインチ) の文字。値はインチ
+fn compound_unit(ct: u8, v: f64) -> Option<String> {
+    if !(v.abs() <= 1e9) { return None; }
+    let sign = if v < 0.0 { "-" } else { "" };
+    let v = v.abs();
+    let num = |x: f64| js_num_str(crate::base::jsnum::js_number(js_to_fixed(x, 4).as_bytes()));
+    let split = |one: f64| { let n = (v / one + 1e-7).floor(); (n, (v - n * one).max(0.0)) };
+    Some(match ct {
+        49 => { let (p, rest) = split(1.0 / 6.0); format!("{sign}{}p{}", num(p), num(rest * 72.0)) }
+        52 => { let (c, rest) = split(0.17716535); format!("{sign}{}c{}", num(c), num(rest / 0.014763780)) }
+        67 => { let (f, rest) = split(12.0); format!("{sign}{}' {}\"", num(f), num(rest)) }
+        73 => {
+            let (mut w, rest) = split(1.0);
+            let (mut n, mut d) = ((rest * 64.0).round() as u32, 64u32);
+            if n == 64 { w += 1.0; n = 0; }
+            while n > 0 && n % 2 == 0 { n /= 2; d /= 2; }
+            if n == 0 { format!("{sign}{} in", num(w)) } else if w == 0.0 { format!("{sign}{n}/{d} in") } else { format!("{sign}{} {n}/{d} in", num(w)) }
+        }
+        _ => return None,
+    })
 }
 fn field_format(d: &[u8], version: u8) -> (f64, Option<S>) {   // 差し込みの項目の書式の番号か書式の文字を、後ろの小さなチャンクから探す (番号が無ければ -1)
     let mut r = R::new(d, if version < 11 { 0x24 } else { 0x36 });   // 塊の並びの始まりは版で違う
@@ -804,9 +847,14 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>, page_unit: u8) -> S {   // 
         let day = format!("{}/{}/{}", y, p2(m), p2(d));
         return u(&if is_time { format!("{} {}:{}", day, p2(in_day / 3600000), p2(in_day % 3600000 / 60000)) } else { day });
     }
+    if f.ct == 233 && let Some((div, un)) = area_unit(f.area) {
+        let x = js_num_str(crate::base::jsnum::js_number(js_to_fixed(v / div, 4).as_bytes()));
+        return u(&format!("{x}{un}"));
+    }
     // 63・64 はページの図面の単位
     let ct = if (f.ct == 63 || f.ct == 64) && page_unit != 0 { page_unit } else { f.ct };
     let (k, un) = unit(ct);
+    if picture.is_none() && let Some(s) = compound_unit(ct, v) { return u(&s); }
     if ct == 82 {   // 度分秒 (値は radian)
         let t = crate::base::jsnum::js_round(v.abs() * 180.0 / std::f64::consts::PI * 3600.0);
         if !(t <= 8.64e15) { return Vec::new(); }
@@ -1155,6 +1203,28 @@ fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {   /
     out
 }
 
+/// 版 5 以前のページ名。名前の一覧 (まとめの記録) の番号と、ページの一覧の 0xC9 の (名前の番号, ページの番号) を合わせる
+fn page_names5(list: Option<&Stream>, pages: &Stream) -> HashMap<u32, S> {
+    let mut out = HashMap::new();
+    let (Some(b), Some(ix)) = (list.and_then(|s| s.blob()), pages.children.iter().find(|s| s.ptr.typ == 0xc9).and_then(|s| s.blob())) else { return out };
+    if b.len() < 4 { return out; }
+    let g16 = |d: &[u8], p: usize| u16::from_le_bytes([d[p], d[p + 1]]) as usize;
+    let n = g16(b, b.len() - 4);
+    if 4 * (n + 1) > b.len() { return out; }
+    let table = b.len() - 4 * (n + 1);
+    let mut at: Vec<usize> = (0..n).map(|i| g16(b, table + i * 4 + 2)).collect();
+    at.sort_unstable();
+    if ix.len() < 2 { return out; }
+    for k in 0..g16(ix, 0).min((ix.len() - 2) / 4) {
+        let (name, page) = (g16(ix, 2 + k * 4), g16(ix, 4 + k * 4));
+        let Some(&p) = at.get(name) else { continue };
+        let s = (p.div_ceil(4) * 4 + 2).min(table);
+        let e = s + b[s..table].iter().take(1000).take_while(|&&c| c != 0).count();
+        if e > s { out.insert(page as u32, decode_text(&b[s..e], false, false)); }
+    }
+    out
+}
+
 // ---- JSON ----
 fn js(o: &mut String, s: &[u16]) { json_str(o, s); }   // 文字を JSON で足す
 fn jnum(o: &mut String, v: f64) { crate::base::xml::json_num(o, v); }   // 数を JSON に書く
@@ -1319,7 +1389,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     }
     // ページ
     let Some(pages_s) = find(0x27) else { return Err(E::Error("ページの一覧がありません。")) };
-    let pnames = name_index(pages_s, &names);
+    let pnames = if version < 6 { page_names5(find(0x32), pages_s) } else { name_index(pages_s, &names) };
     let mut pages: Vec<Page> = Vec::new();
     let mut pn = 0usize;
     for ps in &pages_s.children {
@@ -1344,12 +1414,13 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                     if c.typ == 0x92 { page.unit = page_unit(f.d(k)); }
                     if prop_chunk(c.typ, f.d(k), &mut page.cells, &ctx) { continue; }
                     if c.typ == 0x68 { for &x in f.nodes[k].kids.iter().rev() { stack.push(x); } }
-                    else if c.typ == 0x6f && version >= 6 {
+                    else if c.typ == 0x6f {
                         let ls = sec(&mut page.sections, "Layer", "");
                         for &rr in &f.nodes[k].kids {
                             if f.c(rr).typ != 0xa8 { continue; }
+                            // 表示の印は版 5 以前は +6、版 6 以降は +14
                             let mut rd = R::new(f.d(rr), 0);
-                            let _ = (|| -> Result<(), E> { rd.skip(8)?; rd.u8()?; rd.skip(4)?; rd.skip(1)?; let vis = rd.u8()?; row(ls, &f.c(rr).id.to_string(), "").cells.set(u("Visible"), u(if vis != 0 { "1" } else { "0" })); Ok(()) })();
+                            let _ = (|| -> Result<(), E> { rd.skip(if version < 6 { 6 } else { 14 })?; let vis = rd.u8()?; row(ls, &f.c(rr).id.to_string(), "").cells.set(u("Visible"), u(if vis != 0 { "1" } else { "0" })); Ok(()) })();
                         }
                     }
                 }

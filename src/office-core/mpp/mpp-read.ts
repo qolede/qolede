@@ -7,7 +7,7 @@ import type { Cfb } from '../common/cfb';
 import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { OfficeError } from '../common/prelude';
 import type { MppProject, TaskExtra } from './model';
-import { mppCalendar, rtfPlain } from './extra';
+import { money, mppCalendar, rtfPlain, toAmounts } from './extra';
 
 // rust/kernels/src/office/mpp.rs の流れの番号と同じ順
 const KLASS = ['FixedMeta', 'FixedData', 'Fixed2Meta', 'Fixed2Data', 'VarMeta', 'Var2Data'];
@@ -73,6 +73,15 @@ export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; ex
       project.calendars.push(mppCalendar(uid, base, resourceUid, name, data.length ? data : base <= 0 || base === uid ? baseData : data, ver[1]));
     }
     project.calendarName = defName;
+    // 実績・作業時間・費用
+    const symbol = str(), digits = opt(num());
+    project.currency = { symbol, digits: digits ?? 2 };
+    const amounts = () => toAmounts(Array.from({ length: 6 }, num));
+    for (const t of project.tasks) {
+      const actualStart = date(), actualFinish = date(), pctWork = opt(num()), baselineDuration = opt(num()), fixed = num();
+      Object.assign(t, { actualStart, actualFinish, pctWork, baselineDuration: baselineDuration && baselineDuration > 0 ? baselineDuration : undefined, fixedCost: money(fixed), ...amounts() });
+    }
+    for (const r of project.resources) Object.assign(r, amounts());
     return { project, extras };
   });
 }
