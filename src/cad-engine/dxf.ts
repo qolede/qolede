@@ -1358,6 +1358,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const mt = new CadMtext(new Point2D(g[0], g[1]), g[2], txt, g[3], g[4], g[5], style, p);
     const ls = g[7];   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+    // 【追加 0.13901】行間の型 (73) が 2 = 正確に。101 より後ろ (埋め込みの物) の 73 は見ない
+    { const end = codes.findIndex(c => c.code === 101); if (codes.slice(0, end < 0 ? codes.length : end).some(c => c.code === 73 && parseInt(c.value) === 2)) mt.spacingExact = true; }
     applyMtextColumns(colRead, mt, this._mtextLinks);   // 【追加 0.3434】
     // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
     //   上下に返した写しが元の文字に重なった

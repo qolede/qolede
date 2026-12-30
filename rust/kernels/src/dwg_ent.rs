@@ -552,8 +552,8 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     }
     crate::set_result(out);
     if v < 15 { return Ok(()); }
-    let sp = (|| -> R<f64> { r.bs()?; r.bd() })();
-    match sp { Ok(ls) => { let o = rec(); o[18] = 0.0; o[19] = ls; } Err(e) => rec()[18] = e as f64 }
+    let sp = (|| -> R<(f64, f64)> { let style = r.bs()? as f64; Ok((style, r.bd()?)) })();
+    match sp { Ok((style, ls)) => { let o = rec(); o[18] = 0.0; o[19] = ls; o[37] = style; } Err(e) => rec()[18] = e as f64 }   // 37 = 行間の型 (【追加 0.13901】)
     if v < 18 { return Ok(()); }
     let bg = (|| -> R<()> {
         r.bit()?;

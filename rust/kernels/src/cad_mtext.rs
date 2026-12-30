@@ -624,8 +624,8 @@ fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
         }
         for ln in &lines {
             let mut lh = h;
-            for u in &ln.units { lh = js_max(lh, u.h_abs); }
-            let step = lh * spacing;
+            if spacing >= 0.0 { for u in &ln.units { lh = js_max(lh, u.h_abs); } }   // 【追加 0.13901】負の行送りは「正確に」: 大きい字があっても広げない
+            let step = lh * spacing.abs();
             if col && y > 0.0 && y + lh > col_height(col_idx) + 1e-9 { col_idx += 1; y = 0.0; }
             let base = y + lh;
             let box_w = if wrap_w > 0.0 { wrap_w - ln.x0 - right } else { 0.0 };
