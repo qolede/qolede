@@ -1,5 +1,5 @@
 // 【凍結 0.9828】0.9827 までの src/office-core/doc.ts をそのまま写したもの (import の場所と docSprms・readTap の export だけ直した)。0.9828 から書式の指定 (sprm) の
-// 読みは rust/kernels/src/doc_sprm.rs。tests/unit/wasm-kernels-9828.test.ts が readDoc の結果が同じになるかを比べるために残す。
+// 読みは rust/kernels/src/office/word/sprm.rs。tests/unit/wasm-kernels-9828.test.ts が readDoc の結果が同じになるかを比べるために残す。
 import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../../../src/common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../../../src/office-core/prelude';
 import { htmlEl } from '../../../src/common/html';

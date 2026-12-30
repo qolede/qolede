@@ -79,7 +79,7 @@ const unsupported = (at: number, field: string, why: string) => new UserError('�
 const sjis = SJIS_WHATWG;   // 【試験用】ブラウザと同じ字 (Node の TextDecoder は表に無い組・0x80 などが違う。部品の jsutil.rs は WHATWG)
 const PROFILES: JwcProfile[] = ['fixed2421_csv32_v1', 'fixed2389_u16scale_v1'];
 
-/** 部品 (rust/kernels/src/jwc.rs の jwc_read) で読む。stage 0 = 見出しだけ、1 = 見出しと記録。読めなければ UserError・FormatError */
+/** 部品 (rust/kernels/src/cad/jww/jwc.rs の jwc_read) で読む。stage 0 = 見出しだけ、1 = 見出しと記録。読めなければ UserError・FormatError */
 function readKernel(u8: Uint8Array, stage: 0 | 1): { h: JwcHeader; v: Float64Array; at: number } {
   const [st, r] = withKernels((k, put) => {
     const d = put(u8);

@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 5 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-仕様書は公開されています (DjVu 3 Specification、LizardTech、2005 年 11 月)。ここでは、大まかな並びと、**仕様書だけでは決まらない所・Qolédé の扱い**を書きます。読み取りは `rust/kernels/src/djvu.rs` (器・重ね合わせ・文字の層) と `djvu_codec.rs` (4 つの符号)、画面は `src/app/formats/djvu/` です。
+仕様書は公開されています (DjVu 3 Specification、LizardTech、2005 年 11 月)。ここでは、大まかな並びと、**仕様書だけでは決まらない所・Qolédé の扱い**を書きます。読み取りは `rust/kernels/src/book/djvu.rs` (器・重ね合わせ・文字の層) と `djvu_codec.rs` (4 つの符号)、画面は `src/app/formats/djvu/` です。
 
 ## 確かさと出典
 

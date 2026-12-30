@@ -1,5 +1,5 @@
 // 【追加 0.10881】0.10832 までの page-flow.ts の vml・vmlShape と docx.ts の vmlLen・vmlStyle・vmlColor を凍結したもの (VML の図形の読みと要素作り)。
-// 0.10881 からは読みが rust/kernels/src/docx.rs の vml_json。wasm-kernels-10881 が、同じ文書から作った要素 (outerHTML) と浮動の置き方を比べる。
+// 0.10881 からは読みが rust/kernels/src/office/ooxml/docx.rs の vml_json。wasm-kernels-10881 が、同じ文書から作った要素 (outerHTML) と浮動の置き方を比べる。
 // this は DocxDoc の代わり (media・placeFloat・renderTxbx を持つ物)
 /* eslint-disable */
 import { htmlEl } from '../../../src/common/html';

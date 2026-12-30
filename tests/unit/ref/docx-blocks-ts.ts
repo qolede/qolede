@@ -1,5 +1,5 @@
 // 【追加 0.11161】0.11131 までの page-flow.ts の flatten と renderBlocks (入れ物の中の段落と表を並べる所) を凍結したもの。
-// rust/kernels/src/docx.rs の blocks_json (docx.ts の blocksOf) と同じ並びになるかを wasm-kernels-11161 が比べる
+// rust/kernels/src/office/ooxml/docx.rs の blocks_json (docx.ts の blocksOf) と同じ並びになるかを wasm-kernels-11161 が比べる
 import { ooxmlChild, ooxmlChildren } from '../../../src/office-core/prelude';
 
 export function refFlatten(el: Element | null, out: Element[]): Element[] {

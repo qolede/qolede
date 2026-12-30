@@ -1,5 +1,5 @@
 // 【追加 0.11101】0.11043 までの page-flow.ts の renderTable が行の開始列・縦の結合・列数を計算していた所を凍結したもの。
-// refTbl (0.11034 の読み) の結果から 0.11101 の rust/kernels/src/docx.rs の tbl_json と同じ形 (行 b・a・e、セル [番号, 設定, g, span, rs, hidden]、ge) を作る
+// refTbl (0.11034 の読み) の結果から 0.11101 の rust/kernels/src/office/ooxml/docx.rs の tbl_json と同じ形 (行 b・a・e、セル [番号, 設定, g, span, rs, hidden]、ge) を作る
 import { refTbl } from './docx-tbl-ts';
 
 export function refTbl2(tbl: Element, idx: (e: Element) => number) {

@@ -1,5 +1,5 @@
 // 【追加 0.10716】0.10715 までの CadGeo の座標系の見分け・GeoRSS・接平面・transform (src/app/formats/geo/cad-geo.ts) を凍結した
-// (rust/kernels/src/cs_name.rs の cad_geo_cs・cad_geo_rss・cad_geo_offset・cad_geo_pt に移した前の版)。import の位置だけ直した。直さない。
+// (rust/kernels/src/geo/cs_name.rs の cad_geo_cs・cad_geo_rss・cad_geo_offset・cad_geo_pt に移した前の版)。import の位置だけ直した。直さない。
 import { GEOGRAPHIC_EPSG, PlaneCoords, zoneOfEpsg } from '../../../src/app/formats/geo/plane-coords';
 import { Prj } from '../../../src/app/formats/geo/shapefile-view';
 import type { CadGeoCs, CadGeoXf } from '../../../src/app/formats/geo/cad-geo';

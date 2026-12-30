@@ -1,5 +1,5 @@
 // 【追加 0.11213】0.11134 までの src/office-core/odf-math.ts の mathString・mathExtent・mathSvg (MathML の木を文字・SVG にする所) を凍結したもの。
-// rust/kernels/src/odf_math_svg.rs の odf_math_svg と同じ文字になるかを wasm-kernels-11213 が比べる
+// rust/kernels/src/office/odf/math_svg.rs の odf_math_svg と同じ文字になるかを wasm-kernels-11213 が比べる
 import { ODT_DEPTH } from '../../../src/common/limits';
 import type { MNode } from '../../../src/office-core/odf-math';
 

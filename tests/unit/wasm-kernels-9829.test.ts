@@ -1,5 +1,5 @@
 // 【追加 0.9829】Word 97-2003・6.0 / 95 の表の行の書式 (列の境目・セルの結合と罫線・塗り・表全体とセルの範囲の罫線) を
-// rust/kernels/src/doc_sprm.rs (doc_tap) にした。0.9828 までの readTap (tests/unit/ref/doc-ts.ts に凍結) と同じ結果
+// rust/kernels/src/office/word/sprm.rs (doc_tap) にした。0.9828 までの readTap (tests/unit/ref/doc-ts.ts に凍結) と同じ結果
 // (または同じ種類の例外) になるかを、乱数で組んだ行の書式と、見本 (QD_DOC_SAMPLES、リポジトリには入れない) の readDoc で比べる。
 // 回数は KERNELS_FUZZ (既定 1500)。
 import fs from 'node:fs';

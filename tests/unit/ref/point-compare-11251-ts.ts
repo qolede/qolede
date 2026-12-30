@@ -1,5 +1,5 @@
 // 【追加 0.11251】0.12301 までの point-compare.ts の TinIndex の升分け・surfaceMesh・diffStats・cellOrder を凍結したもの
-// (rust/kernels/src/pts_cmp.rs の tin_build・surface_mesh・diff_stats・cell_order と wasm-kernels-11251 が比べる)。
+// (rust/kernels/src/points/cmp.rs の tin_build・surface_mesh・diff_stats・cell_order と wasm-kernels-11251 が比べる)。
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../src/common/limits';
 
 export const NO_DIFF = 3e38;

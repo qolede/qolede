@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.7551】Argon2id (RFC 9106) の鍵の導出の TypeScript の版 (試験で rust/kernels の argon2id と突き合わせるための控え)。
-// 本体は rust/kernels/src/argon2.rs を使う (この版は 64 MB・3 回で約 7 秒かかった)。
+// 本体は rust/kernels/src/codec/argon2.rs を使う (この版は 64 MB・3 回で約 7 秒かかった)。
 // 以下は書いたときの説明:合言葉つきの OpenDocument (LibreOffice 24.2 からの「丸ごとの暗号化」と ODF 1.5 の案) が
 // 鍵を作るのに使う (office-core/odf-crypt.ts)。WebCrypto に Argon2 は無いので、ここに書く。外の部品は使わない。
 //   ・中の 64 ビットの計算は、上と下の 32 ビットの組 (Uint32Array の 2 つ) で行う (BigInt は遅いため)。

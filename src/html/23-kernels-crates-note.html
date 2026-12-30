@@ -3,19 +3,19 @@
      作り方は npm run wasm -- --only kernels、使用許諾の文は node tools/jxl-licenses.mjs kernels (このファイルもそれが書く)。
 
      ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-kernels.ts →
-       rust/kernels/src/yaml.rs)。0.9925 までは js-yaml (MIT) を使っていた。
+       rust/kernels/src/base/yaml.rs)。0.9925 までは js-yaml (MIT) を使っていた。
      ・【追加 0.9951】Deflate・Deflate64 の展開に zlib-rs (zlib を Rust に移したもの、https://github.com/trifectatechfoundation/zlib-rs) と
-       deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/inflate.rs)。0.9943 までは自前の展開だった。
+       deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/codec/inflate.rs)。0.9943 までは自前の展開だった。
      ・【追加 0.9952】SHA-256・MD5・SHA-1・Blowfish CFB・Argon2id に RustCrypto の crate (sha2・md-5・sha1・blowfish・cfb-mode・argon2、https://github.com/RustCrypto)、
        CRC-32 に crc32fast (https://github.com/srijs/rust-crc32fast) を使う。0.9951 までは自前の計算だった (RC4 と Excel の XOR は今も自前)。
      ・【追加 0.10041】文字コードの読み (Shift_JIS・EUC-JP・ISO-2022-JP・UTF-16 ほか) に encoding_rs (Mozilla、https://github.com/hsivonen/encoding_rs) を使う
-       (rust/kernels/src/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
+       (rust/kernels/src/base/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
      ・【追加 0.10715】座標系の名前の全角の字を直す NFKC に unicode-normalization (https://github.com/unicode-rs/unicode-normalization) を使う
-       (rust/kernels/src/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
+       (rust/kernels/src/geo/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
      ・【追加 0.10812】3D の切り口のふた (閉じた輪を三角形にする) に earcut (https://github.com/georust/earcut、mapbox の earcut の Rust 版) を使う
-       (rust/kernels/src/mesh_cut.rs)。
+       (rust/kernels/src/mesh/cut.rs)。
      ・【追加 0.12101】Outlook のメール (.msg) の器 (複合文書) の読み取りに cfb (https://github.com/mdsteele/rust-cfb)、圧縮した RTF の本文の展開に
-       compressed-rtf (Microsoft、https://github.com/microsoft/compressed-rtf) を使う (rust/kernels/src/msg.rs)。
+       compressed-rtf (Microsoft、https://github.com/microsoft/compressed-rtf) を使う (rust/kernels/src/base/msg.rs)。
      ・【追加 0.12391】crate ではないが、青空文庫の外字の説明 (「木＋○」など) を字にする漢字の部品の表 (rust/kernels/src/ids.bin) は、
        CJKVI Database の ids.txt (Copyright (c) 2014-2017 CJKVI Database、CHISE IDS Database をもとにしたもの、GPL-2.0 以降、https://github.com/cjkvi/cjkvi-ids)
        から使う範囲の字を tools/ids-pack.mjs で詰めたもの。Qolédé は GPL-3.0 で配る。

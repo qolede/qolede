@@ -1,5 +1,5 @@
 // 【追加 0.11256】0.11255 までの photo-auth.ts の凍結 (scanJpeg・dcpmiHashes が JPEG の区画の切り分けと DCPMI の拾い出しを TypeScript でしていた版)。
-// rust/kernels/src/jpeg_scan.rs の jpeg_scan・dcpmi_hashes と wasm-kernels-11256 が比べる。
+// rust/kernels/src/image/jpeg_scan.rs の jpeg_scan・dcpmi_hashes と wasm-kernels-11256 が比べる。
 // 【追加 0.450】工事写真の信憑性確認・改ざん検知 (PhotoAuth)。写真 1 枚を調べる。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { errMessage } from '../../../src/common/errors';   // 【追加 0.3751】

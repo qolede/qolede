@@ -1,5 +1,5 @@
 // 【追加 0.9835】Word 97-2003・6.0 / 95 の書式を当てる所 (スタイルの継承・文字スタイル・段落と文字の直接の書式・セクション) を
-// rust/kernels/src/doc_fmt.rs (doc_paras・doc_sects) にした。readDoc の結果が、0.9827 の TypeScript (tests/unit/ref/doc-ts.ts に凍結) と
+// rust/kernels/src/office/word/fmt.rs (doc_paras・doc_sects) にした。readDoc の結果が、0.9827 の TypeScript (tests/unit/ref/doc-ts.ts に凍結) と
 // 同じ (または同じ種類の例外) になるかを、見本 (QD_DOC_SAMPLES = Apache POI の test-data/document など。リポジトリには入れない。
 // 無ければ tests/fixtures/poi-old) と、その書式の所 (スタイルの表・文字と段落の FKP・SEPX) を壊したもので比べる。
 // 書式は JSON から作るので名前の並びが変わりうる → 名前の順を問わずに比べる。回数は KERNELS_FUZZ (既定 1500、見本が poi-old なら 200)

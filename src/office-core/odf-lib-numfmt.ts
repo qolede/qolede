@@ -10,7 +10,7 @@
 //   ・百万単位 (number:display-factor) は、変換の部品が sectionDivisors として渡し、描き手も割って出す (123.5百万)。直しは要らない
 //     (0.3384 の報告の文案の「桁がそのまま出る」は誤りだった)。
 // 直し方 (どちらの部品の中身も書き換えずに済む所で直す):
-//   1. 渡す前の ODS で、直しの要る表示形式 (と、それを条件で使う表示形式) の中身を、内蔵の読み取り (rust/kernels/src/ods.rs の format_code) が作る
+//   1. 渡す前の ODS で、直しの要る表示形式 (と、それを条件で使う表示形式) の中身を、内蔵の読み取り (rust/kernels/src/office/odf/ods.rs の format_code) が作る
 //      書式記号を包んだ 1 つの number:text にする (印 QDNF)。変換の部品は number:text を引用符の文字としてそのまま渡す。
 //   2. 描き手の書式の計算の入口に 1 か所の口を足し (src/common/lib-patches.mjs の ooxml-numfmt-hook)、印のある書式と、
 //      [DBNum1]〜[DBNum3]・午前/午後 を持つ書式は、内蔵の計算 (numfmt.ts) で出す。

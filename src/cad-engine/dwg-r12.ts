@@ -15,7 +15,7 @@
 //   3DLINE の Z は有無の旗ごと・寸法の点も 2 次元・種類 18 は POLYLINE・REPEAT〜ENDREP (AutoCAD 2.x の並べ写し) がある。
 //   AutoCAD 1.x は記録に大きさも旗も無く (種類 RS・画層の番号 RS の後に中身)、ブロックも図形の列の中にある (readR1)。
 // 【変更 0.9731】バイトを読む所 (頭の変数・表・図形の節とブロックの節の記録の列・図形の記録・拡張データ・REPEAT・AutoCAD 1.x の列) は
-//   rust/kernels (WebAssembly) の dwg_r12 (rust/kernels/src/dwg_r12.rs) に移した (作者の依頼 2026-12-18)。0.9721 までの TypeScript を
+//   rust/kernels (WebAssembly) の dwg_r12 (rust/kernels/src/cad/dwg/r12.rs) に移した (作者の依頼 2026-12-18)。0.9721 までの TypeScript を
 //   そのまま写し、群コードの並び・読み飛ばしの知らせとその順・止まり方は同じ (試験 tests/unit/wasm-kernels-9731.test.ts が、
 //   凍結した前の TypeScript tests/unit/ref/dwg-r12-ts.ts と見本・壊した図面で比べる)。
 //   ここに残したのは文字にする所: 文字のコードページと Shift_JIS の見分け (TextDecoder)、表の名前・ブロックの名前、数の文字 (String)、
@@ -28,7 +28,7 @@ import type { DxfCode } from './dxf';
 import { ParseWarn } from './model';
 
 interface Row { name: string; flag: number; deleted: boolean }   // 表 (画層など) の記録 1 つ
-/* 部品が返す表の並び (rust/kernels/src/dwg_r12.rs の TABLES と同じ順) */
+/* 部品が返す表の並び (rust/kernels/src/cad/dwg/r12.rs の TABLES と同じ順) */
 const TABLE_NAMES = ['BLOCK', 'LAYER', 'STYLE', 'LTYPE', 'VIEW', 'APPID'];
 /* 【追加 0.1167】版の文字 → 形の世代 (1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)。ezpzfile-cad の old.ts と同じ分け方 */
 export const DWG_OLD_GEN: Record<string, number> = {

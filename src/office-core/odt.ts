@@ -30,7 +30,7 @@ import type { DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTa
 // スタイルの継承・文字と段落の書式・箇条書きと章番号・表・用紙・脚注・テキストボックスの文字は部品が読み、doc・RTF と同じ文書の模型の形の
 // JSON を返す。ここは、その JSON を模型 (DocModel) にし、画像・グラフ・数式の枠 (draw:frame) を取り出すだけ (ZIP の中の画像・グラフを描くのは JS)。
 // 0.9911 までの TypeScript は tests/unit/ref/odt-ts.ts。書式の読み (applyText・papOf・listLevel・odfNumber など) は、【変更 0.9913】
-// プレゼンテーション (odp) も部品 (rust/kernels/src/odp.rs) に移ったので消した。
+// プレゼンテーション (odp) も部品 (rust/kernels/src/office/odf/odp.rs) に移ったので消した。
 interface OdtSrc {
   content: string; styles: string | null; meta: string | null;   // XML の文字 (fodt は content だけ)
   flat: boolean; media: OfficeMedia | null; urls: OfficeUrls;

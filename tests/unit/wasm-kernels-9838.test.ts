@@ -1,5 +1,5 @@
 // 【追加 0.9838】RTF の読み (字句・組・行き先・書体と色の表・書式・表の行の定義・セクション・図・図形・脚注・文書の情報) を
-// rust/kernels/src/rtf.rs にした。readRtf の結果が 0.9837 の TypeScript (tests/unit/ref/rtf-ts.ts に凍結) と同じ (または同じ種類の例外) に
+// rust/kernels/src/office/word/rtf.rs にした。readRtf の結果が 0.9837 の TypeScript (tests/unit/ref/rtf-ts.ts に凍結) と同じ (または同じ種類の例外) に
 // なるかを、作った RTF・見本 (QD_RTF_SAMPLES = LibreOffice の sw/qa/extras/rtfimport/data など。リポジトリには入れない。無ければ
 // tests/fixtures/min.rtf) と、それを壊したもの・制御語を差し込んだもので比べる。画像の URL は中身の SHA-256 で比べる。回数は KERNELS_FUZZ
 import fs from 'node:fs';

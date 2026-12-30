@@ -122,7 +122,7 @@ export function ooxmlChild(el: XmlNode, name: string): Element | null {   // 子
 }
 // 【追加 0.10401】要素の木を部品に渡す字にする (要素は U+0002 局所名 (U+0001 属性の局所名 U+0001 値)… 子… U+0003。el が無ければ名前の空の要素)。
 //   【変更 0.10402】子の文字は U+0004 文字。
-//   読みは rust/kernels/src/dml_sp.rs の tree_doc。部品の XML を丸ごと Rust で読むようになるまでの橋 (局所名だけを見る所に使う)
+//   読みは rust/kernels/src/office/common/dml_sp.rs の tree_doc。部品の XML を丸ごと Rust で読むようになるまでの橋 (局所名だけを見る所に使う)
 export function elTree(el: Element | null | undefined, out: string[] = []): string[] {
   if (!el) { out.push('\u0002\u0003'); return out; }
   const open = (e: Element) => {   // 要素の始まりと属性を並びに書く
@@ -418,7 +418,7 @@ export function toHex(r: number, g: number, b: number) {   // R・G・B (0〜255
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }
 // 【削除 0.10402】rgbToHsl・hslToRgb・clamp01・linearToSrgb・hslMod・lumModOff は DrawingML の色 (dmlColor) だけが使っていた。
-//   色の計算は rust/kernels/src/ooxml.rs の dml_color (0.10401 までの TypeScript は tests/unit/ref/dml-color-ts.ts)
+//   色の計算は rust/kernels/src/office/ooxml/package.rs の dml_color (0.10401 までの TypeScript は tests/unit/ref/dml-color-ts.ts)
 export function mixHex(hex: string, other: string, ratio: number) {
   const a = rgbOf(hex), b = rgbOf(other);
   return toHex(a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio, a[2] + (b[2] - a[2]) * ratio);

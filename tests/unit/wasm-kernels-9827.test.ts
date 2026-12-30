@@ -1,5 +1,5 @@
 // 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (書体・表示形式・書式・色・シートの一覧・共有文字列ほか) を読む所を
-// rust/kernels/src/xls_book.rs にした src/office-core/xls.ts の readXls が、0.9821 までの TypeScript (tests/unit/ref/xls-ts.ts に凍結) と
+// rust/kernels/src/office/excel/book.rs にした src/office-core/xls.ts の readXls が、0.9821 までの TypeScript (tests/unit/ref/xls-ts.ts に凍結) と
 // 同じブック (と全シート) を返すかを比べる。乱数で組んだ全体部 (レコードの並び・CONTINUE の切れ目・2 バイトの文字の途中の切れ目・
 // 短い・壊れたレコード・途中で切れたもの) と、見本 (QD_XLS_SAMPLES = Apache POI の test-data/spreadsheet など。リポジトリには入れない)
 // とそれを壊したもの。回数は KERNELS_FUZZ (既定 1500)。

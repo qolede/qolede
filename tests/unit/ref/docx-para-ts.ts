@@ -1,5 +1,5 @@
 // 【追加 0.11033】0.11032 までの page-flow.ts の paraProps と、renderPara・render が段落の w:pPr (段落記号の w:rPr・w:sectPr) を読んでいた所を凍結したもの。
-// 0.11033 からは rust/kernels/src/docx.rs の para_items の頭が読む (wasm-kernels-11033 が比べる)
+// 0.11033 からは rust/kernels/src/office/ooxml/docx.rs の para_items の頭が読む (wasm-kernels-11033 が比べる)
 import { ooxmlAttr, ooxmlChild, ooxmlPath } from '../../../src/office-core/prelude';
 import { applyProps, readPPr, readRPr } from '../../../src/office-core/docx';
 /* eslint-disable @typescript-eslint/no-explicit-any */

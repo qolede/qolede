@@ -1,5 +1,5 @@
 // 【追加 0.10754】図形の形 (経路)。
-//   ・形の番号 (MSOSPT、[MS-ODRAW] 2.4.24) を DrawingML の既定図形の名前に写し、定義 (rust/kernels/src/preset_shapes.txt、ECMA-376 の
+//   ・形の番号 (MSOSPT、[MS-ODRAW] 2.4.24) を DrawingML の既定図形の名前に写し、定義 (rust/kernels/src/office/common/preset_shapes.txt、ECMA-376 の
 //     presetShapeDefinitions を写したもの。kernels と同じファイルを読む) の式で経路にする。調整値 (adjustValue ほか) は形の座標
 //     (既定 21600) の値なので、DrawingML の 100000 の値に直す (角度の形は 度 × 65536 → 60000 分の 1 度)。
 //   ・形の番号 0 (自由な形) は性質の頂点 (pVertices)・区切り (pSegmentInfo)・座標の範囲 (geoLeft・geoTop・geoRight・geoBottom) から作る

@@ -10,7 +10,7 @@ import { kernelsF64, withKernels, takeF64, takeResult } from '../common/kernels'
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
 // 【変更 0.9901】JWW・JWS のバイトの読み (見出し・レイヤの状態・図形の一覧の始まりと件数・MFC のクラスの印・図形の値・部分図・同梱画像・
-//   文字列の文字コード (CP932 か UTF-8 を図面ごとに見分ける)・図形の属性 (レイヤの名前・色・線種・線幅)) は rust/kernels/src/jww.rs に移した
+//   文字列の文字コード (CP932 か UTF-8 を図面ごとに見分ける)・図形の属性 (レイヤの名前・色・線種・線幅)) は rust/kernels/src/cad/jww/tape.rs に移した
 //   (作者の依頼「1から6まで、実装してください」の 1 と方針「読み・計算は Rust の 1 か所、TS は物を作るだけ」、2026-12-19)。
 //   ここは部品が返す図形の並びから図形 (CadEntity) を作り、文書にまとめる。読み方を直すときは jww.rs だけを直す。
 //   0.9851 までの TypeScript (JwwBinaryReader・readHeader・readCDataBase・parseCData*・parseBlockDefinitions など) は
@@ -210,7 +210,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   //   前の TypeScript は tests/unit/ref/jww-9851-ts.ts (jwwImageTrim は tests/unit/ref/jww-image-ts.ts)
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.11258】線種の表 (jw_cad の線種の番号 → 名前・形。0.604 のコードレビュー_0602 の R1、0.1034 の見出しの設定の置き換え) は
-  //   rust/kernels/src/jww.rs の jww_line_types。用紙の mm (正 = 線、負 = 空き)。ランダム線 (波線) は描けないので実線、SXF の拡張線種は
+  //   rust/kernels/src/cad/jww/tape.rs の jww_line_types。用紙の mm (正 = 線、負 = 空き)。ランダム線 (波線) は描けないので実線、SXF の拡張線種は
   //   見出しに形があるものだけ。0.11257 までの TypeScript は tests/unit/ref/jww-9851-ts.ts
   static jwwLineTypes(hdrTypes: Record<number, number[]> = {}): Record<string, number[]> {
     const ks = Object.keys(hdrTypes);

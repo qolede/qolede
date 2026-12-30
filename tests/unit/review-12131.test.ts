@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { expect, test } from 'vitest';
 
 test('caseless の範囲の字は大文字・小文字の区別が無い', () => {
-  const src = fs.readFileSync(new URL('../../rust/kernels/src/spec_tables.rs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../../rust/kernels/src/delivery/spec_tables.rs', import.meta.url), 'utf8');
   const body = /fn caseless\(c: u16\) -> bool \{\s*matches!\(c, ([^)]*)\)/.exec(src)![1]!;
   const ranges = body.split('|').map(r => r.split('..=').map(v => Number(v.trim())) as [number, number]);
   const bad: string[] = [];

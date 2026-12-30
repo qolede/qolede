@@ -1,5 +1,5 @@
 // 【追加 0.11212】0.11133 までの src/office-core/odf-math.ts の cleanMath (MathML を許した要素・属性だけで作り直す所) を凍結したもの。
-// rust/kernels/src/odf_math.rs の odf_math_clean と同じ木になるかを wasm-kernels-11212 が比べる
+// rust/kernels/src/office/odf/math.rs の odf_math_clean と同じ木になるかを wasm-kernels-11212 が比べる
 import { MFENCED_CHARS, ODT_DEPTH } from '../../../src/common/limits';
 import { odfLocalName } from '../../../src/office-core/odf-xml';
 import type { MNode } from '../../../src/office-core/odf-math';

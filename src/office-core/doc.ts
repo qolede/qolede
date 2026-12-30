@@ -140,7 +140,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const nFib = dv.getUint16(2, true);
   // 【変更 0.1084】Word 6.0 (nFib 101) と Word 95 (104) も読む。0.1083 までは断っていた。FIB の並び (文字数と各表の位置) は Word 97 と
   // 同じ順で、置き場が固定 (文字数 0x34〜、表の位置 0x58〜)。表の流れは無く、WordDocument の中にある。文字はコードページの 1 バイト・2 バイト。
-  // 書式の指定は 1 バイトの番号 (rust/kernels/src/doc_sprm.rs)。Word 2.0 以前 (nFib 100 未満) は断る
+  // 書式の指定は 1 バイトの番号 (rust/kernels/src/office/word/sprm.rs)。Word 2.0 以前 (nFib 100 未満) は断る
   if (nFib < 100) throw new OfficeError('Word 2.0 以前の形式の文書には対応していません。');
   const w6 = nFib < 0xC1;
   let flags = dv.getUint16(10, true);

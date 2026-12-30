@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 5・6 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-仕様書は公開されていません。[MobileRead の解析資料](https://wiki.mobileread.com/wiki/MOBI)、[calibre](https://github.com/kovidgoyal/calibre) (GPL-3.0) と [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT) の読み方を手がかりに、公開の見本 (Project Gutenberg) と、calibre で作った日本語・縦書きの本で確かめました (0.12391 時点)。実装は `rust/kernels/src/mobi.rs` (本文の組み立て) と `src/app/formats/ebook/mobi-read.ts` (入れ物と画像) です。
+仕様書は公開されていません。[MobileRead の解析資料](https://wiki.mobileread.com/wiki/MOBI)、[calibre](https://github.com/kovidgoyal/calibre) (GPL-3.0) と [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT) の読み方を手がかりに、公開の見本 (Project Gutenberg) と、calibre で作った日本語・縦書きの本で確かめました (0.12391 時点)。実装は `rust/kernels/src/book/mobi.rs` (本文の組み立て) と `src/app/formats/ebook/mobi-read.ts` (入れ物と画像) です。
 
 確かさは **確か** (見本で確かめた)、**資料** (資料のとおりに読む。実物では確かめていない) で書きます。数は**ビッグエンディアン**です。
 

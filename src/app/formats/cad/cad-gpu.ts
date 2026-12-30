@@ -1,5 +1,5 @@
 // 【追加 0.10743】図面の線・円・円弧・折れ線・塗りを WebGPU で描く再生器 (作者の問い 2026-12-19「WebGPU 版の再生器も作って、環境によって
-// WebGL2 と WebGPU を切り替える」)。cad-gl.ts の WebGL2 の再生器と同じかけらの並び (rust/kernels/src/cad_gl.rs) と同じ式で描く
+// WebGL2 と WebGPU を切り替える」)。cad-gl.ts の WebGL2 の再生器と同じかけらの並び (rust/kernels/src/cad/common/gl.rs) と同じ式で描く
 // (シェーダーを WGSL に書き直しただけ。数の決め方を変えるときは cad-gl.ts の VS・FS と両方を直す)。
 //   ・WebGPU の準備 (アダプターと装置を得る) は待ちがあるので、最初に呼ばれたときに始め、できるまでは null を返す (その間は WebGL2 か canvas)。
 //     できたら今の図面を描き直す。

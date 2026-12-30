@@ -1,5 +1,5 @@
 // 【追加 0.9692】0.9691 の SFC・P21 (フィーチャの形) の図形の読み (src/cad-engine/sxf-sfc.ts) を凍結した写し。引数の数を JS が
-// 引数の文字から読む前の道 (SxfFeatureParser.parseInt・parseDouble・parseDoubleList・parseIntList) で、0.9692 で rust/kernels/src/sxf_sfc.rs に
+// 引数の文字から読む前の道 (SxfFeatureParser.parseInt・parseDouble・parseDoubleList・parseIntList) で、0.9692 で rust/kernels/src/cad/sxf/sfc.rs に
 // 移した読みと同じ図面になることを tests/unit/wasm-kernels-9692.test.ts が確かめる。中身は変えない (切り分けは 0.6951 からの sxfCut の mode 2・1)
 import { ownEntry, CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/model';
 import { DocumentPostProcessor } from '../../../src/cad-engine/post-process';
@@ -24,7 +24,7 @@ type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
 const SXF_SYMBOL_TEXT_MM = 1;
 /**
  * 【追加 0.9691】SFC の第 2 段 (処理全般の WASM 化 5 の SFC の残り)。true なら、数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) の
- * 引数の数を部品 (rust/kernels/src/sxf_sfc.rs) が切り分けと一緒に読み、JS は引数の文字を作らずに数から図形を作る。false は 0.9681 までの道
+ * 引数の数を部品 (rust/kernels/src/cad/sxf/sfc.rs) が切り分けと一緒に読み、JS は引数の文字を作らずに数から図形を作る。false は 0.9681 までの道
  * (試験で両方の図面を比べる)。last は最後に読んだ道 ('kernel' = 部品の道、'plain' = 前の道)
  */
 export const sxfSfcTuning = { kernel: true, last: '' as '' | 'kernel' | 'plain' };

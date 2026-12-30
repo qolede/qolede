@@ -1,5 +1,5 @@
 // 【追加 0.9391】0.8521 までの TypeScript の大きな LandXML の流し読み (Large.scan・toGl) を凍結したもの (wasm-landxml-9391.test.ts が新しい版と比べる)。
-// 0.9391 から面の点・三角形の読み (takePoints・takeFaces) は rust/kernels/src/landxml.rs。export を足した以外そのまま。
+// 0.9391 から面の点・三角形の読み (takePoints・takeFaces) は rust/kernels/src/geo/landxml/surface.rs。export を足した以外そのまま。
 import { readerContext, streamBytes } from '../../../src/common/reader-context';
 import { xmlHeadEncoding } from '../../../src/common/text-encoding';
 import { LANDXML_COORD_ABS, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS } from '../../../src/common/limits';

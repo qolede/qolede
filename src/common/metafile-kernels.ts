@@ -70,7 +70,7 @@ export function splitWmfcK(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8A
 
 /* 【追加 0.12401】単体の EMF・WMF のファイルを SVG にした結果。svg は UTF-8 のバイト (Blob にするだけなので文字にしない) */
 export interface MetaPlayed { svg: Uint8Array; kind: string; width: number; height: number; desc: string; records: number; parts: number; cut: boolean; glyphs: boolean; skipped: number[]; }
-/* 単体の EMF・WMF・EMF+ を SVG にする (rust/kernels/src/metafile_play.rs)。EMF・WMF でない・描く物が無いときは null */
+/* 単体の EMF・WMF・EMF+ を SVG にする (rust/kernels/src/image/metafile_play.rs)。EMF・WMF でない・描く物が無いときは null */
 export function playMetafile(b: Uint8Array): MetaPlayed | null {
   return withKernels((k, put) => {
     const d = put(b);

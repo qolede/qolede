@@ -27,7 +27,7 @@ const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALU
 
 // 【削除 0.9827】ブックの全体部のレコードを順に出す biffRecords は rust/kernels/src/xls_book.rs に移した
 // 【削除 0.9833】レコード 1 つを切る biffRecordAt・CONTINUE をまたいで読む SegReader・文字の biffString・BIFF5 の文字の biff5Reader は
-// rust/kernels/src/xls.rs (シート) と xls_book.rs (ブックの全体部) に移した
+// rust/kernels/src/office/excel/cells.rs (シート) と xls_book.rs (ブックの全体部) に移した
 export const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 【修正 0.209】先頭の U+FEFF も 1 文字に数える (位置がずれていた)
 // 【削除 0.9822】RK の値 (詰めた数) を数にする decodeRk は rust/kernels/src/xls.rs の rk に移した
 // 【削除 0.9827】BIFF5 の XF を BIFF8 の並びに写す biff5Xf は rust/kernels/src/xls_book.rs に移した
@@ -60,7 +60,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   }
   const wb = wbBytes;
   // 【変更 0.9827】全体部のレコード (版・日付の方式・選ばれたシート・コードページ・書体・表示形式・書式・色・シートの一覧・共有文字列) を
-  // 読むのは rust/kernels/src/xls_book.rs の xls_book。ここは返った数と文字から物を組むだけ (0.9826 までの TypeScript は tests/unit/ref/xls-ts.ts)
+  // 読むのは rust/kernels/src/office/excel/book.rs の xls_book。ここは返った数と文字から物を組むだけ (0.9826 までの TypeScript は tests/unit/ref/xls-ts.ts)
   const book = withKernels((k, put) => {
     const w = put(wb);
     k.xls_book(w.ptr, w.len, b5 ? 1 : 0);

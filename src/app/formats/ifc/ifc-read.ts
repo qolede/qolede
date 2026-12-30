@@ -330,7 +330,7 @@ export class IfcBytesScanner {
   /* 途中でやめる (部品を放す) */
   close() { this.k?.ifc_free(); this.k = null; }
   private live() { if (!this.k) throw new Error('IFC の流し読みは終わっています'); return this.k; }
-  // 1 回の feed の記録を IfcScan の中身にする (記録の並びは rust/kernels/src/ifc.rs の説明)
+  // 1 回の feed の記録を IfcScan の中身にする (記録の並びは rust/kernels/src/mesh/ifc/scan.rs の説明)
   private take(k: KernelsExports) {
     const buf = k.memory.buffer;
     const n = k.ifc_out_len() >>> 0;

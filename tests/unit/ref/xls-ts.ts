@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【凍結 0.9822】0.9821 までの TypeScript の Excel 97-2003 (.xls) の読み取り。tests/unit/wasm-kernels-9822.test.ts が、シートの
-// セルの値を読む所を rust/kernels/src/xls.rs にした src/office-core/xls.ts と比べる答え。
+// セルの値を読む所を rust/kernels/src/office/excel/cells.rs にした src/office-core/xls.ts と比べる答え。
 // =================================================================================================
 import { FormatError } from '../../../src/common/errors';   // 【追加 0.1301】途中で切れた記録の知らせ
 import { SHEET_COLS, SHEET_LINKS } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から

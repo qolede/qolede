@@ -44,7 +44,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
       // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
       // 【変更 0.10971】切り分け (注釈のフィーチャと素のインスタンス。素は先の番号を残し、注釈は後のもので上書き) と図面の組み立ては
-      //   部品 (rust/kernels/src/sxf_feat.rs、SFC と同じ)。0.10815 までは parseInstances → SxfFeatureParser.convert (tests/unit/ref/sxf-10971/sxf-sfc.ts)
+      //   部品 (rust/kernels/src/cad/sxf/feat.rs、SFC と同じ)。0.10815 までは parseInstances → SxfFeatureParser.convert (tests/unit/ref/sxf-10971/sxf-sfc.ts)
       const dataStart = text.indexOf("DATA;");
       if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
       const doc = sxfFeatDoc(text.substring(dataStart + 5), 1, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
@@ -165,7 +165,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
  * SXF の P21 の AP202 の形 (STEP のインスタンスのまま置いた図形) を読む。
  * 【変更 0.10972】切り分け (rust/kernels の sxf_text の mode 3)・並べ直し・表 (sxf_ap202.rs) に続けて、色・線種・記号・文字の値、表記要素 (STYLED_ITEM) から
  *   図形を作る所 (resolveAp202Geometry・compositePoints)、レイヤの割り当て、部分図の写像 (MAPPED_ITEM)、表題、図面確認の材料も部品
- *   (rust/kernels/src/sxf_ap202/doc.rs) で作る (処理全般の WASM 化の 4 回目の洗い出しの 1 の第 2 段)。ここは部品の結果を物にして、図面の後始末をするだけ。
+ *   (rust/kernels/src/cad/sxf/ap202/doc.rs) で作る (処理全般の WASM 化の 4 回目の洗い出しの 1 の第 2 段)。ここは部品の結果を物にして、図面の後始末をするだけ。
  *   0.10971 までの TypeScript (表の値・_ap202Entities・_ap202Mapped・readTitle・_ap202Check と、部品が読みきれないときの道 parseAp202Instances・
  *   referencedFirst・_ap202Basics・_ap202StylesAndCurves・_ap202Placed・tileOf など) は tests/unit/ref/sxf-10972/sxf-p21.ts に写し、
  *   結果が同じことを wasm-kernels-10972 で確かめる。部品が 13 桁を超える 16 進の番号も JS の parseInt と同じに読むので、前の道は要らなくなった

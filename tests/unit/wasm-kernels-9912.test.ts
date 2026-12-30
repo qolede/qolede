@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.9912】OpenDocument の文書 (odt・fodt) の読み (スタイル・文字と段落の書式・箇条書きと章番号・表・用紙・脚注・枠の手がかり) を
-// rust/kernels/src/odt.rs にした。結果 (文書の模型・文書の情報) が 0.9911 の TypeScript (tests/unit/ref/odt-ts.ts に凍結) と同じになるかを、
+// rust/kernels/src/office/odf/odt.rs にした。結果 (文書の模型・文書の情報) が 0.9911 の TypeScript (tests/unit/ref/odt-ts.ts に凍結) と同じになるかを、
 // 作った文書 (tests/unit/odt-gen.ts) の fodt と、同じ中身を content・styles・meta に分けた odt (ZIP、画像入り) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
 import { readFlatOdt, readOdtZip } from '../../src/office-core/odt';

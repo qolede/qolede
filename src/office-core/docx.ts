@@ -65,7 +65,7 @@ export interface TblState { borders: Record<string, WBorder | null>; mar: Record
 export interface TcState { tb: Record<string, WBorder | null>; shd: string | null; va: string | null; dirV: string | null; mar: Record<string, number>; }
 const TBL_LOOK0: TblLook = { firstRow: true, lastRow: false, firstCol: true, lastCol: false, noH: false, noV: true };
 /* 【追加 0.11161】入れ物 (本文・セル・テキストボックス・ヘッダー・脚注) の中の段落 (w:p) と表 (w:tbl) の並び。sdt・customXml・ins・AlternateContent の中は開く。
- *  flat = true は本文用 (moveTo も開く)。rust/kernels/src/docx.rs の blocks_json (0.11131 までは page-flow.ts の flatten・renderBlocks。tests/unit/ref/docx-blocks-ts.ts) */
+ *  flat = true は本文用 (moveTo も開く)。rust/kernels/src/office/ooxml/docx.rs の blocks_json (0.11131 までは page-flow.ts の flatten・renderBlocks。tests/unit/ref/docx-blocks-ts.ts) */
 export function blocksOf(el: Element, flat = false): Element[] {
   const kind: PropKind = flat ? 15 : 14;
   const cache = propCache[kind];

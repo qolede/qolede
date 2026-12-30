@@ -1,6 +1,6 @@
 // 【追加 0.3484】DrawingML の形の計算 (ECMA-376 第 1 部 20.1.9 の調整値 avLst・計算式 gdLst・経路 pathLst)。
 // 【変更 0.9992】計算 (既定図形 187 種の定義と式・自由曲線・定義に無い名前の予備の四角) は rust/kernels/src/dml_geom.rs の dml_geom。
-//   定義は rust/kernels/src/preset_shapes.txt (ECMA-376 第 1 部 附属書 D の presetShapeDefinitions.xml を縮めたもの。元の XML は LibreOffice
+//   定義は rust/kernels/src/office/common/preset_shapes.txt (ECMA-376 第 1 部 附属書 D の presetShapeDefinitions.xml を縮めたもの。元の XML は LibreOffice
 //   と Apache POI が同じものを持つ。手で直さない)。
 //   0.9991 までの TypeScript は tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';

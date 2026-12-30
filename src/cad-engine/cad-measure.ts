@@ -104,7 +104,7 @@ export function nearestSnap(pts: SnapPt[], sx: number, sy: number, r: number, to
   return best;
 }
 
-/* 文字 1 つの数の並び (20 個。rust/kernels/src/cad_measure.rs の frame の並び) と、枠に使う文字 */
+/* 文字 1 つの数の並び (20 個。rust/kernels/src/cad/common/measure.rs の frame の並び) と、枠に使う文字 */
 function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   const isM = e instanceof CadMtext;
   const t = e as CadText, m = e as CadMtext;

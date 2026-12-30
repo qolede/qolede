@@ -30,7 +30,7 @@ import { splitWmfc } from '../common/wmfc';   // 【変更 0.3351】DynaCAD の�
 // -------------------------------------------------------------------------------------------------
 
 // 【変更 0.9838】読む所 (字句・組・行き先・書体と色の表・段落と文字の書式・表の行の定義・セクション・図のバイト・図形の性質・脚注・
-// テキストボックス・文書の情報) は rust/kernels/src/rtf.rs の rtf_read に移した (0.9837 までの TypeScript は tests/unit/ref/rtf-ts.ts)。
+// テキストボックス・文書の情報) は rust/kernels/src/office/word/rtf.rs の rtf_read に移した (0.9837 までの TypeScript は tests/unit/ref/rtf-ts.ts)。
 // ここは返った指図から物を組むだけ: 文字のコードページでのデコード (TextDecoder・DOS の表)、図を画像にする所、図形を描く物にする所、
 // 本文の項目・段落・行を並べる所。書体の名前は rtf_read が読み終えた所で js_rtf_font (下の setRtfFont) を呼んでデコードする
 

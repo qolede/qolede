@@ -1,5 +1,5 @@
 // 【凍結 0.10781】0.10672 までの src/office-core/docx.ts の書式の要素の読み (readPPr・readRPr・readBorder・shdFill・ilvlOf)。
-// 試験で rust/kernels/src/docx.rs と比べる。直さない
+// 試験で rust/kernels/src/office/ooxml/docx.rs と比べる。直さない
 import { ooxmlAttr, hex6, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, onOff } from '../../../src/office-core/prelude';
 import type { WBorder, WPPr, WRPr } from '../../../src/office-core/docx';
 interface WTab { pos: number; val: string | null; leader: string | null; }

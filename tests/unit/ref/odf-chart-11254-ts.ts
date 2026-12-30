@@ -1,5 +1,5 @@
 // 【追加 0.11254】0.11253 までの odf-chart.ts の凍結 (chartSvg・niceScale・fmtNum・labelText が SVG の文字列を TypeScript で組み立てていた版)。
-// rust/kernels/src/chart_svg.rs の chart_svg と wasm-kernels-11254 が同じ文字列かを比べる。
+// rust/kernels/src/office/common/chart_svg.rs の chart_svg と wasm-kernels-11254 が同じ文字列かを比べる。
 // =================================================================================================
 // 【追加 0.854】OpenDocument のグラフ (office:chart) を読んで、SVG の絵にする
 //

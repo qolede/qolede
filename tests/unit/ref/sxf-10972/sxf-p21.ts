@@ -57,7 +57,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
       // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
       // 【変更 0.10971】切り分け (注釈のフィーチャと素のインスタンス。素は先の番号を残し、注釈は後のもので上書き) と図面の組み立ては
-      //   部品 (rust/kernels/src/sxf_feat.rs、SFC と同じ)。0.10815 までは parseInstances → SxfFeatureParser.convert (tests/unit/ref/sxf-10971/sxf-sfc.ts)
+      //   部品 (rust/kernels/src/cad/sxf/feat.rs、SFC と同じ)。0.10815 までは parseInstances → SxfFeatureParser.convert (tests/unit/ref/sxf-10971/sxf-sfc.ts)
       const dataStart = text.indexOf("DATA;");
       if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
       const doc = sxfFeatDoc(text.substring(dataStart + 5), 1, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)

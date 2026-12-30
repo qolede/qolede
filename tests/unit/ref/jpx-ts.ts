@@ -1,5 +1,5 @@
 // 【追加 0.10717】0.10716 までの JPEG 2000 の頭の読み (Jpx.parse)・PDF に包む所 (Jpx.wrapPdf)・RGBA にする所 (jpxToRgba) を凍結した
-// (src/app/formats/image/jpx.ts・jpx-reduce.ts。rust/kernels/src/jpx.rs に移した前の版)。import の位置だけ直した。直さない。
+// (src/app/formats/image/jpx.ts・jpx-reduce.ts。rust/kernels/src/image/jpx.rs に移した前の版)。import の位置だけ直した。直さない。
 import type { JpxInfo } from '../../../src/app/formats/image/jpx';
 const SIG_JP2 = [0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
 const SIG_J2K = [0xFF, 0x4F, 0xFF, 0x51];

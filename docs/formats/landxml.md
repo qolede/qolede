@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |---|---|
 | 仕様書 | LandXML 1.2 のスキーマ (<http://www.landxml.org/>)、J-LandXML の仕様書 (国の機関が公開。Ver.1.7・1.8 を照らした) |
-| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts、大きなファイルの面の点・三角形 rust/kernels/src/landxml.rs (0.9391)、平面線形 lx_align.rs、縦断・横断 lx_prof.rs、座標系 cs_name.rs |
+| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts、大きなファイルの面の点・三角形 rust/kernels/src/geo/landxml/surface.rs (0.9391)、平面線形 lx_align.rs、縦断・横断 lx_prof.rs、座標系 cs_name.rs |
 
 ## 確かさ
 
@@ -77,7 +77,7 @@ CoordGeom の Start・End・Center・PI が座標を書かずに pntRef で CgPo
 - 辺の線は点が 30 万以下の面だけで、12 万本まで。
 - 約 20 MB (文字数) を超える LandXML はこの流し読みにする。面以外の部分 (DOM にする) は 128 M 文字まで、面の中で区切りが来ないまま 16 M 文字たまったらやめる。
 - 数百 MB の LandXML はブラウザーの DOMParser が読めないので、ファイルを少しずつ読み、Pnts・Faces の中身だけを数に直して取り出す (0.482)。
-  点 P と三角形 F の切り出し・数の読み・番号の表は rust/kernels/src/landxml.rs (WebAssembly、0.9391)。面の外 (面の名前・注釈・残りの部分) は JS が見て、面の中の片だけを UTF-8 にして渡す。番号 (id) は文字参照を戻した後の UTF-16 の並びで見比べ、数は parseFloat と同じ読み方にしている (JS の版と同じ点と面になることを tests/unit/wasm-landxml-9391.test.ts で確かめる)。
+  点 P と三角形 F の切り出し・数の読み・番号の表は rust/kernels/src/geo/landxml/surface.rs (WebAssembly、0.9391)。面の外 (面の名前・注釈・残りの部分) は JS が見て、面の中の片だけを UTF-8 にして渡す。番号 (id) は文字参照を戻した後の UTF-16 の並びで見比べ、数は parseFloat と同じ読み方にしている (JS の版と同じ点と面になることを tests/unit/wasm-landxml-9391.test.ts で確かめる)。
 - 文字コードは BOM と XML の宣言で決める。.NET の書いたファイルに、中身は UTF-8 なのに encoding="utf-16" と宣言したものがある。宣言を 1 バイトの字として読めた時点で中身は UTF-16 ではないので、UTF-16 の宣言は使わずに中身から推し量る。cp932・EUC_JP の宣言はその文字コードで読む (0.948・0.1321)。
 
 ## 6. 名前の日本語

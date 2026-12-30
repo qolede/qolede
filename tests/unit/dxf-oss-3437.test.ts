@@ -22,6 +22,6 @@ test('ずらしが無ければ今までどおり (境界の中の 10・20 は動
 });
 test('DWG の MPOLYGON もずらしを読む', () => {
   // 【変更 0.10723】読みは rust/kernels の dwg_ent.rs (mpolygon)、ずらすのは dwg-hatch.ts の buildDwgMPolygon
-  expect(fs.readFileSync('rust/kernels/src/dwg_ent.rs', 'utf8')).toContain('let off = r.rd2()?;');
+  expect(fs.readFileSync('rust/kernels/src/cad/dwg/ent.rs', 'utf8')).toContain('let off = r.rd2()?;');
   expect(fs.readFileSync('src/cad-engine/dwg-hatch.ts', 'utf8')).toContain('const ox = R[12], oy = R[13];');
 });

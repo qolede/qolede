@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 8 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-Microsoft Project の計画です。仕様書は公開されていません。ここに書くのは、OSS の [MPXJ](https://github.com/joniles/mpxj) (LGPL-2.1 以降) と [mppwriter](https://github.com/kevinmcaleer/pymppwriter) (MIT) の読み方を手がかりにして確かめた並びです。Qolédé の読み取りは `rust/kernels/src/mpp.rs` と `src/office-core/mpp/` です。
+Microsoft Project の計画です。仕様書は公開されていません。ここに書くのは、OSS の [MPXJ](https://github.com/joniles/mpxj) (LGPL-2.1 以降) と [mppwriter](https://github.com/kevinmcaleer/pymppwriter) (MIT) の読み方を手がかりにして確かめた並びです。Qolédé の読み取りは `rust/kernels/src/office/mpp.rs` と `src/office-core/mpp/` です。
 
 XML で保存したもの (MSPDI) は [Microsoft が書式を公開](https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference)しています。
 

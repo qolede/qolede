@@ -2,7 +2,7 @@
 // 【追加 0.1120】Word の数式 (OMML、m:oMath・m:oMathPara) を MathML にして描く (内蔵の docx の簡易表示)
 //
 // 【変更 0.11211】OMML の各要素を MathML の木にする所 (分数・上付き下付き・根号・大型演算子・かっこ・行列など) は
-//   rust/kernels/src/omml.rs の omml_math。ここは要素を elTree にして渡し、返った木 (odf-math の MNode) を受けるだけ。
+//   rust/kernels/src/office/common/omml.rs の omml_math。ここは要素を elTree にして渡し、返った木 (odf-math の MNode) を受けるだけ。
 //   0.11208 までの TypeScript は tests/unit/ref/omml-ts.ts。作るのは自前の木で、元の XML の要素・属性は写さない (文字だけを写す) ので、スクリプトなどは入らない。
 // 対応: 文字の並び (m:r。数字・文字・演算子に分ける、m:sty・m:nor)・分数 (m:f)・上付き下付き (m:sSub・m:sSup・m:sSubSup・m:sPre)・
 //   根号 (m:rad)・大型演算子 (m:nary)・かっこ (m:d)・関数 (m:func)・アクセント (m:acc)・上線下線 (m:bar)・まとめ記号 (m:groupChr)・

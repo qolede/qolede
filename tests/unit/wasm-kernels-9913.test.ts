@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.9913】OpenDocument のプレゼンテーション・図形描画 (odp・fodp・odg・odi) の読み (スタイル・グラデーション・用紙・背景・マスターの飾り・
-// 図形・段落と箇条書き・枠の手がかり) を rust/kernels/src/odp.rs にした。結果 (スライドの模型・文書の情報) が 0.9912 の TypeScript
+// 図形・段落と箇条書き・枠の手がかり) を rust/kernels/src/office/odf/odp.rs にした。結果 (スライドの模型・文書の情報) が 0.9912 の TypeScript
 // (tests/unit/ref/odp-ts.ts に凍結) と同じになるかを、作った資料 (tests/unit/odp-gen.ts) の fodp と、同じ中身を content・styles・meta に分けた
 // odp (ZIP、画像入り) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';

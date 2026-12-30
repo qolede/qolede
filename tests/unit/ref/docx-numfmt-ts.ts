@@ -1,5 +1,5 @@
 // 【凍結 0.10782】0.10781 までの src/office-core/docx.ts の番号の書式と記号の書体の文字 (fmtListNum・kanjiNum・roman・letters・mapSymbol)。
-// 試験で rust/kernels/src/docx.rs の docx_numfmt と比べる。直さない
+// 試験で rust/kernels/src/office/ooxml/docx.rs の docx_numfmt と比べる。直さない
 // Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
 const SYM_MAP: Record<string, Record<number, string>> = {
   symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',

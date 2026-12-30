@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.9834】Word 97-2003・6.0 / 95 の図 (PICF・OfficeArt の BLIP・Deflate の展開・DIB の頭) と浮動する図形 (FSPA・DggInfo) を
-// rust/kernels/src/doc_art.rs にした。0.9833 までの TypeScript (tests/unit/ref/doc-ts.ts・doc-art-ts.ts・dib-ts.ts に凍結) と比べる:
+// rust/kernels/src/office/word/art.rs にした。0.9833 までの TypeScript (tests/unit/ref/doc-ts.ts・doc-art-ts.ts・dib-ts.ts に凍結) と比べる:
 // (1) zlib の展開をブラウザの DecompressionStream と、(2) DIB の頭を乱数で、(3) 見本 (QD_DOC_SAMPLES = Apache POI の test-data/document など。
 // リポジトリには入れない。無ければ tests/fixtures/poi-old) を読んで描いた HTML (画像の URL は中身の要約に置き換える) と、図と図形の表を壊したもの。
 // 壊す回数は KERNELS_FUZZ (既定 300、QD_DOC_SAMPLES が無ければ 60)

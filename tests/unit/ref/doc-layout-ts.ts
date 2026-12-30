@@ -1,5 +1,5 @@
 // 【凍結 0.9826】0.9825 までの src/office-core/doc.ts の readDoc の中の、本文の並び (ピース表)・本文の文字・書式の表 (FKP) を読む所。
-// 0.9826 から rust/kernels/src/doc.rs。tests/unit/wasm-kernels-9826.test.ts が同じ結果になるかを比べるために、ここに関数として残す
+// 0.9826 から rust/kernels/src/office/word/text.rs。tests/unit/wasm-kernels-9826.test.ts が同じ結果になるかを比べるために、ここに関数として残す
 // (中身は 0.9825 の readDoc の行をそのまま写した。外から要るもの (FIB の値・文字の読み方) は引数で受ける)。
 import { OfficeError } from '../../../src/office-core/prelude';
 import { UTF16 } from '../../../src/office-core/xls';

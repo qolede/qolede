@@ -1,5 +1,5 @@
 // 【追加 0.9836】Word 97-2003・6.0 / 95 の本文の文字を、ふつうの文字の続きと 1 文字ずつ見る文字 (欄の印・図・脚注・改ページ・
-// ノーブレークスペース・記号・私用領域・2 バイトの字など) に分けるのを rust/kernels/src/doc_fmt.rs (doc_paras の字句) にした。
+// ノーブレークスペース・記号・私用領域・2 バイトの字など) に分けるのを rust/kernels/src/office/word/fmt.rs (doc_paras の字句) にした。
 // readDoc の結果が 0.9827 の TypeScript (tests/unit/ref/doc-ts.ts に凍結) と同じ (または同じ種類の例外) になるかを、見本
 // (QD_DOC_SAMPLES。無ければ tests/fixtures/poi-old) の本文の所 (fcMin〜fcMac) に特別な文字を書き込んだもので比べる。回数は KERNELS_FUZZ
 import fs from 'node:fs';

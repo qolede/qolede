@@ -1,5 +1,5 @@
 // 【凍結 0.10672】0.10671 までの src/office-core/xlsx.ts の readSheetDrawing (シートの図の部品の読み)。部品の文字 (text) を受ける形にした。
-// 試験で rust/kernels/src/dml_sp.rs の xlsx_drawing と比べる。直さない
+// 試験で rust/kernels/src/office/common/dml_sp.rs の xlsx_drawing と比べる。直さない
 import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlText, parseXml } from '../../../src/office-core/prelude';
 
 export interface RefAnchorPos { c: number; cOff: number; r: number; rOff: number; }

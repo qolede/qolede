@@ -9,7 +9,7 @@ import { OfficeError } from '../prelude';
 import type { MppProject, TaskExtra } from './model';
 import { mppCalendar, rtfPlain } from './extra';
 
-// rust/kernels/src/mpp.rs の流れの番号と同じ順
+// rust/kernels/src/office/mpp.rs の流れの番号と同じ順
 const KLASS = ['FixedMeta', 'FixedData', 'Fixed2Meta', 'Fixed2Data', 'VarMeta', 'Var2Data'];
 const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].flatMap(s => KLASS.map(n => [s, n])), ['TBkndCons', 'FixedMeta'], ['TBkndCons', 'FixedData'], ...['FixedMeta', 'FixedData', 'VarMeta', 'Var2Data'].map(n => ['TBkndCal', n])];
 const UNITS = ['m', 'h', 'd', 'w', 'mo', 'em', 'eh', 'ed', 'ew', 'emo'];

@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 5 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-FBX の作り手はファイルの並びの仕様を公開していません (公開されているのは SDK の API の説明だけ)。Qolédé の読み取り (0.1168 から。0.10980 で `rust/kernels/src/fbx_read.rs`・`fbx.rs` に移し、`src/mesh/fbx.ts` は形を作るだけ) は、ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/fbx.ts を写したもので、その作者は**見本のファイルを 1 バイトずつ解析して並びを決めた**と書いています (ezpzfile-cad の NOTEBOOK.md)。Qolédé 自身は並びを解析していません。2026-12-12 (0.2681) に assimp の試験の見本で確かめた結果を 6 節に足しました。
+FBX の作り手はファイルの並びの仕様を公開していません (公開されているのは SDK の API の説明だけ)。Qolédé の読み取り (0.1168 から。0.10980 で `rust/kernels/src/mesh/fbx_read.rs`・`fbx.rs` に移し、`src/mesh/fbx.ts` は形を作るだけ) は、ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/fbx.ts を写したもので、その作者は**見本のファイルを 1 バイトずつ解析して並びを決めた**と書いています (ezpzfile-cad の NOTEBOOK.md)。Qolédé 自身は並びを解析していません。2026-12-12 (0.2681) に assimp の試験の見本で確かめた結果を 6 節に足しました。
 
 ## 確かさと出典
 
@@ -14,7 +14,7 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 
 | 略号 | 出典 |
 |---|---|
-| ソース | rust/kernels/src/fbx_read.rs・fbx.rs、src/mesh/fbx.ts (0.1168 で写し、0.1281 で上限、0.2062 で画像、0.10980 で Rust へ) |
+| ソース | rust/kernels/src/mesh/fbx_read.rs・fbx.rs、src/mesh/fbx.ts (0.1168 で写し、0.1281 で上限、0.2062 で画像、0.10980 で Rust へ) |
 | ezpzfile-cad | ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/fbx.ts と NOTEBOOK.md |
 | SDK | Autodesk の FBX SDK の API の説明 (FbxNode・FbxAxisSystem・FbxSystemUnit など)。値の意味だけに使われている |
 

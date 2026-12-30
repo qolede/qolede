@@ -22,7 +22,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ESRI Shapefile Technical Description (1998)](https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf) | Shapefile (.shp・.shx・.dbf) の読み取り | |
 | [Esri ASCII raster format](https://desktop.arcgis.com/en/arcmap/latest/manage-data/raster-and-images/esri-ascii-raster-format.htm) | グリッドデータ (.asc) の読み取り | |
 | [TIFF Revision 6.0](https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf)、Adobe TIFF Technical Note 2、[BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html)、[GeoTIFF (OGC 19-008r4)](https://docs.ogc.org/is/19-008r4/19-008r4.html) | TIFF の復号 (自前のデコーダー) | 読み方が規格で決まらない所は [LibTIFF](https://libtiff.gitlab.io/libtiff/) の振る舞いに合わせた |
-| [ITU-T T.82](https://www.itu.int/rec/T-REC-T.82)・[T.85](https://www.itu.int/rec/T-REC-T.85)・[T.88](https://www.itu.int/rec/T-REC-T.88) | JBIG・JBIG2 の復号 (自前。`rust/kernels/src/jbig1.rs`・`jbig2.rs`、0.12361 から) | 下の JBIG-KIT・jbig2dec と答えを照らした |
+| [ITU-T T.82](https://www.itu.int/rec/T-REC-T.82)・[T.85](https://www.itu.int/rec/T-REC-T.85)・[T.88](https://www.itu.int/rec/T-REC-T.88) | JBIG・JBIG2 の復号 (自前。`rust/kernels/src/image/jbig1.rs`・`jbig2.rs`、0.12361 から) | 下の JBIG-KIT・jbig2dec と答えを照らした |
 | 作業規程の準則 付録 7 公共測量標準図式 (国土地理院) | 数値地形図データ (DM・拡張 DM) の読み取り、取得分類コード | |
 | [SIMA (日本測量システム工業会)](https://www.jsima.or.jp/sima/index.html) | SIMA (.sim) の読み取り | |
 | [LandXML 1.2](http://www.landxml.org/)・J-LandXML | LandXML (3 次元設計データ) の表示 | |
@@ -34,7 +34,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenDocument 1.4 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html) | ods・odt・odp の読み取り | |
 | [RFC 9106 Argon2](https://www.rfc-editor.org/rfc/rfc9106)・[RFC 7693 BLAKE2](https://www.rfc-editor.org/rfc/rfc7693)・[XML Encryption 1.1 (W3C)](https://www.w3.org/TR/xmlenc-core1/) | 合言葉つきの OpenDocument の暗号を解く (Argon2id の鍵・AES-256-GCM・AES-256-CBC の W3C の詰め物) | RFC 9106 の試験値と照合。0.7551 から |
 | [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換 (encoding_rs の表と読み方のもと。下の 2.) | 表は WHATWG の index (CC BY 4.0)。部品の文字の読みがブラウザの TextDecoder と同じことを tests/regress/textdec-compare.mjs で確かめている。試験の Shift_JIS の表 (tests/unit/ref/sjis_jis0208.bin) は配布の HTML に入らない |
-| 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (rust/kernels/src/lg_codes.txt。0.11342 までは src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
+| 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (rust/kernels/src/delivery/lg_codes.txt。0.11342 までは src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
 
 ## 2. 同梱しているライブラリ・書体 Bundled Libraries and Fonts
 
@@ -113,7 +113,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | pl_mpeg | MIT | [github.com/phoboslab/pl_mpeg](https://github.com/phoboslab/pl_mpeg) | MPEG-1 の動画 (.mpg) の映像・MP2 の音の復号 (`rust/mpeg1` で WebAssembly に組む。0.1713 から。全文は `rust/mpeg1/LICENSE-pl_mpeg.txt`) |
 | libmpeg2 (mpeg2dec) 0.5.1 | GPL-2.0 以降 | [libmpeg2.sourceforge.io](https://libmpeg2.sourceforge.io/) | MPEG-2 の動画 (.mpg・.vob・.m2v) の映像の復号 (中心の 8 本を `rust/mpeg2` で WebAssembly に組む。音の MP2 は pl_mpeg。0.3461 から。全文は `rust/mpeg2/LICENSE-libmpeg2.txt`) |
 | EZPZ File XDW (ezpzxdw-core 0.4.0、コミット dfd9896) | MIT | [github.com/ezpzfile/ezpzfile-xdw](https://github.com/ezpzfile/ezpzfile-xdw) | DocuWorks の文書 (.xdw)・バインダー (.xbd) の読み取り (`rust/xdw/ezpzxdw-core` に写し、`rust/xdw` で WebAssembly に組む)。ページを canvas に描く所 (`src/app/formats/xdw/xdw-paint.ts`) は同じ作者のエディタから写した。0.2662 から |
-| DjVuLibre 3.5.28 | GPL-2.0-or-later | [djvu.sourceforge.net](https://djvu.sourceforge.net/) | DjVu (.djvu・.djv) の読み取り (`rust/kernels/src/djvu.rs`・`djvu_codec.rs`) の参考。DjVu 3 仕様書に沿って Rust で書き、符号の表と、仕様書だけでは決まらない細部 (層の拡大縮小・丸め方) を DjVuLibre に合わせた。答え合わせにも使った。DjVuLibre のプログラムそのものは同梱しない。0.12341 から |
+| DjVuLibre 3.5.28 | GPL-2.0-or-later | [djvu.sourceforge.net](https://djvu.sourceforge.net/) | DjVu (.djvu・.djv) の読み取り (`rust/kernels/src/book/djvu.rs`・`djvu_codec.rs`) の参考。DjVu 3 仕様書に沿って Rust で書き、符号の表と、仕様書だけでは決まらない細部 (層の拡大縮小・丸め方) を DjVuLibre に合わせた。答え合わせにも使った。DjVuLibre のプログラムそのものは同梱しない。0.12341 から |
 | そのほか ezpzxdw-core が使う Rust の crate (serde・serde_json・encoding_rs など) | MIT (MIT と Apache-2.0 から選択)・BSD-3-Clause (encoding_rs の中の WHATWG の表) | [crates.io](https://crates.io/) | 全文は `rust/xdw/LICENSES.txt` |
 | brotli-decompressor 6.4.2 (と alloc-no-stdlib・alloc-stdlib) | BSD-3-Clause (BSD-3-Clause と MIT から選択) | [github.com/dropbox/rust-brotli-decompressor](https://github.com/dropbox/rust-brotli-decompressor) | 同梱の部品を Brotli から広げる (`rust/brotli` で WebAssembly に組む。全文は `rust/brotli/LICENSES.txt`。0.9711 から) |
 | jxrlib (@kreijstal/jxrlib-wasm) | BSD-2-Clause | [github.com/4creators/jxrlib](https://github.com/4creators/jxrlib) | JPEG XR (HD Photo) の復号 |
@@ -141,29 +141,29 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
-| [JBIG-KIT](https://www.cl.cam.ac.uk/~mgk25/jbigkit/) 2.1 (Markus Kuhn) | GPL-2.0+ | JBIG の復号の手順と、決定的予測の表 | 手本にして自前で書いた (0.12361、`rust/kernels/src/jbig1.rs`)。表の値は規格と同じ |
-| [jbig2dec](https://jbig2dec.com/) (Artifex Software) | AGPL-3.0+ | JBIG2 の復号の答え合わせ | 結果と規格の表の値を突き合わせただけで、コードは写していない (0.12361、`rust/kernels/src/jbig2.rs`) |
-| [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
-| [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
-| [Gnumeric](https://gitlab.gnome.org/GNOME/gnumeric) の plugins/lotus-123/lotus.c (The Gnumeric の作者たち) | GPL-2.0 または GPL-3.0 (どちらかを選ぶ) | 1-2-3 の 240 色の表 (lotus_color_table) | 表の値を移した (0.12931、`rust/kernels/src/lotus.rs`。ほかのコードは写していない) |
-| [MPXJ](https://github.com/joniles/mpxj) 15.0.0 (Jon Iles) | LGPL-2.1+ | MS Project の .mpp の版ごと (2000〜2003・2007・2010 以降) の並び、消した記録・空の行・手動の作業・合言葉の印の見分け | 読み方を参考にして自前で書き、試験データで答え合わせをした (0.12321、`rust/kernels/src/mpp.rs`。コードと見本は同梱していない) |
-| [msg-extractor](https://github.com/TeamMsgExtractor/msg-extractor) | GPL-3.0 | Outlook の .msg の署名つきメール (smime.p7m) の扱い | 情報だけ使って自前で書いた (0.12322、`rust/kernels/src/msg.rs`・`mime.rs`。コードと見本は同梱していない) |
-| [libvisio](https://github.com/LibreOffice/libvisio) の VSDContentCollector.cpp | MPL-2.0 | Visio の塗りの模様・グラデーションの番号と向きの対応、FillGradientDir の中心 | 対応だけ参考にして自前で書いた (0.12324、`rust/kernels/src/vsd_layout.rs`。コードは写していない) |
+| [JBIG-KIT](https://www.cl.cam.ac.uk/~mgk25/jbigkit/) 2.1 (Markus Kuhn) | GPL-2.0+ | JBIG の復号の手順と、決定的予測の表 | 手本にして自前で書いた (0.12361、`rust/kernels/src/image/jbig1.rs`)。表の値は規格と同じ |
+| [jbig2dec](https://jbig2dec.com/) (Artifex Software) | AGPL-3.0+ | JBIG2 の復号の答え合わせ | 結果と規格の表の値を突き合わせただけで、コードは写していない (0.12361、`rust/kernels/src/image/jbig2.rs`) |
+| [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/jtd/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
+| [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/office/excel/lotus.rs`。コードは同梱していない) |
+| [Gnumeric](https://gitlab.gnome.org/GNOME/gnumeric) の plugins/lotus-123/lotus.c (The Gnumeric の作者たち) | GPL-2.0 または GPL-3.0 (どちらかを選ぶ) | 1-2-3 の 240 色の表 (lotus_color_table) | 表の値を移した (0.12931、`rust/kernels/src/office/excel/lotus.rs`。ほかのコードは写していない) |
+| [MPXJ](https://github.com/joniles/mpxj) 15.0.0 (Jon Iles) | LGPL-2.1+ | MS Project の .mpp の版ごと (2000〜2003・2007・2010 以降) の並び、消した記録・空の行・手動の作業・合言葉の印の見分け | 読み方を参考にして自前で書き、試験データで答え合わせをした (0.12321、`rust/kernels/src/office/mpp.rs`。コードと見本は同梱していない) |
+| [msg-extractor](https://github.com/TeamMsgExtractor/msg-extractor) | GPL-3.0 | Outlook の .msg の署名つきメール (smime.p7m) の扱い | 情報だけ使って自前で書いた (0.12322、`rust/kernels/src/base/msg.rs`・`mime.rs`。コードと見本は同梱していない) |
+| [libvisio](https://github.com/LibreOffice/libvisio) の VSDContentCollector.cpp | MPL-2.0 | Visio の塗りの模様・グラデーションの番号と向きの対応、FillGradientDir の中心 | 対応だけ参考にして自前で書いた (0.12324、`rust/kernels/src/office/visio/layout.rs`。コードは写していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
 | [document-svg](https://github.com/ryusui-hiro/document-svg) の SXF_FIDELITY.md | MIT OR Apache-2.0 | 寸法の数字と描いた長さを照らす考え | 考え方だけを参考に自前で書いた (0.7902、`src/cad-engine/sxf-check.ts` の dimNote。コードは写していない) |
 | [morivis](https://github.com/forestacdev/morivis) | CC BY-NC-SA 4.0 | SXF の座標を平面直角座標として地図に置く考え方 | 考え方だけを参考にした (0.7901、`src/app/formats/geo/cad-geo.ts` の SxfGeo。コードは写していない) |
 | 北九州市 道路台帳数値基図 (BODIK オープンデータ) | CC BY 4.0 | 測地座標系の部分図を持つ実物の SFC | X・Y の並びと平面直角座標の系を確かめた (0.7901。データは同梱していない) |
-| [calibre](https://github.com/kovidgoyal/calibre) の ebooks/mobi/reader・huffcdic (Copyright Kovid Goyal) | GPL-3.0 | Mobipocket・Kindle (KF8) の見出し・索引・圧縮・行き先の読み方 | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/mobi.rs`)。答え合わせの見本を作るのにも使った (同梱していない) |
-| [foliate-js](https://github.com/johnfactotum/foliate-js) の mobi.js (Copyright (c) 2022 John Factotum) | MIT | 同上 (HUFF/CDIC の展開、INDX・NCX の読み方) | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/mobi.rs`) |
-| [青空文庫](https://www.aozora.gr.jp/) の注記一覧 | 公開の資料 | 青空文庫の書式の注記・ルビ・外字の書き方 | 自前で書いた (0.12391、`rust/kernels/src/aozora.rs`)。外字注記辞書は答え合わせだけに使った (同梱していない) |
+| [calibre](https://github.com/kovidgoyal/calibre) の ebooks/mobi/reader・huffcdic (Copyright Kovid Goyal) | GPL-3.0 | Mobipocket・Kindle (KF8) の見出し・索引・圧縮・行き先の読み方 | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/book/mobi.rs`)。答え合わせの見本を作るのにも使った (同梱していない) |
+| [foliate-js](https://github.com/johnfactotum/foliate-js) の mobi.js (Copyright (c) 2022 John Factotum) | MIT | 同上 (HUFF/CDIC の展開、INDX・NCX の読み方) | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/book/mobi.rs`) |
+| [青空文庫](https://www.aozora.gr.jp/) の注記一覧 | 公開の資料 | 青空文庫の書式の注記・ルビ・外字の書き方 | 自前で書いた (0.12391、`rust/kernels/src/book/aozora.rs`)。外字注記辞書は答え合わせだけに使った (同梱していない) |
 | [aozorahack/specs](https://github.com/aozorahack/specs) の aozora-text.md | 公開の資料 | 青空文庫の書式の字の種類 | 突き合わせに使った (0.12391。写していない) |
 | [x0213.org](https://x0213.org/codetable/) の JIS X 0213:2004 の対応表 | 自由に使える | 面区点と Unicode の対応 | 答え合わせだけに使った (0.12391。同梱していない) |
-| [CJKVI Database の IDS](https://github.com/cjkvi/cjkvi-ids) の ids.txt (Copyright (c) 2014-2017 CJKVI Database、[CHISE IDS Database](https://www.chise.org/) をもとにしたもの) | GPL-2.0 以降 | 漢字の部品の表 | 使う範囲の字を詰めて同梱した (0.12391、`rust/kernels/src/ids.bin`、作るのは `tools/ids-pack.mjs`)。番号の無い外字の説明を字にするのに使う |
+| [CJKVI Database の IDS](https://github.com/cjkvi/cjkvi-ids) の ids.txt (Copyright (c) 2014-2017 CJKVI Database、[CHISE IDS Database](https://www.chise.org/) をもとにしたもの) | GPL-2.0 以降 | 漢字の部品の表 | 使う範囲の字を詰めて同梱した (0.12391、`rust/kernels/src/book/ids.bin`、作るのは `tools/ids-pack.mjs`)。番号の無い外字の説明を字にするのに使う |
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
-| [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/argon2.rs`。コードは写していない。0.7551 から) |
+| [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/codec/argon2.rs`。コードは写していない。0.7551 から) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
 | [acadrust](https://github.com/hakanaktt/acadrust) | MPL-2.0 | DWG の LEADER の引っかけ線を付ける決まり (derived_hookline_enabled)、R2018 の MTEXT の段組みの並び (read_mtext) | 情報だけ使って自前で書いた (0.8204・0.8205、`src/cad-engine/dwg-base.ts`。コードは写していない) |
 | [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn-v8.ts`、コードは写していない) |
@@ -193,7 +193,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 
 - 0.1128 までの Noto Sans JP は、同梱の書体 (Noto Sans Japanese 1.000、取り寄せ元 @embedpdf/fonts-jp) の記録のとおり Apache-2.0 とした。0.207 までは SIL OFL 1.1 と書いていたが誤りで、0.208 で直した。BIZ UD明朝 (0.1126 から。取り寄せ元 @expo-google-fonts/biz-udmincho) は SIL OFL 1.1 (0.1125 までの Noto Serif JP も同じ)。BIZ UDゴシック (0.1129 から。取り寄せ元 @expo-google-fonts/biz-udgothic) も SIL OFL 1.1。
 - Portions of this software are copyright © 1996-2026 The FreeType Project ([www.freetype.org](https://freetype.org/)). All rights reserved.
-- TIFF の PixarLog・SGILog の展開 (`rust/kernels/src/tiff_codec.rs`) は LibTIFF の tif_pixarlog.c・tif_luv.c・uvcode.h を、LERC の展開 (`tiff_lerc.rs`) は [Esri の Lerc](https://github.com/Esri/lerc) (Apache-2.0、Copyright Esri) の Lerc2・BitStuffer2・Huffman・fpl と LibTIFF の tif_lerc.c を写した (Rust に書き直した)。LibTIFF: Copyright (c) 1988-1997 Sam Leffler、(c) 1991-1997 Silicon Graphics, Inc. (libtiff の許諾)。
+- TIFF の PixarLog・SGILog の展開 (`rust/kernels/src/image/tiff_codec.rs`) は LibTIFF の tif_pixarlog.c・tif_luv.c・uvcode.h を、LERC の展開 (`tiff_lerc.rs`) は [Esri の Lerc](https://github.com/Esri/lerc) (Apache-2.0、Copyright Esri) の Lerc2・BitStuffer2・Huffman・fpl と LibTIFF の tif_lerc.c を写した (Rust に書き直した)。LibTIFF: Copyright (c) 1988-1997 Sam Leffler、(c) 1991-1997 Silicon Graphics, Inc. (libtiff の許諾)。
 - TIFF・CAD などで、規格だけでは見え方が決まらない所は、上の参考の実装や LibTIFF の振る舞いと答えを照らして決めた。照らすのに使った実装のコードは取り込んでいない。
 
 ## 謝辞 Acknowledgments

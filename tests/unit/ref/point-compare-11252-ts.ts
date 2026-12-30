@@ -1,5 +1,5 @@
 // 【追加 0.11252】0.11251 までの point-compare.ts の全体の凍結 (HeightGrid・NearIndex の升分け・emptyDistance・volumeBetween・cloudDiffRange・zAt などが TypeScript だった版)。
-// rust/kernels/src/pts_cmp.rs の hg_*・near_build・volume_between・empty_distance と wasm-kernels-11252 が比べる。
+// rust/kernels/src/points/cmp.rs の hg_*・near_build・volume_between・empty_distance と wasm-kernels-11252 が比べる。
 // =================================================================================================
 // 【追加 0.1074】点群と面・点群どうしを比べる計算 (作者の依頼「CloudCompare のような機能を」の 4 本目・5 本目)
 //   ・TinIndex: 三角形の面 (LandXML の TIN) を平面の升に分けて持ち、(x, y) の真下 (真上) の面の高さを引く

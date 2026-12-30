@@ -352,7 +352,7 @@ const docxFlow = {
     return R;
   },
   // 【変更 0.11031】段落の中の並び (ハイパーリンク・フィールド・しおり・数式と、ins・sdt などの入れ物のほどき、入れ子の深さ WORD_NEST_DEPTH まで) の読みは
-  //   rust/kernels/src/docx.rs の para_items。ここは並びのとおりに描くだけ。0.10962 までの inlineKids・renderInline は tests/unit/ref/docx-inline-ts.ts
+  //   rust/kernels/src/office/ooxml/docx.rs の para_items。ここは並びのとおりに描くだけ。0.10962 までの inlineKids・renderInline は tests/unit/ref/docx-inline-ts.ts
   async renderInline(p: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const ops = paraItems(p);
     let els: Element[] | null = null;

@@ -1,5 +1,5 @@
 // 【追加 0.11253】0.11252 までの thumb-extra.ts の凍結 (wavPeaks・adpcmPeaks が見出しの読みと列ごとの高低を TypeScript で拾っていた版)。
-// rust/kernels/src/wav_peak.rs の wav_info・wav_peak・wav_peak_i16 と wasm-kernels-11253 が比べる。
+// rust/kernels/src/media/wav_peak.rs の wav_info・wav_peak・wav_peak_i16 と wasm-kernels-11253 が比べる。
 // =================================================================================================
 // 【追加 0.2241】一覧の縮小画像を作っていなかった形式の縮小画像 (作者の求め「サムネイルを作って表示していないファイル形式において、
 // 可能な限りサムネイルを作って表示」)。洗い出しと採否は docs/changes/2241.md。

@@ -33,7 +33,7 @@ export function cleanMath(root: Element): MNode | null {
   });
 }
 // 【変更 0.11213】MathML の木を文字 (mathString) と SVG (mathSvg。式のおおよその大きさから文字の大きさを決める) にする所は
-//   rust/kernels/src/odf_math_svg.rs の odf_math_svg。ここは木を字に並べて渡し、返った文字を受けるだけ。0.11212 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts
+//   rust/kernels/src/office/odf/math_svg.rs の odf_math_svg。ここは木を字に並べて渡し、返った文字を受けるだけ。0.11212 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts
 /* 木を Rust に渡す字にする (節: U+0002 名 U+0001 (属性名 U+0001 値 U+0001)… U+0004 子… U+0003、文字の子: U+0005 文字 U+0006) */
 function mnodeText(m: MNode, out: string[] = []): string[] {
   out.push('\u0002' + m.tag + '\u0001');

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ODF 1.4 の仕様どおりに読むことの確かめ (自前の読み手 rust/kernels/src/odt.rs・ods.rs・odp.rs)。
+// ODF 1.4 の仕様どおりに読むことの確かめ (自前の読み手 rust/kernels/src/office/odf/odt.rs・ods.rs・odp.rs)。
 // 凍結した TypeScript (tests/unit/ref/*-ts.ts) との比べは、ここにある点を作らない (tests/unit/*-gen.ts の【変更】)。
 // 節の番号は Part 3 (スキーマ)。
 import { describe, expect, test } from 'vitest';

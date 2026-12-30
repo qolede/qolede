@@ -8,7 +8,7 @@ import type { KernelsExports } from '../common/kernels';
 // 見た目は表示形式を解釈して作る。日本の成果品で使われる和暦 (ggge)・
 // 桁区切り・[赤] の負数・「"¥"#,##0」などの通貨表記を扱う。
 // 【変更 0.10718】書式の読み (区分・字の並び・[DBNum]・条件・色) と数・日付・分数・指数の字にする所は Rust
-//   (rust/kernels/src/numfmt.rs)。ここは書式の番号を覚えて値を渡すだけ。0.10717 までの TypeScript は tests/unit/ref/numfmt-ts.ts。
+//   (rust/kernels/src/office/common/numfmt.rs)。ここは書式の番号を覚えて値を渡すだけ。0.10717 までの TypeScript は tests/unit/ref/numfmt-ts.ts。
 //   書式は部品 (自分だけの openKernels) の中に区分の並びとして覚え、同じ書式の字は番号で呼ぶ (セルごとに書式の字を写さない)
 // -------------------------------------------------------------------------------------------------
 const BUILTIN: Record<number, string> = {
