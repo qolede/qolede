@@ -970,6 +970,23 @@ test('DczReader: 用紙の色を選ぶと、その色の用紙として読む (�
   expect(read('#ffffff')).toEqual(['#ffffff', 384, 0, 0]);
 });
 
+test('DczReader: 種類 0x87 は、点を全部通る閉じたなめらかな曲線 (塗らない。rust と ref)', () => {
+  nextId = 1;
+  const pts: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  const rec = [...head(0x87, pts.length + 2, 2, 1, [0, 0], [10, 10]), ...pts.map(([x, y], k) => (k ? P(0x87, x, y) : u32(P(0x87, x, y), 4, pts.length)))];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities();
+    expect(es.map(e => e.constructor.name)).toEqual(['CadPolyline']);
+    const l = es[0] as CadPolyline, vs = l.vertices().map(v => v.point);
+    expect(l.closed()).toBe(true);
+    expect(vs).toHaveLength(64);
+    pts.forEach(([x, y], i) => { expect(vs[i * 16]!.x).toBeCloseTo(x, 9); expect(vs[i * 16]!.y).toBeCloseTo(y, 9); });
+    expect(vs[8]!.y).toBeLessThan(-1);   // 辺の中ほどは外へふくらむ
+    expect(vs[8]!.x).toBeCloseTo(5, 9);
+  }
+});
+
 // 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描く。版 7 は付けない
 test('版 9 以降はファイルの順に描く (版 7 は今までどおり)', () => {
   const v16 = DczReader.parse(build(doc1()));
