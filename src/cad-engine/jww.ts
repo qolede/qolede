@@ -521,6 +521,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
         if (t.jwwEnd) nt.jwwEnd = t.jwwEnd * k;   // 【追加 0.12991】
+        if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【修正 0.14101】特殊文字・埋め込み文字・太字・斜体も写しに残す (字の並びは文字の高さに対する比なので、そのまま使える)
+        if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;
+        if (t.bold) nt.bold = true;
+        if (t.oblique) nt.oblique = t.oblique;
         entities[i] = nt;
       }
     }
