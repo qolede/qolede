@@ -118,6 +118,11 @@ describe('花子の図面', () => {
     // 線の並び (8 ビット) のある記録で、印が無いときは全部曲線
     expect(curve([], 0x8000, b16(8, 0xF000, 0)).match(/C/g)).toHaveLength(2);
   });
+  test('塗る形の輪郭は、印が 0x00・0x02 でも向きがあれば曲線', () => {
+    const e = rec(9, 1, 0, [...b16(16), 0, 0, 0, 0, ...b32(3, 0, 0, 100, 0, 200, 0), ...b32(10, 10, -10, 10, 10, 10, -10, 10), 0x02, 0x00]).bytes;
+    const s = svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(0), 8, 0, 0, 0, ...b32(-100, -100, 300, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]]));
+    expect(s).toMatch(/d="M0 0C10 10 90 10 100 0C110 10 190 10 200 0[^"]*"/);
+  });
   test('線種 5・6・8 は破線、7・9 は実線', () => {
     const dash = (kind: number) => /dasharray="([^"]*)"/.exec(svgOf(read([[line(1, 0, 0, 100, 0, { flag: kind << 8, width: 32 })]])))?.[1];
     expect([5, 6, 8].map(dash)).toEqual(['365.4 40.6 40.6 40.6', '284.2 40.6 40.6 40.6 40.6 40.6', '81.2 81.2']);
@@ -130,11 +135,11 @@ describe('花子の図面', () => {
     expect(dash(3)?.split(' ')).toHaveLength(4);
     expect(dash(4)?.split(' ')).toHaveLength(6);
   });
-  test('横組みの行の上端は 1 行めの +4 との差。縦組みは +4 と +16 の和', () => {
+  test('行の位置は 1 行めの +4 との差 (縦組みも同じ)', () => {
     const rows = [{ x: 0, y: -80, w: 296, h: 148, to: 3 }, { x: 0, y: 120, w: 296, h: 148, to: 6 }];
     const ys = (kind: number) => { const t = read([[text(chars('ABCD'), rows, [[7, 148, 0, 0, 0]], { kind })]]).pages[0][0]; return typeof t !== 'string' && 't' in t && t.l.map(l => l[1]); };
     expect(ys(0x61)).toEqual([0, 200]);
-    expect(ys(0x60)).toEqual([-80, 120]);
+    expect(ys(0x60)).toEqual([0, 200]);
   });
   test('字の見た目の +6 が 0x10 の行は、字そのものを横に広げる', () => {
     const t = text(chars('見出'), [{ x: 0, y: 0, w: 400, h: 148, to: 4 }], [[5, 148, 0, 0, 0]]);
@@ -190,10 +195,12 @@ describe('花子の図面', () => {
     expect(area(1)).not.toContain('<pattern');
     expect(area(10)).toContain('d="M1 0h1v1h-1zM3 0h1v1h-1z');
     expect(area(11)).toContain('d="M0 1h8v1h-8zM0 3h8v1h-8z');
-    // 7 は +16 の下の 1 ビットが 0 なら地の色を塗り、1 なら塗らない
-    expect(area(7)).toContain('<rect width="8" height="8" fill="#ffffff"/>');
-    expect(area(7, 9)).not.toContain('<rect');
-    expect(area(9)).not.toContain('<rect');
+    // 2〜89 は +16 の下の 1 ビットが 0 なら地を 2 色めで塗り、1 なら透ける
+    for (const n of [7, 9, 10]) {
+      expect(area(n)).toContain('<rect width="8" height="8" fill="#ffffff"/>');
+      expect(area(n, 9)).not.toContain('<rect');
+    }
+    expect(area(512)).not.toContain('<rect');
     expect(area(96)).toContain('fill="#000000"');
     for (const n of [57, 70, 512]) expect(area(n)).toContain('fill="#ff0000"');
     // 指定の無い色の変わる塗りは、上から下へ
@@ -218,6 +225,27 @@ describe('花子の図面', () => {
     expect(area(0x24).match(/<linearGradient /g)).toHaveLength(4);
     expect(area(0x22, [...b16(40), 0, 0, 128, 0])).toContain('offset="0.4" stop-color="#008000"');
   });
+  test('色の変わる塗りの中ほどは平均を明るさまで持ち上げた色、0x2a は頂点が P1 の正方形。模様 512 は記録の中の絵', () => {
+    const area = (pat: number, shape: number, c1: number[], c2: number[], tail: number[]) => {
+      const e = arc(0, 0, 100, 0, 0).bytes;
+      return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length + tail.length, 0), 0, 0, 0, 0, ...l32(pat), 8, 0, shape, 0, ...b32(-100, -100, 100, 100), ...c1, ...c2, ...b16(46), ...e, ...tail] }]]));
+    };
+    const spec = [...b16(1, 32), ...b32(100, 100, 150, 100, 0, 0), 0, 0, 0, 0];
+    // 中ほどの色 (色は 00 青 緑 赤)。赤と青・橙と赤紫の値は花子の画面で確かめた物。ほかは同じ式の値
+    const mid = (a: number[], b: number[]) => /<stop offset="0.5" stop-color="(#[0-9a-f]{6})"/.exec(area(256, 0x22, a, b, spec))?.[1];
+    const red = [0, 0, 0, 255], blue = [0, 255, 0, 0], white = [0, 255, 255, 255];
+    expect(mid(red, blue)).toBe('#ff00ff');
+    expect(mid([0, 0, 153, 255], [0, 204, 0, 255])).toBe('#ff4c66');   // 橙 (255,153,0) と赤紫 (255,0,204)
+    expect(mid(red, [0, 0, 255, 0])).toBe('#ffff00');
+    expect(mid(white, blue)).toBe('#7f7fff');   // 直線で混ぜた色と同じ
+    expect(mid([0, 0, 0, 0], [0, 0, 0, 0])).toBe('#000000');
+    // 中心 (100, 100)、頂点 (150, 100): 辺の中ほどは (125, 125) など
+    expect(area(256, 0x2a, [0, 0, 0, 255], [0, 255, 255, 255], spec)).toContain('x1="100" y1="100" x2="125" y2="125"');
+    const bits = [0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01];
+    const user = [...b16(1, 0, 0), 8, 8, ...bits, 16, 16, ...new Array(32).fill(0)];
+    const s = area(512, 0, [0, 0, 0, 255], [0, 255, 255, 255], user);
+    expect(s).toContain('<rect width="8" height="8" fill="#ffffff"/><path d="M0 0h1v1h-1zM1 1h1v1h-1z');
+  });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
       const r = read([[text(chars('ABCD'), [{ x: 0, y: 0, w: 100, h: 50, to: 3 }, { x: 0, y: 60, w: 100, h: 50, to: 6 }], [[7, 50, 0, 128, 0]], { spare })]]);
@@ -236,6 +264,14 @@ describe('花子の図面', () => {
     // 自分を置く定義は 1 回だけ
     const loop = read([[put(0, 0, 0)]], { defs: [erased(def([line(0xFF, 0, 1, 1, 1), put(0, 0, 0)]))] });
     expect(loop.pages[0].filter(p => typeof p !== 'string' && 'g' in p)).toHaveLength(1);
+  });
+  test('部品の倍率を変えても、線の太さと点線の間隔は変わらない', () => {
+    const put: Item = { type: 12, bytes: [1, 0, 0x0C, 0x60, ...b16(42), 0, 0, ...b16(0), ...b32(0, 0), ...b16(512, 512, 0, 0), ...b32(0, 0, 0, 0)] };
+    const def = { ...group([line(0xFF, 0, 0, 100, 0, { flag: 0x100, width: 32 })]), type: 11 };
+    def.bytes[0] = 0xFF;
+    const s = svgOf(read([[put]], { defs: [def] }));
+    expect(s).toContain('stroke-width="64.00"');
+    expect(s).toContain('stroke-dasharray="81.20 81.20"');
   });
   test('貼った絵: FDMBitmap の中の位置は、前の絵の長さを足した所', () => {
     const pic = (len: number): Item => ({ type: 15, bytes: [1, 0, 0x0F, 0x60, ...b16(42), ...b32(10, 20, 110, 70), 0, 0, 0, 0, 0, 0, 0, 0, ...b32(len), 0, 0, 0, 0, 0, 0, 0, 0] });
@@ -331,7 +367,7 @@ test('形式の見分けと案内', () => {
   expect(foreignFormatMessage('図面.JHD')).toBeNull();
   expect(foreignFormatMessage('図面.jhdc')).toBeNull();
   expect(foreignFormatMessage('図面.jbh')).toBeNull();
-  for (const n of ['図面.jsh', '図面.dra']) expect(foreignFormatMessage(n)).toContain('この版は表示できません');
+  for (const n of ['図面.dra']) expect(foreignFormatMessage(n)).toContain('この版は表示できません');
   expect(FileTypeConfig.office.exts).toEqual(expect.arrayContaining(['jhdc', 'jhtc']));
   expect(FormatId.sniff(ole, 'jhdc')).toEqual({ key: 'jhd' });
 });

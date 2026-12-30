@@ -22,6 +22,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 use crate::jtd_fig::{figure_rec, json_str, lim_of, lims, Lim, Out, B};
+use crate::jsutil::js_to_fixed;
 use crate::{bytes, set_result};
 
 const ORIGIN: i64 = -16384;   // 余白の内側の左上の座標
@@ -79,14 +80,14 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
-    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上 + 空き, 左, 幅, 字の高さ, 次の行の始まり)
+    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 左, 幅, 字の高さ, 次の行の始まり)
     let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
     let mut q = 0x62;
-    let top = short(0x62 + 4)?;   // 1 行めの +4。横組みの行の上端は、枠の上 + (その行の +4 − この値)
+    let top = short(0x62 + 4)?;   // 1 行めの +4。行の位置は、枠の端 + (その行の +4 − この値)。縦組みは 1 行だけなので、列は枠の左上から
     while q + 24 <= p && recs.len() < RUNS {
         let to = b.be16(q + 22)?;
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
-        recs.push((if vertical { short(q + 4)? + short(q + 16)? } else { short(q + 4)? - top }, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
+        recs.push((short(q + 4)? - top, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
         q += 24;
         if to > n { break; }
     }
@@ -294,9 +295,41 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let _ = write!(o, "],\"cut\":{},\"hid\":{hid}}}", cut || out.full() || recs.len() >= lim.figures || room < 0);
     o
 }
+/// 部品の中の SVG の、線の太さ・点線の間隔・模様の間隔を、部品の倍率 k で割る (倍率で変わるのは形と位置だけ)
+fn keep_size(s: &str, k: f64) -> String {
+    let over = |v: &str| v.split(' ').map(|n| n.parse::<f64>().map_or_else(|_| n.to_string(), |x| js_to_fixed(x / k, 2))).collect::<Vec<_>>().join(" ");
+    // 模様の中身は模様の座標なので、模様の外の属性だけを直す
+    let lines = |part: &str| {
+        let mut part = part.to_string();
+        for key in [" stroke-width=\"", " stroke-dasharray=\""] {
+            let mut pieces = part.split(key);
+            let mut o = pieces.next().unwrap_or("").to_string();
+            for p in pieces {
+                let (v, rest) = p.split_at(p.find('"').unwrap_or(p.len()));
+                o.push_str(key);
+                o.push_str(&over(v));
+                o.push_str(rest);
+            }
+            part = o;
+        }
+        part
+    };
+    let inverse = format!("patternTransform=\"scale({}) ", js_to_fixed(1.0 / k, 4));
+    let mut o = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find("<pattern") {
+        o.push_str(&lines(&rest[..i]));
+        let end = rest[i..].find("</pattern>").map_or(rest.len(), |e| i + e);
+        o.push_str(&rest[i..end].replacen("patternTransform=\"", &inverse, 1));
+        rest = &rest[end..];
+    }
+    o.push_str(&lines(rest));
+    o
+}
 /// ためた図形の SVG を小片として出す
 fn flush(out: &mut Out, pages: &mut String, put: &mut dyn FnMut(&str, &mut String)) {
     if out.s.is_empty() { return; }
+    if out.scale != 1.0 { out.s = keep_size(&out.s, out.scale); }
     let mut j = String::with_capacity(out.s.len() + 64);
     json_str(&mut j, &out.s);
     out.s.clear();
@@ -324,6 +357,11 @@ fn pictures(b: &B, recs: &[Rec], cap: usize) -> HashMap<i64, (i64, i64)> {
     let (mut map, mut next, mut seen) = (HashMap::new(), 0, 0);
     for r in recs { walk(b, r.at, 0, &mut next, &mut seen, cap, &mut map); }
     map
+}
+/// 部品を置く記録の倍率 (横と縦が違うときは、その間)。0 に近い値は 1 とみなす
+fn part_scale(b: &B, o: i64) -> f64 {
+    let k = ((b.be16(o + 18).unwrap_or(1024) as f64 * b.be16(o + 20).unwrap_or(1024) as f64).sqrt()) / 1024.0;
+    if k > 0.01 { k } else { 1.0 }
 }
 /// 部品を置く記録 (0x600c、長さ 42) を SVG の transform にする: (部品の番号, transform)。座標の原点 (-16384, -16384) の周りに倍率と回転をかけ、ずらす
 fn placement(b: &B, o: i64) -> Option<(usize, String)> {
@@ -359,9 +397,12 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
             head.push('}');
             put(&head, pages);
             parts.open.push(n);
+            let outer = out.scale;
+            out.scale *= part_scale(b, o);
             piece(b, at, depth + 1, out, fonts, pages, put, room, parts);
             parts.open.pop();
             flush(out, pages, put);
+            out.scale = outer;
             put("{\"e\":1}", pages);
         }
         // 四角いっぱいに引き伸ばして置く絵。中身は FDMBitmap にあり、画面の側で絵にする

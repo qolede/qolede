@@ -92,7 +92,10 @@ describe('古い花子の図面', () => {
   test('塗りの形: 色 1 が模様、色 2 が地。版 2 は色と点の並び', () => {
     expect(svgOf(readOldHanako(file(3, [[4, area(0)]])))).toContain('fill="#0000ff"');
     const hatch = svgOf(readOldHanako(file(3, [[4, area(9)]])));
-    expect(hatch).not.toContain('fill="#ffffff"');   // 模様の地は塗らない
+    expect(hatch).toContain('<rect width="8" height="8" fill="#ffffff"/>');   // +16 の下の 1 ビットが 0 なら地は色 2
+    const clear = area(9);
+    clear[16] = 9;
+    expect(svgOf(readOldHanako(file(3, [[4, clear]])))).not.toContain('<rect');   // 1 なら透ける
     expect(hatch).toContain('fill="#0000ff"/>');
     expect(svgOf(readOldHanako(file(3, [[4, area(99)]])))).toContain('r="4.5" fill="#0000ff"');
     const old = [...w16(1, 0x200A, 52, 1), ...new Array(20).fill(0), 0, 0, 255, 0, ...w16(0x2006, 0, 0, 3, 0, 0, 100, 0, 100, 100)];
@@ -119,9 +122,74 @@ describe('古い花子の図面', () => {
     expect(grad(w16(1, 20, 0, 0, 0, 0, 0, 0, 0, 0))).toContain('fill="#ffffff" fill-rule');
     expect(grad(w16(1, 20, 0, 0, 5760, 0, 0, 0, 0, 0))).toContain('x2="1" y2="1"');
   });
-  test('版 1 は表示できないと伝える', async () => {
+  test('版 2 (.jah) の字の大きさは、34 バイトごとの表から', () => {
+    const b = [...w16(1, 0x2014, 0, 0, 0, 2000, 1500), 0, 0];
+    const entry = (n: number, size: number) => { const e = new Array(34).fill(0); w16(n).forEach((v, i) => { e[i] = v; }); w16(size).forEach((v, i) => { e[11 + i] = v; }); return e; };
+    b.push(0, ...entry(2, 268), ...entry(2, 706), 0);   // 語数は 000D を数えない   // 表の位置は奇数でもよい
+    b.push(...w16(13, 0x82A0, 0x82A2, 13, 0x82A0, 0x82A2, 13, 13));
+    w16(b.length).forEach((v, i) => { b[14 + i] = v; });
+    const t = textsOf(readOldHanako(file(2, [[2, b]])))[0]!;
+    expect(t.l.map(l => l[4][0]![1])).toEqual([268, 706]);
+    expect(t.l.map(l => [l[1], l[3]])).toEqual([[175, 268], [618, 706]]);
+  });
+  test('版 1 で読める記録が無ければ、表示できないと伝える', async () => {
     const ab = file(1, [[4, line()]]).buffer as ArrayBuffer;
     await expect(OfficeCore.open(new File([ab], '図面.jbh'), ab)).rejects.toThrow('この版は表示できません');
+    const script = new TextEncoder().encode('var a = 1;\n').buffer as ArrayBuffer;
+    await expect(OfficeCore.open(new File([script], 'a.jsh'), script)).rejects.toThrow('この版は表示できません');
+  });
+  test('版 1 (.jsh): かき混ぜを戻して、線・折れ線・円弧・塗りの形と字を出す', () => {
+    // 区画の頭から 1 KB ごとに同じ鍵の列と XOR する
+    const mix = (plain: number[], fixed: number, start = 0x5A3C) => {
+      const k = start ^ fixed;
+      let x = start;
+      return plain.map((v, i) => {
+        if (i % 1024 === 0) x = start;
+        const out = v ^ (i % 2 ? x & 0xFF : x >> 8);
+        if (i % 2) x = (((x << 1) | (x >> 15)) & 0xFFFF) ^ (x & 0x80 ? k : 0);
+        return out;
+      });
+    };
+    const head = (mark: number, type: number) => w16(mark, type, 0, 0x0701);
+    const lineV1 = (mark: number, x0: number, y0: number, x1: number, y1: number) => [...head(mark, 1), ...w16(x0, y0, x1, y1)];
+    const polyV1 = [...head(1, 6), ...w16(3, 100, 300, 200, 300, 200, 400)];
+    const arcV1 = [...head(1, 4), ...w16(1000, 1000, 200, 100, 0, 1440, 0)];
+    const dotsV1 = [0x00, 0xAA, 0x00, 0x55, 0x00, 0xAA, 0x00, 0x55];
+    const kids = [...lineV1(0xFF, 500, 500, 600, 500), ...lineV1(0xFF, 600, 500, 600, 600), ...lineV1(0xFF, 600, 600, 500, 500)];
+    const groupV1 = (type: number, tail: number[]) => {
+      const body = [...w16(3, 0x10, 0x0808, 0, 0, 0x0700, 0, 500, 500, 600, 600, 0x10, 0), ...kids, ...tail];
+      return [...w16(1, type, (6 + body.length) / 2), ...body];
+    };
+    const textV1 = (words: number[]) => {
+      const r = new Array(0x70).fill(0);
+      w16(1, 0x14, 0, 1000, 2000, 1900, 2142).forEach((v, i) => { r[i] = v; });
+      w16(142).forEach((v, i) => { r[0x60 + i] = v; });
+      r.push(8, 0, 13, 0, ...w16(...words), 13, 0, 13, 0);
+      w16(r.length).forEach((v, i) => { r[14 + i] = v; });
+      return r;
+    };
+    const figs = [...lineV1(1, 100, 100, 200, 100), ...polyV1, ...arcV1, ...groupV1(10, dotsV1)];
+    const r = readOldHanako(file(1, [[4, mix(figs, 0x004C, 0x005A)], [2, mix(textV1([0x82A0, 0x82A2]), 0x0F2F, 0x0135)]]))!;
+    expect([r.w, r.h, r.x, r.y, r.cut]).toEqual([210, 297, 0, 0, false]);
+    const s = svgOf(r);
+    expect(s).toContain('d="M100 100L200 100"');
+    expect(s).toContain('d="M100 300L200 300L200 400"');
+    // 角度は 1/16 度 (1440 = 90 度)
+    expect(s).toContain('<path d="M1200.0 1000.0A200 100 0 0 1');
+    expect(s).toContain('1000.0 1100.0"');
+    const red = readOldHanako(file(1, [[4, mix([...w16(1, 1, 0, 0x0201, 0, 0, 10, 10)], 0x004C)]]))!;
+    expect(svgOf(red)).toContain('stroke="#ff0000"');
+    expect(s).toContain('<path d="M500 500L600 500L600 600L500 500Z" fill="url(#p1)" fill-rule="evenodd" stroke="none"/>');
+    expect(s.indexOf('url(#p1)')).toBeLessThan(s.indexOf('d="M500 500L600 500"'));
+    const t = textsOf(r)[0]!;
+    expect([t.x, t.y, t.w, t.h, t.l[0]![3]]).toEqual([1000, 2000, 900, 142, 142]);
+    expect(t.l[0]![4].map(q => q[0]).join('')).toBe('あい');
+    // まとめた図形は塗らない。知らない種類では、そこで止める
+    const g = readOldHanako(file(1, [[4, mix([...groupV1(11, []), ...head(1, 9), ...w16(0, 0)], 0x004C)]]))!;
+    expect(svgOf(g)).not.toContain('url(#p');
+    expect(g.cut).toBe(true);
+    // 用紙の外へ出る図は、横置きにする
+    expect(readOldHanako(file(1, [[4, mix(lineV1(1, 0, 0, 10000, 100), 0x004C)]]))!.w).toBe(297);
   });
   test('開く所と形式の見分け', async () => {
     const bytes = file(3, [[0, paper()], [4, line()]]), ab = bytes.buffer as ArrayBuffer;

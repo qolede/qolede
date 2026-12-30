@@ -3,13 +3,13 @@
 use std::fmt::Write;
 use crate::jtd_fig::B;
 
-/// 模様の地 (2 色め) を塗るかの決め方
+/// どちらの形の図面か。bare は、記録の +16 の下の 1 ビットが 0 (模様の地を 2 色めで塗る。1 なら透ける)
 #[derive(Clone, Copy)]
 pub(crate) enum Ground {
-    /// 花子 9 以降 (.jhd)。地を塗ると分かっているのは 4・5・7 だけ。中の値は、記録の +16 の下の 1 ビットが 0 か
+    /// 花子 9 以降 (.jhd)
     Drawing(bool),
-    /// 古い版 (.jbh)。2 色め (+32) が地の色かは分かっていないので、模様の地は塗らない (2 色めは、色の変わる塗りだけ)
-    Old,
+    /// 古い版 (.jbh)
+    Old(bool),
 }
 
 /// 模様の番号と、8 行ぶんの点 (上の行が上の桁、左の点が最上位)
@@ -72,6 +72,21 @@ const BITS: [(i64, u64); 56] = [
     (89, 0x8787878778787878),
 ];
 
+/// 8 × 8 の点の模様の defs。bits は上の行が上の桁で、左の点が最上位。base は地の色 (無ければ地は透ける)
+pub(crate) fn dots(name: &str, bits: u64, c1: &str, base: Option<&str>) -> String {
+    let mut d = String::new();
+    for (y, row) in bits.to_be_bytes().iter().enumerate() {
+        let mut x = 0;
+        while x < 8 {
+            let n = (row << x).leading_ones().min(8 - x);
+            if n > 0 { let _ = write!(d, "M{x} {y}h{n}v1h-{n}z"); }
+            x += n.max(1);
+        }
+    }
+    let base = base.map_or_else(String::new, |c| format!("<rect width=\"8\" height=\"8\" fill=\"{c}\"/>"));
+    format!("<defs><pattern id=\"{name}\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\" patternTransform=\"scale(10.583)\">{base}<path d=\"{d}\" fill=\"{c1}\"/></pattern></defs>")
+}
+
 /// 塗りの色 c1 と地の色 c2 と番号 no から、[SVG の defs, fill の値]。id は図面の中で重ならない番号
 pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (String, String) {
     match no {
@@ -79,25 +94,16 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
         1 => return (String::new(), "none".to_string()),
         96 | 128 | 192 | 255 => return (String::new(), "#000000".to_string()),
         // 色の変わる塗り (.jhd の形の指定が読めないときと、古い版)。.jhd は上から下へ、古い版は見本で見えた左上から右下へ
-        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"{}\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>", if matches!(ground, Ground::Old) { 1 } else { 0 }), format!("url(#g{id})")),
+        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"{}\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>", if matches!(ground, Ground::Old(_)) { 1 } else { 0 }), format!("url(#g{id})")),
         _ => {}
     }
     let name = format!("p{id}");
     let paint = format!("url(#{name})");
-    let under = match ground { Ground::Drawing(bare) => matches!(no, 4 | 5) || (no == 7 && bare), Ground::Old => false };
+    // 地を塗るのは 2〜89 の模様だけ (その外の番号は、地の決まりを確かめていない)
+    let under = matches!(ground, Ground::Drawing(true) | Ground::Old(true)) && (2..=89).contains(&no);
     // 花子ビューアの画面の点から読んだ 8 × 8 の模様。1 こまは 96 dpi の 8 点 (84.67 単位) とみなす
     if let Some(&(_, bits)) = BITS.iter().find(|x| x.0 == no) {
-        let mut d = String::new();
-        for (y, row) in bits.to_be_bytes().iter().enumerate() {
-            let mut x = 0;
-            while x < 8 {
-                let n = (row << x).leading_ones().min(8 - x);
-                if n > 0 { let _ = write!(d, "M{x} {y}h{n}v1h-{n}z"); }
-                x += n.max(1);
-            }
-        }
-        let base = if under { format!("<rect width=\"8\" height=\"8\" fill=\"{c2}\"/>") } else { String::new() };
-        return (format!("<defs><pattern id=\"{name}\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\" patternTransform=\"scale(10.583)\">{base}<path d=\"{d}\" fill=\"{c1}\"/></pattern></defs>"), paint);
+        return (dots(&name, bits, c1, under.then_some(c2)), paint);
     }
     let line = |d: &str, w: u32| format!("<path d=\"{d}\" fill=\"none\" stroke=\"{c1}\" stroke-width=\"{w}\"/>");
     let dot = |x: u32, y: u32, r: u32| format!("<circle cx=\"{x}\" cy=\"{y}\" r=\"{r}\" fill=\"{c1}\"/>");
@@ -122,6 +128,29 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
     (defs, paint)
 }
 
+/// 2 色の間の中ほどの色: R・G・B それぞれの平均を、いちばん大きい成分が「2 色のいちばん大きい成分の平均」になるまで持ち上げる
+/// (花子の画面の色と合う式。赤と青の間は明るい赤紫)。"#rrggbb" でなければ None
+fn middle(c0: &str, c1: &str) -> Option<String> {
+    let rgb = |c: &str| u32::from_str_radix(c.strip_prefix('#')?, 16).ok().map(|v| [16, 8, 0].map(|k| (v >> k & 0xFF) as f64));
+    let (a, b) = (rgb(c0)?, rgb(c1)?);
+    let top = |c: [f64; 3]| c[0].max(c[1]).max(c[2]);
+    let mean = [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
+    let (want, have) = ((top(a) + top(b)) / 2.0, top(mean));
+    let [r, g, b] = mean.map(|v| if have > 0.0 { (v * want / have + 1e-6) as u8 } else { 0 });
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
+}
+/// 色の並びを stop にする。隣り合う色の間の真ん中に中ほどの色を置き、その前後は RGB を直線で混ぜる
+/// (途中の色がある塗りでも、区間ごとに同じとみなす)
+fn stops_of(marks: &[(f64, String)]) -> String {
+    let stop = |o: f64, c: &str| format!("<stop offset=\"{o}\" stop-color=\"{c}\"/>");
+    let mut s = marks.first().map_or_else(String::new, |m| stop(m.0, &m.1));
+    for w in marks.windows(2) {
+        let ((o0, c0), (o1, c1)) = (&w[0], &w[1]);
+        if let Some(m) = middle(c0, c1) { s.push_str(&stop((o0 + o1) / 2.0, &m)); }
+        s.push_str(&stop(*o1, c1));
+    }
+    s
+}
 /// .jhd の色の変わる塗り。記録 (o から end) の後ろの指定 [u16 種類][u16 長さ][i32 × 2 の点 × 3][4 バイト][途中の色] を読む。
 /// 点は図形の四角 (+20) の左上からの位置。読めなければ None
 pub(crate) fn gradient(b: &B, o: i64, end: i64, id: i64, c1: &str, c2: &str) -> Option<(String, String)> {
@@ -134,27 +163,36 @@ pub(crate) fn gradient(b: &B, o: i64, end: i64, id: i64, c1: &str, c2: &str) -> 
     })?;
     let p = |i: i64| -> Option<(i64, i64)> { Some((b.bei(at + 4 + 8 * i)?, b.bei(at + 8 + 8 * i)?)) };
     let ((x0, y0), (x1, y1)) = (p(0)?, p(1)?);
-    let mut stops = format!("<stop offset=\"0\" stop-color=\"{c1}\"/>");
+    let mut marks = vec![(0.0, c1.to_string())];
     if kind == 2 {
         let n = (b.be16(at + 32)? - 2).clamp(0, (len - 34) / 6);
         for i in 0..n {
             let q = at + 34 + 6 * i;
-            let _ = write!(stops, "<stop offset=\"{}\" stop-color=\"{}\"/>", b.be16(q)?.min(100) as f64 / 100.0, b.bgr(q + 2));
+            marks.push((b.be16(q)?.min(100) as f64 / 100.0, b.bgr(q + 2)));
         }
     }
-    let _ = write!(stops, "<stop offset=\"1\" stop-color=\"{c2}\"/>");
+    marks.push((1.0, c2.to_string()));
+    let stops = stops_of(&marks);
     let paint = format!("url(#g{id})");
     let (hw, hh) = ((x1 - x0).abs().max(1), (y1 - y0).abs().max(1));
     let defs = match shape {
         0x22 => format!("<defs><linearGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">{stops}</linearGradient></defs>", left + x0, top + y0, left + x1, top + y1),
         0x28 => format!("<defs><radialGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"0\" cy=\"0\" r=\"1\" gradientTransform=\"translate({} {}) scale({hw} {hh})\">{stops}</radialGradient></defs>", left + x0, top + y0),
-        // 四角の濃淡: SVG に無いので、中心から 4 辺へ向かう三角 4 つを、それぞれ直線の濃淡で塗った模様にする
+        // 四角の濃淡は SVG に無いので、中心から 4 辺へ向かう三角 4 つを、それぞれ直線の濃淡で塗った模様にする。
+        // 0x24 は図形の四角の 4 辺で 2 色め。0x2a は中心 P0、頂点の 1 つが P1 の正方形
         0x24 | 0x2a => {
             let (w, h) = ((right - left).max(1), (bottom - top).max(1));
-            let (xl, xr, yt, yb) = (x0 - hw, x0 + hw, y0 - hh, y0 + hh);
-            let sides = [(xr, yt, xr, yb, xr, y0), (xr, yb, xl, yb, x0, yb), (xl, yb, xl, yt, xl, y0), (xl, yt, xr, yt, x0, yt)];
+            // (三角の底の 2 点, その辺の上で中心にいちばん近い点)
+            let sides = if shape == 0x24 {
+                [((w, 0), (w, h), (w, y0)), ((w, h), (0, h), (x0, h)), ((0, h), (0, 0), (0, y0)), ((0, 0), (w, 0), (x0, 0))]
+            } else {
+                let (ux, uy) = (x1 - x0, y1 - y0);
+                let (a, b) = (((ux - uy) / 2, (uy + ux) / 2), ((ux + uy) / 2, (uy - ux) / 2));
+                let at = |s: i64, t: i64| (x0 + s * a.0 + t * b.0, y0 + s * a.1 + t * b.1);
+                [(at(1, 1), at(1, -1), at(1, 0)), (at(1, -1), at(-1, -1), at(0, -1)), (at(-1, -1), at(-1, 1), at(-1, 0)), (at(-1, 1), at(1, 1), at(0, 1))]
+            };
             let (mut grads, mut tris) = (String::new(), String::new());
-            for (i, (ax, ay, bx, by, tx, ty)) in sides.into_iter().enumerate() {
+            for (i, ((ax, ay), (bx, by), (tx, ty))) in sides.into_iter().enumerate() {
                 let _ = write!(grads, "<linearGradient id=\"g{id}s{i}\" gradientUnits=\"userSpaceOnUse\" x1=\"{x0}\" y1=\"{y0}\" x2=\"{tx}\" y2=\"{ty}\">{stops}</linearGradient>");
                 let _ = write!(tris, "<path d=\"M{x0} {y0}L{ax} {ay}L{bx} {by}Z\" fill=\"url(#g{id}s{i})\"/>");
             }
@@ -163,4 +201,14 @@ pub(crate) fn gradient(b: &B, o: i64, end: i64, id: i64, c1: &str, c2: &str) -> 
         _ => return None,
     };
     Some((defs, paint))
+}
+
+/// 模様 512 (図面ごとの模様)。記録 (end まで) の終わりの [1][0][0][8][8][8 × 8 の絵][16][16][16 × 16 の絵] の 8 × 8 を並べる。
+/// 1 の点が 1 色め、0 の点が 2 色め (割り当ては推測)。読めなければ None
+pub(crate) fn user(b: &B, end: i64, id: i64, c1: &str, c2: &str) -> Option<(String, String)> {
+    let at = end - 50;
+    if b.be16(at)? != 1 || b.be16(at + 6)? != 0x0808 || b.be16(at + 16)? != 0x1010 { return None; }
+    let bits = (0..4).try_fold(0u64, |v, i| Some(v << 16 | b.be16(at + 8 + 2 * i)? as u64))?;
+    let name = format!("p{id}");
+    Some((dots(&name, bits, c1, Some(c2)), format!("url(#{name})")))
 }
