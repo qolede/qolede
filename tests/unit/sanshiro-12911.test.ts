@@ -55,4 +55,14 @@ describe('三四郎のブック (0.12911)', () => {
     ]);
     expect(xf(1, 1).border).toMatchObject({ b: { style: 'medium', color: '#00FF00' }, r: { style: 'double', color: '#FF0000' }, t: { style: 'dashed', color: '#123456' } });
   });
+  test('【追加 0.13871】8・9 バイトの形の、続けて引く本数', async () => {
+    const { xf, at } = await read([
+      ...cell(2, 0, 0, w(1)),
+      ...rec(0x30, [0, 1, ...w(1, 2), 1, 0]),                 // 行の境目 1〜3、A〜B 列
+      ...rec(0x31, [...w(0, 0), 2, ...w(1), 2, 1])            // 列の境目 2〜3、1 行目
+    ]);
+    expect([1, 2, 3].map(r => [xf(r, 1).border!.b?.style, xf(r, 2).border!.b?.style])).toEqual([['thin', 'thin'], ['thin', 'thin'], ['thin', 'thin']]);
+    expect(at(4, 1)).toBeUndefined();
+    expect([xf(1, 2).border!.r?.color, xf(1, 3).border!.r?.color]).toEqual(['#0000FF', '#0000FF']);
+  });
 });

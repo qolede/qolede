@@ -73,12 +73,12 @@ fn palette(n: u8) -> u32 {
 }
 /// 罫線 1 本の値: 線の種類 (1 細・2 中・3 太・4 破線・7 二重。ほかは細) << 24 | 色
 fn line_value(style: u8, color: u32) -> u32 { (if matches!(style, 1..=4 | 7) { style as u32 } else { 1 }) << 24 | color }
-/// 罫線の記録 (0x30 横・0x31 縦) → (境目, 始め, 終わり, 線の値)。横の 8 バイトと縦の 9 バイトの形は、色を番号で持つ
-fn line_rec(d: &[u8], up: bool) -> Option<(usize, usize, usize, u32)> {
+/// 罫線の記録 (0x30 横・0x31 縦) → (境目, 始め, 終わり, 線の値, 続く境目に引く本数)。横の 8 バイトと縦の 9 バイトの形は、色を番号で持つ
+fn line_rec(d: &[u8], up: bool) -> Option<(usize, usize, usize, u32, usize)> {
     Some(match (up, d.len()) {
-        (true, 8) => (u16_at(d, 2), d[0] as usize, d[1] as usize, line_value(d[6], palette(d[7]))),
-        (false, 9) => (d[4] as usize, u16_at(d, 0), u16_at(d, 2), line_value(d[7], palette(d[8]))),
-        (_, 6..) => (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4), line_value(d.get(6).copied().unwrap_or(1), rgb_at(d, 8))),
+        (true, 8) => (u16_at(d, 2), d[0] as usize, d[1] as usize, line_value(d[6], palette(d[7])), u16_at(d, 4)),
+        (false, 9) => (d[4] as usize, u16_at(d, 0), u16_at(d, 2), line_value(d[7], palette(d[8])), u16_at(d, 5)),
+        (_, 6..) => (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4), line_value(d.get(6).copied().unwrap_or(1), rgb_at(d, 8)), 0),
         _ => return None,
     })
 }
@@ -182,9 +182,13 @@ impl Pool {
 }
 
 /// 罫線を 1 本、セルの辺に付ける。横線 (up) は「行の上の境目・始めの列・終わりの列」、縦線は「列の左の境目・始めの行・終わりの行」。
+/// 【追加 0.13871】repeat: 同じ線を、続く境目にもあと何本引くか (8・9 バイトの形だけ)。
 /// 境目の手前のセルの下 (右) の辺に付ける (手前が無い 0 番だけは、後ろのセルの上 (左))。セルの残りの数 left か、広げる回数の残り room が尽きたら false
-fn rule<'a>((at, a, z, value): (usize, usize, usize, u32), up: bool, cells: &mut HashMap<(usize, usize), Cell<'a>>, left: &mut usize, room: &mut usize) -> bool {
+fn rule<'a>((at, a, z, value, repeat): (usize, usize, usize, u32, usize), up: bool, cells: &mut HashMap<(usize, usize), Cell<'a>>, left: &mut usize, room: &mut usize) -> bool {
+    if up && a >= COLS { return true; }
+    for at in at..=(at + repeat).min(u16::MAX as usize) {
     let (pos, side) = match (at, up) { (0, true) => (0, 2), (0, false) => (0, 0), (_, true) => (at - 1, 3), (_, false) => (at - 1, 1) };
+    if !up && pos >= COLS { break; }
     for i in a..=z.max(a) {
         let key = if up { (pos, i) } else { (i, pos) };
         if key.1 >= COLS { break; }
@@ -196,6 +200,7 @@ fn rule<'a>((at, a, z, value): (usize, usize, usize, u32), up: bool, cells: &mut
         }
         cells.entry(key).or_insert_with(Cell::blank).line[side] = value;
     }
+    }
     true
 }
 
@@ -203,7 +208,7 @@ fn rule<'a>((at, a, z, value): (usize, usize, usize, u32), up: bool, cells: &mut
 fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut: &mut bool, j: &mut Json) {
     let mut cells: HashMap<(usize, usize), Cell> = HashMap::new();
     let (mut size, mut face, mut defw, mut defh) = (370usize, 0usize, 1120usize, 140usize);
-    let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32))>) = Default::default();
+    let (mut cols, mut heights, mut lines): (Vec<(usize, usize, usize)>, Vec<(usize, usize, u32)>, Vec<(bool, (usize, usize, usize, u32, usize))>) = Default::default();
     let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
     let mut notes: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13301】コメント
     let mut objs: Vec<[i64; 10]> = Vec::new();   // 【追加 0.13541】貼り付けた物
