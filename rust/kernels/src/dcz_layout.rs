@@ -124,10 +124,11 @@ fn read_part_table(rs: &Rows, part_rows: &[u32], max_no: u64) -> (Vec<Def>, usiz
         let lab: Vec<u16> = rs.str(r as usize, 8, 1).encode_utf16().collect();
         if scale_label(&lab) || scale_angle_label(&lab) { found.push(r as usize); }
     }
-    // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+    // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える。
+    // 7 行の先頭の 2 バイト目は 0 でない図面がある (02) ので見ない
     let mut unnamed = 0;
     while let Some(&r0) = found.first() {
-        if (found.len() as u64) >= max_no || r0 < 13 || (r0 - 13..r0 - 6).any(|r| rs.u(r, 0) != 0) || rs.u(r0 - 7, 4) != 0 { break; }
+        if (found.len() as u64) >= max_no || r0 < 13 || rs.u(r0 - 13, 0) & !0xff00 != 0 || (r0 - 12..r0 - 6).any(|r| rs.u(r, 0) != 0) || rs.u(r0 - 7, 4) != 0 { break; }
         let (start, count) = (rs.u(r0 - 13, 4) as u64, rs.u(r0 - 13, 8) as u64);
         if count == 0 || start + count != rs.u(r0 - 6, 4) as u64 { break; }
         found.insert(0, r0 - 7);

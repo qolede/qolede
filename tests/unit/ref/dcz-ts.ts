@@ -990,11 +990,11 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
     if (all) found.push(r);
   }
-  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える (7 行の先頭の 2 バイト目は見ない)
   let unnamed = 0;
   while (found.length && found.length < maxNo) {
     const r0 = found[0]!;
-    if (r0 < 13 || [13, 12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
+    if (r0 < 13 || (U32(r0 - 13, 0) & ~0xff00) !== 0 || [12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
     const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);
     if (!n || start + n !== U32(r0 - 6, 4)) break;
     found.unshift(r0 - 7);

@@ -1010,12 +1010,16 @@ test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
   const first = line([2, 2], [3, 2], 1, 1, true);
   const second = [...line([1, 1], [9, 1], 1, 1, true), ...head(0x87, 5, 2, 1, [1, 1], [5, 5], true), u32(P(0x87, 1, 1), 4, 3), P(0x87, 5, 1), P(0x87, 3, 5)];
-  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  const entry = (start: number, n: number, label: string, mark = 0) => [f64(u32(u32(u32(row(), 0, mark), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const body = [...line([0, 50], [1, 50]), ...insert];
   const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
     ...entry(0, first.length, 'abc'), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
-  for (const R of [DczReader, Ref.DczReader]) {
-    const doc = R.parse(u8.slice().buffer);
+  // 1 件目の 7 行の先頭の 2 バイト目が 02 の図面
+  nextId = 1;
+  const u8b = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+    ...entry(0, first.length, 'abc', 0x200), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
+  for (const R of [DczReader, Ref.DczReader]) for (const data of [u8, u8b]) {
+    const doc = R.parse(data.slice().buffer);
     const es = doc.entities();
     expect(es.map(e => e.constructor.name).sort()).toEqual(['CadLine', 'CadLine', 'CadPolyline']);
     expect((es.filter(e => e instanceof CadLine) as CadLine[]).map(l => l.start().x).sort((a, b) => a - b)).toEqual([0, 101]);
