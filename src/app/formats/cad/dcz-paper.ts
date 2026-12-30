@@ -10,12 +10,12 @@ type State = { r: CadRenderer; file: File; own: CadDocument; seq: number };
 
 export const DczPaper = {
   state: null as State | null,
-  attach(r: CadRenderer, fileData: Parameters<typeof fileOf>[0]) {
+  attach(r: CadRenderer, fileData: Parameters<typeof fileOf>[0], shown: CadDocument) {
     DczPaper.detach();
-    const doc = r.doc as (CadDocument & { _dcz?: { background?: string } }) | null;
+    const doc = shown as CadDocument & { _dcz?: { background?: string } };
     const group = document.getElementById('tb-paper-group');
     const sel = document.getElementById('tb-paper') as HTMLSelectElement | null;
-    if (!doc?._dcz?.background || !group || !sel) return;
+    if (!doc._dcz?.background || !group || !sel) return;
     DczPaper.state = { r, file: fileOf(fileData), own: doc, seq: 0 };
     sel.value = '';
     sel.onchange = () => { void DczPaper.choose(sel.value || null); sel.blur(); };
