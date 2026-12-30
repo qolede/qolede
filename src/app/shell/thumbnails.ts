@@ -24,8 +24,8 @@ import { Icons } from '../delivery/file-kinds';
 import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
 import { openEbook } from '../formats/ebook/ebook-open';   // 【追加 0.1141】
 import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
-import { Svgz } from '../formats/image/svgz';
-import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import { Gallery } from './gallery';
@@ -88,16 +88,7 @@ function thumbIcon(canvas: HTMLCanvasElement, o: { text?: string; svg?: string; 
   if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
 }
 // -------------------------------------------------------------------------------------------------
-// 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
-// canvas は width/height を 0 にした時点で backing store が捨てられる。
-//
-// 【追加 0.109】あわせて一覧の「世代番号」を進める。
-// 0.108 は「キャンバスが DOM から外れたか (isConnected)」だけで古い予約を
-// 捨てていた。今は一覧を innerHTML ごと差し替えるので結果は同じだが、
-// これは「一覧の DOM は毎回作り直される」という実装詳細に寄りかかった
-// 判定である。将来キャンバスを使い回すようにすると「DOM には居るが
-// 別のフォルダのもの」を見分けられず、同じ不具合が戻る。
-// 世代番号なら「この予約が今表示している一覧のものか」を直接表せる。
+// 一覧の世代番号を進める (前の一覧の予約を古いものにする)
 export function bumpGalleryGeneration() {
   AppState.galleryGeneration = (AppState.galleryGeneration || 0) + 1;
 }
@@ -152,6 +143,16 @@ export function forgetOfficeThumbs() {
   for (const v of OfficeThumb.cache.values()) { try { v.canvas.width = 0; v.canvas.height = 0; } catch { /* 手放すだけ */ } }
   OfficeThumb.cache.clear();
 }
+// 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
+// canvas は width/height を 0 にした時点で backing store が捨てられる。
+//
+// 【追加 0.109】あわせて一覧の「世代番号」を進める。
+// 0.108 は「キャンバスが DOM から外れたか (isConnected)」だけで古い予約を
+// 捨てていた。今は一覧を innerHTML ごと差し替えるので結果は同じだが、
+// これは「一覧の DOM は毎回作り直される」という実装詳細に寄りかかった
+// 判定である。将来キャンバスを使い回すようにすると「DOM には居るが
+// 別のフォルダのもの」を見分けられず、同じ不具合が戻る。
+// 世代番号なら「この予約が今表示している一覧のものか」を直接表せる。
 // 一覧の縮小画像を全部手放す (見張りを外し、作り途中のものも止める)
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
@@ -169,15 +170,6 @@ export function releaseGalleryCanvases() {
     } catch {}
   });
 }
-// 積んであるサムネイル生成の予約を、1 件ずつ順番に片付ける。
-//
-// 並列にしないのは、CAD の解析がワーカーを 1 つ使う重い処理で、
-// 同時に走らせるとかえって全体が遅くなるうえ、同じキャンバスへの
-// 二重描画も起きうるため。isThumbProcessing で二重起動を防ぎ、
-// isThumbPaused は、別の成果品へ切り替えている間 (resetAppState が立て、主表示が出たら showPreview が下ろす) に立てる。
-// 【変更 0.3541】注釈を実際の動きに合わせた (0.3540 までは「今は主表示を優先したいときに立てる」とあったが、ファイルを開くたびには立てない。
-// 0.418 のレビューの U12)
-// 10ms の待ちを挟むのは、この処理でブラウザを詰まらせないため。
 // 【追加 0.1772】縮小画像を作っている間の進み具合をステータスバーに出す (作者の求め)。一覧は見えている所の分だけ予約するので、
 //   数は「作り終えた数 / (作り終えた数 + 待っている数)」。待ちが無くなったら消す。一覧を作り直したら数え直す
 export const ThumbProgress = {
@@ -203,7 +195,16 @@ export const ThumbProgress = {
     bar.style.width = Math.round(100 * ThumbProgress.done / total) + '%';
   },
 };
-// 縮小画像の列を 1 つずつ作る (主表示を優先している間は休む)
+// 積んであるサムネイル生成の予約を、1 件ずつ順番に片付ける。
+//
+// 並列にしないのは、CAD の解析がワーカーを 1 つ使う重い処理で、
+// 同時に走らせるとかえって全体が遅くなるうえ、同じキャンバスへの
+// 二重描画も起きうるため。isThumbProcessing で二重起動を防ぎ、
+// isThumbPaused は、別の成果品へ切り替えている間 (resetAppState が立て、主表示が出たら showPreview が下ろす) に立てる。
+// 【変更 0.3541】注釈を実際の動きに合わせた (0.3540 までは「今は主表示を優先したいときに立てる」とあったが、ファイルを開くたびには立てない。
+// 0.418 のレビューの U12)
+// 10ms の待ちを挟むのは、この処理でブラウザを詰まらせないため。
+// (0.2081 から図面の読み取りは CadThumbAhead が先の予約の分まで並行して始め、0.2241 から重いものは ThumbSideLane の別の列で作る)
 export async function processThumbQueue() {
   if (ThumbHold.on) { ThumbProgress.update(); return; }   // 【追加 0.12161】本文で探す間は休む (終わると呼び直される)
   if (!AppState.isThumbPaused) void ThumbSideLane.pump();   // 【追加 0.2241】休んでいた別の列も
@@ -335,6 +336,7 @@ export const ThumbSideLane = {
   },
 };
 // -------------------------------------------------------------------------------------------------
+// TIFF の縮小画像を復号して img に入れる (同じ img への新しい頼みがあれば、古い方の結果は捨てる)
 export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number, onError?: (e?: any) => void) {
   const generation = AppState.galleryGeneration;
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
@@ -537,7 +539,8 @@ function showThumbBlob(el: ThumbImg, make: () => Promise<Blob | null>, gone: () 
     } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
   })();
 }
-// 【移動 0.802】TIFF・JPEG XL・JPEG XR・JPEG 2000 の縮小画像を自前の道で描く (0.801 までは thumbObserver の中にあった。中身は変えていない)
+// 【移動 0.802】TIFF・JPEG XL・JPEG XR・JPEG 2000 の縮小画像を自前の道で描く (0.801 までは thumbObserver の中にあった。中身は変えていない)。
+// 0.2662 から DocuWorks、0.12341 から DjVu の 1 ページ目もここで描く
 function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
   const fdFile = fileData.file;
   if (!fdFile) return;
@@ -1492,7 +1495,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     return true;
   }
 };
-// Office 系の縮小画像を作る (中の縮小画像があればそれを、無ければ内蔵の読み取りで描く)
+// Office 系の縮小画像を作る (覚えた画像があればそれを、無ければ表示用ライブラリか内蔵の読み取りで描く)
 async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileOf(fileData);
