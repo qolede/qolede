@@ -521,6 +521,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (q === p) continue;
       q.penNumber = p.penNumber;
       q.jwwMark = true;   // 【追加 0.14101】
+      if (e instanceof CadHatch) e.opaque = true;   // 【追加 0.14251】塗りの丸は点の線色で濃く塗る (薄い塗りにしない)
       if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
     }
     return out;
