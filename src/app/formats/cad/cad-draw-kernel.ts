@@ -174,6 +174,8 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         // 【追加 0.11173】Jw_cad・JWC: ランダム線は JS (波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
         if (jw) {
           if (k !== K_GROUP && r._jwwRandom(ent)) k = K_RANDOM;
+          // 【追加 0.13871】画面の点線の円・円弧・楕円は JS で描く (横と縦の動きの大きい方で刻む。cad-renderer の _paintJwwCurveDash)
+          else if (k !== K_GROUP && jw.dashStretch && !r._printing && R.isJwwCurve(ent) && jw.screenDash?.[pr.lineTypeName] && r.resolveDashArray(ent)) k = K_JS;
           if (R.jwwVisibility(ent, jw, JwwColor.current === 'screen' && !r._printing) === false || (q > 0 && R.jwwVisibility(top, jw, JwwColor.current === 'screen' && !r._printing) === false)) k = K_SKIP;   // 寸法の頭が描かれなければ子も描かない
         }
         // 【追加 0.11191】色・線種で隠した図形 (cad-style-filter) は描かない。寸法の頭が隠れたら子も隠れる (renderEntity の入口の判定と同じ)

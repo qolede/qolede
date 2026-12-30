@@ -2386,6 +2386,74 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     return px && dpr !== 1 ? px.map((v) => v / dpr) : px;
   }
+  static isJwwCurve(e: CadEntity) { return e instanceof CadCircle || e instanceof CadArc || e instanceof CadEllipse; }
+  /*
+   * 【追加 0.13871】Jw_cad の画面の円・円弧の点線の刻み (Jw_cad の画面で画素を数えた): 模様は直線と同じ並びで、曲線の上の長さは横と縦の動きの
+   *   大きい方で数え、始角から反時計回りに通して続ける。楕円も同じと考える (推測)。pt は媒介変数から画面の点、t0〜t1 は描く範囲 (t0 < t1)、
+   *   phase は模様の並びの中の描き始めの位置、len はおよその長さ (画素)。線を引く区間の [始め, 終わり] の並びを返す。区間が多すぎる大きさは null (canvas の破線で描く)
+   */
+  static jwwCurveDashes(pt: (t: number) => number[], t0: number, t1: number, pattern: number[], len: number, phase = 0): number[][] | null {
+    const arr = pattern.length % 2 ? pattern.concat(pattern) : pattern;
+    const sum = arr.reduce((a, b) => a + b, 0);
+    if (!(sum >= 1) || !(len >= 0) || !(t1 > t0) || len > 40000 || len / sum > 4000) return null;
+    const n = Math.max(8, Math.ceil(len / 3));
+    const out: number[][] = [];
+    let i = 0, skip = phase % sum, start = t0, ta = t0, prev = pt(t0);
+    while (skip > 0 && skip >= arr[i]) { skip -= arr[i]; i = (i + 1) % arr.length; }
+    let remain = arr[i] - skip;
+    for (let k = 1; k <= n; k++) {
+      const t = t0 + (t1 - t0) * k / n, p = pt(t);
+      let d = Math.max(Math.abs(p[0] - prev[0]), Math.abs(p[1] - prev[1]));
+      while (d > 0 && d >= remain) {
+        ta += (t - ta) * (remain / d);
+        d -= remain;
+        if (i % 2 === 0) out.push([start, ta]);
+        i = (i + 1) % arr.length;
+        remain = arr[i];
+        if (i % 2 === 0) start = ta;
+      }
+      remain -= d;
+      ta = t; prev = p;
+    }
+    if (i % 2 === 0 && t1 - start > 1e-9) out.push([start, t1]);
+    return out;
+  }
+  _paintJwwCurveDash(ent: CadCircle | CadArc | CadEllipse, pattern: number[], phase: number) {
+    const ctx = this.ctx, TAU = Math.PI * 2;
+    const c = this.toScreen(ent.center().x, ent.center().y), cx = c[0], cy = c[1];
+    const ccw = (from: number, to: number) => { const s = ((to - from) % TAU + TAU) % TAU; return s > 1e-12 ? s : TAU; };
+    let a: number, b: number, rot = 0, t0 = 0, t1 = TAU;
+    if (ent instanceof CadEllipse) {
+      const me = ent.majorAxisEndpoint();
+      rot = Math.atan2(me.y, me.x);
+      a = Math.hypot(me.x, me.y) * this.view.scale; b = a * ent.minorRatio();
+      t0 = ent.startParam(); t1 = t0 + ccw(t0, ent.endParam());
+    } else {
+      a = b = Math.abs(ent.radius() * this.view.scale);
+      if (ent instanceof CadArc) {
+        const s = ent.startAngle() * Math.PI / 180, e = ent.endAngle() * Math.PI / 180;
+        t0 = ent.isCw ? e : s; t1 = t0 + ccw(t0, ent.isCw ? s : e);
+      }
+    }
+    const cos = Math.cos(rot), sin = Math.sin(rot);
+    const pt = (t: number) => { const u = a * Math.cos(t), v = b * Math.sin(t); return [cx + u * cos - v * sin, cy - (u * sin + v * cos)]; };
+    const arc = (from: number, to: number) => {
+      if (ent instanceof CadEllipse) ctx.ellipse(cx, cy, a, b, -rot, -from, -to, true);
+      else ctx.arc(cx, cy, a, -from, -to, true);
+    };
+    const dashes = CadRenderer.jwwCurveDashes(pt, t0, t1, pattern, Math.max(a, Math.abs(b)) * (t1 - t0), phase);
+    ctx.beginPath();
+    if (dashes) for (const [from, to] of dashes) { const p = pt(from); ctx.moveTo(p[0], p[1]); arc(from, to); }
+    else {   // 大きすぎる弧は canvas の破線
+      ctx.setLineDash(pattern);
+      ctx.lineDashOffset = phase;
+      this._lastDashKey = pattern.join(',');
+      const p = pt(t0); ctx.moveTo(p[0], p[1]); arc(t0, t1);
+    }
+    ctx.stroke();
+    this._dashLastPoint = null;
+    this._dashLastLineType = null;
+  }
   static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
   // 【追加 0.12991】JWW・JWC の字幅は Shift_JIS のバイト数 (英数字と半角カナが半分、ほかは全角)
   static isJwwFullChar(ch: string) {
@@ -2513,7 +2581,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【追加 0.12991】画面の Jw_cad の点線・鎖線は、見出しの画面の模様 (画素) のまま描く (拡大しても同じ長さ)
     const screenPx = !printing && jw?.dashStretch ? CadRenderer.jwwScreenDash(jw.screenDash?.[ent.properties().lineTypeName]) : undefined;
     const memo = dashPattern && !screenPx ? this._dashMemo.get(dashPattern) : undefined;
-    if (screenPx) { finalDashPattern = screenPx; dashKey = screenPx.join(','); }
+    // 【追加 0.13871】画面の Jw_cad の点線の円・円弧・楕円は canvas の破線 (実際の長さで刻む) を使わず、下で 1 本ずつの弧に分けて描く
+    const curveDash = screenPx && CadRenderer.isJwwCurve(ent) ? screenPx : undefined;
+    if (curveDash) { /* 実線のまま (dashKey は空) */ }
+    else if (screenPx) { finalDashPattern = screenPx; dashKey = screenPx.join(','); }
     else if (dashPattern && memo && memo.scale === effectiveScale && memo.lts === lts0) { finalDashPattern = memo.arr; dashKey = memo.key; }
     else if (dashPattern) {
       // 【重大バグ修正】以前は各セグメントを個別にmax(0.5,...)でクランプしており、
@@ -2602,6 +2673,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【変更 0.1673】種類ごとの描き方は _paint… (16 個) に分けた。ここまでで線の太さ・線種・色を決め、ここからは振り分けだけ。
     //   0.1672 までは 686 行の 1 つの関数だった (描く手順は同じ。見本の図面で canvas への命令の並びが同じことを確かめた)
     if (rl) this._paintJwwRandom(ent, rl, effectiveScale);
+    else if (curveDash) this._paintJwwCurveDash(ent as CadCircle | CadArc | CadEllipse, curveDash, (CadRenderer.jwwScreenDash([jw!.screenPhase?.[ent.properties().lineTypeName] || 0]) as number[])[0]);
     else if (ent instanceof CadLine) this._paintLine(ent, dashSegEnd, dashSegLenPx, ltName);
     else if (ent instanceof CadCircle) this._paintCircle(ent);
     else if (ent instanceof CadArc) this._paintArc(ent, dashSegEnd, dashSegLenPx, ltName);
