@@ -128,8 +128,9 @@ impl<'a> Ctx<'a> {
         let apply = |pf: &mut Pf, cf: &mut Cf, list: &[(u16, Lv)], inst: u16| {
             if let Some((_, l)) = list.iter().find(|x| x.0 == inst) { for k in 0..=lv.min(4) { merge_pf(pf, &l[k].0); merge_cf(cf, &l[k].1); } }
         };
-        apply(&mut pf, &mut cf, &self.env, 4);
+        // 「その他の文字」(種類 4) は、文書の書式をマスターの種類 4 より優先する
         if t == 4 { apply(&mut pf, &mut cf, &self.styles, 4); }
+        apply(&mut pf, &mut cf, &self.env, 4);
         if let Some(p) = parent { apply(&mut pf, &mut cf, &self.styles, p); }
         if t != 4 { apply(&mut pf, &mut cf, &self.styles, t as u16); }
         (pf, cf)
@@ -356,8 +357,9 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
         word_art(c, ps, local, flip);
         return;
     }
-    let parts = if t == 0 {
-        let verts = array_pts(c, ps, 0x0145);
+    let parts = if t == 0 || (t == 100 && art::prop(ps, 0x0145).is_some()) {   // 種類 100 も、輪郭を持つものは自由な形
+        let mut verts = array_pts(c, ps, 0x0145);
+        guide_refs(c, ps, &mut verts);
         let segs: Vec<u16> = array_vals(c, ps, 0x0146).into_iter().map(|v| v as u16).collect();
         let geo = [c.pi(ps, 0x140).unwrap_or(0) as f64, c.pi(ps, 0x141).unwrap_or(0) as f64, c.pi(ps, 0x142).unwrap_or(21600) as f64, c.pi(ps, 0x143).unwrap_or(21600) as f64];
         if verts.is_empty() { geom::rect(w, h) } else { geom::custom(&verts, &segs, geo, w, h) }
@@ -507,6 +509,52 @@ fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {   // 並びの性質�
 }
 fn array_pts(c: &Ctx, ps: &[Prop], id: u16) -> Vec<(f64, f64)> {   // 並びの性質を点の並びに
     array_vals(c, ps, id).as_chunks::<2>().0.iter().map(|p| (p[0] as f64, p[1] as f64)).collect()
+}
+/// 頂点の値 0x80000000 + n は「式 n の値」(pGuides 0x156、[MS-ODRAW] の SG: 旗 2 バイトと a・b・c)。式を順に計算して置き換える
+fn guide_refs(c: &Ctx, ps: &[Prop], verts: &mut [(f64, f64)]) {
+    let is_ref = |v: f64| v >= i32::MIN as f64 && v < i32::MIN as f64 + 128.0;
+    if !verts.iter().any(|p| is_ref(p.0) || is_ref(p.1)) { return; }
+    let Some((a, e)) = art::prop(ps, 0x0156).and_then(|p| p.data) else { return };
+    let d = &c.d.s[a..e];
+    let mut vals: Vec<f64> = Vec::new();
+    for g in d.get(6..).unwrap_or(&[]).as_chunks::<8>().0.iter().take(128) {
+        let fl = u16le(g, 0) as u16;
+        let arg = |k: usize| -> f64 {   // 旗が立つ引数は参照: 座標の範囲・調整値・前の式
+            let v = u16le(g, 2 + 2 * k) as u16;
+            if fl & (0x2000 << k) == 0 { return v as i16 as f64; }
+            match v {
+                0x140..=0x143 => c.pi(ps, v).unwrap_or(if v >= 0x142 { 21600 } else { 0 }) as f64,
+                0x147..=0x14E => c.pi(ps, v).unwrap_or(0) as f64,
+                0x400..=0x47F => vals.get((v - 0x400) as usize).copied().unwrap_or(0.0),
+                _ => 0.0,
+            }
+        };
+        let (x, y, z) = (arg(0), arg(1), arg(2));
+        let deg = |v: f64| (v / 65536.0).to_radians();
+        let r = match fl & 0x1FFF {
+            0 => x + y - z,
+            1 => if z == 0.0 { 0.0 } else { x * y / z },
+            2 => (x + y) / 2.0,
+            3 => x.abs(),
+            4 => x.min(y),
+            5 => x.max(y),
+            6 => if x > 0.0 { y } else { z },
+            7 => (x * x + y * y + z * z).sqrt(),
+            8 => y.atan2(x).to_degrees() * 65536.0,
+            9 => x * deg(y).sin(),
+            10 => x * deg(y).cos(),
+            11 => x * z.atan2(y).cos(),
+            12 => x * z.atan2(y).sin(),
+            13 => x.max(0.0).sqrt(),
+            14 => x + y * 65536.0 - z * 65536.0,
+            15 => if y == 0.0 { 0.0 } else { z * (1.0 - (x / y) * (x / y)).max(0.0).sqrt() },
+            16 => x * deg(y).tan(),
+            _ => 0.0,
+        };
+        vals.push(if r.is_finite() { r } else { 0.0 });
+    }
+    let get = |v: f64| if is_ref(v) { vals.get((v - i32::MIN as f64) as usize).copied().unwrap_or(0.0) } else { v };
+    for p in verts.iter_mut() { *p = (get(p.0), get(p.1)); }
 }
 /// 塗りの属性 (fill="…" と透明)。塗らないなら None
 fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
@@ -674,7 +722,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     c.o.push_str("\">");
     // 段落ごと
     let t = &b.text;
-    let typ = b.typ;
+    let typ = if n.ph.is_none() { 4 } else { b.typ };   // 置き場所でない図形の字は「その他の文字」
     // 字ごとの段落の書式・文字の書式の番号 (続きの数を広げる。足りなければ最後のもの)
     let expand = |counts: &mut dyn Iterator<Item = u32>| -> Vec<usize> {
         let mut v = Vec::with_capacity(t.len() + 1);
