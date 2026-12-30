@@ -5,7 +5,7 @@
 ## ファイルとフォルダー
 
 1. **番号は、並び順に意味がある所だけに使う。** `src/manifest.json` の順につなぐ `src/html/`・`src/styles/` には番号を付ける (CSS は後に書いたものが勝つ)。TypeScript のファイルには付けない。TypeScript の読み込みの順は、各フォルダーの `index.ts` の export の順で決まる。この順は名前の整理では変えない。
-2. **ファイル名は英小文字のケバブケース** (`geo-overlay.ts`)。主役の export の名前に合わせる (`GeoOverlay` → `geo-overlay.ts`)。1 つのファイルに 1 つの話題。大文字は使わない (Windows では大文字と小文字だけの違いを取りこぼすため)。
+2. **ファイル名は英小文字のケバブケース** (`geo-overlay.ts`)。主役の export の名前に合わせる (`GeoOverlay` → `geo-overlay.ts`)。ただし区分けのフォルダーの名前は、ファイル名の頭に重ねない (`cad-engine/dwg/bits.ts` の export は `DwgBitReader` のまま。下の「区分けのフォルダー」)。1 つのファイルに 1 つの話題。大文字は使わない (Windows では大文字と小文字だけの違いを取りこぼすため)。
 3. **`src/app` は区分けのフォルダーに置く** (2026-12-05 作者の決定)。
    - `base/`: 土台。状態・設定・ファイルの記録。画面の部品を読まない
    - `shell/`: 画面の枠と操作。起動・ツールバー・木・印刷・パネル
@@ -13,6 +13,18 @@
    - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`・`ebook`・`xdw`・`djvu`。`ebook` は 0.1140、`xdw` は 0.2662、`djvu` は 0.12341 から)
 4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` は、名前の整理ではフォルダーを分けず、番号だけを外した。その後 `src/office-core` には、ファイルが多い形式の下のフォルダー (`mdb`・`mpp`・`visio`、0.3501〜) ができた。`src/mesh`・`src/occt`・`src/ios`・`src/pdfium` (Worker と部品の接続) にも番号は付けない。
 5. 試験のファイル名は今のままにする (`review-0653-dxf.test.ts` の版番号は、どのレビューで足したかの記録)。
+
+## 区分けのフォルダー (仮の版。移すのは段 1・2)
+
+13. **Rust と TypeScript は同じ区分けの名前を使う。** `rust/kernels/src` と `src/cad-engine`・`src/office-core`・`src/common` を、形式と用途のフォルダーに分ける。どのファイルがどこへ行くかは `docs/layout.tsv`。
+    - 図面: `cad/{common,dwg,dxf,sxf,jww,dcz,dwf}` (TypeScript は `cad-engine/{common,dwg,dxf,sxf,jww,dcz,dgn,dwf,geo}`)
+    - Office: `office/{common,ooxml,word,excel,odf,visio}`・`jtd`・`hanako`・`sanshiro` (TypeScript は `office-core/{common,ooxml,dml,word,excel,odf,jtd,old}`)
+    - そのほか (Rust): `base`・`codec`・`archive`・`image`・`media`・`book`・`mesh`・`points`・`geo`・`delivery`
+14. **同じ形式・同じ役のファイルは、2 つの言語で同じ名前にする** (`cad/dwg/bits.rs` と `cad-engine/dwg/bits.ts`)。Rust のファイル名は英小文字と下線。
+15. **フォルダーの名前はファイル名の頭に重ねない** (`dwg_ent.rs` → `cad/dwg/ent.rs`)。頭を外すと意味が無くなる名前は、中身を言う名前にする (`dwg.rs` → `cad/dwg/pages.rs`)。
+16. **TypeScript の尾** (段 4): WebAssembly の部品を呼ぶだけのファイルは `-wasm`、重い仕事を Worker に回すファイルは `-offload`、Worker の本体は `-worker`。
+17. **Rust の export する関数は `<区分>_<動詞か対象>`** (段 4)。3 文字以下の略語を頭にしない (`pe_…` → `e57_scan_…`)。
+18. 移すだけの版では、中身・export の名前・クラス名を変えない。
 
 ## 識別子
 

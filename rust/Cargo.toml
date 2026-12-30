@@ -1,4 +1,4 @@
-# 【追加 0.594】Rust で書いて WebAssembly にする部品。kernels (【変更 0.1631】sha256 も入れた) は第三者の crate を使わない (【変更 0.1491】inflate は TypeScript にした) (reports/Rust_WebAssembly置き換え計画_0594.md の 5 節)。
+# 【追加 0.594】Rust で書いて WebAssembly にする部品。kernels (【変更 0.1631】sha256 も入れた) が使う第三者の crate は kernels/Cargo.toml に書いた物だけ (reports/Rust_WebAssembly置き換え計画_0594.md の 5 節)。
 # 【変更 0.1018】jxl (JPEG XL の復号) は jxl-oxide (MIT OR Apache-2.0)・moxcms (BSD-3-Clause OR Apache-2.0) とその依存を使う。版は Cargo.lock で固定。
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]

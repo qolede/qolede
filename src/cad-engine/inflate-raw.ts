@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.1491】DWF の W2D と DGN V8 の展開 (inflate) を TypeScript で行う。0.594〜0.1490 は rust/inflate を WebAssembly にしたもの。
+// 【追加 0.1491】DWF の W2D と DGN V8 の展開 (inflate)。今は rust/kernels の inflate_raw を呼ぶ (下の【変更 0.1591】)。0.1491 からは TypeScript で行っていた。0.594〜0.1490 は rust/inflate を WebAssembly にしたもの。
 // 辞書 (距離の参照先) を渡せるのが要点で、ブラウザーの DecompressionStream では代わりにならない。
 // 動きは rust/inflate (0.1490 まで) と同じにした。壊れた入力で例外になる所・展開後の上限の数え方 (辞書を含む)・
 // 使った入力のバイト数 (consumed) も同じ。試験 tests/unit/inflate-raw.test.ts は、0.1490 の WASM の出力を記録した台帳と比べる。
