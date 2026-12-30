@@ -147,10 +147,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const body = JwwReader.buildBody(ctx, at, hidden, images);
     let entities = body.entities;
     const { blocks, rasters, layers } = body;
-    const overlaps = JwwReader.overlappingTexts(entities, hidden);   // 【追加 0.4302】用紙に並べる前に数える (【変更 0.10022】数えるのは部品)
+    const overlaps = JwwReader.overlappingTexts(JwwReader.directFirst(entities), hidden);   // 【追加 0.4302】用紙に並べる前に数える (【変更 0.10022】数えるのは部品)
     // 【追加 0.4303】2.5D の高さ・奥行の文字から立体の線を作る (用紙に並べる前の位置で)
     let d25 = null;
-    try { d25 = Jww25dBuilder.build(entities, body.d25, layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
+    try { d25 = Jww25dBuilder.build(JwwReader.directFirst(entities), body.d25, layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
     const paper = j.pn ? { w: j.pw!, h: j.ph!, name: j.pn } : null;   // 【変更 0.11258】用紙の表は部品 (jww_image.rs の paper_size・paper_name)
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
@@ -187,7 +187,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] })),
       dashStretch: true   // 【追加 0.12991】点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる (仕様書 5.1)
     };
-    if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
+    if (hdr.order) doc._jww.order = hdr.order;   // 【変更 0.14101】値 0 の図面も持つ (並びの順に描く)
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
     if (hdr.dashPrint) doc._jww.dashPrint = hdr.dashPrint;   // 【追加 0.12991】印刷の点線の長さの倍率
@@ -255,8 +255,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【変更 0.10021】画像を置く「^@BM」の文字は部品が枠 (OP.IMAGE) に替えた。並べた枠の画像は ctx.rasters (部品が決めた番号の所)
     const rasters = ctx.rasters!;
     JwwReader.scaleTexts(entities, ops[0]);   // 【変更 0.10022】倍率は部品 (text_scale) が並びの頭に置いた
-    const expanded = [];
-    const toRemove = new Set();
+    // 【追加 0.14101】描く順が 1・2 の図面は、ブロックの中身も画像・ソリッドを先に並べる (JWW の仕様書 4B)
+    const jo = ctx.j.hdr?.order;
+    if (jo && (jo.first === 1 || jo.first === 2)) for (const k in blocks) { const s = JwwReader.stages(blocks[k].entitiesArr, jo); blocks[k].entitiesArr = s.head.concat(s.rest); }
+    const placed: CadEntity[] = [];   // 【変更 0.14101】ブロックは置いた所で展開する (0.14091 までは図形の一覧の後ろにまとめた)
     const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
     // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
     // 【追加 0.1234】Jw_cad は裏返して置いた部分図の文字を裏返さない (向きだけ裏返す)。展開のあいだだけその扱いにする
@@ -266,21 +268,22 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (e instanceof CadInsert) {
           const b = blocks[e.blockName()];
           if (b) {
-            for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
-            toRemove.add(e);
+            for (const x of expand(e, b, blocks)) { x._props.jwwInBlock = true; placed.push(x); }   // 【修正 0.185】
+            continue;
           }
         }
+        placed.push(e);
       }
     } finally {
       DocumentPostProcessor._textUnmirrored = false;
     }
-    entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
+    entities = placed;
     // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
     // (見本の mensekihyo.jww で 48 個のうち 4 個。0.848 のレビュー C3)
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
-    for (const e of entities) {
+    for (const e of JwwReader.directFirst(entities)) {
       const ln = e._props.layerName;
       if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
     }
@@ -288,6 +291,29 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /* 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
+  /*
+   * 【追加 0.14101】描く順が 1・2 の図面の 3 段の分け方 (JWW の仕様書 4B)。head は先に描く画像とソリッド (1 は画像 → ソリッド、2 はソリッド → 画像)、
+   * rest はその他 (並びの順)。点マーク (jwwMark) はその他。画像どうしはレイヤの小さい順、ソリッドどうしはソリッドの順 (0 レイヤ順、
+   * 1・2 同じレイヤを線色の昇順・降順、3〜5 レイヤの大きい順で同様、ほかはレイヤ順)。skip が真の図形は分けない (ブロックから展開した図形)
+   */
+  static stages(list: CadEntity[], jo: { first: number; solidOrder: number }, skip?: (e: CadEntity) => boolean) {
+    const imgs: CadEntity[] = [], solids: CadEntity[] = [], rest: CadEntity[] = [];
+    for (const e of list) {
+      const p = e.properties();
+      if ((jo.first !== 1 && jo.first !== 2) || skip?.(e) || p.jwwMark) rest.push(e);
+      else if (p.rasterIdx !== undefined) imgs.push(e);
+      else if (e instanceof CadSolid || e instanceof CadHatch) solids.push(e);
+      else rest.push(e);
+    }
+    const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };   // レイヤ名の頭の「グループ-レイヤ」から番号を作る (無ければ 256)
+    const o = jo.solidOrder, rev = o >= 3 && o <= 5, col = o >= 0 && o <= 5 ? o % 3 : 0;
+    const key = solids.map((e, i) => ({ e, i, l: layerNo(e), c: e.properties().penNumber || 0 }));
+    key.sort((a, b) => (rev ? b.l - a.l : a.l - b.l) || (col === 1 ? a.c - b.c : col === 2 ? b.c - a.c : 0) || a.i - b.i);
+    const im = imgs.map((e, i) => ({ e, i, l: layerNo(e) })).sort((a, b) => a.l - b.l || a.i - b.i).map(k => k.e), so = key.map(k => k.e);
+    return { head: jo.first === 2 ? so.concat(im) : im.concat(so), rest };
+  }
+  /* 【追加 0.14101】じかに置いた図形、次にブロックから展開した図形の順。レイヤの一覧・2.5D・重なった文字の数え方は、この順のまま変えない */
+  static directFirst(list: CadEntity[]) { return list.filter(e => !e._props.jwwInBlock).concat(list.filter(e => e._props.jwwInBlock)); }
   static props(ctx: JwwCtx, n: number) {
     const q = ctx.j.props[n];
     const p = EntityProperties.of(ctx.j.keys[q[0]], CadColor.fromHex(q[1], CadColor.RGB), q[2], q[3]);
@@ -494,6 +520,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const q = e.properties();
       if (q === p) continue;
       q.penNumber = p.penNumber;
+      q.jwwMark = true;   // 【追加 0.14101】
       if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
     }
     return out;

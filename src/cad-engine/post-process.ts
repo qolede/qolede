@@ -319,6 +319,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       np.sxfColorCode = p.sxfColorCode;
       np.penAttr = p.penAttr;
       if (p.jwwRefLayer) np.jwwRefLayer = true;   // 【追加 0.12871】
+      if (p.jwwMark) np.jwwMark = true;   // 【追加 0.14101】
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       if (p.ltScale !== undefined) np.ltScale = p.ltScale;   // 【追加 0.952】
@@ -346,7 +347,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const fa = e._props?.fixAt;
         if (fa && !DocumentPostProcessor._inFix) {
           const at = tp(fa);
-          const sg = (v: number) => (v < 0 ? -1 : 1);   // 符号だけを取る (0 は 1)
+          // 【追加 0.14101】Jw_cad の点マークは裏返さず、回転だけを受ける (JWW の仕様書 4A)
+          const sg = (v: number) => (v < 0 && !e._props.jwwMark ? -1 : 1);   // 符号だけを取る (0 は 1)
           const one = new CadInsert('*SXFFIX', at, sg(insert.xScale()), sg(insert.yScale()), insert.rotation(), ip);
           DocumentPostProcessor._inFix = true;
           let xs: CadEntity[];

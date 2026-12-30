@@ -187,6 +187,12 @@ impl<'a> Rd<'a> {
 #[derive(Clone, Copy)]
 struct Pat { pattern: u32, unit: i32, screen_pitch: i32, printer_pitch: i32 }
 /// patternMm: 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
+/// 【追加 0.14101】SXF の定義済みの線種 31〜46 (模様、1 単位のビット数、プリンタのピッチ)。仕様書 5.6
+const SXF_PATTERNS: [(u32, i32, i32); 16] = [
+    (0xFFFF_FFFF, 32, 10), (0xFE3F_FE3F, 16, 15), (0xF00F_F00F, 16, 24), (0xFFFB_BFFF, 32, 15), (0xFFEE_EFFF, 32, 17), (0xFFBB_BBFF, 32, 19),
+    (0x1010_1010, 8, 7), (0xFFFD_BFFF, 32, 19), (0xFFF6_DFFF, 32, 24), (0xFFE0_83FF, 32, 9), (0xFC7F_F11F, 32, 17), (0xFF84_21FF, 32, 11),
+    (0xF8FF_888F, 32, 19), (0xFE10_843F, 32, 13), (0xF9FF_249F, 32, 20), (0xFFFF_FFFF, 32, 10),
+];
 fn pattern_mm(x: &Pat) -> Vec<f64> { if x.printer_pitch > 0 { pattern_runs(x, x.printer_pitch as f64 / 32.0) } else { Vec::new() } }
 /// 線種のビットの形を線と空き (空きは負) にする。bit は 1 ビットの長さ
 fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
@@ -246,7 +252,7 @@ struct Hdr {
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
     dash_print: f64,
-    screen_dash: Vec<(&'static str, Vec<f64>)>,
+    screen_dash: Vec<(String, Vec<f64>)>,
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
@@ -324,7 +330,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             for (name, x) in NAMES.iter().zip(std.iter().chain(dbl.iter())) {
                 if !(1..=100).contains(&x.screen_pitch) { continue; }
                 let px = screen_runs(x);
-                if !px.is_empty() { info.screen_dash.push((name, px)); }
+                if !px.is_empty() { info.screen_dash.push((name.to_string(), px)); }
             }
             if rand.iter().all(|x| x.1 >= 0 && x.1 <= 50 && x.2 >= 1 && x.2 <= 200) { info.random = Some(rand); }
         }
@@ -379,23 +385,26 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         if info.point_mm.is_some() && ext_ten.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_ext_mm = Some(ext_ten); }
         let mut sxf_p: Vec<Pat> = Vec::new();
         for _ in 0..33 { sxf_p.push(pattern(r)?); }
-        let mut sxf: Vec<Vec<f64>> = Vec::new();
+        // 【変更 0.14101】SXF の線種の区間の長さ (mm) は、画面にも印刷にも使わない (仕様書 5.6)。ここは読み飛ばすだけ
         for _ in 0..33 {
             r.cstring(true)?;
-            let segs = r.i32()?;
-            let mut len: Vec<f64> = Vec::new();
-            for _ in 0..10 { len.push(r.f64()?); }
-            // 【修正 0.12451】使っていない欄 (形の数が 11 以上で長さが全部 0・ごみの値) は、その欄だけを形なしにする。0.12421 まではここで見出しを
-            //   読むのをやめ、ほかの SXF 線種の形 (破線・一点鎖線など) と拡張線色の線幅まで失っていた
-            if segs > 10 || len.iter().any(|v| !v.is_finite() || *v < 0.0) { sxf.push(Vec::new()); continue; }
-            let take = if segs >= 0 { segs as usize } else { (10 + segs).max(0) as usize };   // slice(0, segs) (負は後ろから)
-            sxf.push(len[..take].to_vec());
+            r.i32()?;
+            for _ in 0..10 { r.f64()?; }
         }
         // 【変更 0.13031】拡張線色の幅の欄は、ドット単位の図面でも 値 ÷ 100 mm (既定の 18 はほぼ確か、ほかの値は推測)。dpi は基本の線色だけに当てる
         info.pen_ext_mm = Some(ext_w.iter().map(|&w| if width100 { to_mm(w) } else if w > 0 && w as f64 <= PEN_WIDTH_MAX { w as f64 / 100.0 } else { 0.0 }).collect());
-        for (n, mm) in sxf.iter().enumerate() {
-            let seg: Vec<f64> = if mm.len() >= 2 { mm.clone() } else if (1..=32).contains(&sxf_p[n].unit) { pattern_mm(&sxf_p[n]).iter().map(|v| v.abs()).collect() } else { Vec::new() };
-            if seg.len() >= 2 && seg.iter().any(|v| *v > 0.0) { info.line_types.insert(30 + n as u32, seg.iter().enumerate().map(|(i, &v)| if i % 2 == 1 { -v } else { v }).collect()); }
+        // 【変更 0.14101】SXF の線種 31〜46 はファイルの値を使わず決まった模様、47〜62 はファイルの模様 (仕様書 5.6)。
+        //   印刷は 1 ビット = プリンタのピッチ ÷ 32 mm (線幅の単位によらない)。画面は、定義済みが 1 ビット = 1 画素、利用者定義は画面のピッチの画素
+        for n in 1..33 {
+            let p = match SXF_PATTERNS.get(n - 1) {
+                Some(&(pattern, unit, printer_pitch)) => Pat { pattern, unit, screen_pitch: 1, printer_pitch },
+                None => Pat { ..sxf_p[n] },
+            };
+            let mm = pattern_mm(&p);
+            if mm.len() >= 2 { info.line_types.insert(30 + n as u32, mm); }
+            if !(1..=100).contains(&p.screen_pitch) { continue; }
+            let px = screen_runs(&p);
+            if !px.is_empty() { info.screen_dash.push((format!("JWW_SXF{n}"), px)); }
         }
         {   // 【変更 0.12451】版 4.20 から同じ並び (0.12421 までは版 7.00 だけ)。図形の無い版 4.20・6.00 の図面も見出しの終わりから件数 0 を読める
             let n = (10 * 28 + 32 + 16 + 4 + 48) as i64;

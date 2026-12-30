@@ -1520,7 +1520,11 @@ pub extern "C" fn sxf_mark(code: f64, x: f64, y: f64, ux: f64, uy: f64, deg: f64
     let mut c = Ctx::empty(&s, Lim { curve_members: 0.0, ellipse_max: 0.0, tile_max: 0.0, tile_segs: 0.0 });
     let e = c.sid(&[]);
     c.props.push(Prop::Plain { layer: e, color: e, lt: e, lw: 0.0 });
-    let n = if (1.0..=11.0).contains(&code) { let mut v = Vec::new(); c.arrow(&mut v, code, x, y, ux, uy, scale, 0); v.len() }
+    let n = if (1.0..=11.0).contains(&code) {
+            // 【追加 0.14101】Jw_cad の点マークの 8 (波形) は SXF の 1/√2 倍、10 (斜線) は 2 倍の大きさ (JWW の仕様書 4A)
+            let k = if scale > 0.0 && fin(scale) { scale } else { 1.0 };
+            let k = if code == 8.0 { k * SQRT1_2 } else if code == 10.0 { k * 2.0 } else { k };
+            let mut v = Vec::new(); c.arrow(&mut v, code, x, y, ux, uy, k, 0); v.len() }
         else if (-7.0..=-1.0).contains(&code) { c.marker(-code, x, y, deg, scale, 0).len() } else { 0 };
     let mut o = Vec::new();
     c.put_ents(&mut o);

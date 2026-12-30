@@ -32,13 +32,13 @@ describe('線種のビットの形', () => {
 describe('見出しの線種と線幅で描く', () => {
   const drawing = (h: number[], bases: number[][]) => buf([...h, ...w(bases.length), ...newClass('CDataSen'), ...line(0, 0, 10, 10, bases[0]),
     ...bases.slice(1).flatMap(b => [...w(0x8001), ...line(0, 0, 10, 10, b)]), ...w(0), ...dw(0)]);
-  test('線種 2 は見出しの形、SXF 対応線種 32 (dashed) は見出しの長さ', async () => {
+  test('線種 2 は見出しの形、SXF 対応線種 32 (dashed) は決まった模様', async () => {
     const h = fullHeader({ lineTypes: { 2: [0x99999999, 4, 5, 5] }, sxf: { 32: { name: 'dashed', mm: [6, 1.5] } } });
     const doc: any = await JwwReader.parse(drawing(h, [base({ style: 2 }), base({ style: 32 }), base({ style: 33 })]));
     const ents = all(doc);
-    expect(ents.map((e: any) => e._props.lineTypeName)).toEqual(['JWW_DOT1', 'JWW_SXF2', '']);   // 33 は形が無いので実線
+    expect(ents.map((e: any) => e._props.lineTypeName)).toEqual(['JWW_DOT1', 'JWW_SXF2', 'JWW_SXF3']);   // 【変更 0.14101】31〜46 はファイルの値を使わない
     expect(r6(doc._lineTypes.JWW_DOT1)).toEqual([0.3125, -0.3125]);
-    expect(doc._lineTypes.JWW_SXF2).toEqual([6, -1.5]);
+    expect(doc._lineTypes.JWW_SXF2).toEqual([6.09375, -1.40625]);   // プリンタのピッチ 15 ÷ 32 mm × 13・3 ビット
     expect(doc._lineTypes.JWW_CHAIN1).toEqual([6.0, -1.0, 0.5, -1.0]);   // 見出しに形の無いものは今までの形
   });
   test('1/100mm 単位の図面は線色の線幅 ÷ 100 mm', async () => {

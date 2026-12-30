@@ -6,6 +6,7 @@ import type { DiffResult } from './cad-diff';
 import type { StyleInfo, StyleKind } from './cad-style-filter';
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { jwwEmbedText } from '../../../cad-engine/jww-embed';   // 【追加 0.3405】
+import { JwwReader } from '../../../cad-engine/jww';   // 【追加 0.14101】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
@@ -495,7 +496,7 @@ export class CadRenderer {
     // 部分図・作図部品の配置のレイヤを隠したときは、中身 (別のレイヤの図形) も隠すので、展開した図形ごとに配置のレイヤを控える
     // 【変更 0.977】WIPEOUT (背景の色で塗って下を隠す) のある図面も定義の順に描く。レイヤごとにまとめると、後ろにある別のレイヤの文字を
     // 隠し、前にある後回しのレイヤの図形を隠さなかった。ビューポートの中 (仕分け先が別) もその仕分け先の中の順に描く
-    this._seqOf = doc._sxfOrder || doc._drawOrder || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;   // 【変更 0.1184】描く順 (SORTENTSTABLE) のある図面も列の順に
+    this._seqOf = doc._sxfOrder || doc._drawOrder || doc._jww?.order || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;   // 【変更 0.1184】描く順 (SORTENTSTABLE) のある図面も列の順に
     this._sxfSeq = this._seqOf ? [] : null;
     if (this._sxfSeq) this._seqOf!.set(this._byLayerCache, this._sxfSeq);
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
@@ -677,9 +678,8 @@ export class CadRenderer {
     // 【追加 0.1231】JWW は見出しの描く順の設定 (画像・ソリッドを先に、文字を最後に) に合わせて並べ直す。0.1230 まではレイヤごとに
     //   ファイルの順に描いたので、後のレイヤのソリッドが前のレイヤの線を隠していた (Jw_cad の既定は「ソリッドを最初に描画」)
     const jo = doc._jww?.order;
-    if (jo && !this._seqOf && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
-      this._seqOf = new WeakMap();
-      this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence(this._byLayerCache, jo));
+    if (jo && this._seqOf && this._sxfSeq && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
+      this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence({ '': this._sxfSeq }, jo));
     }
     registerLayers(this._byLayerCache);
     for (const vpc of this._viewportClips) registerLayers(vpc.layerCache);
@@ -1562,24 +1562,16 @@ export class CadRenderer {
   }
   // -------------------------------------------------------------------------------------------------
   /*
-   * 【追加 0.1231】JWW の描く順 (JwwExchange・jwdatafmt.txt の「BitMap・ソリッドを最初に描画」と文字の描画状態)。
-   * first 1: 画像 → ソリッド → ほか、first 2: ソリッド → ほか (画像はほかと同じ所)。ソリッドの中の順は solidOrder (十位) で、
-   * 0 レイヤ順・3 レイヤ逆順、それに +1 で色順・+2 で色逆順 (色が先、同じ色はレイヤ順)、6 (印刷の設定順) と分からない値はレイヤ順。
-   * ほかの図形は今までどおりレイヤごと (最初に出た順) にファイルの順。textLast なら文字は全部その後 (同じ並びのまま)
+   * 【追加 0.1231】JWW の描く順。【変更 0.14101】並びの順を基にする (0.14091 まではレイヤごとにまとめていた)。first 1: 画像 → ソリッド → ほか、
+   * 2: ソリッド → 画像 → ほか (分け方と順は JwwReader.stages)。ブロックから展開した図形は「ほか」(ブロックの中の順は読むときに直してある)。
+   * textLast なら文字は全部その後 (同じ並びのまま)
    */
   static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean }): CadEntity[] {
-    const imgs: CadEntity[] = [], solids: CadEntity[] = [], rest: CadEntity[] = [], texts: CadEntity[] = [];
-    for (const ln in cache) for (const e of cache[ln]) {
-      if ((jo.first === 1) && e.properties().rasterIdx !== undefined) imgs.push(e);
-      else if ((jo.first === 1 || jo.first === 2) && (e instanceof CadSolid || e instanceof CadHatch)) solids.push(e);
-      else if (jo.textLast && e instanceof CadText) texts.push(e);
-      else rest.push(e);
-    }
-    const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };   // レイヤ名の頭の「グループ-レイヤ」から番号を作る (無ければ 256)
-    const o = jo.solidOrder, revLayer = o >= 3 && o <= 5, col = o >= 0 && o <= 5 ? o % 3 : 0;
-    const key = solids.map((e, i) => ({ e, i, l: layerNo(e), c: e.properties().penNumber || 0 }));
-    key.sort((a, b) => (col === 1 ? a.c - b.c : col === 2 ? b.c - a.c : 0) || (revLayer ? b.l - a.l : a.l - b.l) || a.i - b.i);
-    return imgs.concat(key.map(k => k.e), rest, texts);
+    const all: CadEntity[] = [];
+    for (const ln in cache) for (const e of cache[ln]) all.push(e);
+    const { head, rest } = JwwReader.stages(all, jo, e => !!e.properties().jwwInBlock);
+    if (!jo.textLast) return head.concat(rest);
+    return head.concat(rest.filter(e => !(e instanceof CadText)), rest.filter(e => e instanceof CadText));
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.576】SXF のラスタ。枠の折線は左下から用紙の上で時計回り (共通属性セット編 3-4) なので、
@@ -2462,7 +2454,7 @@ export class CadRenderer {
     this._dashLastPoint = null;
     this._dashLastLineType = null;
   }
-  static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
+  static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9]|SXF\d+)$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
   // 【追加 0.12991】JWW・JWC の字幅は Shift_JIS のバイト数 (英数字と半角カナが半分、ほかは全角)
   static isJwwFullChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
@@ -2582,7 +2574,7 @@ export class CadRenderer {
     // 【追加 0.12991】Jw_cad の点線・鎖線: 印刷はドット単位の図面の長さに直し、画面は 1 ドットを 1 画素より小さくしない
     const jwwDash = !!(dashPattern && jw && jw.dashStretch && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
     const printing = !!(this as unknown as { _printing?: boolean })._printing;
-    if (jwwDash && printing) lts0 *= jw!.dashPrint || 1;
+    if (jwwDash && printing && !ent.properties().lineTypeName.startsWith('JWW_SXF')) lts0 *= jw!.dashPrint || 1;   // 【変更 0.14101】SXF の線種は線幅の単位によらない
     if (stretched) {
       const e = ent as CadLine, s = e.start(), t = e.end();
       lts0 *= CadRenderer.jwwDashFactor(dashPattern!, t.x - s.x, t.y - s.y, this.view.scale, effectiveScale * lts0);
