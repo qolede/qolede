@@ -205,6 +205,27 @@ function drawArrow(svg: SVGSVGElement, it: DrawPath, a: DrawPath['arrows'][numbe
       : { d, fill: part.kind === 'hollow' ? '#FFFFFF' : 'none', stroke: color, 'stroke-width': sw, 'stroke-opacity': op, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }));
   }
 }
+/* 道 (M・L・A・Z だけ。vsd_layout.rs の path_d) を囲む範囲を pad だけ広げたもの。座標が数でなければ null。
+   弧は、始めの点から長いほうの直径までの所に収まる (半径が足りないときは SVG の決まりで広げた半径) */
+export function strokeBox(d: string, pad: number): { x: number; y: number; width: number; height: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, px = 0, py = 0;
+  const add = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
+  for (const seg of d.match(/[MLA][^MLAZ]*/g) ?? []) {
+    const v = seg.slice(1).trim().split(/\s+/).map(Number);
+    const x = v[v.length - 2]!, y = v[v.length - 1]!;
+    if (seg[0] === 'A') {
+      const rx = Math.abs(v[0]!), ry = Math.abs(v[1]!), a = v[2]! * Math.PI / 180;
+      const hx = (px - x) / 2, hy = (py - y) / 2, u = Math.cos(a) * hx + Math.sin(a) * hy, w = Math.cos(a) * hy - Math.sin(a) * hx;
+      const r = 2 * Math.max(rx, ry) * Math.sqrt(Math.max(1, (rx ? (u / rx) ** 2 : 0) + (ry ? (w / ry) ** 2 : 0)));
+      add(px, py, r);
+    }
+    add(x, y, 0);
+    px = x; py = y;
+  }
+  const at = (v: number) => Math.floor((v - pad) / 4) * 4, to = (v: number) => Math.ceil((v + pad) / 4) * 4;   // 4 px の目に合わせる
+  const box = { x: at(x0), y: at(y0), width: to(x1) - at(x0), height: to(y1) - at(y0) };
+  return Object.values(box).every(Number.isFinite) ? box : null;
+}
 // 描く部品 1 つ (path・画像・文字) を SVG に足す
 function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   if (it.kind === 'path') {
@@ -214,7 +235,8 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
     let mask: string | null = null;
     if (it.stroke && it.compound && it.width > 0) {
       const id = 'vsd-mask-' + (++paintSeq);
-      const size = { x: 0, y: 0, width: svg.getAttribute('width'), height: svg.getAttribute('height') };
+      // 【変更 0.14011】型の範囲は線のまわりだけにする (0.14001 まではページ全体。二重線が 3,000 本の図面で、描き直しのたびに数秒かかった)
+      const size = strokeBox(it.d, it.width * 2 + 2) ?? { x: 0, y: 0, width: svg.getAttribute('width'), height: svg.getAttribute('height') };
       const m = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...size });
       const cut = (color: string, w: number) => m.appendChild(svgEl('path', { d: it.d, fill: 'none', stroke: color, 'stroke-width': w.toFixed(2), 'stroke-linejoin': 'round', 'stroke-linecap': cap }));
       m.appendChild(svgEl('rect', { ...size, fill: '#FFFFFF' }));

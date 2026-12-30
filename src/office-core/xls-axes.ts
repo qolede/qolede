@@ -52,9 +52,12 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
     let dlp = 0;
     // 【追加 0.13751】グラフごとの、系列の属するグループの番号と、第 2 軸のグループの番号・値の軸の指定
     let crts: number[] = [], sec = new Set<number>(), y2: NonNullable<XlsXAxis['y2']> = {};
+    // 【変更 0.14011】今のグラフへの書き足しは add・cur にまとめた (前は 1 か所ごとに写し直していた)
+    const cur = (): XlsXAxis => charts[charts.length - 1] ??= {};
+    const add = (part: XlsXAxis) => { Object.assign(cur(), part); };
     const closeChart = () => {
       const list = crts.flatMap((c, i) => sec.has(c) ? [i] : []);
-      if (list.length && list.length < crts.length) charts[charts.length - 1] = { ...charts[charts.length - 1], sec: list, y2 };
+      if (list.length && list.length < crts.length) add({ sec: list, y2 });
     };
     for (let p = sh.at; p + 4 <= s.length && room-- > 0;) {
       const id = dv.getUint16(p, true), n = dv.getUint16(p + 2, true), d = p + 4;
@@ -70,18 +73,18 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
         else if (id === AXIS && n >= 2) axis = dv.getUint16(d, true);
         else if (id === TICK && n >= 3 && primary && (axis === 0 || axis === 1)) {   // 【追加 0.13771】目盛りの数字の位置 (1 下端 / 2 上端)
           const t = s[d + 2], pos = t === 1 ? 'low' : t === 2 ? 'high' : undefined;
-          if (pos) charts[charts.length - 1] = { ...charts[charts.length - 1], ...(axis === 0 ? { catPos: pos } : { valPos: pos }) };
+          if (pos) add({ ...(axis === 0 ? { catPos: pos } : { valPos: pos }) });
         }
         else if (id === TEXT && n >= 30) dlp = dv.getUint16(d + 28, true) & 0x0F;
         else if (id === OBJECT_LINK && n >= 6 && dv.getUint16(d, true) === 4 && dv.getUint16(d + 4, true) === 0xFFFF) {   // 【追加 0.13781】系列の値の札全体 (点ごとの指定は読まない)
           const pos = [undefined, 'outEnd', 'inEnd', 'ctr', 'inBase'][dlp];
-          if (pos) charts[charts.length - 1] = { ...charts[charts.length - 1], labelPos: [...(charts[charts.length - 1]?.labelPos ?? []), [dv.getUint16(d + 2, true), pos]] };
+          if (pos) (cur().labelPos ??= []).push([dv.getUint16(d + 2, true), pos]);   // 【修正 0.14011】並びに足すだけにする (0.14001 までは 1 件ごとに並びを写し、記録の多い壊れたファイルで件数の 2 乗の時間)
         }
         else if (id === LEGEND && n >= 17) {   // 【追加 0.13771】wType: 0 下・2 上・4 左 (3 右と 1 右上は読みのまま)
           let pos: 'b' | 't' | 'l' | undefined = ({ 0: 'b', 2: 't', 4: 'l' } as const)[s[d + 16] as 0 | 2 | 4];
           // 7 = 置き場所を枠で持つ (Excel が保存した本)。横並び (fVert でない) は上下のどちら側か、縦並びは左端かを枠の位置 (グラフの 1/4000 単位) で決める
           if (s[d + 16] === 7 && n >= 20) pos = !(dv.getUint16(d + 18, true) & 0x10) ? (dv.getUint32(d + 4, true) > 2000 ? 'b' : 't') : dv.getUint32(d, true) < 1000 ? 'l' : undefined;
-          if (pos) charts[charts.length - 1] = { ...charts[charts.length - 1], legend: pos };
+          if (pos) add({ legend: pos });
         }
         else if (id === SER_TO_CRT && n >= 2) crts.push(dv.getUint16(d, true));
         else if (id === CHART_FORMAT && n >= 20 && !primary) sec.add(dv.getUint16(d + 18, true));
@@ -110,14 +113,14 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
         }
         else if (id === VALUE_RANGE && n >= 42 && primary && axis === 1) {
           const flags = dv.getUint16(d + 40, true);
-          if (flags & 0x80) charts[charts.length - 1] = { ...charts[charts.length - 1], yMaxCross: true };
+          if (flags & 0x80) add({ yMaxCross: true });
           else if (!(flags & 0x10)) {   // 【追加 0.13761】交わる値の指定 (numCross)
             const v = dv.getFloat64(d + 32, true), at = flags & 0x20 ? 10 ** v : v;
-            if (Number.isFinite(at) && at !== 0) charts[charts.length - 1] = { ...charts[charts.length - 1], yCrossAt: at };
+            if (Number.isFinite(at) && at !== 0) add({ yCrossAt: at });
           }
         } else if (id === CAT_SER_RANGE && n >= 8 && primary && axis === 0) {
           const flags = dv.getUint16(d + 6, true);
-          if (flags & 6) charts[charts.length - 1] = { ...charts[charts.length - 1], ...(flags & 4 ? { catRev: true } : {}), ...(flags & 2 ? { xMaxCross: true } : {}) };
+          if (flags & 6) add({ ...(flags & 4 ? { catRev: true } : {}), ...(flags & 2 ? { xMaxCross: true } : {}) });
         }
       }
       p = d + n;
