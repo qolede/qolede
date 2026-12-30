@@ -12,6 +12,7 @@ import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
 import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from './jtdx';
+import { maxDigitWidth } from './sheet-view';
 import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing, XlTextBox } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
@@ -215,10 +216,10 @@ const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 
 // Lotus 1-2-3 のそろえ。8 は「右に続く同じ指定の空のセルにまたがって寄せる」
 const lotusAlign = (n: number): XlAlign | null => n & 8 ? { ...(align(n & 7) || { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), across: true } : align(n);
 /* .wk4・.wt4 の図形。形は 1 直線、6・7・8 四角・角丸・楕円、13 ボタン、14 文字の箱、16 セルの枠飾り。ほかの形 (折れ線・弧・グラフ・まとまり・図) は描かない。
-   ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字を 7 px とする)、縦は pt */
+   ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字は列の幅と同じ px)、縦は pt */
 function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text]: RawLotusShape): XlDrawing[] {
   if (![1, 6, 7, 8, 13, 14, 16].includes(kind)) return [];
-  const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: x / 100 * 7 * 9525 });
+  const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: Math.round(x / 100 * maxDigitWidth('ＭＳ ゴシック', 11) * 9525) });
   const d: XlDrawing = { kind: 'twoCellAnchor', from: at(r1, c1, x1, y1), to: at(r2, c2, x2, y2), ext: null, pos: null };
   const color = rgbHex(ink), px = Math.min(width, 4);
   if (kind === 1) return style ? [{ ...d, diag: { style: style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1, color } }] : [];

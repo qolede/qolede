@@ -157,7 +157,7 @@ struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)>, defh: u32, shapes: Vec<Shape>, lines: Vec<[f64; 4]> }   // lines: .123 の直線の両端 (pt、A1 の左上から)。defh: 指定の無い行の高さ (pt × 256、0 は指定なし)。wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 図形 1 つ (.wk4・.wt4)。at は [行 1, 列 1, x 1, y 1, 行 2, 列 2, x 2, y 2] (x は 1/100 文字、y は pt)。kind は形の番号、text はボタン・文字の箱の字 (元のバイト列の位置と長さ)
-struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, pattern: u8, text: Option<(usize, usize)> }
+struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)> }
 const SHAPES: usize = 4000;      // 図形の数の上限
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
@@ -226,6 +226,16 @@ impl Book {
     }
 }
 fn painted(c: u16) -> Option<u32> { COLORS.get(c as usize).copied() }   // 塗る色 (240 以上と指定なしは塗らない)
+/// 図形の面の色: 模様 0 は塗らない、2 は位置 9 の色、27 は 2 色の市松 (平均の色で塗る)、ほかは位置 8 の色
+fn fill_of(sh: &Shape) -> Option<u32> {
+    let (a, b) = (painted(sh.face as u16), painted(sh.back as u16));
+    match sh.pattern {
+        0 => None,
+        2 => b,
+        27 => match (a, b) { (Some(a), Some(b)) => Some((a & 0xFEFEFE).wrapping_add(b & 0xFEFEFE) >> 1), _ => a.or(b) },
+        _ => a,
+    }
+}
 fn num(v: f64) -> Val { if v.is_finite() { Val::Num(v) } else { Val::Err } }   // ERR・NA は有限でない数で書いてある
 
 /// 文字のセルの頭の印 (' 左、" 右、^ 中央、\ 繰り返し、| 左) を揃えにして、残りの位置と長さを返す。揃え: 1 左・2 右・3 中央・4 繰り返し
@@ -460,7 +470,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     let mut entries: Vec<Entry> = Vec::new();
     let mut styles2: HashMap<u8, Style> = HashMap::new();   // 【追加 0.12931】.123 のセルの書式の番号 → 書式
     let mut walk_room = VISITS;
-    // .123 の図形の直線: まとまり (0x0381) はシートの順 (推測)。0x0388 の倍率とずらす量を、続く 0x010D の両端に掛ける
+    // .123 の図形の直線: まとまり (0x0381) はシートの順 (推測)。0x0387・0x0388 の倍率とずらす量を、続く 0x010D の両端に掛ける
     let (mut groups, mut shape, mut drawn) = (0usize, None::<[f64; 6]>, Vec::new());
     let mut ranges: Vec<Range> = Vec::new();
     let mut styles: HashMap<usize, Look> = HashMap::new();   // セルの書式の番号 → 書式
@@ -475,8 +485,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
         if u16_at(b, 4) == 0x1002 && !ended { bk.charts.record(b, id, p, len); }   // 【追加 0.13311】グラフは .wk4 だけ
         match id {
             0x0381 if len == 6 && u16_at(b, 4) >= 0x1003 => { groups += 1; shape = None; }
-            0x0387 => shape = None,   // 折れ線は途中の点の並びが分かっていないので描かない
-            0x0388 if len >= 16 && groups > 0 => {
+            // 直線 (0x0388) と折れ線 (0x0387)。折れ線も見つかった物は両端だけの 2 点の線
+            0x0387 | 0x0388 if len >= 16 && groups > 0 => {
                 let n = u16_at(b, p + 14);
                 shape = (len >= 60 + n).then(|| {
                     let f = |o: usize| f64_at(b, p + 16 + n + o).unwrap_or(f64::NAN);
@@ -630,11 +640,10 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     0
 }
 
-/// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、0x00CC 場所、0x00CA 形、0x00D1 文字)。崩れた所で止める
+/// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、図形ごとに 0x00CA 形・0x00D1 文字・0x00CC 場所の順。場所は直前の形のもの)。崩れた所で止める
 fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
     let (mut inside, mut sheet, mut count) = (false, 0usize, 0usize);
-    let mut place: Option<[usize; 8]> = None;
-    let mut last: Option<usize> = None;   // いまの図形のシート (文字を付ける先)
+    let mut pending: Option<Shape> = None;   // 場所 (0x00CC) を待っている形
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
         let (p, end) = (i + 4, i + 4 + len);
@@ -643,20 +652,18 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
         else if inside {
             match id {
                 0x01 => break,
-                0xC9 if len >= 1 => { sheet = b[p] as usize; place = None; last = None; }
-                0xCC if len >= 19 => {
-                    let w = |o: usize| u16_at(b, p + o);
-                    place = Some([w(0), b[p + 2] as usize, w(3), w(5), w(7), b[p + 9] as usize, w(10), w(12)]);
-                    last = None;
+                0xC9 if len >= 1 => { sheet = b[p] as usize; pending = None; }
+                0xCA if len >= 43 => {
+                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None });
                 }
-                0xCA if len >= 43 => if let Some(at) = place.take() && count < SHAPES {
+                0xCC if len >= 19 => if let Some(mut s) = pending.take() && count < SHAPES {
                     count += 1;
-                    let kind = b[p + 1];
-                    bk.sheet(sheet).shapes.push(Shape { at, kind, ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], pattern: b[p + 10], text: None });
-                    last = Some(sheet);
+                    let w = |o: usize| u16_at(b, p + o);
+                    s.at = [w(0), b[p + 2] as usize, w(3), w(5), w(7), b[p + 9] as usize, w(10), w(12)];
+                    bk.sheet(sheet).shapes.push(s);
                 },
                 // 文字は [長さ u16 n][n-1 バイト][区切り] の並び。1 つ目が表面の文字 (ボタンの 2 つ目はマクロなので読まない)
-                0xD1 if len >= 3 => if let Some(sh) = last && let Some(s) = bk.sheets.get_mut(sh).and_then(|s| s.shapes.last_mut()) {
+                0xD1 if len >= 3 => if let Some(s) = pending.as_mut() {
                     let n = u16_at(b, p);
                     if n >= 1 && 2 + n <= len && s.text.is_none() {
                         let t = &b[p + 2..p + 1 + n];
@@ -718,7 +725,7 @@ fn apply_fm3(b: &[u8], fm: Fm3, bk: &mut Book) {
             // 線: 左・右・上・下の 2 ビットずつ。0 なし、1 細線、2 幅 2 の線 (太線にする)、3 二重線
             let line = [0, 2, 4, 6].map(|s| [0u8, 1, 3, 2][(item[3] >> s & 3) as usize]);
             let under = item[0] & 0x20 != 0;
-            let face = fm.faces[font as usize].map(|name| Face { name, size: fm.sizes[font as usize] as usize * 256, bold: item[0] & 8 != 0, italic: item[0] & 16 != 0, color: 0 });
+            let face = fm.faces[font as usize].map(|name| Face { name, size: fm.sizes[font as usize] as usize * 256, bold: item[0] & 8 != 0, italic: item[0] & 16 != 0, color: 255 });   // 色の欄の 0 は「指定なし」(255 は色を付けない)
             let has = face.is_some();
             if let Some(f) = face { bk.faces.insert(key, f); }
             let l = Look { line, font: if has { key } else { 0xFF }, under, ..PLAIN };
@@ -869,7 +876,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(if sh.pattern == 0 { -1.0 } else { painted(sh.face as u16).map_or(-1.0, |v| v as f64) }).sep().str(&sh.text.map_or_else(String::new, |(a, l)| text(&b[a..a + l], true))).raw("]");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| text(&b[a..a + l], true))).raw("]");
         }
         j.raw("]").k("lines").raw("[");
         for l in &s.lines { j.sep().raw("["); for &v in l { j.sep().num(v); } j.raw("]"); }
