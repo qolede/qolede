@@ -609,6 +609,29 @@ const REPAIR_MAX = 8;
 const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
 const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
 // 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+/** 点を順に全部通る閉じた曲線 (弦の長さを目安にした周期 3 次スプライン) の折れ線の点 */
+function closedSpline(v: Point2D[]): Point2D[] {
+  const n = v.length;
+  const h = v.map((a, i) => { const b = v[(i + 1) % n]!; return Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)); });
+  const mx = new Array<number>(n).fill(0), my = new Array<number>(n).fill(0);
+  for (let it = 0; it < 40; it++) for (let i = 0; i < n; i++) {
+    const p = (i + n - 1) % n, q = (i + 1) % n;
+    const dx = 6 * ((v[q]!.x - v[i]!.x) / h[i]! - (v[i]!.x - v[p]!.x) / h[p]!);
+    const dy = 6 * ((v[q]!.y - v[i]!.y) / h[i]! - (v[i]!.y - v[p]!.y) / h[p]!);
+    const d = 2 * (h[p]! + h[i]!);
+    mx[i] = (dx - h[p]! * mx[p]! - h[i]! * mx[q]!) / d; my[i] = (dy - h[p]! * my[p]! - h[i]! * my[q]!) / d;
+  }
+  const steps = Math.min(16, Math.max(2, Math.floor(4096 / n))), out: Point2D[] = [];
+  for (let i = 0; i < n; i++) {
+    const q = (i + 1) % n;
+    for (let k = 0; k < steps; k++) {
+      const b = k / steps, a = 1 - b, ca = a * a * a - a, cb = b * b * b - b, w = h[i]! * h[i]! / 6;
+      out.push(new Point2D(a * v[i]!.x + b * v[q]!.x + (ca * mx[i]! + cb * mx[q]!) * w, a * v[i]!.y + b * v[q]!.y + (ca * my[i]! + cb * my[q]!) * w));
+    }
+  }
+  return out;
+}
+
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
 /** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
@@ -1460,6 +1483,13 @@ function dczEmitter(c: {
         for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
         if (vs.length < 2) throw new Error('曲線の点が足りない');
         push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), false, pr)); count('曲線'); return true;
+      }
+      case 0x87: {   // 閉じたなめらかな曲線 (並びは 0x86 と同じ)
+        const c = U32(h0 + 2, 4), vs: Point2D[] = [];
+        for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k), q = vs[vs.length - 1]; if (p && (!q || q.x !== p.x || q.y !== p.y)) vs.push(p); }
+        if (vs.length > 1 && vs[0]!.x === vs[vs.length - 1]!.x && vs[0]!.y === vs[vs.length - 1]!.y) vs.pop();
+        if (vs.length < 3) throw new Error('閉じた曲線の点が足りない');
+        push(new CadPolyline(closedSpline(vs).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('曲線'); return true;
       }
       case 0x98: {
         // 【追加 0.1677】模様のハッチングを線分に分けたもの (まとまりの中だけ): 2 行目の 4 バイト目 = 線分の数 c、2 行目から 2c 行が端の点の組。
