@@ -8,7 +8,8 @@ import { DrawEngine } from '../../src/app/base/view-prefs';
 
 // GPU の代わり (描く区間だけを控える)
 const gpu = vi.hoisted(() => ({ draws: [] as number[][], ended: 0 }));
-vi.mock('../../src/app/formats/cad/cad-gpu', () => ({
+vi.mock('../../src/app/formats/cad/cad-gpu', async (importOriginal) => ({
+  ...(await importOriginal<object>()),   // 模様の表の大きさ (MAX_DASH・DASH_ROW) は本物を使う
   webgpuFail: () => {},
   webgpuBackend: () => ({ kind: 'webgpu', gen: () => 1, canvas: () => document.createElement('canvas'), makeScene: () => ({}), freeScene() {}, setColors() {}, begin() {}, draw(_h: unknown, a: number, b: number) { gpu.draws.push([a, b]); }, end() { gpu.ended++; } }),
 }));
