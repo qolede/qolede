@@ -340,6 +340,13 @@ export const DczReader = {
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
     if (!all.length && !unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
+    {   // 調べ用 (main に入れない): 部品の表と、描いた数
+      const drawn = new Set(all.map(e => Number(e.properties().handle.slice(1))));
+      const out = tab.layout.diag.slice();
+      tab.layout.defs.forEach((d, i) => out.push('定義' + i + ': 中身 ' + d.ents.length + ' 件、図形にした記録 ' + d.ents.filter(e => drawn.has(e.rows)).length + ' 件'));
+      out.push('版 ' + head.version + '、配置した数 ' + meta.insertsDrawn + '/' + meta.inserts);
+      (meta as DczMeta & { diag?: string[] }).diag = out;
+    }
     doc._dcz = meta;
     if (!v7 || levelFill) doc._drawOrder = true;   // 【追加 0.13051】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
@@ -408,13 +415,14 @@ interface DczLayout {
   layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[]; layerUnused: boolean[]; front: [number, number][];
   defs: Def[]; byNo: number[] | null; subViews: number; groupsDrawn: number;
   reached: Set<number>; owner: Map<number, number>; members: Map<number, DczRec[]>; imgNames: Map<number, string>;
+  diag: string[];
 }
 /* dcz_tables の後に dcz_layout を呼び、記録に印 (部品の中身・部分図・部品の中のまとまりへの参照) を付けて結果を物にする */
 function layoutResult(k: KernelsExports, recs: DczRec[], version: string, partFile: boolean): DczLayout {
   if (k.dcz_layout(version === '7' ? 1 : 0, partFile ? 1 : 0, DCZ_LAYERS, version === '21' ? 1 : 0) === 1) { takeResult(k); throw new RangeError('Offset is outside the bounds of the DataView'); }
   const j = JSON.parse(new TextDecoder().decode(takeResult(k))) as {
     layers: [string, number, number, number, number][]; front: [number, number][]; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
-    sub: number; drawn: number; reached: number[]; owner: [number, number][]; members: [number, number[]][]; img: [number, string][];
+    diag: string[]; sub: number; drawn: number; reached: number[]; owner: [number, number][]; members: [number, number[]][]; img: [number, string][];
   };
   j.flags.forEach((f, i) => {
     const rec = recs[i];
@@ -425,6 +433,7 @@ function layoutResult(k: KernelsExports, recs: DczRec[], version: string, partFi
   const imgNames = new Map<number, string>();
   for (const [no, name] of j.img) imgNames.set(no, name);
   return {
+    diag: j.diag,
     layerNames: j.layers.map(l => l[0]), layerPens: j.layers.map(l => l[1]), layerLts: j.layers.map(l => l[2]), layerShown: j.layers.map(l => l[3] === 1), layerUnused: j.layers.map(l => l[4] === 1), front: j.front,
     defs: j.defs.map(([x, y, es]) => ({ base: new Point2D(x, y), ents: es.map(([t, rows, n, via]) => (via ? { t, rows, n, viaInsert: true } : { t, rows, n })) })),
     byNo: j.byNo, subViews: j.sub, groupsDrawn: j.drawn,

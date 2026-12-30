@@ -427,6 +427,41 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
         j.raw("]]");
     }
     j.raw("]");
+    {   // 調べ用 (main に入れない): 部品の表の各項目
+        let kinds = |it: &mut dyn Iterator<Item = u32>| -> String { let mut m = std::collections::BTreeMap::new(); for t in it { *m.entry(t).or_insert(0) += 1; } m.iter().map(|(t, c)| format!("{t:x}:{c}")).collect::<Vec<_>>().join(" ") };
+        let mut out: Vec<String> = Vec::new();
+        let rows: Vec<usize> = match &rows_all { Some(r) => r.clone(), None => defs.iter().map(|d| d.row).collect() };
+        out.push(format!("行の総数 {}、表の終わり {}、部品の中身の印が最初の行 {:?}", rs.n, defs_end, recs.iter().find(|x| x.part && x.r > defs_end).map(|x| x.r)));
+        out.push(format!("表の候補の行: {}", part_rows.iter().map(|&r| format!("{}{}", r, if rows.contains(&(r as usize)) { "" } else { "(数えない)" })).collect::<Vec<_>>().join(" ")));
+        for (hid, name) in [(false, "見える配置"), (true, "削除済みの配置")] {
+            let mut m = std::collections::BTreeMap::new();
+            for x in recs.iter() { if x.t == 0x10 && x.hidden == hid && x.n >= 7 { *m.entry((rs.u(x.r + 2, 4), x.part)).or_insert(0) += 1; } }
+            out.push(format!("{}: {}", name, m.iter().map(|((no, p), c)| format!("番号{}{} x{}", no, if *p { "(部品の中)" } else { "" }, c)).collect::<Vec<_>>().join(" ")));
+        }
+        let mut r0 = rows.first().copied().unwrap_or(0);
+        for _ in 0..4 {
+            if r0 < 13 { break; }
+            out.push(format!("行 {} の前: u0={} u(-7,4)={} 始まり={} 行数={} u(-6,4)={}", r0, (r0 - 13..r0 - 6).map(|r| rs.u(r, 0).to_string()).collect::<Vec<_>>().join(","), rs.u(r0 - 7, 4), rs.u(r0 - 13, 4), rs.u(r0 - 13, 8), rs.u(r0 - 6, 4)));
+            r0 -= 7;
+        }
+        for (i, &row) in rows.iter().enumerate() {
+            let (s, c) = (rs.u(row - 6, 4) as usize, rs.u(row - 6, 8) as usize);
+            let lab: Vec<u16> = rs.str(row, 8, 1).encode_utf16().collect();
+            let k = defs.iter().position(|d| d.row == row);
+            let (a, b) = (defs_end + 1 + s, defs_end + 1 + s + c);
+            let inr = || recs.iter().filter(move |x| x.r >= a && x.r < b);
+            out.push(format!("番号{}: 行{} 始まり{} 行数{} 縮尺の文字{} 前の字{} 定義{:?}", i + 1, row, s, c, if scale_label(&lab) { "あり" } else if scale_angle_label(&lab) { "角度" } else { "なし" }, k.map_or(false, |k| defs[k].prefixed) as u8, k));
+            if let Some(k) = k { out.push(format!("  割り当てた中身: {}", kinds(&mut defs[k].ents.iter().map(|e| e.0)))); }
+            out.push(format!("  表の順の範囲 {}..{}: 見える {} / 非表示 {} / 部品の印なし {}", a, b, kinds(&mut inr().filter(|x| !x.hidden).map(|x| x.t)), kinds(&mut inr().filter(|x| x.hidden).map(|x| x.t)), inr().filter(|x| !x.part).count()));
+            let nested: Vec<String> = inr().filter(|x| x.t == 0x10 && x.n >= 7).map(|x| format!("{}{}", rs.u(x.r + 2, 4), if x.hidden { "(非表示)" } else { "" })).collect();
+            if !nested.is_empty() { out.push(format!("  中の配置の番号: {}", nested.join(" "))); }
+        }
+        let used: HashSet<usize> = defs.iter().flat_map(|d| d.ents.iter().map(|e| e.1)).collect();
+        out.push(format!("どの部品にも入らない部品の中身: {}", kinds(&mut recs.iter().filter(|x| x.part && !x.hidden && !used.contains(&x.r)).map(|x| x.t))));
+        j.k("diag").raw("[");
+        for s in &out { j.sep().str(s); }
+        j.raw("]");
+    }
     j.k("byNo");
     match &by_no { Some(b) => { j.raw("["); for &v in b { j.sep().num(v as f64); } j.raw("]"); } None => { j.raw("null"); } }
     // ---- まとまり: 参照から辿れるもの ----
