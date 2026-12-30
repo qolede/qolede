@@ -231,9 +231,9 @@ fn js_upper(s: &[u16]) -> S {
 /// Number(属性) (無ければ Number(null) = 0)
 fn attr_num(d: &Doc, e: usize, n: &str) -> f64 { match oa(d, Some(e), n) { Some(v) => js_number(v), None => 0.0 } }
 #[derive(Clone)]
-struct Clr { color: Option<S>, ph: bool, tint: f64, shade: f64, scheme: Option<S> }
+struct Clr { color: Option<S>, ph: bool, tint: f64, shade: f64, alpha: f64, scheme: Option<S> }
 fn read_clr(d: &Doc, el: Option<usize>) -> Clr {   // 色の要素 (srgbClr・sysClr・schemeClr・prstClr) を読み、色・明るさの係数 (tint・shade)・テーマの名前を Clr にする
-    let mut out = Clr { color: None, ph: false, tint: 1.0, shade: 1.0, scheme: None };
+    let mut out = Clr { color: None, ph: false, tint: 1.0, shade: 1.0, alpha: 1.0, scheme: None };
     let Some(el) = el else { return out };
     let Some(c) = child_of(d, el, &["srgbClr", "sysClr", "schemeClr", "prstClr"]) else { return out };
     let ln = &d.els[c].local;
@@ -244,13 +244,35 @@ fn read_clr(d: &Doc, el: Option<usize>) -> Clr {   // 色の要素 (srgbClr・sy
     for m in kids(d, Some(c), None) {
         let v = attr_num(d, m, "val") / 100000.0;
         if !v.is_finite() { continue; }
-        if eq(&d.els[m].local, "tint") { out.tint = v; } else if eq(&d.els[m].local, "shade") { out.shade = v; }
+        if eq(&d.els[m].local, "tint") { out.tint = v; } else if eq(&d.els[m].local, "shade") { out.shade = v; } else if eq(&d.els[m].local, "alpha") { out.alpha = v; }
     }
     out
 }
 fn j_fill(o: &mut String, color: &Option<S>, ph: bool, tint: f64, shade: f64) {   // 塗り (色・色の置き換え・濃淡) を JSON で足す
     o.push_str("{\"color\":"); jos(o, color.as_deref()); o.push_str(",\"ph\":"); o.push_str(if ph { "true" } else { "false" });
     o.push_str(",\"tint\":"); jinf(o, tint); o.push_str(",\"shade\":"); jinf(o, shade);
+}
+/// DrawingML の線の端の形 → Visio の LineCap の番号 (0 丸・1 端で切る・2 延長)。指定が無ければ -1
+fn cap_no(v: Option<&[u16]>) -> f64 { match v { Some(x) if eq(x, "rnd") => 0.0, Some(x) if eq(x, "flat") => 1.0, Some(x) if eq(x, "sq") => 2.0, _ => -1.0 } }
+/// lineStyles の下の list (fmtSchemeLineStyles か fmtConnectorSchemeLineStyles) の lineEx を順に JSON にする。
+/// [線の模様, 角の丸み (inch), 始点の矢印, その大きさ, 終点の矢印, その大きさ]。無い値は -1
+fn j_line_ex(d: &Doc, root: Option<usize>, list: &str, o: &mut String) {
+    o.push('[');
+    if let Some(l) = first_of(d, root, list, true) {
+        for (i, st) in kids(d, Some(l), None).into_iter().enumerate() {
+            if i > 0 { o.push(','); }
+            let ex = child_of(d, st, &["lineEx"]);
+            o.push('[');
+            for (j, n) in ["pattern", "rndg", "start", "startSize", "end", "endSize"].iter().enumerate() {
+                if j > 0 { o.push(','); }
+                let v = ex.and_then(|e| oa(d, Some(e), n)).map_or(-1.0, js_number);
+                let v = if !v.is_finite() { -1.0 } else if *n == "rndg" && v > 0.0 { v / 914400.0 } else { v };   // rndg は EMU
+                jn(o, v);
+            }
+            o.push(']');
+        }
+    }
+    o.push(']');
 }
 /// 数 (±Infinity は ±1e999。JSON.parse で ±Infinity に戻る)
 fn jinf(o: &mut String, v: f64) { if v.is_infinite() { o.push_str(if v > 0.0 { "1e999" } else { "-1e999" }); } else { jn(o, v); } }
@@ -265,7 +287,7 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
     let get = |k: &str| sch.iter().find(|(n, _)| *n == k).map(|(_, c)| c.clone());
     let bkc = read_clr(d, first_of(d, Some(cs), "bkgnd", false));
     // 色の名前 (表に無い名前・Object の名前 (constructor など) は無いもの。【直し】前は Object.prototype の値を引けた)
-    let resolve = |f: &Clr| -> (Option<S>, bool, f64, f64) {
+    let resolve = |f: &Clr| -> (Option<S>, bool, f64, f64, f64) {
         let mut color = f.color.clone().filter(|c| !c.is_empty());
         if color.is_none() && let Some(sn) = &f.scheme {
             let s = String::from_utf16_lossy(sn);
@@ -275,7 +297,7 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
                 if !alias.is_empty() { color = get(alias); }
             }
         }
-        (color, f.ph, f.tint, f.shade)
+        (color, f.ph, f.tint, f.shade, f.alpha)
     };
     o.push_str("{\"colors\":[");
     let bk = bkc.color.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| crate::xml::u("#FFFFFF"));
@@ -298,22 +320,50 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
         for (i, f) in kids(d, Some(fl), None).into_iter().enumerate() {
             if i > 0 { o.push(','); }
             let ln = &d.els[f].local;
-            if eq(ln, "solidFill") { let (c, ph, t, s) = resolve(&read_clr(d, Some(f))); j_fill(o, &c, ph, t, s); }
-            else if eq(ln, "gradFill") { let gs = first_of(d, Some(f), "gs", false); let (c, ph, t, s) = resolve(&read_clr(d, gs)); j_fill(o, &c, ph, t, s); }
+            if eq(ln, "solidFill") { let (c, ph, t, s, a) = resolve(&read_clr(d, Some(f))); j_fill(o, &c, ph, t, s); o.push_str(",\"alpha\":"); jinf(o, a); }
+            else if eq(ln, "gradFill") { let gs = first_of(d, Some(f), "gs", false); let (c, ph, t, s, a) = resolve(&read_clr(d, gs)); j_fill(o, &c, ph, t, s); o.push_str(",\"alpha\":"); jinf(o, a); }
             else { j_fill(o, &None, true, 1.0, 1.0); }
             o.push('}');
         }
     }
-    o.push_str("],\"lines\":[");
-    if let Some(ll) = first_of(d, root, "lnStyleLst", true) {
+    // 線の一覧 (効果の様式の組と、コネクタの様式の組 fmtConnectorScheme)
+    let j_lines = |o: &mut String, ll: Option<usize>| {
+        let Some(ll) = ll else { return };
         for (i, ln) in all_of(d, Some(ll), "ln", false).into_iter().enumerate() {
             if i > 0 { o.push(','); }
             let sf = child_of(d, ln, &["solidFill"]);
-            let (c, ph, t, s) = resolve(&read_clr(d, sf));
+            let (c, ph, t, s, a) = resolve(&read_clr(d, sf));
             j_fill(o, &c, ph, t, s);
             let w = attr_num(d, ln, "w");
-            o.push_str(",\"w\":"); jinf(o, if w == 0.0 || w.is_nan() { 9525.0 } else { w }); o.push('}');
+            o.push_str(",\"w\":"); jinf(o, if w == 0.0 || w.is_nan() { 9525.0 } else { w });
+            o.push_str(",\"alpha\":"); jinf(o, a);
+            o.push_str(",\"cap\":"); jn(o, cap_no(oa(d, Some(ln), "cap")));
+            o.push('}');
         }
+    };
+    o.push_str("],\"lines\":[");
+    j_lines(o, first_of(d, root, "lnStyleLst", true));
+    o.push_str("],\"connLines\":[");
+    j_lines(o, first_of(d, root, "fmtConnectorScheme", true).and_then(|c| first_of(d, Some(c), "lnStyleLst", false)));
+    o.push_str("],\"lineEx\":");
+    j_line_ex(d, root, "fmtSchemeLineStyles", o);
+    o.push_str(",\"connLineEx\":");
+    j_line_ex(d, root, "fmtConnectorSchemeLineStyles", o);
+    // 文字の様式 (QuickStyleFontMatrix の番号の順の色)
+    for (key, name) in [("fontStyles", "fontStyles"), ("connFontStyles", "connectorFontStyles")] {
+        o.push_str(",\""); o.push_str(key); o.push_str("\":[");
+        if let Some(l) = first_of(d, root, name, true) {
+            for (i, f) in kids(d, Some(l), None).into_iter().enumerate() {
+                if i > 0 { o.push(','); }
+                let (c, ph, t, s, _) = resolve(&read_clr(d, child_of(d, f, &["color"])));
+                j_fill(o, &c, ph, t, s); o.push('}');
+            }
+        }
+        o.push(']');
+    }
+    o.push_str(",\"fillPatterns\":[");
+    if let Some(l) = first_of(d, root, "fillStyles", true) {
+        for (i, f) in kids(d, Some(l), None).into_iter().enumerate() { if i > 0 { o.push(','); } jn(o, oa(d, Some(f), "pattern").map_or(-1.0, js_number).max(-1.0)); }
     }
     o.push_str("],\"varStyles\":[");
     for (i, sc) in all_of(d, root, "variationStyleScheme", true).into_iter().enumerate() {
@@ -322,7 +372,8 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
         for (j, v) in all_of(d, Some(sc), "varStyle", false).into_iter().enumerate() {
             if j > 0 { o.push(','); }
             let z = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
-            o.push_str("{\"fill\":"); jinf(o, z(attr_num(d, v, "fillIdx"))); o.push_str(",\"line\":"); jinf(o, z(attr_num(d, v, "lineIdx"))); o.push('}');
+            o.push_str("{\"fill\":"); jinf(o, z(attr_num(d, v, "fillIdx"))); o.push_str(",\"line\":"); jinf(o, z(attr_num(d, v, "lineIdx")));
+            o.push_str(",\"font\":"); jinf(o, z(attr_num(d, v, "fontIdx"))); o.push('}');
         }
         o.push(']');
     }

@@ -541,7 +541,7 @@ fn list_order(f: &Forest, n: usize) -> Vec<usize> {
     });
     ks
 }
-fn field_raw(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {   // 差し込みの項目の塊から、種類・値・書式の番号と名前を読む (種類 232 は名前の表の文字そのもの)
+fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 差し込みの項目の塊から、種類・値・書式の番号と名前を読む (種類 232 は名前の表の文字そのもの)
     let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None };
     let mut r = R::new(d, 0);
     let _ = (|| -> Result<(), E> {
@@ -553,13 +553,13 @@ fn field_raw(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {   // 差し込み�
         r.skip(2)?;
         let k = r.i32()? as i64;
         o.fmt_name = names.get(&k).cloned();
-        o.fmt = field_format(d);
+        o.fmt = field_format(d, version);
         Ok(())
     })();
     o
 }
-fn field_format(d: &[u8]) -> f64 {   // 差し込みの項目の書式の番号を、後ろの小さなチャンクから探す (無ければ -1)
-    let mut r = R::new(d, 0x36);
+fn field_format(d: &[u8], version: u8) -> f64 {   // 差し込みの項目の書式の番号を、後ろの小さなチャンクから探す (無ければ -1)
+    let mut r = R::new(d, if version < 11 { 0x24 } else { 0x36 });   // 塊の並びの始まりは版で違う
     let res = (|| -> Result<f64, E> {
         while r.left() > 6 {
             let at = r.pos; let len = r.u32()? as i64;
@@ -600,27 +600,44 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
     let mut fmt_no = if f.fmt >= 0.0 { f.fmt } else if let Some(b) = base.filter(|b| b.str.is_none() && b.fmt >= 0.0) { b.fmt } else { -1.0 };
     let name = f.fmt_name.clone().or_else(|| base.and_then(|b| b.fmt_name.clone()));
     let (mut is_date, mut is_time) = (false, false);
-    if fmt_no < 0.0
-        && let Some(nm) = &name {
-            // n = name.replace(/"[^"]*"/g, '')
-            let mut n: S = Vec::new();
-            let mut i = 0;
-            while i < nm.len() {
-                if nm[i] == '"' as u16 && let Some(j) = nm[i + 1..].iter().position(|&c| c == '"' as u16) { i += j + 2; continue; }
-                n.push(nm[i]); i += 1;
-            }
-            let has = |cs: &[char]| n.iter().any(|&c| cs.iter().any(|&x| x as u16 == c));
-            if has(&['y', 'd', 'Y', 'D']) && has(&['M']) { is_date = true; } else if has(&['h', 'H']) { is_time = true; } else { fmt_no = 0.0; }
+    // 書式の文字 (引用符の中は除く) から、番号の無い項目の見せ方を決める
+    let bare = name.as_ref().map(|nm| {
+        let mut n: S = Vec::new();
+        let mut i = 0;
+        while i < nm.len() {
+            if nm[i] == '"' as u16 && let Some(j) = nm[i + 1..].iter().position(|&c| c == '"' as u16) { i += j + 2; continue; }
+            n.push(nm[i]); i += 1;
         }
+        String::from_utf16_lossy(&n)
+    }).unwrap_or_default();
+    // 「0.000 u」の形の書式の文字は、小数の桁と単位を付けるかを決める
+    let custom = number_format(&bare);
+    if fmt_no < 0.0 {
+        if bare.contains(['y', 'd', 'Y', 'D']) && bare.contains('M') { is_date = true; }
+        else if bare.contains(['h', 'H']) { is_time = true; }
+    }
     if fmt_no < 0.0 && f.ct == 40 { is_date = true; }
-    if fmt_no < 0.0 && !is_date && !is_time { return Vec::new(); }
+    if fmt_no < 0.0 && !is_date && !is_time { fmt_no = if bare.is_empty() { 1.0 } else { 0.0 }; }   // 書式が無くても値は出す
     let fno = fmt_no;
     let inr = |a: f64, b: f64| fno >= a && fno <= b;
-    is_date = is_date || inr(20.0, 29.0) || fno == 44.0 || fno == 45.0 || inr(50.0, 65.0) || inr(76.0, 79.0) || inr(200.0, 205.0);
-    is_time = is_time || inr(30.0, 36.0) || fno == 46.0 || inr(66.0, 75.0) || fno == 80.0 || fno == 81.0;
+    is_date = is_date || inr(20.0, 29.0) || fno == 44.0 || fno == 45.0 || inr(50.0, 65.0) || inr(76.0, 79.0) || inr(200.0, 206.0);
+    is_time = is_time || inr(30.0, 36.0) || fno == 46.0 || inr(66.0, 75.0) || fno == 80.0 || fno == 81.0 || inr(213.0, 216.0);
+    if fno == 20.0 || fno == 21.0 {   // 曜日だけ (短い形・長い形)
+        if !(v.abs() <= 1e8) { return Vec::new(); }
+        let w = ["日", "月", "火", "水", "木", "金", "土"][(v.floor() as i64 - 25569 + 4).rem_euclid(7) as usize];
+        return u(&if fno == 20.0 { w.to_string() } else { format!("{w}曜日") });
+    }
     if is_time && !is_date {
-        let t = crate::jsnum::js_round((((v % 1.0) + 1.0) % 1.0) * 1440.0);
-        return u(&format!("{}:{}", js_num_str((t / 60.0).floor()), format!("{:0>2}", js_num_str(t % 60.0))));
+        let secs = fno == 30.0 || fno == 214.0 || fno == 216.0;
+        let unit = if secs { 86400 } else { 1440 };
+        let t = crate::jsnum::js_round((((v % 1.0) + 1.0) % 1.0) * unit as f64) as i64 % unit;
+        let (h, m, sec) = if secs { (t / 3600, t / 60 % 60, t % 60) } else { (t / 60, t % 60, 0) };
+        let half = fno == 30.0 || fno == 35.0 || fno == 36.0 || fno == 213.0 || fno == 214.0;
+        let mut out = if half { format!("{} {}:{}", if h < 12 { "午前" } else { "午後" }, (h + 11) % 12 + 1, p2(m)) }
+            else if fno == 215.0 || fno == 216.0 { format!("{}:{}", p2(h), p2(m)) }
+            else { format!("{}:{}", h, p2(m)) };
+        if secs { out.push(':'); out.push_str(&p2(sec)); }
+        return u(&out);
     }
     if is_date {
         let ms = crate::jsnum::js_round((v - 25569.0) * 86400000.0);
@@ -638,8 +655,24 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
         let fi = fno as i64;
         return u(&format!("{}{}", js_to_fixed(x, ((fi - 2) >> 1) as usize), if fi & 1 != 0 { un } else { "" }));
     }
+    if fno == 11.0 || fno == 12.0 {   // ラジアン (小数 4 桁まで)・度 (整数)。角度の値は radian
+        let rad = if fno == 11.0 { v } else { v * 180.0 / std::f64::consts::PI };
+        return u(&if fno == 11.0 { format!("{} rad", js_num_str(crate::jsnum::js_number(js_to_fixed(rad, 4).as_bytes()))) } else { format!("{}°", js_num_str(crate::jsnum::js_round(rad))) });
+    }
+    if fno <= 1.0 && let Some((digits, with_unit)) = custom {
+        return u(&format!("{}{}", js_to_fixed(x, digits), if with_unit { un } else { "" }));
+    }
     let s = js_num_str(crate::jsnum::js_number(js_to_fixed(x, 4).as_bytes()));
     u(&format!("{}{}", s, if fno == 0.0 { "" } else { un }))
+}
+/// 「0」「0.000」「0.00 u」の形の書式の文字なら、(小数の桁, 単位を付けるか)
+fn number_format(s: &str) -> Option<(usize, bool)> {
+    let (num, with_unit) = match s.strip_suffix(['u', 'U']) { Some(n) => (n.trim_end(), true), None => (s, false) };
+    let rest = num.strip_prefix('0')?;
+    if rest.is_empty() { return Some((0, with_unit)); }
+    let dec = rest.strip_prefix('.')?;
+    if dec.is_empty() || dec.len() > 10 || !dec.bytes().all(|c| c == b'0') { return None; }
+    Some((dec.len(), with_unit))
 }
 /// 文字を、文字の書式・段落の書式の文字数で区切る
 fn split_runs(s: &[u16], cc: &[(S, f64)], pc: &[(S, f64)]) -> Vec<Run> {
@@ -785,10 +818,12 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
     if let Some(tb) = text_bytes {
         let first_font = s.sections.get(&u("Character:")).and_then(|x| x.rows.get(&u("0"))).and_then(|x| x.cells.get(&u("Font")));
         let sjis = ctx.version < 11 && first_font.is_some_and(|ff| !ff.is_empty() && ctx.fonts.get(&fkey(crate::xml::js_number(ff))).is_some_and(|x| x.1));
-        let st = decode_text(tb, ctx.version >= 11, sjis);
+        let mut st = decode_text(tb, ctx.version >= 11, sjis);
+        // 版 6 の差し込みの位置の印は U+001E (版 11 の U+FFFC と同じに扱う)
+        if ctx.version < 11 { for c in st.iter_mut() { if *c == 0x1e { *c = 0xfffc; } } }
         s.text = Some(split_runs(&st, &char_counts, &para_counts));
     }
-    if !field_nodes.is_empty() { s.raw = Some(field_nodes.iter().map(|&x| field_raw(f.d(x), &shape_names)).collect()); }
+    if !field_nodes.is_empty() { s.raw = Some(field_nodes.iter().map(|&x| field_raw(f.d(x), &shape_names, ctx.version)).collect()); }
     if let Some(fb) = foreign_bytes { s.foreign = foreign_of(fb, &s.cells, &mut ctx.foreign); }
     s.cells.delete(&u("_ForeignType")); s.cells.delete(&u("_ForeignFormat"));
     ctx.shapes.push(s);

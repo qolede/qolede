@@ -44,6 +44,17 @@ describe('MS Project の XML (MSPDI)', () => {
     expect(d.links.length).toBe(2);
     expect(d.resources[0].name).toBe('作業員');
   });
+  test('経過の期間・間隔と、1 日が 8 時間でない計画', () => {
+    const lag = (fmt: number, v: number) => '<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type><LinkLag>' + v + '</LinkLag><LagFormat>' + fmt + '</LagFormat></PredecessorLink>';
+    const t = (id: number, dur: string, fmt: number, extra = '') => '<Task><UID>' + id + '</UID><ID>' + id + '</ID><Name>t' + id + '</Name><OutlineLevel>1</OutlineLevel><Duration>' + dur +
+      '</Duration><DurationFormat>' + fmt + '</DurationFormat>' + extra + '</Task>';
+    const x = '<Project xmlns="http://schemas.microsoft.com/project"><MinutesPerDay>420</MinutesPerDay><MinutesPerWeek>2100</MinutesPerWeek><DaysPerMonth>18</DaysPerMonth><Tasks>' +
+      t(1, 'PT24H0M0S', 8) + t(2, 'PT1H0M0S', 3, lag(8, 14400)) + t(3, 'PT14H0M0S', 5, lag(20, 50)) + t(4, 'PT35H0M0S', 9, lag(7, 4200)) +
+      t(5, 'PT126H0M0S', 11) + t(6, 'PT48H0M0S', 40, lag(38, 1200)) + '</Tasks></Project>';
+    const d = fromMspdi(new DOMParser().parseFromString(x, 'application/xml'));
+    expect(d.tasks.map(t => t.duration)).toEqual(['1 経過日', '60 分', '14 時間', '1 週', '1 か月', '2 経過日?']);
+    expect(d.tasks.map(t => t.preds)).toEqual(['', '1FS+1経過日', '1FS+50%', '1FS+1日', '', '1FS+2経過時間']);
+  });
   test('期間の言い方', () => {
     expect(durationText(10, 'w', false)).toBe('2 週');
     expect(durationText(0.5, 'h', true)).toBe('4 時間?');

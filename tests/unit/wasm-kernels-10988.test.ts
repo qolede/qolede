@@ -43,12 +43,14 @@ const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 10988) >>> 0;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
 const pick = <T>(a: readonly T[]): T => a[rnd(a.length)];
+// 【変更】描画の指定を足した分 (線の端・矢印の形・文字の背景と飾りなど) は前の版に無い
+const ADDED = new Set(['cap', 'compound', 'shape', 'bg', 'bgOpacity', 'vertical', 'tabStep', 'tabs', 'indent', 'space', 'bullet', 'deco', 'pos', 'scale', 'spacing', 'asian']);
 function fp(v: unknown): string {
   const walk = (x: unknown): unknown => {
     if (x instanceof Uint8Array) return 'B' + x.length + ':' + x[0];
     if (typeof x === 'number') return Object.is(x, -0) ? '-0' : Number.isFinite(x) ? x : String(x);
     if (Array.isArray(x)) return x.map(walk);
-    if (x && typeof x === 'object') { const o: Record<string, unknown> = {}; for (const [k, y] of Object.entries(x)) if (k !== 'paint') o[k] = walk(y);   /* 【変更 0.12324】1 色でない塗りは前の版に無い */ return o; }
+    if (x && typeof x === 'object') { const o: Record<string, unknown> = {}; for (const [k, y] of Object.entries(x)) if (k !== 'paint' && !ADDED.has(k)) o[k] = walk(y);   /* 【変更 0.12324】1 色でない塗りは前の版に無い */ return o; }
     return x;
   };
   return JSON.stringify(walk(v));
@@ -77,7 +79,7 @@ function cells(n: number): Map<string, string> {
   const m = new Map<string, string>();
   for (let i = 0; i < n; i++) { const [k, f] = pick(CELLS); m.set(k, f()); }
   // 描く物に使わない名前 (詰めるときに落とす。似た名前も)
-  if (!rnd(3)) m.set(pick(['User.Foo', 'Prop', 'LineWeightX', 'Txt', 'Width ', 'width', 'Rounding', 'ShdwPattern', 'QuickStyleFillColorX', 'XY']), numS());
+  if (!rnd(3)) m.set(pick(['User.Foo', 'Prop', 'LineWeightX', 'Txt', 'Width ', 'width', 'QuickStyleFillColorX', 'XY']), numS());
   return m;
 }
 const ROWS = ['MoveTo', 'LineTo', 'ArcTo', 'EllipticalArcTo', 'Ellipse', 'RelMoveTo', 'RelLineTo', 'RelEllipticalArcTo', 'RelCubBezTo', 'RelQuadBezTo',
