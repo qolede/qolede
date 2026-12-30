@@ -347,7 +347,7 @@ struct Frame<'a> { span: (i64, i64), items: Node<'a>, def: Option<u16> }
 /// 区画の項目 1 つ: シート・列・行の範囲 (終わりを含む) と中身
 struct Entry<'a> { sect: Sect, at: [(i64, i64); 3], data: &'a [u8] }
 const FULL: [i64; 3] = [255, 255, 8191];   // シート・列・行の終わり
-fn expand<'a>(sect: Sect, node: &Node<'a>, depth: usize, at: &mut [(i64, i64); 3], out: &mut Vec<Entry<'a>>, room: &mut usize) {
+fn expand<'a>(sect: Sect, node: &Node<'a>, depth: usize, at: &mut [(i64, i64); 3], out: &mut Vec<Entry<'a>>, room: &mut usize) {   // 範囲の木をたどって項目を out に並べる (room はたどる数の残り)
     // 段の意味: Default はシート、ColW はシート → 列、RowH はシート → 行、Cells・Lines はシート → 列 → 行
     let (dim, depths) = match sect { Sect::Default => (depth, 1), Sect::ColW => (depth, 2), Sect::RowH => (if depth == 0 { 0 } else { 2 }, 2), _ => (depth, 3) };
     for (span, item) in node {
@@ -690,7 +690,7 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
 
 /// .FM3 (.wk3 と同じ名前の書式のファイル)。fm は本体の後ろにつないだバイト列の中の .FM3 の始まり。形が崩れていれば何も付けない
 struct Fm3 { faces: [Option<(usize, usize)>; 8], sizes: [u16; 8], rows: Vec<(usize, usize, usize, usize)> }   // rows: (シート, 行, 中身の位置, 長さ)
-fn parse_fm3(b: &[u8], fm: usize) -> Option<Fm3> {
+fn parse_fm3(b: &[u8], fm: usize) -> Option<Fm3> {   // .FM3 の書体・字の大きさ・行の書式を読む (形が崩れていれば None)
     if u16_at(b, fm) != 0 || u16_at(b, fm + 2) != 26 || u16_at(b, fm + 4) != 0x8007 { return None; }
     let mut out = Fm3 { faces: [None; 8], sizes: [0; 8], rows: Vec::new() };
     let (mut i, mut sheet) = (fm, 0usize);
