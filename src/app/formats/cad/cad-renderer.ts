@@ -686,6 +686,11 @@ export class CadRenderer {
     if (jo && this._seqOf && this._sxfSeq && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
       this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence({ '': this._sxfSeq }, jo));
     }
+    // 【追加 0.14371】SXF の濃い塗りは、同じ並びの線と字より先に描く (定義が後の塗りが、下の線や字を消さないように)
+    if (doc._fillsUnder && this._seqOf) for (const cache of [this._byLayerCache, ...this._viewportClips.map(v => v.layerCache)]) {
+      const sq = this._seqOf.get(cache);
+      if (sq) this._seqOf.set(cache, CadRenderer.fillsUnder(sq));
+    }
     registerLayers(this._byLayerCache);
     for (const vpc of this._viewportClips) registerLayers(vpc.layerCache);
     this._resizeCanvas();
@@ -696,6 +701,18 @@ export class CadRenderer {
     if (this.initialRel && this.initialRel !== 1 && Number.isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
   }
   // -------------------------------------------------------------------------------------------------
+  /* 【追加 0.14371】塗りを先に、ほかを後に並べる (どちらも元の順のまま)。画像との上下は変えないので、画像の所で区切って並べ替える */
+  static fillsUnder(seq: CadEntity[]): CadEntity[] {
+    const out: CadEntity[] = [];
+    let fills: CadEntity[] = [], rest: CadEntity[] = [];
+    const flush = () => { for (const e of fills) out.push(e); for (const e of rest) out.push(e); fills = []; rest = []; };
+    for (const e of seq) {
+      if (e.properties().rasterIdx !== undefined) { flush(); out.push(e); }
+      else (e instanceof CadHatch && e.hType === CadHatch.HatchType.SOLID ? fills : rest).push(e);
+    }
+    flush();
+    return out;
+  }
   /* 【追加 0.1182】色 (#rrggbb・#rgb) に不透明度を付ける。1 以上・読めない色はそのまま */
   static withAlpha(c: string, a: number) {
     if (!(a >= 0 && a < 1)) return c;

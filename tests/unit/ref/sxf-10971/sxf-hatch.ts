@@ -56,7 +56,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     const num = (i: number) => parseFloat(q(i));
     if (n === "fill_area_style_colour_feature" && ps.length >= 5) {
       const boundaries = this.extractBoundaries(ps, curves);
-      if (boundaries.length) return [new CadHatch(boundaries, CadHatch.HatchType.SOLID, "", 0, 1.0, SxfConstants.propsForEntity(int(0), int(1), 1, 1, layerNames, userColors))];
+      if (boundaries.length) return [Object.assign(new CadHatch(boundaries, CadHatch.HatchType.SOLID, "", 0, 1.0, SxfConstants.propsForEntity(int(0), int(1), 1, 1, layerNames, userColors)), { opaque: true })];   // 【追加 0.14371】塗りは濃く塗る
     } else if (n === "externally_defined_hatch_feature" && ps.length >= 5) {
       const pattern = q(1);
       // Area_control は描かない (空白の領域の定義。背景色などの属性の置き場にも使われる。実装規約 1-3)

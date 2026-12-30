@@ -1,5 +1,5 @@
 import { FormatError } from '../../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadBlock, CadColor, CadDocument, CadLayer, PaperLayout, Point2D } from '../common/model';
+import { Bounds2D, CadBlock, CadColor, CadDocument, CadHatch, CadLayer, PaperLayout, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { SxfFeatureParser, sxfFeatDoc, sxfFeatOut, sxfNoteCut } from './sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.10971】sxfFeatDoc【変更 0.10972】sxfFeatOut
@@ -234,6 +234,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    // 【追加 0.14371】塗りは濃く塗るので、塗りのある図面は塗りを線と字より先に描く (定義の順の並びから塗りを前に出す)
+    const solid = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === CadHatch.HatchType.SOLID);
+    if (solid(expanded) || Object.values(blocks).some(b => solid(b.entities()))) p21Doc._drawOrder = p21Doc._fillsUnder = true;
     // 【追加 0.1098】ラスタ・SAF の名前・属性「ファイル名」 (SFC と同じ)
     const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
     if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
