@@ -7,7 +7,7 @@
 // FFmpeg の部品、formats/media/mp4-writer。0.10771 までは mediabunny 1.66.8 で、VP8 も候補にしていた)。
 //   ・ファイルは 1 MB ずつ部品に渡す (全体をメモリーに持たない)。B コマの並べ替えも部品が行う。
 //   ・音は MP2 を 48 kHz の AAC か Opus に。音の無いものは映像だけ。
-//   ・MPEG-2 の映像 (DVD など。見出しの後ろに系列の拡張 00 00 01 B5 がある) は作り直せないので、今までどおり案内を出す。
+//   ・MPEG-2 の映像 (DVD など。見出しの後ろに系列の拡張 00 00 01 B5 がある) はここでは扱わず、formats/media/mpeg2 で作り直す (【変更 0.3461】)。
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // =================================================================================================
 import { FormatError } from '../../../common/errors';
@@ -58,7 +58,7 @@ export function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => voi
   if (file.size > TS_REMUX_BYTES) return Promise.reject(new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。'));
   return serial(() => transcodeOne(file, opts));
 }
-// MPEG-1・2 の動画を、ブラウザで再生できる形 (映像は作り直し、音声は詰め替え) にする
+// MPEG-1 の動画を、ブラウザーで再生できる MP4 (映像も音も作り直し) にする
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };   // 中止の例外を作る
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った

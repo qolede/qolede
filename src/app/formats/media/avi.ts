@@ -190,7 +190,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
   return null;
 }
 
-/* MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。H.263・AMR など mediabunny が知らない方式の名前を出すのに使う */
+/* MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。FFmpeg の部品が名前を返さないときに使う (H.263・AMR など) */
 const MP4_CODES: Record<string, ['v' | 'a', string]> = {
   s263: ['v', 'H.263'], h263: ['v', 'H.263'], H263: ['v', 'H.263'], mp4v: ['v', 'MPEG-4 Part 2'], avc1: ['v', 'H.264'], avc3: ['v', 'H.264'],
   hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],

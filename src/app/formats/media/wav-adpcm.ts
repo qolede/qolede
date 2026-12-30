@@ -4,7 +4,7 @@
 // ICレコーダー・古いデジカメ・ボイスメモの録音に多い形。Chrome・Edge の audio 要素は WAV の PCM・浮動小数・A-law・μ-law しか鳴らさず、
 // 0.3110 までは「この音声は、このブラウザーでは再生できません。WAVE・… は再生できます」と食い違う知らせを出していた。
 // どちらも塊 (ブロック) ごとに独り立ちした簡単な方式なので、自前で展開する。展開の決まりは Microsoft の「Multimedia Standards Update」
-// (IMA ADPCM・MS ADPCM) と、dr_wav (MIT-0) の書き方に合わせた (コードは写していない)。IMA ADPCM の 1 塊は AVI と共通 (formats/media/avi)。
+// (IMA ADPCM・MS ADPCM) と、dr_wav (MIT-0) の書き方に合わせた (コードは写していない)。塊の展開は AVI の音 (formats/media/avi) もここを使う。
 // =================================================================================================
 import { FormatError } from '../../../common/errors';
 import { WAV_ADPCM_BYTES } from '../../../common/limits';
