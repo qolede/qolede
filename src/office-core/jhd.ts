@@ -6,7 +6,7 @@
 // ・貼り付けた物 (画像・ほかのソフトの表など) は、一太郎と同じ読み取りで絵にする。絵にできないものは枠だけを出す。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
-import { JHD_CMDS, JHD_FIGURES, JHD_PICTURE_PIXELS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
+import { JHD_CMDS, JHD_FIGURES, JHD_MESH_SPAN, JHD_PICTURE_PIXELS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { bytesToBase64 } from '../common/base64';
 import { htmlEl } from '../common/html';
@@ -78,7 +78,7 @@ function frame(x: number, y: number, w: number, h: number, kind: number, color: 
 /* 網掛け: 字の後ろの斜めの細かい点の地 */
 function mesh(x: number, y: number, w: number, h: number): SVGElement {
   let d = '';
-  for (let c = 20; c < w + h && c < 20000; c += 20) d += 'M' + (x + Math.max(0, c - h)).toFixed(1) + ' ' + (y + Math.min(c, h)).toFixed(1) + 'L' + (x + Math.min(c, w)).toFixed(1) + ' ' + (y + Math.max(0, c - w)).toFixed(1);
+  for (let c = 20; c < Math.min(w + h, JHD_MESH_SPAN); c += 20) d += 'M' + (x + Math.max(0, c - h)).toFixed(1) + ' ' + (y + Math.min(c, h)).toFixed(1) + 'L' + (x + Math.min(c, w)).toFixed(1) + ' ' + (y + Math.max(0, c - w)).toFixed(1);
   return svgEl('path', { d, fill: 'none', stroke: '#000000', 'stroke-width': 4, 'stroke-dasharray': '4 10' });
 }
 /* 字の色と太さ。反転は白い字、中抜きは白い字に字の色の縁 */
