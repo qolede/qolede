@@ -69,14 +69,30 @@ fn run_at(ends: &[i64], i: i64) -> usize { ends.partition_point(|&e| e <= i) }
 fn font_no(name: String, fonts: &mut Vec<String>) -> usize {
     fonts.iter().position(|x| *x == name).unwrap_or_else(|| { if fonts.len() < 256 { fonts.push(name); } fonts.len() - 1 })
 }
+/// 行の表 (0x62 から 24 バイトずつ) の終わりの値。始まりが増えなくなるか n + 2 を超える手前、または n を超えた行まで
+fn rows_end(b: &B, n: i64) -> i64 {
+    let (mut q, mut last) = (0x62, 1);
+    while let Some(to) = b.be16(q + 22) {
+        if to <= last || to > n + 2 { break; }
+        last = to;
+        if to > n { break; }
+        q += 24;
+    }
+    last
+}
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None
 fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let b = B(d);
     let n = b.be16(0x22)?;
     if n < 2 { return None; }   // 文字の無い枠
     // 文字: 0D で始まり、n 個めと n + 1 個めが 0D
-    let end = d.len() as i64 - 2 * n - 2;
-    let p = (0xC4..end).step_by(2).find(|&p| b.be16(p) == Some(13) && b.be16(p + 2 * n) == Some(13) && b.be16(p + 2 * n + 2) == Some(13))?;
+    let find = |n: i64| (0xC4..d.len() as i64 - 2 * n - 2).step_by(2).find(|&p| b.be16(p) == Some(13) && b.be16(p + 2 * n) == Some(13) && b.be16(p + 2 * n + 2) == Some(13));
+    // +0x22 が 1 字少ない枠がある: この形で見つからず、行の表の終わりの値が n + 2 なら、n を 1 増やして探す
+    let (n, p) = match find(n) {
+        Some(p) => (n, p),
+        None if rows_end(&b, n) == n + 2 => (n + 1, find(n + 1)?),
+        None => return None,
+    };
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表

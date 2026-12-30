@@ -170,6 +170,13 @@ describe('花子の図面', () => {
     expect(r.fonts).toEqual(['テスト明朝']);
     expect(read([[T('縦', { kind: 0x60 })]]).pages[0][0]).toMatchObject({ v: 1 });
   });
+  test('文字の数が 1 字少なく書かれた枠も出す', () => {
+    const units = chars('甲乙丙');
+    const item = text(units, [{ x: 0, y: 0, w: 444, h: 148, to: 5 }], [[5, 148, 0, 0, 0]]);
+    item.bytes[0x23]!--;   // +0x22 の下の 1 バイト
+    const t = read([[item]]).pages[0][0] as Exclude<(ReturnType<typeof read>)['pages'][0][0], string>;
+    expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0]]);
+  });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
     const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
