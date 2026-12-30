@@ -1908,10 +1908,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         else if (gc.code === 24 && Number.isFinite(x)) clipPx.push([x, parseFloat(gc.value)]);
       }
     }
+    const inverted = !!clipped && this.getNum(codes, 290, 0) === 1;
     // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DwgHelpers.imageEntities)。70 の 1 が無ければ画像を隠す (枠だけ)
-    const out = DwgHelpers.imageEntities([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, clipPx, (fl & 1) !== 0, p, this._rasters || null);
+    const out = DwgHelpers.imageEntities([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, clipPx, (fl & 1) !== 0, p, this._rasters || null, inverted);
     // 四角でない切り抜きは、今までどおり枠を切り抜きの輪にする (0.970 までは画像の全体の枠だった)
-    if (clipped && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
+    if (clipped && !inverted && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
       const clip = this.imageClipPath(codes);
       if (clip.length >= 3) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
     }

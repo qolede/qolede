@@ -1300,17 +1300,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const fl = g[9];
     // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) の切り抜きの輪 (仕様書の IMAGE の 14・71・91)
     const clipped = g[10] === 1;
-    let clipPx: number[][] | null = null, clip: Point2D[] = [];
+    let clipPx: number[][] | null = null, clip: Point2D[] = [], inverted = false;
     if (clipped) {
       let o = 11;
       clipPx = [];
       for (let n = g[o++]; n > 0; n--, o += 2) clipPx.push([g[o], g[o + 1]]);
       for (let n = g[o++]; n > 0; n--, o += 2) clip.push(new Point2D(g[o], g[o + 1]));
+      inverted = g[o] === 1;
     }
     // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DwgHelpers.imageEntities)。70 の 1 が無ければ画像を隠す (枠だけ)
-    const out = DwgHelpers.imageEntities([g[0], g[1]], [g[2], g[3]], [g[4], g[5]], [g[6], g[7]], name, clipPx, (fl & 1) !== 0, p, this._rasters || null);
+    const out = DwgHelpers.imageEntities([g[0], g[1]], [g[2], g[3]], [g[4], g[5]], [g[6], g[7]], name, clipPx, (fl & 1) !== 0, p, this._rasters || null, inverted);
     // 四角でない切り抜きは、今までどおり枠を切り抜きの輪にする (0.970 までは画像の全体の枠だった)
-    if (clipped && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
+    if (clipped && !inverted && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
       if (clip.length >= 3) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
     }
     return out;

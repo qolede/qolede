@@ -398,13 +398,25 @@ export class DwgHelpers {
    *  ファイルは図面と同じフォルダー (ZIP の中も) から名前で探す。相対の道 (.\img\a.jpg) は図面のフォルダーからの下のフォルダーも見る (dir)。
    *  0.4161 までは枠とファイル名だけだった
    *  【変更 0.11511】切り抜きの四角・枠の点・crop の計算は cad_geom.rs (cad_mesh の 2)。ファイル名の扱いはここ */
-  static imageEntities(ins: number[], u: number[], v: number[], size: number[], name: string, clipPx: number[][] | null, show: boolean, props: EntityProperties, rasters: SxfRaster[] | null): CadEntity[] {
+  static imageEntities(ins: number[], u: number[], v: number[], size: number[], name: string, clipPx: number[][] | null, show: boolean, props: EntityProperties, rasters: SxfRaster[] | null, inverted = false): CadEntity[] {
+    // 反転した切り抜き (DXF の 290 = 1) は輪の外を見せる。画像は全体を置き、輪の内側を抜く (hole は画像の大きさに対する割合、y は下向き)
+    let hole: number[][] | null = null;
+    if (inverted && clipPx && clipPx.length >= 2 && size[0] > 0 && size[1] > 0) {
+      const q = clipPx.length === 2 ? [clipPx[0], [clipPx[1][0], clipPx[0][1]], clipPx[1], [clipPx[0][0], clipPx[1][1]]] : clipPx;
+      hole = q.map(([x, y]) => [(x + 0.5) / size[0], (y + 0.5) / size[1]]);
+    }
+    if (inverted) clipPx = null;
     // 【修正 0.4581】四角になるのは 2 点か 4 点だけ (点が十数万の切り抜きで落ちないよう、点は 2・4 個のときだけ渡す)
     const nc = clipPx ? clipPx.length : -1, want = rasters && show && name ? 1 : 0;
     const d = [ins[0], ins[1], u[0], u[1], v[0], v[1], size[0], size[1], want, nc];
     if (want && clipPx && (nc === 2 || nc === 4)) for (const q of clipPx) d.push(q[0], q[1]);
     const F = cadMesh(2, d);
     const out = DwgHelpers.imageOutline(ins, u, v, size, name, props, F);
+    // 画像が出せないときに見える枠には、抜く輪も足す。折れ線にすると画像を置く枠とみなされるので、線を 1 本ずつにする
+    if (hole) {
+      const pts = hole.map(([a, b]) => new Point2D(ins[0] + u[0] * a * size[0] + v[0] * (1 - b) * size[1], ins[1] + u[1] * a * size[0] + v[1] * (1 - b) * size[1]));
+      pts.forEach((q, i) => out.push(new CadLine(q, pts[(i + 1) % pts.length], props)));
+    }
     if (F[12] !== 1 || !rasters) return out;
     const pr = EntityProperties.of(props.handle, props.layerName, props.color, props.lineTypeName, props.lineWeightMm);
     pr.rasterIdx = rasters.length;
@@ -417,6 +429,7 @@ export class DwgHelpers {
     const r: SxfRaster = { figId: '', name, file };
     if (rel && !rel.split('/').includes('..')) r.dir = rel + '/';
     if (F[21] === 1) r.crop = { left: F[22], bottom: F[23], width: F[24], aspect: F[25] };
+    if (hole) r.hole = hole;
     rasters.push(r);
     // 枠の代わりに描けるよう、外の枠も名札も同じ番号にする (描けたら描かない)
     const lab = out.slice(1).map(e => { const q = e.properties(); const c = EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm); c.rasterIdx = pr.rasterIdx; e._props = c; return e; });

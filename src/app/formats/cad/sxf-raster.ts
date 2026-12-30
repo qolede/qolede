@@ -204,6 +204,17 @@ export const SxfRasterView = {
           d.cv.width = 0;
           d.cv = cv;
         }
+        // DXF・DWG の反転した切り抜き: 輪の内側を透かす
+        if (r.hole) {
+          const g = d.cv.getContext('2d');
+          if (g) {
+            g.globalCompositeOperation = 'destination-out';
+            g.beginPath();
+            r.hole.forEach(([x, y], k) => g[k ? 'lineTo' : 'moveTo'](x * d.cv.width, y * d.cv.height));
+            g.fill();
+            g.globalCompositeOperation = 'source-over';
+          }
+        }
         const bytes = d.cv.width * d.cv.height * 4;
         if (used + bytes > SXF_RASTER_TOTAL_BYTES) { d.cv.width = 0; fails.push({ file: name, reason: 'メモリの上限を超えます' }); continue; }
         used += bytes;
