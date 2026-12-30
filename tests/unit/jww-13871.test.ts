@@ -1,6 +1,8 @@
 // 【追加 0.13871】Jw_cad の画面の円・円弧の点線の刻み: 模様は直線と同じ並びで、横と縦の動きの大きい方で数え、始角から通して続ける
 import { describe, expect, test } from 'vitest';
+import fs from 'node:fs';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { DASH_ROW, MAX_DASH } from '../../src/app/formats/cad/cad-gpu';
 
 const circle = (r: number) => (t: number) => [r * Math.cos(t), -r * Math.sin(t)];
 const cut = (r: number, pattern: number[]) => CadRenderer.jwwCurveDashes(circle(r), 0, 2 * Math.PI, pattern, r * 2 * Math.PI)!;
@@ -38,5 +40,22 @@ describe('直線の点線の伸び縮み', () => {
     expect(CadRenderer.jwwScreenFit(p, 63)).toBeCloseTo(63 / 32);
     expect(CadRenderer.jwwScreenFit(p, 8)).toBeCloseTo(8 / 32);
     expect(CadRenderer.jwwScreenFit(p, 0)).toBe(1);
+  });
+});
+
+describe('GPU の模様の表', () => {
+  // 行の幅が WebGPU と表を作る側でずれると、WebGPU だけ別の線種の模様になる
+  const src = (name: string) => fs.readFileSync('src/app/formats/cad/' + name, 'utf8');
+  test('1 行の数は区間の上限 + 2 で、上限と幅は 1 か所で決める', () => {
+    expect(DASH_ROW).toBe(MAX_DASH + 2);
+    expect(MAX_DASH).toBeGreaterThanOrEqual(34);   // 32 ビットの模様をビット 0 から並べた時の最大
+    const gl = src('cad-gl.ts'), gpu = src('cad-gpu.ts');
+    expect(gl).not.toMatch(/const (MAX_DASH|DASH_ROW)\b/);
+    expect(gl).toMatch(/const dw = DASH_ROW\b/);
+    expect(gl).toMatch(/tex2d\(gl, dashTex, gl\.R32F, DASH_ROW,/);
+    // WGSL は行の番号に必ず ${DASH_ROW} を掛ける (数を直接書かない)
+    const rows = gpu.match(/dash\[row \* [^ \]]+/g)!;
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    for (const r of rows) expect(r).toBe('dash[row * ${DASH_ROW}');
   });
 });

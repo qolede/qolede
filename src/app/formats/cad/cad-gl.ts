@@ -11,12 +11,11 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
-import { webgpuBackend, webgpuFail } from './cad-gpu';
+import { DASH_ROW, MAX_DASH, webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
 /* 線種の模様の値の上限の数 */
-const MAX_DASH = 34;   // 【変更 0.13871】16 → 34 (ビット 0 から並べた画面の模様は、32 ビットで最大 34 個)
 /* 1 つの図面で GPU に送るかけらの上限 (およそ 64 MB) */
 const MAX_INST = 1 << 20;
 
@@ -152,14 +151,14 @@ void main() {
       bool screen = vLts <= 0.0;
       if (vLts < -1e29) {
         float p = 0.0;
-        for (int i = 0; i < 34; i++) { if (i >= nc) break; p += abs(texelFetch(uDash, ivec2(2 + i, row), 0).r); }
+        for (int i = 0; i < ${MAX_DASH}; i++) { if (i >= nc) break; p += abs(texelFetch(uDash, ivec2(2 + i, row), 0).r); }
         f = (p > 0.0 && vLen > 0.0) ? vLen / (max(1.0, floor(vLen / p + 1e-4)) * p) : 1.0;
       }
       float mx = texelFetch(uDash, ivec2(1, row), 0).r * f;
       float k = (!screen && mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int m = (nc % 2 == 1) ? nc * 2 : nc;
       float total = 0.0;
-      for (int i = 0; i < 34; i++) {
+      for (int i = 0; i < ${MAX_DASH}; i++) {
         if (i >= m) break;
         float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
         total += (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
@@ -167,7 +166,7 @@ void main() {
       if (total > 0.0) {
         float pos = mod(max(vAlong, 0.0), total);
         float lo = pos - 0.5, hi = pos + 0.5, on = 0.0, acc = 0.0;
-        for (int i = 0; i < 34; i++) {
+        for (int i = 0; i < ${MAX_DASH}; i++) {
           if (i >= m) break;
           float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
           v = (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
@@ -270,7 +269,7 @@ const webgl2: GpuBackend = {
     }
     gl.bindVertexArray(null);
     const dashTex = gl.createTexture()!;
-    tex2d(gl, dashTex, gl.R32F, MAX_DASH + 2, rows, gl.RED, gl.FLOAT, dash);
+    tex2d(gl, dashTex, gl.R32F, DASH_ROW, rows, gl.RED, gl.FLOAT, dash);
     const h: GlHandle = { buf, vao, colTex: gl.createTexture()!, dashTex };
     return h;
   },
@@ -351,7 +350,7 @@ function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene 
   }
   // 線種の模様の表 ([数, 最大の値, 値…])
   const pats: number[][] = sc.dashes;
-  const dw = MAX_DASH + 2, dh = Math.max(1, pats.length);
+  const dw = DASH_ROW, dh = Math.max(1, pats.length);
   const dd = new Float32Array(dw * dh);
   pats.forEach((p, i) => {
     let mx = 0;
