@@ -3,13 +3,13 @@
 use std::fmt::Write;
 use crate::jtd_fig::B;
 
-/// 模様の地 (2 色め) を塗るかの決め方
+/// どちらの形の図面か。bare は、記録の +16 の下の 1 ビットが 0 (模様の地を 2 色めで塗る。1 なら透ける)
 #[derive(Clone, Copy)]
 pub(crate) enum Ground {
-    /// 花子 9 以降 (.jhd)。地を塗ると分かっているのは 4・5・7 だけ。中の値は、記録の +16 の下の 1 ビットが 0 か
+    /// 花子 9 以降 (.jhd)
     Drawing(bool),
-    /// 古い版 (.jbh)。2 色め (+32) が地の色かは分かっていないので、模様の地は塗らない (2 色めは、色の変わる塗りだけ)
-    Old,
+    /// 古い版 (.jbh)
+    Old(bool),
 }
 
 /// 模様の番号と、8 行ぶんの点 (上の行が上の桁、左の点が最上位)
@@ -72,6 +72,21 @@ const BITS: [(i64, u64); 56] = [
     (89, 0x8787878778787878),
 ];
 
+/// 8 × 8 の点の模様の defs。bits は上の行が上の桁で、左の点が最上位。base は地の色 (無ければ地は透ける)
+pub(crate) fn dots(name: &str, bits: u64, c1: &str, base: Option<&str>) -> String {
+    let mut d = String::new();
+    for (y, row) in bits.to_be_bytes().iter().enumerate() {
+        let mut x = 0;
+        while x < 8 {
+            let n = (row << x).leading_ones().min(8 - x);
+            if n > 0 { let _ = write!(d, "M{x} {y}h{n}v1h-{n}z"); }
+            x += n.max(1);
+        }
+    }
+    let base = base.map_or_else(String::new, |c| format!("<rect width=\"8\" height=\"8\" fill=\"{c}\"/>"));
+    format!("<defs><pattern id=\"{name}\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\" patternTransform=\"scale(10.583)\">{base}<path d=\"{d}\" fill=\"{c1}\"/></pattern></defs>")
+}
+
 /// 塗りの色 c1 と地の色 c2 と番号 no から、[SVG の defs, fill の値]。id は図面の中で重ならない番号
 pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (String, String) {
     match no {
@@ -79,25 +94,16 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
         1 => return (String::new(), "none".to_string()),
         96 | 128 | 192 | 255 => return (String::new(), "#000000".to_string()),
         // 色の変わる塗り (.jhd の形の指定が読めないときと、古い版)。.jhd は上から下へ、古い版は見本で見えた左上から右下へ
-        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"{}\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>", if matches!(ground, Ground::Old) { 1 } else { 0 }), format!("url(#g{id})")),
+        256 => return (format!("<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"{}\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>", if matches!(ground, Ground::Old(_)) { 1 } else { 0 }), format!("url(#g{id})")),
         _ => {}
     }
     let name = format!("p{id}");
     let paint = format!("url(#{name})");
-    let under = match ground { Ground::Drawing(bare) => matches!(no, 4 | 5) || (no == 7 && bare), Ground::Old => false };
+    // 地を塗るのは 2〜89 の模様だけ (その外の番号は、地の決まりを確かめていない)
+    let under = matches!(ground, Ground::Drawing(true) | Ground::Old(true)) && (2..=89).contains(&no);
     // 花子ビューアの画面の点から読んだ 8 × 8 の模様。1 こまは 96 dpi の 8 点 (84.67 単位) とみなす
     if let Some(&(_, bits)) = BITS.iter().find(|x| x.0 == no) {
-        let mut d = String::new();
-        for (y, row) in bits.to_be_bytes().iter().enumerate() {
-            let mut x = 0;
-            while x < 8 {
-                let n = (row << x).leading_ones().min(8 - x);
-                if n > 0 { let _ = write!(d, "M{x} {y}h{n}v1h-{n}z"); }
-                x += n.max(1);
-            }
-        }
-        let base = if under { format!("<rect width=\"8\" height=\"8\" fill=\"{c2}\"/>") } else { String::new() };
-        return (format!("<defs><pattern id=\"{name}\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\" patternTransform=\"scale(10.583)\">{base}<path d=\"{d}\" fill=\"{c1}\"/></pattern></defs>"), paint);
+        return (dots(&name, bits, c1, under.then_some(c2)), paint);
     }
     let line = |d: &str, w: u32| format!("<path d=\"{d}\" fill=\"none\" stroke=\"{c1}\" stroke-width=\"{w}\"/>");
     let dot = |x: u32, y: u32, r: u32| format!("<circle cx=\"{x}\" cy=\"{y}\" r=\"{r}\" fill=\"{c1}\"/>");

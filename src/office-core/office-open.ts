@@ -181,6 +181,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     }
     // 花子 8 までの図面も「DOC\0」で始まる
     if (isOldHanako(new Uint8Array(buf))) return openOldHanako(new Uint8Array(buf), destroy);
+    // .jsh はスクリプトにも使う名前。花子の図面でなければ、ほかの形式として読もうとせずに知らせる
+    if (/\.jsh$/i.test(file.name || '')) throw new OfficeError('古い花子の図面として読めません。この版は表示できません。');
     // 【追加 0.11992】古い三四郎のワークシート (.jac)。片方の形は古い一太郎と同じ「DOC\0」で始まるので、先に見分ける
     if (isJac(new Uint8Array(buf))) {
       const { wb, cut } = readJac(new Uint8Array(buf));

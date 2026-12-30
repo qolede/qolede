@@ -79,14 +79,14 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
-    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上 + 空き, 左, 幅, 字の高さ, 次の行の始まり)
+    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 左, 幅, 字の高さ, 次の行の始まり)
     let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
     let mut q = 0x62;
-    let top = short(0x62 + 4)?;   // 1 行めの +4。横組みの行の上端は、枠の上 + (その行の +4 − この値)
+    let top = short(0x62 + 4)?;   // 1 行めの +4。行の位置は、枠の端 + (その行の +4 − この値)。縦組みは 1 行だけなので、列は枠の左上から
     while q + 24 <= p && recs.len() < RUNS {
         let to = b.be16(q + 22)?;
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
-        recs.push((if vertical { short(q + 4)? + short(q + 16)? } else { short(q + 4)? - top }, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
+        recs.push((short(q + 4)? - top, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
         q += 24;
         if to > n { break; }
     }
