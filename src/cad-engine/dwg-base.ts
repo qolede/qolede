@@ -93,6 +93,7 @@ export class BaseDwgParser {
   declare isR2013: any;
   declare objectsData: any;
   declare layerCtrl: any;
+  declare layerOrder: string[];   // 【追加 0.14102】画層の表の並びの名前
   declare insertHasAttribs: any;
   declare insertOwnedObjectCount: any;
   declare _layerNameCache: any;
@@ -296,6 +297,7 @@ export class BaseDwgParser {
   // BaseDwgParser 側へ 1 つにまとめて移植する。
   parseLayers() {
     const layers: Record<string, CadLayer> = {};
+    const order: string[] = this.layerOrder = [];   // 【追加 0.14102】代理図形の型 16 (画層の番号) で引く、表の並び
     const ctrl = this.layerCtrl;
     if (ctrl && this.objectMap.has(ctrl)) {
       try {
@@ -307,6 +309,7 @@ export class BaseDwgParser {
           const h = c.next();
           const lay = this.parseLayerObject(h);
           if (lay) layers[lay.name] = lay;
+          order.push(lay ? lay.name : '0');
         }
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayers", e); }
     }
@@ -925,7 +928,7 @@ export class BaseDwgParser {
     const { layerName, lineTypeName } = this._commonHandles(o);
     if ((o.invis || 0) & 1) return null;
     const base = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
-    const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
+    const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver, layers: this.layerOrder });
     if (out) ParseWarn.proxies++;
     return out;
   }

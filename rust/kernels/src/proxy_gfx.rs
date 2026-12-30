@@ -11,10 +11,12 @@
 //   7 文字 [文字の種類 0 = コードページ・1 = UTF-16LE, 位置, バイト数, 長さ (-1 = 書かれていない), raw が 0 か, x y 高さ 角度 幅の比 旗 傾き (ラジアン)]、
 //   15 膨らみつきの折れ線 (型 33 の LWPOLYLINE) [閉じる 0/1, 点の数 n, x y 膨らみ × n]、9 色 [0 = 無し (図形の色)・1 = 色番号 a・2 = ByLayer・3 = RGB, a b c]、
 //   10 線の太さ [0 = 無し・1 = ByLayer・2 = 既定・3 = 値 v, v]、11 線種 [0 = 無し・1 = ByLayer ('')]、
+//   8 画層 [画層の表の何番目か (0 から)]、16 線種の尺度 [値]、17 切り抜きの始まり [境界の線を描く 0/1, 点の数 n, x y × n (図の座標)]、18 切り抜きの終わり、
 //   12 項目の始まり [型] (JS が図形の数の上限をここで見る)、13 項目の途中で壊れていた [型, 理由]、14 項目の大きさがおかしい [大きさ] (ここで終わり)
 use crate::acis::{atan2, cos, hypot2, hypot3, js_max, js_min, sin};
 use std::collections::HashSet;
 use std::f64::consts::PI;
+use std::vec;
 use std::vec::Vec;
 
 type Mat = [f64; 12];   // 3×4 の変換の行列
@@ -224,6 +226,31 @@ impl G {
         let wfv = if wf > 0.0 && wf.is_finite() { wf } else { 1.0 };
         self.o.extend_from_slice(&[7.0, kind as f64, s.0 as f64, s.1 as f64, declared, if raw0 { 1.0 } else { 0.0 }, x, y, hh, rot, wfv, flags as f64, obl]);
     }
+    /// 型 27: 切り抜きの始まり (仕様書 29 章 PUSH_CLIP)。境界の点は切り抜きの座標にあり、「切り抜きの境界の変換」(図の座標 → 切り抜きの座標) を
+    /// 戻して図の座標にする。点が 2 つなら対角の矩形。境界にできないとき (行列が潰れている・点が無い) は点の数 0 で出す (何も切らない)。
+    /// 前後の面の切り抜きは平面の表示では使わない
+    fn push_clip(&mut self, rd: &mut Rd) -> Result<(), u32> {
+        rd.p3()?; rd.p3()?;   // 押し出しの向きと原点 (変換の行列に含まれる)
+        let n = rd.rl()?;
+        if !(n >= 0 && (n as f64) <= (rd.end as f64 - rd.p as f64) / 16.0) { return Err(2); }
+        let mut pts: Vec<[f64; 2]> = Vec::with_capacity(n as usize);
+        for _ in 0..n { pts.push([rd.rd()?, rd.rd()?]); }
+        let mut a = [0.0f64; 16];
+        for x in a.iter_mut() { *x = rd.rd()?; }
+        for _ in 0..16 { rd.rd()?; }   // 挿入の逆の変換
+        rd.rl()?; rd.rl()?; rd.rd()?; rd.rd()?;   // 前後の面
+        let draw = if rd.has(4.0) { rd.rl()? } else { 0 };
+        if pts.len() == 2 { let (p, q) = (pts[0], pts[1]); pts = vec![p, [q[0], p[1]], q, [p[0], q[1]]]; }
+        let det = a[0] * a[5] - a[1] * a[4];
+        if pts.len() < 3 || !(det.abs() > 1e-12) || !a[..12].iter().all(|x| x.is_finite()) { pts.clear(); }
+        self.o.extend_from_slice(&[17.0, if draw != 0 { 1.0 } else { 0.0 }, pts.len() as f64]);
+        for q in &pts {
+            let (u, v) = (q[0] - a[3], q[1] - a[7]);
+            let w = self.pt([(a[5] * u - a[1] * v) / det, (a[0] * v - a[4] * u) / det, 0.0]);
+            self.o.push(w.0); self.o.push(w.1);
+        }
+        Ok(())
+    }
     /// 面の組 (SHELL) の辺。同じ辺は 1 回だけ引く。見えない辺は引かない
     fn shell(&mut self, rd: &mut Rd) -> Result<(), u32> {
         let nv = rd.rl()?;
@@ -371,6 +398,10 @@ impl G {
                     _ => {}
                 }
             }
+            16 => { let v = rd.rl()?; if v >= 0 { self.o.extend_from_slice(&[8.0, v as f64]); } }
+            24 => { let v = rd.rd()?; if v > 0.0 && v.is_finite() { self.o.extend_from_slice(&[16.0, v]); } }
+            27 => self.push_clip(rd)?,
+            28 => self.o.push(18.0),
             18 => { let v = rd.rl()? as u32; self.o.extend_from_slice(&[11.0, if v == 0x7FFF || v == 0xFFFFFFFF { 1.0 } else { 0.0 }]); }
             23 => {
                 let v = rd.rl()?;

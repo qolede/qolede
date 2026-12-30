@@ -134,6 +134,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _dimDefault: DxfDimVars;
   declare static _dimVarList: DxfDimVars[];   // 【追加 0.10852】図形の寸法の変数 (部品の dim_vars_index の表)   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
   declare static _proxyDecoder: TextDecoder | null;   // 【追加 0.1086】代理図形の文字 (型 10・11) のコードページ ($DWGCODEPAGE)
+  declare static _proxyLayers: string[];   // 【追加 0.14102】代理図形の型 16 (画層の番号) で引く、画層の表の並び
   declare static _proxyVer: number;   // 【追加 0.1086】代理図形の LWPOLYLINE (型 33) の並びの版 ($ACADVER の下 2 桁)
   declare static _acds: Map<string, Uint8Array> | null;   // 【追加 0.1089】R2013 以降の ACDSDATA の ACIS (SAB)。図形のハンドル (大文字) → バイト列
   declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
@@ -299,6 +300,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._imageDefs = new Map(tj.imageDefs);   // 【変更 0.10622】IMAGEDEF の読みは dxf_tables.rs (0.10621 までは parseImageDefs)
     const header = this.headerOf(tj);
     const layers = this.layersOf(tj);
+    this._proxyLayers = tj.layers.map(l => l[0]);
     const lineTypes = this.lineTypesOf(tj);
     // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
     const ltScale = parseFloat(header.variable('$LTSCALE') || '');
@@ -1015,7 +1017,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (!e) {
       const g = proxyBytesFromDxf(codes);
       if (g) {
-        const out = proxyGraphicsEntities(g, this.extractProps(codes), { decoder: this._proxyDecoder, ver: this._proxyVer || 15 });
+        const out = proxyGraphicsEntities(g, this.extractProps(codes), { decoder: this._proxyDecoder, ver: this._proxyVer || 15, layers: this._proxyLayers });
         if (out) { ParseWarn.proxies++; return out; }
       }
     }
