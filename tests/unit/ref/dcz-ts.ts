@@ -612,6 +612,21 @@ const REPAIR_MAX = 8;
 const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
 const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
 // 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+/** 矢印の線の矢じりの長さ: 外形が 2 点の範囲より外へ出ていれば、外形に収まる一番大きい長さ (線の半分まで)。分からなければ 2.8 と線の 1/4 の小さい方 */
+function arrowSize(tip: Point2D, end: Point2D, a: Point2D | null, b: Point2D | null, half: number): number {
+  const l = Math.hypot(end.x - tip.x, end.y - tip.y), ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, e = l * 1e-6;
+  const other = Math.min(2.8, l / 4);
+  if (!a || !b) return other;
+  if (!(a.x < Math.min(tip.x, end.x) - e || a.y < Math.min(tip.y, end.y) - e || b.x > Math.max(tip.x, end.x) + e || b.y > Math.max(tip.y, end.y) + e)) return other;
+  let fit = Infinity;
+  for (const sgn of [1, -1]) {
+    const c = Math.cos(sgn * half), s = Math.sin(sgn * half);
+    for (const [w, at, lo, hi] of [[ux * c - uy * s, tip.x, a.x, b.x], [ux * s + uy * c, tip.y, a.y, b.y]] as const) {
+      if (w > 1e-9) fit = Math.min(fit, (hi - at) / w); else if (w < -1e-9) fit = Math.min(fit, (lo - at) / w);
+    }
+  }
+  return fit > e && Number.isFinite(fit) ? Math.min(fit, l / 2) : other;
+}
 /** 点を順に全部通る開いた曲線 (弦の長さを媒介変数にした 3 次スプライン。両端の 2 階の傾きは 0) の折れ線の点 */
 function openSpline(v: Point2D[]): Point2D[] {
   const n = v.length;
@@ -1509,6 +1524,18 @@ function dczEmitter(c: {
         push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), solid));
         push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), solid));
         count('点の印'); return true;
+      }
+      case 0xa4: {   // 矢印の線 (6 行): 4・5 行目が線の 2 点、矢じりは 4 行目の点の側
+        if (n !== 6) return false;
+        const tip = pt(h0 + 4), end = pt(h0 + 5);
+        if (!tip || !end) throw new Error('矢印の線が読めない');
+        const l = Math.hypot(end.x - tip.x, end.y - tip.y);
+        if (!(l > 0)) { count('大きさ 0 の図形'); return true; }
+        const ux = (end.x - tip.x) / l, uy = (end.y - tip.y) / l, half = 15 * Math.PI / 180;
+        const size = arrowSize(tip, end, pt(h0), pt(h0 + 1), half);
+        push(new CadLine(P(tip, xf), P(end, xf), pr));
+        push(new CadPolyline(arrowHead(tip, ux, uy, size, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+        count('矢印'); return true;
       }
       case 0x95: {
         const tip = pt(h0 + 2), dir = pt(h0 + 3), len = X(h0 + 4), ang = Y(h0 + 4);

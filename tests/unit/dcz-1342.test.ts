@@ -1017,6 +1017,22 @@ test('DczReader: 点がすべて同じ位置の 0x87 は、知らせずに飛ば
   }
 });
 
+test('DczReader: 種類 0xa4 は矢印の線。矢じりは 4 行目の点の側で、大きさは外形に合わせる (rust と ref)', () => {
+  nextId = 1;
+  const h = 2 * Math.sin(15 * Math.PI / 180);   // 長さ 2 の矢じりが線から離れる幅
+  const rec = [...head(0xa4, 6, 2, 1, [0, -h], [20, h]), row(), row(), P(0xa4, 0, 0), P(0xa4, 20, 0)];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities();
+    expect(es.map(e => e.constructor.name)).toEqual(['CadLine', 'CadPolyline']);
+    expect([(es[0] as CadLine).start().x, (es[0] as CadLine).end().x]).toEqual([0, 20]);
+    const vs = (es[1] as CadPolyline).vertices().map(v => v.point);
+    expect([vs[1]!.x, vs[1]!.y]).toEqual([0, 0]);
+    expect(Math.abs(vs[0]!.y)).toBeCloseTo(h, 9);
+    expect(vs[0]!.x).toBeCloseTo(2 * Math.cos(15 * Math.PI / 180), 9);
+  }
+});
+
 test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
