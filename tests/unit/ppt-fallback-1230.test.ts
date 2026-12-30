@@ -50,3 +50,9 @@ test('頂点の値 0x80000000 + n は式 n の値', async () => {
   const svg = await render(shape(100, [[0x142, 1000], [0x143, 1000], [0x145, 0, verts], [0x146, 0, segs], [0x147, 500], [0x156, 0, guides]]));
   expect(svg).toContain('L500,0');
 });
+
+test('字のある段落は、字の並びの大きさだけで行の高さを決める', async () => {
+  const text = [...rec(0, 0x0F9F, u32(4)), ...rec(0, 0x0FA8, [...Buffer.from('abc')])];
+  const svg = await render(shape(1, [], text), 36);
+  expect(svg).toMatch(/<p style="[^"]*line-height:1\.200;[^"]*font-size:0px"><span style="font-size:288px/);
+});

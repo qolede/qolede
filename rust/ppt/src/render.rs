@@ -767,8 +767,10 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
         let (sb, sa) = (sp(pf.space_before), sp(pf.space_after));
         if sb != 0.0 { c.o.push_str("padding-top:"); f(&mut c.o, sb); c.o.push_str("px;"); }
         if sa != 0.0 { c.o.push_str("padding-bottom:"); f(&mut c.o, sa); c.o.push_str("px;"); }
+        // 行の送りは字の大きさ × 1.2 × 行間の指定。段落の書体の支柱 (strut) が字の書体と基線の位置が違うと行が高くなるので、
+        // 字のある段落は段落の字の大きさを 0 にして、字の並びの大きさだけで行の高さを決める
         let _ = write!(c.o, "font-size:");
-        f(&mut c.o, sz);
+        f(&mut c.o, if pe > ps0 && ls >= 0.0 { 0.0 } else { sz });
         c.o.push_str("px\">");
         // 箇条書き
         let bf = pf.bullet_flags.unwrap_or(0);
@@ -788,6 +790,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
             let bcol = if bf & 4 != 0 { pf.bullet_color.map(|cc| c.text_color(&cc)) } else { None }.or_else(|| first_cf.color.map(|cc| c.text_color(&cc))).unwrap_or(0);
             c.o.push_str("<span style=\"display:inline-block;text-indent:0;min-width:");
             f(&mut c.o, (lm - ind).max(0.0));
+            c.o.push_str("px;font-size:"); f(&mut c.o, sz);
             c.o.push_str("px;color:"); hex(&mut c.o, bcol);
             c.o.push_str("\">");
             esc(&mut c.o, nt);
