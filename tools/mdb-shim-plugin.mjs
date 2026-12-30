@@ -1,4 +1,4 @@
-// 【追加 0.3501】Access の読み取り (mdb-reader、MIT) の中の 2 つの部品を、Qolédé の物に差し替える Vite の部品。
+// 【追加 0.3501】Access の読み取り (mdb-reader、MIT) の中の 3 つの部品を、Qolédé の物に差し替える Vite の部品。
 //   ・environment/index.js: 展開 (pako) と暗号の解除 (browserify-aes・create-hash)。展開は common/inflate64 (rust/kernels) を使い、
 //     暗号の解除は持たない (パスワードで暗号化した .accdb は「パスワードで保護されています」と断る)。ブラウザー向けの暗号の部品
 //     (60 個ほどの npm の部品) を HTML に入れないため。

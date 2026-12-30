@@ -8,7 +8,7 @@
 //   node tools/pdfium-pack.mjs --runtime  【追加 0.1130】PDFium 本体 (pdfium-worker.js の MARK より前と pdfium.wasm) を
 //                                         node_modules の @embedpdf/engine-runtime-wasm32 から作り直し、Qolédé の部分も入れ替える
 //
-// 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
+// 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {o, n}}][部品の本文をつなげたもの] を Brotli で縮めて base64 (1 行。tools/pack-codec.mjs。0.9711 までは gzip)。
 // 部品は pdfium-worker.js (@embedpdf/engine-runtime-wasm32 の glue + Qolédé の部分)・pdfium.wasm・同梱の書体 2 つ。
 // 【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1 (MIT)。--runtime のとき以外は、MARK より前と、ほかの部品には触らない。
 // 【変更 0.1242】Qolédé の部分は TypeScript (src/pdfium/worker-glue.ts) にした。ここで TypeScript 5.9 (devDependencies の ts5) の
@@ -150,7 +150,7 @@ if (mode === '--check') {
   console.error('埋め込みの Qolédé の部分が ' + GLUE + ' と違う。node tools/pdfium-pack.mjs で入れ替える'); process.exit(1);
 }
 if (glue === glueNow && mode !== '--runtime') { console.log('入れ替え済み (変更なし)'); process.exit(0); }
-// 部品を並べ直して見出しを作り直し、gzip + base64 で書く
+// 部品を並べ直して見出しを作り直し、Brotli + base64 で書く
 const bodies = names.map(n => n === NAME ? Buffer.from(before + glue, 'utf8') : Buffer.from(replaced[n] || part(n)));
 const newHead = {};
 let o = 0;

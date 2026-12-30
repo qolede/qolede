@@ -22,7 +22,7 @@ const run = (cmd, args) => {
 const meta = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'wasm32-unknown-unknown']));
 const byId = new Map(meta.packages.map(p => [p.id, p]));
 const nodes = new Map(meta.resolve.nodes.map(n => [n.id, n]));
-// jxl から通常の依存 (build・dev を除く) でたどれる crate
+// 指定の部品 (NAME。既定は jxl) から通常の依存 (build・dev を除く) でたどれる crate
 const jxl = meta.packages.find(p => p.name === NAME && p.source == null);
 const seen = new Set(), stack = [jxl.id];
 while (stack.length) {

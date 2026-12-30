@@ -4,7 +4,7 @@
 //   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--odf <@silurus/ooxml-opendocument の dist>] [--list]
 // 【追加 0.1115】--odf: odt・ods・odp を本体の Word・Excel・PowerPoint の形に直して読む別部品 (@silurus/ooxml-opendocument、MIT)。同じ埋め込みに入れる
 //
-// 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {t: 'js'|'wasm', o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
+// 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {t: 'js'|'wasm', o, n}}][部品の本文をつなげたもの] を Brotli で縮めて base64 (1 行。tools/pack-codec.mjs。0.9711 までは gzip)。
 // 展開と読み込みは src/app/formats/office/ooxml-lib.ts の OoxmlLib。変換の宣言は src/common/lib-patches.mjs の BUILD_PATCHES。変換は次のとおり (http(s) で開いたときの動きは元のまま):
 //   ・モジュール同士の参照 "./名前" (import … from・import()・new URL(…, import.meta.url).href) を "@@QD:名前@@" にする。
 //     OoxmlLib.url が Blob URL (wasm は data: URL) に差し替える。
