@@ -1022,7 +1022,7 @@ test('部品の中の線は、定義した側のレイヤが非表示でも、�
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
   const def = line([1, 1], [9, 1], 0, 1, true); def[0][12] = 1;
-  const mark = [...head(0x85, 4, 0, 1, [1, 2], [2, 3], true), P(0x85, 2, 3), P(0x85, 1, 0)]; mark[0][12] = 1;   // 点の印も同じ規則
+  const mark = [...head(0x85, 4, 0, 1, [1, 2], [2, 3], true), P(0x85, 2, 3), P(0x85, 1, 0)]; mark[0][12] = 1; mark[0][10] = 0;   // 点の印も同じ規則 (線種の欄は 0)
   def.push(...mark);
   const part = [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, def.length), u32(u32(row(), 8, def.length), 12, 2), ...def];
   const table = layers(['テスト', '図面']); table[0][15] = 0x80; table[3][15] = 0; table[3][10] = 5;   // 2 番目のレイヤは非表示で、線種は実線でない
