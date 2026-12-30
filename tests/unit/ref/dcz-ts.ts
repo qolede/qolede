@@ -521,7 +521,7 @@ export const DczReader = {
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
-    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows, recs.reduce((m, x) => x.t === 0x10 && !x.part && !x.hidden && x.n >= 7 ? Math.max(m, rows.U32(x.r + 2, 4)) : m, 0));
+    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows);
     // 【追加 0.6732】部品の番号 (1 から) → defs の位置
     const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
     meta.parts = defs.length;
@@ -992,7 +992,7 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
+function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
   // 【追加 0.6732】部品の番号 − 1 → defs の位置 (角度の付いた行は -1)。角度の付いた行が無ければ null (番号 − 1 がそのまま位置)
@@ -1008,9 +1008,9 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
     if (all) found.push(r);
   }
-  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える (7 行の先頭の 2 バイト目は見ない)
+  // 1 件目には縮尺の文字の無い図面がある。中身の行がすき間なく続く 7 行を前へたどって、いつも数える (7 行の先頭の 2 バイト目は見ない)
   let unnamed = 0;
-  while (found.length && found.length < maxNo) {
+  while (found.length) {
     const r0 = found[0]!;
     if (r0 < 13 || (U32(r0 - 13, 0) & ~0xff00) !== 0 || [12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
     const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);

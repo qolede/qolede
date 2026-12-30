@@ -1005,6 +1005,20 @@ test('DczReader: 種類 0x86 は、点を全部通る開いたなめらかな曲
   }
 });
 
+test('DczReader: 部品の表の 1 件目は、置く番号が小さくても数える (rust と ref)', () => {
+  nextId = 1;
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const first = line([2, 2], [3, 2], 1, 1, true), second = line([1, 1], [9, 1], 1, 1, true);
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  const body = [...line([0, 50], [1, 50]), ...insert];
+  const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+    ...entry(0, first.length, 'abc'), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities() as CadLine[];
+    expect(es.map(l => l.start().x).sort((a, b) => a - b)).toEqual([0, 102]);
+  }
+});
+
 test('DczReader: 点がすべて同じ位置の 0x87 は、知らせずに飛ばす (rust と ref)', () => {
   nextId = 1;
   const rec = [...head(0x87, 5, 2, 1, [5, 5], [5, 5]), u32(P(0x87, 5, 5), 4, 3), P(0x87, 5, 5), P(0x87, 5, 5)];
