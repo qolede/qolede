@@ -226,8 +226,8 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           for (const q of pts) data.push(q.x, q.y);
         } else if (k === K_POINT) {
           // 半径: 線色ごとの半径 (JWW、用紙の mm) か、_pointRadius の画素 (_paintPoint と同じ)
-          const e = ent as CadPoint, pm = e._props?.pointMm;
-          data.push(e.pos.x, e.pos.y, pm && pm > 0 ? pm : 0, r._pointRadius());
+          const e = ent as CadPoint;
+          data.push(e.pos.x, e.pos.y, r._pointMm(e), r._pointRadius());
         } else if (k === K_RANDOM) {
           // 【追加 0.11311】形 (0 線・1 円弧・2 円)、形 (32 ビット)・振幅・ピッチ (画素)、形ごとの値 6 つ (_paintJwwRandom と randomWave は Rust)
           const rl0 = r._jwwRandom(ent)!;
