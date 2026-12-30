@@ -438,13 +438,22 @@ fn parse(cx: &mut Ctx, u: &[u8], buf: usize, off: usize, from: usize, to: usize,
     let enc = lower(trim(&one("content-transfer-encoding")));
     cx.parts.push(Part { parent, headers: Vec::new(), ty: ty.clone(), params: ctp, disp: cdv, filename, cid, loc, body: (0, off, 0) });
     cx.parts[me].headers = headers;
-    if starts(&ty, "multipart/") && boundary.as_ref().is_some_and(|b| !b.is_empty()) && depth < MIME_DEPTH {
-        let inner = if is(&ty, "multipart/digest") { "message/rfc822" } else { "text/plain" };
-        for (a, b) in split_multipart(u, bs, to, boundary.as_ref().unwrap()) {
-            if cx.count >= MIME_PARTS { break; }
-            parse(cx, u, buf, off, a, b, depth + 1, inner, me as f64);
+    let mut ty = ty;
+    if starts(&ty, "multipart/") && depth < MIME_DEPTH {
+        let found = boundary.as_ref().filter(|b| !b.is_empty()).map(|b| split_multipart(u, bs, to, b)).unwrap_or_default();
+        if !found.is_empty() {
+            let inner = if is(&ty, "multipart/digest") { "message/rfc822" } else { "text/plain" };
+            for (a, b) in found {
+                if cx.count >= MIME_PARTS { break; }
+                parse(cx, u, buf, off, a, b, depth + 1, inner, me as f64);
+            }
+            return;
         }
-        return;
+        // 区切りの行が 1 つも無い multipart は、本文を捨てずに文字として読む (RFC 2045 5.2)
+        if bs < to && u[bs..to].iter().any(|&c| !matches!(c, 9 | 10 | 13 | 32)) {
+            ty = s("text/plain");
+            cx.parts[me].ty = ty.clone();
+        }
     }
     let raw: &[u8] = if bs < to { &u[bs..to] } else { &[] };
     let (bbuf, bst, blen, dec): (usize, usize, usize, Option<Rc<Vec<u8>>>) = if is(&enc, "base64") || is(&enc, "quoted-printable") {
