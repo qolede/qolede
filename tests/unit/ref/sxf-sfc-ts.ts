@@ -239,6 +239,7 @@ export class SxfFeatureParser {
     // 【修正 0.872】寸法の文字の重複除去は呼ばない。SXF の寸法はフィーチャ 1 つに文字 1 つで、二重にならない。0.871 までは図面の直下の同じ文字・近い数を消していた (0.848 のレビュー C3)
     const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
     sxfDoc._sxfOrder = true;   // 【追加 0.974】定義の順に描く (実装規約 2-1)
+    sxfDoc._fillsUnder = true;   // 【追加 0.14361】本体と同じ (塗りは線と字より先に描く)
     // 【追加 0.974】図面確認 (要件書 表 2) のうち読み取りで分かるもの
     sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
       userColors: userColorNo - 16, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths,
