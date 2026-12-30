@@ -211,6 +211,16 @@ fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
     rot.extend_from_slice(&runs[..longest]);
     rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * size).collect()
 }
+/// 【追加 0.13891】pattern_runs の並び (一番長い線が先頭) の中で、模様の先頭 (ビット 0) がある所 (ビット数)。円・円弧の点線は模様の先頭から刻む
+fn pattern_head(x: &Pat) -> u32 {
+    let runs = pattern_runs(x, 1.0);
+    if runs.is_empty() { return 0; }
+    let u = x.unit as u32;
+    let bit = |i: u32| ((x.pattern >> ((i % u) & 31)) & 1) == 1;
+    // 並びの始まりのビット: 線の区間の頭のうち、そこから読むと並びと同じになる最初のもの
+    let same = |s: u32| { let mut k = 0; runs.iter().all(|&r| { let (on, n) = (r > 0.0, r.abs() as u32); (0..n).all(|_| { let ok = bit(s + k) == on; k += 1; ok }) }) };
+    (0..u).find(|&s| bit(s) && !bit(s + u - 1) && same(s)).map_or(0, |s| (u - s) % u)
+}
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // colorrefHex
 
 #[derive(Default)]
@@ -233,6 +243,7 @@ struct Hdr {
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
     dash_print: f64,
     screen_dash: Vec<(&'static str, Vec<f64>)>,
+    screen_phase: Vec<(&'static str, f64)>,   // 【追加 0.13891】screen_dash の中の模様の先頭の位置 (画素。0 は入れない)
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
@@ -309,7 +320,11 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             for (name, x) in NAMES.iter().zip(std.iter().chain(dbl.iter())) {
                 if !(1..=100).contains(&x.screen_pitch) { continue; }
                 let px = pattern_runs(x, x.screen_pitch as f64);
-                if !px.is_empty() { info.screen_dash.push((name, px)); }
+                if !px.is_empty() {
+                    let head = pattern_head(x) as f64 * x.screen_pitch as f64;
+                    if head > 0.0 { info.screen_phase.push((name, head)); }
+                    info.screen_dash.push((name, px));
+                }
             }
             if rand.iter().all(|x| x.1 >= 0 && x.1 <= 50 && x.2 >= 1 && x.2 <= 200) { info.random = Some(rand); }
         }
@@ -985,6 +1000,11 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         if !hdr.screen_dash.is_empty() {
             meta.k("screenDash").raw("{");
             for (n, v) in &hdr.screen_dash { meta.key(n).raw("["); for x in v { meta.sep().num(x.abs()); } meta.raw("]"); }
+            meta.raw("}");
+        }
+        if !hdr.screen_phase.is_empty() {
+            meta.k("screenPhase").raw("{");
+            for (n, v) in &hdr.screen_phase { meta.key(n).num(*v); }
             meta.raw("}");
         }
         meta.k("lineTypes").raw("{");
