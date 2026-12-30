@@ -103,13 +103,28 @@ pub(crate) fn collect_styles(d: &Doc, st: &mut St, root: usize) {   // font-face
 #[derive(Default, Clone)]
 pub(crate) struct Props { pub(crate) para: Rec, pub(crate) text: Rec, pub(crate) cell: Rec, pub(crate) table: Rec, pub(crate) col: Rec, pub(crate) row: Rec, pub(crate) graphic: Rec, pub(crate) style: Rec }   // 【変更 0.9913】graphic は odp
 pub(crate) fn add_props(d: &Doc, p: &mut Props, s: usize) {   // スタイル s の段落・文字などの属性を Props に集める
-    attrs_into(d, kid(d, Some(s), "paragraph-properties"), &mut p.para);
-    attrs_into(d, kid(d, Some(s), "text-properties"), &mut p.text);
+    let mut para = Rec::new();
+    attrs_into(d, kid(d, Some(s), "paragraph-properties"), &mut para);
+    inherit(&mut p.para, para, &["margin-left", "margin-right", "margin-top", "margin-bottom", "text-indent"]);
+    let mut text = Rec::new();
+    attrs_into(d, kid(d, Some(s), "text-properties"), &mut text);
+    inherit(&mut p.text, text, &["font-size", "font-size-asian", "font-size-complex"]);
     attrs_into(d, kid(d, Some(s), "table-cell-properties"), &mut p.cell);
     attrs_into(d, kid(d, Some(s), "table-properties"), &mut p.table);
     attrs_into(d, kid(d, Some(s), "table-column-properties"), &mut p.col);
     attrs_into(d, kid(d, Some(s), "table-row-properties"), &mut p.row);
     attrs_into(d, kid(d, Some(s), "graphic-properties"), &mut p.graphic);
+}
+/// 子のスタイルの性質 own を p に重ねる。keys の割合の値は、親から受け継いだ値に対する割合にする
+fn inherit(p: &mut Rec, own: Rec, keys: &[&str]) {
+    let pct = |v: &str| -> Option<f64> { let n = v.trim().strip_suffix('%')?; let n = n.parse::<f64>().ok()?; if n.is_finite() { Some(n) } else { None } };
+    for (k, mut v) in own {
+        if keys.contains(&k.as_str()) && let Some(n) = pct(&v) && let Some(base) = rget(p, &k) {
+            if let Some(b) = pct(base) { v = format!("{}%", b * n / 100.0); }
+            else if let Some(px) = len_px(Some(base)) { v = format!("{}pt", px * 0.75 * n / 100.0); }
+        }
+        match p.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v, None => p.push((k, v)) }
+    }
 }
 /// スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる
 #[inline(never)]
@@ -134,8 +149,8 @@ fn props_of(d: &Doc, st: &St, family: &str, name: Option<&str>, with_default: bo
 
 // ---- 文字の書式 ----
 #[derive(Clone)]
-pub(crate) struct Chp { pub(crate) b: bool, pub(crate) i: bool, pub(crate) u: f64, pub(crate) strike: bool, pub(crate) sz: f64, pub(crate) color: Option<S>, pub(crate) hl: Option<S>, pub(crate) va: u8, pub(crate) vanish: bool, pub(crate) fa: Option<S>, pub(crate) fe: Option<S> }
-pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }   // 文字の書式の既定値 (12pt・装飾なし)
+pub(crate) struct Chp { pub(crate) b: bool, pub(crate) i: bool, pub(crate) u: f64, pub(crate) strike: bool, pub(crate) sz: f64, pub(crate) color: Option<S>, pub(crate) hl: Option<S>, pub(crate) va: u8, pub(crate) vanish: bool, pub(crate) fa: Option<S>, pub(crate) fe: Option<S>, pub(crate) tt: u8 }
+pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None, tt: 0 } }   // 文字の書式の既定値 (12pt・装飾なし)
 fn font_name(st: &St, r: Option<&str>, fam: Option<&str>) -> Option<S> {   // フォントの名前を決める (宣言表にあれば表の名前、無ければ指定どおり)
     let n: Option<String> = match tro(r) {
         Some(r) => Some(st.fonts.get(r).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| r.to_string())),
@@ -174,6 +189,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t
         };
     }
     if rget(t, "display") == Some("none") { r.vanish = true; }
+    if let Some(tt) = transform_of(rget(t, "text-transform")) { r.tt = tt; }
 }
 
 // ---- 段落の書式 ----
@@ -203,7 +219,7 @@ pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下�
 
 // ---- 箇条書き ----
 #[derive(Clone)]
-pub(crate) struct ListLevel { pub(crate) kind: u8, pub(crate) bullet: S, pub(crate) fmt: S, pub(crate) prefix: S, pub(crate) suffix: S, pub(crate) start: f64, pub(crate) ind_l: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) display: f64 }   // kind: 0 なし・1 記号・2 番号
+pub(crate) struct ListLevel { pub(crate) kind: u8, pub(crate) bullet: S, pub(crate) fmt: S, pub(crate) prefix: S, pub(crate) suffix: S, pub(crate) start: f64, pub(crate) ind_l: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) display: f64, pub(crate) sync: bool }   // kind: 0 なし・1 記号・2 番号
 pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> Option<ListLevel> {   // リストのスタイル名 style の level の水準 (番号の書式・接頭・接尾・字下げ) を読む。無ければ None
     let ls = *st.lists.get(tro(style)?)?;
     let e = kids(d, Some(ls)).into_iter().find(|&k| nums(oas(d, Some(k), "level").as_deref(), 1.0) == level)?;
@@ -229,6 +245,7 @@ pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> O
         kind, bullet, fmt: us(fmt.as_deref().unwrap_or("1")),
         prefix: us(&oas(d, Some(e), "num-prefix").unwrap_or_default()), suffix: us(&oas(d, Some(e), "num-suffix").unwrap_or_default()),
         start: nums(oas(d, Some(e), "start-value").as_deref(), 1.0), ind_l, ind_f, display: jmax(1.0, nums(oas(d, Some(e), "display-levels").as_deref(), 1.0)),
+        sync: oas(d, Some(e), "num-letter-sync").as_deref() == Some("true"),
     })
 }
 const ROMAN: [(f64, &str); 13] = [(1000.0, "m"), (900.0, "cm"), (500.0, "d"), (400.0, "cd"), (100.0, "c"), (90.0, "xc"), (50.0, "l"), (40.0, "xl"), (10.0, "x"), (9.0, "ix"), (5.0, "v"), (4.0, "iv"), (1.0, "i")];
@@ -313,6 +330,14 @@ pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
         _ => jsn(n),
     })
 }
+/// 番号の文字。style:num-letter-sync="true" の英字は 27 番目から aa・bb・cc …
+pub(crate) fn level_number(n: f64, fmt: &[u16], sync: bool) -> Option<S> {
+    if sync && (fmt == [0x61] || fmt == [0x41]) && n > 26.0 && n <= 26.0 * 30.0 && n.fract() == 0.0 {
+        let k = (n - 1.0) as u32;
+        return Some(vec![fmt[0] + (k % 26) as u16; (k / 26 + 1) as usize]);
+    }
+    odf_number(n, fmt)
+}
 /// URL の % の書き方を戻す (decodeURIComponent。壊れた書き方ならそのまま)
 fn safe_decode(s: &str) -> String {
     let b = s.as_bytes();
@@ -385,10 +410,68 @@ struct Ctx<'a> {   // 本文を読む作業の状態
     cur_sect: Sect, first_seen: bool, counters: HashMap<String, Arr>, list_ids: HashMap<String, Arr>,
 }
 
-/// JS の /[ \t\r\n]+/g → ' '
-pub(crate) fn norm_ws(t: &[u16], out: &mut S) {
-    let mut sp = false;
-    for &c in t { if matches!(c, 0x20 | 9 | 13 | 10) { if !sp { out.push(0x20); sp = true; } } else { out.push(c); sp = false; } }
+// ---- 空白の扱い (ODF 1.4 Part 3 の 6.1.2) ----
+// 段落 (text:p・text:h) の中の空白・タブ・改行は、子の要素をまたいで 1 つの空白にまとめ、段落の頭と末の空白は除く。
+// text:s・text:tab・text:line-break と図・注は、空白ではないので、その前後の空白は残る
+/// 段落を読む間の空白の状態
+pub(crate) struct Ws { skip: bool, pub(crate) trail: bool }   // skip: 次の空白を捨てる (段落の頭か、直前が空白)。trail: 直前が本文の空白 (末なら除く)
+impl Ws {
+    pub(crate) fn new() -> Ws { Ws { skip: true, trail: false } }
+    /// 本文の文字 t の空白をまとめて out に足す
+    pub(crate) fn text(&mut self, t: &[u16], out: &mut S) {
+        for &c in t {
+            if matches!(c, 0x20 | 9 | 13 | 10) { if !self.skip { out.push(0x20); self.skip = true; self.trail = true; } } else { out.push(c); self.skip = false; self.trail = false; }
+        }
+    }
+    /// 空白でないもの (text:s・タブ・改行・図・注) が入った
+    pub(crate) fn mark(&mut self) { self.skip = false; self.trail = false; }
+}
+/// 段落を隠す指定 (text:hidden-paragraph の text:is-hidden="true"。"false" のものが 1 つでもあれば隠さない)
+pub(crate) fn hidden_para(d: &Doc, p: usize) -> bool {
+    let mut hide = false;
+    let mut stk = vec![p];
+    while let Some(e) = stk.pop() {
+        for c in &d.els[e].kids {
+            let Child::E(x) = c else { continue };
+            let n = lname(d, *x);
+            if n == "hidden-paragraph" { if oas(d, Some(*x), "is-hidden").as_deref() == Some("true") { hide = true; } else { return false; } }
+            else if matches!(n.as_str(), "span" | "a" | "meta" | "meta-field" | "ruby" | "ruby-base") { stk.push(*x); }
+        }
+    }
+    hide
+}
+/// 隠す指定の文字の欄 (text:hidden-text の text:is-hidden="true")
+pub(crate) fn hidden_field(d: &Doc, e: usize, name: &str) -> bool { name == "hidden-text" && oas(d, Some(e), "is-hidden").as_deref() == Some("true") }
+/// 節を隠す指定 (text:display="none"、または "condition" で text:is-hidden="true")
+fn hidden_section(d: &Doc, e: usize) -> bool {
+    match oas(d, Some(e), "display").as_deref() { Some("none") => true, Some("condition") => oas(d, Some(e), "is-hidden").as_deref() == Some("true"), _ => false }
+}
+/// fo:text-transform (1 = 大文字、2 = 小文字、3 = 単語の頭を大文字)
+pub(crate) fn transform_of(v: Option<&str>) -> Option<u8> { match v { Some("uppercase") => Some(1), Some("lowercase") => Some(2), Some("capitalize") => Some(3), Some("none") => Some(0), _ => None } }
+/// 文字を fo:text-transform どおりに変える (start: 単語の頭か)
+pub(crate) fn transform(s: S, tt: u8, start: bool) -> S {
+    if tt == 0 { return s; }
+    let text = String::from_utf16_lossy(&s);
+    let mut out = String::with_capacity(text.len());
+    let mut head = start;
+    for c in text.chars() {
+        match tt { 1 => out.extend(c.to_uppercase()), 2 => out.extend(c.to_lowercase()), _ => if head { out.extend(c.to_uppercase()) } else { out.push(c) } }
+        head = c.is_whitespace();
+    }
+    us(&out)
+}
+/// 表の行か列を、まとまり (table-header-rows・table-row-group など) の中もたどって順に集める
+pub(crate) fn table_parts(d: &Doc, t: usize, groups: [&str; 3], leaf: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut stk: Vec<(usize, usize)> = vec![(t, 0)];
+    while let Some(&(p, i)) = stk.last() {
+        let Some(c) = d.els[p].kids.get(i) else { stk.pop(); continue };
+        stk.last_mut().unwrap().1 += 1;
+        let Child::E(c) = c else { continue };
+        let n = lname(d, *c);
+        if groups.contains(&n.as_str()) { stk.push((*c, 0)); } else if n == leaf { out.push(*c); }
+    }
+    out
 }
 /// ' '.repeat(Math.min(1000, n))
 pub(crate) fn spaces(n: f64) -> R<S> {
@@ -434,30 +517,46 @@ impl<'a> Ctx<'a> {
     /// 脚注の中・テキストボックスの中の文字 (平たい文字にする)。入れ子ごとに文字を持ってくり返しでたどる
     fn flat_text(&self, el: usize) -> R<S> {
         let d = self.d;
-        // (要素, 次の子, その深さで作っている文字)
+        // (要素, 次の子, その深さで作っている文字, 段落の中の空白の状態)。段落の外の文字 (字下げの空白、svg:title・svg:desc の説明) は取らない
         let mut stk: Vec<(usize, usize, S)> = vec![(el, 0, Vec::new())];
+        let mut ws: Vec<Ws> = Vec::new();
+        let mut in_p: Vec<bool> = vec![false];
         loop {
             let top = stk.len() - 1;
             let (e, k) = (stk[top].0, stk[top].1);
             let Some(c) = d.els[e].kids.get(k) else {
-                let (_, _, s) = stk.pop().unwrap();
+                let (e, _, mut s) = stk.pop().unwrap();
+                in_p.pop();
+                if matches!(lname(d, e).as_str(), "p" | "h") && ws.pop().is_some_and(|w| w.trail) && s.last() == Some(&0x20) { s.pop(); }
                 match stk.last_mut() { Some(p) => { p.2.extend(s); continue; } None => return Ok(s) }
             };
             stk[top].1 += 1;
             match c {
-                Child::T(t) => { let mut o = std::mem::take(&mut stk[top].2); norm_ws(t, &mut o); stk[top].2 = o; }
+                Child::T(t) => {
+                    let mut o = std::mem::take(&mut stk[top].2);
+                    if in_p[top] && let Some(w) = ws.last_mut() { w.text(t, &mut o); }
+                    else if !t.iter().all(|&c| matches!(c, 0x20 | 9 | 13 | 10)) { Ws::new().text(t, &mut o); }   // 段落の外の空白だけの文字は読まない (3.18)
+                    stk[top].2 = o;
+                }
                 Child::C(_) => {}
                 Child::E(x) => {
                     let x = *x; let kn = lname(d, x);
                     let depth = stk.len() - 1;   // この要素の深さ
                     match kn.as_str() {
-                        "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; stk[top].2.extend(sp); }
-                        "tab" => stk[top].2.push(9),
-                        "line-break" => stk[top].2.push(10),
-                        "note-citation" | "annotation" | "tracked-changes" | "ruby-text" => {}
+                        "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; stk[top].2.extend(sp); if let Some(w) = ws.last_mut() { w.mark(); } }
+                        "tab" => { stk[top].2.push(9); if let Some(w) = ws.last_mut() { w.mark(); } }
+                        "line-break" => { stk[top].2.push(10); if let Some(w) = ws.last_mut() { w.mark(); } }
+                        "note-citation" | "annotation" | "tracked-changes" | "ruby-text" | "title" | "desc" | "binary-data" => {}   // 画像の base64 は本文ではない
+                        _ if hidden_field(d, x, &kn) => {}
+                        "section" if hidden_section(d, x) => {}
                         _ => {
-                            if kn == "p" || kn == "h" { let s = &mut stk[top].2; if !s.is_empty() && *s.last().unwrap() != 10 { s.push(10); } }
-                            if depth < self.lim.depth { stk.push((x, 0, Vec::new())); }
+                            let para = kn == "p" || kn == "h";
+                            if para { if hidden_para(d, x) { continue; } let s = &mut stk[top].2; if !s.is_empty() && *s.last().unwrap() != 10 { s.push(10); } }
+                            if depth < self.lim.depth {
+                                if para { ws.push(Ws::new()); }
+                                in_p.push(para || in_p[top]);
+                                stk.push((x, 0, Vec::new()));
+                            }
                         }
                     }
                 }
@@ -479,6 +578,8 @@ impl<'a> Ctx<'a> {
         }
         // 記号・番号の後ろは半角の空き (U+2002)
     if let Some(mut l) = label.filter(|l| !l.is_empty()) { l.push(0x2002); push(self, &mut items, &mut last_r, l, pr); }
+        let mut ws = Ws::new();
+        let mut word_start = true;   // 次の字が単語の頭か (fo:text-transform="capitalize")
         let maxd = self.lim.depth;
         // (要素, 次の子, 文字の書式)
         let mut stk: Vec<(usize, usize, usize)> = vec![(el, 0, pr)];
@@ -487,16 +588,25 @@ impl<'a> Ctx<'a> {
             stk.last_mut().unwrap().1 += 1;
             let depth = stk.len() - 1;
             let x = match c {
-                Child::T(t) => { let mut o = Vec::new(); norm_ws(t, &mut o); push(self, &mut items, &mut last_r, o, r); continue; }
+                Child::T(t) => {
+                    let mut o = Vec::new(); ws.text(t, &mut o);
+                    if o.is_empty() { continue; }
+                    let tt = self.chps[r].tt;
+                    let next = o.last() == Some(&0x20);
+                    let o = transform(o, tt, word_start);
+                    word_start = next;
+                    push(self, &mut items, &mut last_r, o, r);
+                    continue;
+                }
                 Child::C(_) => continue,
                 Child::E(x) => *x,
             };
             let kn = lname(d, x);
             let into = |stk: &mut Vec<(usize, usize, usize)>, r2: usize| { if depth < maxd { stk.push((x, 0, r2)); } };
             match kn.as_str() {
-                "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; push(self, &mut items, &mut last_r, sp, r); }
-                "tab" => push(self, &mut items, &mut last_r, vec![9], r),
-                "line-break" => { items.push(Item::Br); last_r = None; }
+                "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; push(self, &mut items, &mut last_r, sp, r); ws.mark(); word_start = true; }
+                "tab" => { push(self, &mut items, &mut last_r, vec![9], r); ws.mark(); word_start = true; }
+                "line-break" => { items.push(Item::Br); last_r = None; ws.mark(); word_start = true; }
                 "span" => {
                     let mut r2 = r;
                     if let Some(sn) = oas(d, Some(x), "style-name").filter(|s| !s.is_empty()) {
@@ -514,8 +624,10 @@ impl<'a> Ctx<'a> {
                     let t = match body { Some(b) => trim(&self.flat_text(b)?).to_vec(), None => Vec::new() };
                     self.notes.push(t);
                     items.push(Item::Note(self.notes.len(), r)); last_r = None;
+                    ws.mark();
                 }
                 "frame" => {
+                    ws.mark();
                     if let Some(f) = self.media(x) { items.push(Item::Img(f)); last_r = None; }
                     if let Some(tb) = kid(d, Some(x), "text-box") {
                         for inner in desc(d, tb, "frame") { if let Some(f) = self.media(inner) { items.push(Item::Img(f)); last_r = None; } }
@@ -524,10 +636,14 @@ impl<'a> Ctx<'a> {
                 }
                 "a-frame" | "annotation" | "annotation-end" | "bookmark" | "bookmark-start" | "bookmark-end" | "reference-mark" | "reference-mark-start" | "reference-mark-end"
                 | "soft-page-break" | "change" | "change-start" | "change-end" | "toc-mark" | "alphabetical-index-mark" | "line" | "polyline" | "connector" => {}
-                "custom-shape" | "rect" | "ellipse" | "g" | "polygon" | "path" => { let t = trim(&self.flat_text(x)?).to_vec(); if !t.is_empty() { self.txbx.push(t); } }
+                _ if hidden_field(d, x, &kn) => {}
+                "custom-shape" | "rect" | "ellipse" | "circle" | "caption" | "measure" | "regular-polygon" | "g" | "polygon" | "path" => {
+                    ws.mark(); let t = trim(&self.flat_text(x)?).to_vec(); if !t.is_empty() { self.txbx.push(t); } }
                 _ => into(&mut stk, r),
             }
         }
+        // 段落の末の空白は除く
+        if ws.trail && let Some(Item::Text(t, _)) = items.last_mut() && t.last() == Some(&0x20) { t.pop(); self.chars -= 1.0; if t.is_empty() { items.pop(); } }
         Ok(Para { pap, items })
     }
     fn count_only(&mut self, key: &str, level: f64, start: f64) -> R<Arr> {   // 番号 key の水準 level を 1 つ進め、下の水準を消した数の並びを返す
@@ -547,8 +663,8 @@ impl<'a> Ctx<'a> {
             let l2 = if dd == level { Some(lv.clone()) } else { list_level(self.d, &self.st, Some(key), dd) };
             if !first { out.push(0x2E); }
             first = false;
-            let fmt = l2.map_or_else(|| us("1"), |l| l.fmt);
-            if let Some(s) = odf_number(c.get(dd - 1.0).unwrap_or(1.0), &fmt) { out.extend(s); }
+            let (fmt, sync) = l2.map_or_else(|| (us("1"), false), |l| (l.fmt, l.sync));
+            if let Some(s) = level_number(c.get(dd - 1.0).unwrap_or(1.0), &fmt, sync) { out.extend(s); }
             dd += 1.0;
         }
         out.extend(lv.suffix.iter().copied());
@@ -573,6 +689,7 @@ impl<'a> Ctx<'a> {
     #[inline(never)]
     fn para_block(&mut self, el: usize, k: &str, list: Option<&ListCtx>) -> R<()> {
         let d = self.d;
+        if hidden_para(d, el) { return Ok(()); }
         self.master_at(el);
         self.first_seen = true;
         let sn = oas(d, Some(el), "style-name");
@@ -669,12 +786,13 @@ impl<'a> Ctx<'a> {
         }
         if k == "table" { return self.table(el, depth); }
         if matches!(k.as_str(), "section" | "index-body" | "table-of-content" | "illustration-index" | "table-index" | "object-index" | "user-index" | "alphabetical-index" | "bibliography" | "change-start" | "deletion") {
-            if k == "deletion" { return Ok(()); }
+            if k == "deletion" || (k == "section" && hidden_section(d, el)) { return Ok(()); }
             let Some(content) = self.section_content(el, &k) else { return Ok(()) };
             for c in content { self.block(c, depth + 1, None)?; }
             return Ok(());
         }
         if k == "index-title" { for c in kids(d, Some(el)) { self.block(c, depth + 1, None)?; } return Ok(()); }
+        if k == "a" { for c in kids(d, Some(el)) { self.block(c, depth + 1, None)?; } return Ok(()); }   // draw:a (図形を包むリンク)
         if k == "frame" && let Some(f) = self.media(el) { self.push_para(Para { pap: Pap::default(), items: vec![Item::Img(f)] }); }
         Ok(())
     }
@@ -824,6 +942,7 @@ impl<'a> Ctx<'a> {
             }
             for (c, v) in next_v { v_cover.insert(c, v); }
             cell_count += cells.len() as f64;
+            if matches!(oas(d, Some(row), "visibility").as_deref(), Some("collapse") | Some("filter")) { continue; }
             self.blocks.push(Block::Row(paras, left, cells, row_h));
             self.rows += 1.0;
         }

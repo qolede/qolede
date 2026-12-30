@@ -5,6 +5,7 @@
 // 本文の段落・見出し・リスト (入れ子・続き・xml:id・項目の始まりの数・見出しの項目)・番号付きの段落・表 (列と行の繰り返し・まとまり・結合・
 // 覆われたセル・入れ子の表・罫線・塗り・縦書き)・節 (サブ文書のリンク)・目次・削除・段落の中の空白・タブ・改行・書式・リンク・ルビ・注・
 // 画像の枠 (参照・base64・オブジェクト・OLE・テキストボックス)・図形の文字・コメント・知らない要素。
+// 【変更】空白のまとめ方・割合の字の大きさ・図形の位置の読みは ODF 1.4 に合わせて変えたので、前の TypeScript と比べる資料には入れない (odf-spec.test.ts で確かめる)
 export interface OdtGen { fodt: string; content: string; styles: string; meta: string }
 
 const NS = ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"' +
@@ -22,8 +23,8 @@ export function odtGen(seed0: number, browser = false): OdtGen {
   const pick = <T,>(a: readonly T[]): T => a[rnd(a.length)];
   const maybe = (p: number) => rnd(1000) < p * 1000;
   const ESC = ['&amp;', '&lt;', '&gt;', '&quot;', '&apos;', '&#65;', '&#x3042;', '&#x1F600;'];
-  const word = () => pick(['', 'a', 'B', 'abc', '見出し', ' x  y ', 'Sum', '0', '\u3000全角\u3000', 'é', ESC[rnd(ESC.length)], 'x' + ESC[rnd(ESC.length)] + 'y',
-    '本文の文字', '\t t \n', '  ', '\u00a0nb\u00a0', ...(browser ? ['<![CDATA[c<d]]>', 'a<![CDATA[ x ]]>b', 'a\r\nb', 'c\rd'] : [])]);
+  const word = () => pick(['', 'a', 'B', 'abc', '見出し', 'x y', 'Sum', '0', '\u3000全角\u3000', 'é', ESC[rnd(ESC.length)], 'x' + ESC[rnd(ESC.length)] + 'y',
+    '本文の文字', 't', '\u00a0nb\u00a0', ...(browser ? ['<![CDATA[c<d]]>', 'a<![CDATA[ x ]]>b', 'a\r\nb', 'c\rd'] : [])]);
   const num = () => pick(['', '0', '1', '2', '3', '4', '-1', '1.5', '2.5', '1e3', ' 7 ', 'abc', '0x10', '-0', '10', '11', '20', '27', '50', '51', '100', '3999', '4000', '1e300', '.5', '-0.5', '12345']);
   const len = () => pick(['', '1cm', '2.5cm', '10mm', '1in', '12pt', '3pc', '20px', '0.5in', ' 2 cm ', 'abc', '-1cm', '-0.01mm', '1e1mm', '0', '0pt', '1.2.3cm', '0.1cm', '5']);
   const color = () => pick(['#FF0000', '#00ff00', '#0000FF', '#000000', '#FFFFFF', '#123456', 'transparent', '', 'red', '#12345', ' #abcdef ']);
@@ -47,8 +48,8 @@ export function odtGen(seed0: number, browser = false): OdtGen {
     if (maybe(0.2)) s += a('fo:font-family', pick(['Arial', "'Times New Roman'", '', '(x);{y}']));
     if (maybe(0.2)) s += a('style:font-name-asian', pick([...fonts, 'x']));
     if (maybe(0.2)) s += a('style:font-family-asian', pick(['ＭＳ ゴシック', '', "'游明朝'"]));
-    if (maybe(0.3)) s += a('fo:font-size', pick(['10pt', '10.5pt', '12pt', '120%', '50%', '1..%', '.%', '', '1cm', 'x', '0pt', '-3pt']));
-    if (maybe(0.2)) s += a('style:font-size-asian', pick(['10.5pt', '200%', 'x', '']));
+    if (maybe(0.3)) s += a('fo:font-size', pick(['10pt', '10.5pt', '12pt', '13pt', '8pt', '1..%', '.%', '', '1cm', 'x', '0pt', '-3pt']));
+    if (maybe(0.2)) s += a('style:font-size-asian', pick(['10.5pt', '20pt', 'x', '']));
     if (maybe(0.3)) s += a('fo:font-weight', pick(['bold', 'normal', '600', '599', '700', 'x', '']));
     if (maybe(0.1)) s += a('style:font-weight-asian', pick(['bold', 'normal']));
     if (maybe(0.2)) s += a('fo:font-style', pick(['italic', 'oblique', 'normal', '']));
@@ -155,15 +156,19 @@ export function odtGen(seed0: number, browser = false): OdtGen {
 
   // ---- 本文 ----
   const anyPara = () => pick([...paraNames, 'A1', 'A2', 'A3', 'nope', '']);
+  /** 脚注・枠の中の文字・図形の中 (文字だけを集める所) にいる深さ。ここには binary-data の文字を置かない
+   *  (【変更】新しい読み手は画像のデータを文字に混ぜない。確かめは tests/unit/odf-spec.test.ts) */
+  let inFlat = 0;
+  const flat = (make: () => string): string => { inFlat++; const s = make(); inFlat--; return s; };
   const frame = (depth: number): string => {
     let s = `<draw:frame${maybe(0.8) ? a('svg:width', len()) : ''}${maybe(0.8) ? a('svg:height', len()) : ''}>`;
     const k = rnd(8);
     if (k === 0 || k === 1) s += `<draw:image${a('xlink:href', pick(['Pictures/a.png', './Pictures/a.png', './/./Pictures/a.png', 'Pictures/b%20c.png', 'Pictures/%E3%81%82.png', 'Pictures/%zz.png', 'http://x/y.png', 'missing.png', '']))}/>`;
-    if (k === 2) s += `<draw:image><office:binary-data>${pick([PNG, '', ' ', '!!!', PNG.slice(0, 20)])}</office:binary-data></draw:image>`;
+    if (k === 2) s += `<draw:image><office:binary-data>${((d: string) => inFlat ? '' : d)(pick([PNG, '', ' ', '!!!', PNG.slice(0, 20)]))}</office:binary-data></draw:image>`;
     if (k === 3) s += `<draw:image${a('xlink:href', 'a.svm')}/><draw:image${a('xlink:href', 'Pictures/a.png')}/>`;
     if (k === 4) s += `<draw:object${a('xlink:href', pick(['./Object 1', 'Object 2']))}/>${maybe(0.5) ? `<draw:image${a('xlink:href', './ObjectReplacements/Object 1')}/>` : ''}`;
     if (k === 5) s += '<draw:object-ole/>';
-    if (k === 6 && depth < 3) s += `<draw:text-box>${para(depth + 1)}${maybe(0.5) ? frame(depth + 1) : ''}${para(depth + 1)}</draw:text-box>`;
+    if (k === 6 && depth < 3) s += flat(() => `<draw:text-box>${para(depth + 1)}${maybe(0.5) ? frame(depth + 1) : ''}${para(depth + 1)}</draw:text-box>`);
     return s + '</draw:frame>';
   };
   const inline = (depth: number): string => {
@@ -178,7 +183,7 @@ export function odtGen(seed0: number, browser = false): OdtGen {
       else if (k === 9 || k === 10) s += depth < 4 ? `<text:span${maybe(0.8) ? a('text:style-name', pick([...textNames, 'AT1', 'AT2', 'zz', ''])) : ''}>${inline(depth + 1)}</text:span>` : '';
       else if (k === 11) s += depth < 4 ? `<text:a${a('xlink:href', 'http://x')}>${inline(depth + 1)}</text:a>` : '';
       else if (k === 12) s += `<text:ruby><text:ruby-base>${word()}</text:ruby-base><text:ruby-text>るび</text:ruby-text></text:ruby>`;
-      else if (k === 13) s += depth < 3 ? `<text:note><text:note-citation>1</text:note-citation>${maybe(0.9) ? `<text:note-body>${para(depth + 1)}${maybe(0.5) ? para(depth + 1) : ''}</text:note-body>` : ''}</text:note>` : '';
+      else if (k === 13) s += depth < 3 ? flat(() => `<text:note><text:note-citation>1</text:note-citation>${maybe(0.9) ? `<text:note-body>${para(depth + 1)}${maybe(0.5) ? para(depth + 1) : ''}</text:note-body>` : ''}</text:note>`) : '';
       else if (k === 14) s += frame(depth);
       else if (k === 15) s += `<office:annotation><text:p>${word()}</text:p></office:annotation>`;
       else if (k === 16) s += `<text:bookmark${a('text:name', 'b')}/>`;
@@ -187,7 +192,7 @@ export function odtGen(seed0: number, browser = false): OdtGen {
       else if (k === 19) s += `<text:page-number>${word()}</text:page-number>`;
       else if (k === 20) s += `<draw:line/><text:soft-page-break/>`;
       else if (k === 21) s += depth < 4 ? `<text:meta>${inline(depth + 1)}</text:meta>` : '';
-      else if (k === 22) s += `<draw:rect>${inline(depth + 1)}</draw:rect>`;
+      else if (k === 22) s += flat(() => `<draw:rect>${inline(depth + 1)}</draw:rect>`);
       else s += word();
     }
     return s;

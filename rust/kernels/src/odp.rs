@@ -8,7 +8,7 @@
 // 番号の印が undefined のときの文字) も写した。入れ子は ODT_DEPTH (64) まで、段落の中はくり返しでたどる (部品のスタックは 64 KB)。
 use crate::jsnum::js_number;
 use crate::jsutil::{js_num_str, js_ws};
-use crate::odt::{add_props, apply_text, attr_num, base_run, chp_json, collect_styles, list_level, norm_ws, odf_number, or0, pap_of, spaces, tro, us, Chp, Er, ListLevel, Props, R, St, S};
+use crate::odt::{add_props, apply_text, attr_num, base_run, chp_json, collect_styles, hidden_field, hidden_para, level_number, list_level, or0, table_parts, transform, Ws, pap_of, spaces, tro, us, Chp, Er, ListLevel, Props, R, St, S};
 use crate::ods::{append_doc, attrs_into, bad_root, jstr, kid, kids, kids_n, kind_of_mime, len_px, lname, meta_json, ns_decls, oas, parse_float, rget, slice, Rec};
 use crate::set_result;
 use crate::xml::{eq, json_num, json_str, parse, Child, Doc};
@@ -58,63 +58,32 @@ fn gradient_angle(raw: Option<&str>, legacy: bool) -> f64 {
     if !v.is_finite() { return 0.0; }
     match unit { "deg" => v, "grad" => v * 0.9, "rad" => v * 180.0 / std::f64::consts::PI, _ => if legacy { v / 10.0 } else { v } }
 }
-/// 文字の中の name を順に探す位置
-fn find_all(u: &[u16], name: &str) -> Vec<usize> {
-    let n = name.len();
-    if u.len() < n { return Vec::new(); }
-    (0..=u.len() - n).filter(|&i| eq(&u[i..i + n], name)).collect()
-}
-fn skip_ws(u: &[u16], mut i: usize) -> usize { while i < u.len() && wsu(u[i]) { i += 1; } i }   // 空白を飛ばした位置
-/// /rotate\s*\(\s*(-?[\d.eE+-]+)\s*\)/ の中の数の文字
-fn rotate_of(u: &[u16]) -> Option<&[u16]> {
-    for p in find_all(u, "rotate") {
-        let mut i = skip_ws(u, p + 6);
-        if u.get(i) != Some(&0x28) { continue; }
-        i = skip_ws(u, i + 1);
-        let a = i;
-        while i < u.len() && matches!(u[i], 0x30..=0x39 | 0x2E | 0x65 | 0x45 | 0x2B | 0x2D) { i += 1; }
-        if i == a { continue; }
-        let b = i;
-        i = skip_ws(u, i);
-        if u.get(i) == Some(&0x29) { return Some(&u[a..b]); }
-    }
-    None
-}
-/// /translate\s*\(\s*(-?[\d.]+[a-z]*)\s*,?\s*(-?[\d.]+[a-z]*)\s*\)/ の 2 つの長さ (数字の続きの分け方は、JS と同じく長い方から試す)
-fn translate_of(u: &[u16]) -> Option<(S, S)> {
-    let dig = |c: u16| c == 0x2E || (0x30..=0x39).contains(&c);
-    let low = |c: u16| (0x61..=0x7A).contains(&c);
-    for p in find_all(u, "translate") {
-        let mut i = skip_ws(u, p + 9);
-        if u.get(i) != Some(&0x28) { continue; }
-        i = skip_ws(u, i + 1);
-        let a = i;
-        if u.get(i) == Some(&0x2D) { i += 1; }
-        let d0 = i;
-        while i < u.len() && dig(u[i]) { i += 1; }
-        let dn = i - d0;
-        let mut dl = dn;
-        while dl >= 1 {
-            let mut q = d0 + dl;
-            if dl == dn { while q < u.len() && low(u[q]) { q += 1; } }
-            let g1 = (a, q);
-            let mut t = skip_ws(u, q);
-            if u.get(t) == Some(&0x2C) { t += 1; }
-            t = skip_ws(u, t);
-            let b = t;
-            if u.get(t) == Some(&0x2D) { t += 1; }
-            let e0 = t;
-            while t < u.len() && dig(u[t]) { t += 1; }
-            if t > e0 {
-                while t < u.len() && low(u[t]) { t += 1; }
-                let g2 = (b, t);
-                let z = skip_ws(u, t);
-                if u.get(z) == Some(&0x29) { return Some((u[g1.0..g1.1].to_vec(), u[g2.0..g2.1].to_vec())); }
-            }
-            dl -= 1;
+/// draw:transform (19.228) の並びを、書いた順に掛けた行列 [a, b, c, d, e, f] (x' = a x + c y + e、y' = b x + d y + f。長さは px)。
+/// rotate の角はラジアンで、画面の上で反時計回り。skewX・skewY は形を傾けないので、掛けない
+fn transform_matrix(s: &str) -> [f64; 6] {
+    let mut m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let mut rest = s;
+    while let Some(open) = rest.find('(') {
+        let Some(len) = rest[open..].find(')') else { break };
+        let name = rest[..open].trim_matches(|c: char| !c.is_ascii_alphabetic());
+        let args: Vec<&str> = rest[open + 1..open + len].split(|c: char| c == ',' || c.is_whitespace()).filter(|a| !a.is_empty()).collect();
+        let num = |i: usize| -> Option<f64> { args.get(i).and_then(|a| a.parse::<f64>().ok()).filter(|v| v.is_finite()) };
+        let len_of = |i: usize| -> f64 { args.get(i).map_or(0.0, |a| px(Some(a))) };
+        let op = match name {
+            "rotate" => num(0).map(|a| [a.cos(), -a.sin(), a.sin(), a.cos(), 0.0, 0.0]),
+            "translate" => Some([1.0, 0.0, 0.0, 1.0, len_of(0), len_of(1)]),
+            "scale" => num(0).map(|a| [a, 0.0, 0.0, num(1).unwrap_or(a), 0.0, 0.0]),
+            // matrix の e・f は長さ (単位が付く)
+            "matrix" => match (num(0), num(1), num(2), num(3)) { (Some(a), Some(b), Some(c), Some(d)) => Some([a, b, c, d, len_of(4), len_of(5)]), _ => None },
+            _ => None,
+        };
+        if let Some(o) = op {
+            m = [o[0] * m[0] + o[2] * m[1], o[1] * m[0] + o[3] * m[1], o[0] * m[2] + o[2] * m[3], o[1] * m[2] + o[3] * m[3],
+                o[0] * m[4] + o[2] * m[5] + o[4], o[1] * m[4] + o[3] * m[5] + o[5]];
         }
+        rest = &rest[open + len + 1..];
     }
-    None
+    m
 }
 fn s16(x: &[u16]) -> String { String::from_utf16_lossy(x) }   // UTF-16 の列を文字列にする
 
@@ -123,7 +92,7 @@ struct Lim { shapes: f64, depth: usize }   // 図形の数と入れ子の深さ�
 struct Cx<'a> {   // スライドを読む作業の状態
     d: &'a Doc, st: St, off: usize, sroot: Option<usize>, croot: usize, lim: Lim,
     gradients: HashMap<String, usize>, g_cache: HashMap<String, Props>, text_cache: HashMap<String, Rec>,
-    chps: Vec<Chp>, list: Vec<String>, shape_count: f64, cut: bool, masters: HashMap<usize, Vec<usize>>,
+    chps: Vec<Chp>, list: Vec<String>, shape_count: f64, cut: bool, masters: HashMap<usize, Vec<usize>>, hidden_layers: Vec<String>,
 }
 const PLACEHOLDER: [&str; 16] = ["title", "outline", "subtitle", "text", "notes", "date-time", "footer", "header", "page-number", "graphic", "object", "chart", "table", "orgchart", "page", "handout"];
 /// GEOM の表 ({} の上の名前 constructor・toString なども JS と同じ物になるよう、JS に名前を渡す)
@@ -229,14 +198,26 @@ impl<'a> Cx<'a> {
     }
     fn place_of(&self, el: usize) -> Place {   // 要素 el の位置と大きさ (Place) を読む
         let d = self.d;
-        let mut x = px(oas(d, Some(el), "x").as_deref());
-        let mut y = px(oas(d, Some(el), "y").as_deref());
-        let mut rot = 0.0;
-        if let Some(tf) = tr(&oas(d, Some(el), "transform")).map(us) {
-            if let Some(r) = rotate_of(&tf) { let b: Vec<u8> = r.iter().map(|&c| c as u8).collect(); rot = -js_number(&b) * 180.0 / std::f64::consts::PI; }
-            if let Some((a, b)) = translate_of(&tf) { x = px(Some(&s16(&a))); y = px(Some(&s16(&b))); }
+        let at = |n: &str| px(oas(d, Some(el), n).as_deref());
+        let mut x = at("x");
+        let mut y = at("y");
+        let mut w = at("width");
+        let mut h = at("height");
+        // 円・楕円は中心と半径 (svg:cx・svg:cy・svg:r・svg:rx・svg:ry) でも書ける
+        if (w == 0.0 || h == 0.0) && oas(d, Some(el), "cx").is_some() {
+            let r = at("r");
+            let rx = if r != 0.0 { r } else { at("rx") };
+            let ry = if r != 0.0 { r } else { at("ry") };
+            x = at("cx") - rx; y = at("cy") - ry; w = rx * 2.0; h = ry * 2.0;
         }
-        Place { x, y, w: px(oas(d, Some(el), "width").as_deref()), h: px(oas(d, Some(el), "height").as_deref()), rot }
+        let mut rot = 0.0;
+        if let Some(tf) = tr(&oas(d, Some(el), "transform")) {
+            let m = transform_matrix(tf);
+            (x, y) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+            rot = m[1].atan2(m[0]) * 180.0 / std::f64::consts::PI;
+            w *= m[0].hypot(m[1]); h *= m[2].hypot(m[3]);
+        }
+        Place { x, y, w, h, rot }
     }
 
     // ---- 文字の箱の段落 ----
@@ -264,11 +245,11 @@ impl<'a> Cx<'a> {
                     let c = pc.counters.entry(style.clone().unwrap_or_default()).or_default();
                     let i = *level as usize - 1;
                     if c.len() <= i { c.resize(i + 1, None); }
-                    let cur = c[i].filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(l.start - 1.0) + 1.0;
+                    let cur = c[i].filter(|v| !v.is_nan()).unwrap_or(l.start - 1.0) + 1.0;
                     c[i] = Some(cur);
                     c.truncate(*level as usize);
                     let mut t = l.prefix.clone();
-                    match odf_number(cur, &l.fmt) { Some(s) => t.extend(s), None => t.extend(us("undefined")) }
+                    match level_number(cur, &l.fmt, l.sync) { Some(s) => t.extend(s), None => t.extend(us("undefined")) }
                     t.extend(l.suffix.iter().copied());
                     label = Some(t);
                 }
@@ -280,7 +261,7 @@ impl<'a> Cx<'a> {
         if depth > self.lim.depth { return Ok(()); }
         let d = self.d;
         let k = lname(d, el);
-        if k == "p" || k == "h" { return self.list_para(pc, el, list.as_ref()); }
+        if k == "p" || k == "h" { if hidden_para(d, el) { return Ok(()); } return self.list_para(pc, el, list.as_ref()); }
         if k == "list" {
             let style = tr(&oas(d, Some(el), "style-name")).map(|s| s.to_string())
                 .or_else(|| list.as_ref().and_then(|l| l.0.clone()).filter(|s| !s.is_empty()))
@@ -289,6 +270,13 @@ impl<'a> Cx<'a> {
             for item in kids(d, Some(el)) {
                 let ik = lname(d, item);
                 if ik != "list-item" && ik != "list-header" { continue; }
+                // text:list-item の text:start-value でその番号から数え直す (19.874)
+                if let Some(v) = oas(d, Some(item), "start-value").filter(|v| !v.is_empty()) {
+                    let c = pc.counters.entry(style.clone().unwrap_or_default()).or_default();
+                    let i = level as usize - 1;
+                    if c.len() <= i { c.resize(i + 1, None); }
+                    c[i] = Some(crate::ods::nums(Some(&v), 1.0) - 1.0);
+                }
                 let mut first = true;
                 for c in kids(d, Some(item)) {
                     if lname(d, c) == "list" { self.block(pc, c, Some((style.clone(), level)), depth + 1)?; }
@@ -310,20 +298,29 @@ impl<'a> Cx<'a> {
         let mut runs: Vec<(S, usize)> = Vec::new();
         if let Some(mut l) = label.filter(|l| !l.is_empty()) { l.push(0x2002); runs.push((l, r0)); }   // 記号・番号の後ろは半角の空き (U+2002)
         let maxd = self.lim.depth;
+        let mut ws = Ws::new();
+        let mut word_start = true;
         let mut stk: Vec<(usize, usize, usize)> = vec![(p, 0, r0)];
         while let Some(&(e, k, r)) = stk.last() {
             let Some(c) = d.els[e].kids.get(k) else { stk.pop(); continue };
             stk.last_mut().unwrap().1 += 1;
             let depth = stk.len() - 1;
             let x = match c {
-                Child::T(t) => { let mut o = Vec::new(); norm_ws(t, &mut o); if !o.is_empty() { runs.push((o, r)); } continue; }
+                Child::T(t) => {
+                    let mut o = Vec::new(); ws.text(t, &mut o);
+                    if !o.is_empty() { let next = o.last() == Some(&0x20); let o = transform(o, self.chps[r].tt, word_start); word_start = next; runs.push((o, r)); }
+                    continue;
+                }
                 Child::C(_) => continue,
                 Child::E(x) => *x,
             };
-            match lname(d, x).as_str() {
-                "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; runs.push((sp, r)); }
-                "tab" => runs.push((vec![9], r)),
-                "line-break" => runs.push((vec![10], r)),
+            let name = lname(d, x);
+            match name.as_str() {
+                "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; runs.push((sp, r)); ws.mark(); word_start = true; }
+                "tab" => { runs.push((vec![9], r)); ws.mark(); word_start = true; }
+                "line-break" => { runs.push((vec![10], r)); ws.mark(); word_start = true; }
+                "ruby-text" => {}
+                _ if hidden_field(d, x, &name) => {}
                 "span" => {
                     let mut r2 = r;
                     if let Some(sn) = tr(&oas(d, Some(x), "style-name")).map(|s| s.to_string()) {
@@ -338,6 +335,8 @@ impl<'a> Cx<'a> {
                 _ => { if depth < maxd { stk.push((x, 0, r)); } }
             }
         }
+        // 段落の末の空白は除く
+        if ws.trail && let Some(l) = runs.last_mut() && l.0.last() == Some(&0x20) { l.0.pop(); if l.0.is_empty() { runs.pop(); } }
         let tw = |t: Option<f64>| or0(t) / 15.0;
         let o = &mut pc.out;
         if pc.n > 0 { o.push(','); }
@@ -366,7 +365,8 @@ impl<'a> Cx<'a> {
     fn shape(&mut self, el: usize, depth: usize) -> R<Option<usize>> {
         if self.shape_count > self.lim.shapes { self.cut = true; return Ok(None); }
         if depth > self.lim.depth { return Ok(None); }
-        if lname(self.d, el) != "g" { return self.leaf(el); }
+        if oas(self.d, Some(el), "layer").is_some_and(|l| self.hidden_layers.contains(&l)) { return Ok(None); }
+        if !matches!(lname(self.d, el).as_str(), "g" | "a") { return self.leaf(el); }
         let mut ch: Vec<usize> = Vec::new();
         for c in kids(self.d, Some(el)) { if let Some(i) = self.shape(c, depth + 1)? { ch.push(i); } }
         let s = self.group_json(el, &ch);
@@ -434,7 +434,7 @@ impl<'a> Cx<'a> {
                 } else if let Some(tbl) = tbl {
                     let span = |c: usize, n: &str| -> f64 { let v = attr_num(d, c, n, 1.0).floor(); jmax(1.0, jmin(200.0, if v == 0.0 || v.is_nan() { 1.0 } else { v })) };
                     let mut rows = String::from("[");
-                    for (ri, r) in kids_n(d, Some(tbl), "table-row").into_iter().take(200).enumerate() {
+                    for (ri, r) in table_parts(d, tbl, ["table-header-rows", "table-rows", "table-row-group"], "table-row").into_iter().take(200).enumerate() {
                         if ri > 0 { rows.push(','); }
                         rows.push('[');
                         for (ci, c) in kids(d, Some(r)).into_iter().filter(|&c| lname(d, c) == "table-cell").take(50).enumerate() {
@@ -449,7 +449,7 @@ impl<'a> Cx<'a> {
                     rows.push(']');
                     let mut cols: Vec<f64> = Vec::new();
                     let col_fam = self.st.by_family.get("table-column");
-                    for c in kids_n(d, Some(tbl), "table-column") {
+                    for c in table_parts(d, tbl, ["table-header-columns", "table-columns", "table-column-group"], "table-column") {
                         let cs = col_fam.and_then(|f| f.get(oas(d, Some(c), "style-name").unwrap_or_default().as_str()).copied());
                         let cw = px(oas(d, kid(d, cs, "table-column-properties"), "column-width").as_deref());
                         let mut i = span(c, "number-columns-repeated");
@@ -482,7 +482,7 @@ impl<'a> Cx<'a> {
                     s
                 }
             }
-            "rect" | "custom-shape" | "ellipse" | "circle" => {
+            "rect" | "custom-shape" | "ellipse" | "circle" | "caption" => {
                 self.shape_count += 1.0;
                 let mut kind = if k == "ellipse" || k == "circle" { "ellipse".to_string() } else { "box".to_string() };
                 if k == "rect" && tr(&oas(d, Some(el), "corner-radius")).is_some() { kind = "roundrect".into(); }
@@ -490,7 +490,22 @@ impl<'a> Cx<'a> {
                 let paras = self.read_paras(el, &gp, tsn.as_deref())?;
                 let mut s = head(&kind, pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras); s.push('}'); s
             }
-            "line" | "connector" => {
+            "regular-polygon" => {
+                self.shape_count += 1.0;
+                let n = attr_num(d, el, "corners", 3.0).floor().clamp(3.0, 100.0) as usize;
+                let inner = if oas(d, Some(el), "concave").as_deref() == Some("true") { 1.0 - parse_float(&oas(d, Some(el), "sharpness").unwrap_or_default()).max(0.0).min(100.0) / 100.0 } else { 1.0 };
+                let inner = if inner.is_nan() { 0.5 } else { inner };
+                let count = if inner < 1.0 { n * 2 } else { n };
+                let pts: Vec<String> = (0..count).map(|i| {
+                    let a = std::f64::consts::TAU * i as f64 / count as f64 - std::f64::consts::FRAC_PI_2;
+                    let k = if i % 2 == 1 { inner } else { 1.0 };
+                    format!("{},{}", (500.0 + 500.0 * k * a.cos()).round(), (500.0 + 500.0 * k * a.sin()).round())
+                }).collect();
+                let paras = self.read_paras(el, &gp, tsn.as_deref())?;
+                let mut s = head("poly", pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras);
+                s.push_str(",\"pts\":"); jstr(&mut s, &pts.join(" ")); s.push_str(",\"vb\":\"0 0 1000 1000\",\"closed\":true}"); s
+            }
+            "line" | "connector" | "measure" => {
                 self.shape_count += 1.0;
                 let l = [px(oas(d, Some(el), "x1").as_deref()), px(oas(d, Some(el), "y1").as_deref()), px(oas(d, Some(el), "x2").as_deref()), px(oas(d, Some(el), "y2").as_deref())];
                 let st2 = Some(stroke.clone().unwrap_or_else(|| "{\"color\":\"#000000\",\"width\":1,\"dash\":false}".into()));
@@ -583,12 +598,21 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
             }
         }
     }
+    // 画面に出さない層 (draw:layer の draw:display が none か printer)
+    let mut hidden_layers: Vec<String> = Vec::new();
+    for root in [sroot, Some(croot)].into_iter().flatten() {
+        for set in kids_n(d, kid(d, Some(root), "master-styles"), "layer-set") {
+            for l in kids_n(d, Some(set), "layer") {
+                if matches!(oas(d, Some(l), "display").as_deref(), Some("none") | Some("printer")) && let Some(n) = oas(d, Some(l), "name") { hidden_layers.push(n); }
+            }
+        }
+    }
     let body = kid(d, Some(croot), "body");
     let pres = kid(d, body, "presentation").or_else(|| kid(d, body, "drawing"));
     let image_body = if pres.is_some() { None } else { kid(d, body, "image") };
     if pres.is_none() && image_body.is_none() { set_result(format!("{{\"broken\":{broken}}}").into_bytes()); return -2; }
     let pages: Vec<usize> = match image_body { Some(ib) => vec![ib], None => kids_n(d, pres, "page") };
-    let mut x = Cx { d, st, off, sroot, croot, lim, gradients, g_cache: HashMap::new(), text_cache: HashMap::new(), chps: Vec::new(), list: Vec::new(), shape_count: 0.0, cut: false, masters: HashMap::new() };
+    let mut x = Cx { d, st, off, sroot, croot, lim, gradients, g_cache: HashMap::new(), text_cache: HashMap::new(), chps: Vec::new(), list: Vec::new(), shape_count: 0.0, cut: false, masters: HashMap::new(), hidden_layers };
     // スライドの大きさ: 最初のスライドのマスターページのページのレイアウト
     let m0 = x.master_of(pages.first().and_then(|&p| oas(d, Some(p), "master-page-name")).as_deref());
     let lay = m0.and_then(|m| x.st.layouts.get(&oas(d, Some(m), "page-layout-name").unwrap_or_default()).copied());

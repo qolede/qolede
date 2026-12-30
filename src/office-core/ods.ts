@@ -135,7 +135,14 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
 // 画像の枠 (draw:image) の中身を引く: 包みの中のファイルか、埋め込んだ base64 か
 async function frameImage(img: Element, src: OdsSources): Promise<OfficeMediaRef | null> {
   const href = odfAttr(img, 'href');
-  if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
+  if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+    // 【変更】odt・odp と同じに、重ねた "./" を外し、無ければ %xx を戻して引く
+    const rel = href.replace(/^(?:\.\/)+/, '');
+    const m = await src.media.get(rel);
+    if (m) return m;
+    let dec = rel; try { dec = decodeURIComponent(rel); } catch { dec = rel; }
+    return dec !== rel ? src.media.get(dec) : m;
+  }
   const bin = odfChild(img, 'binary-data');
   if (bin?.textContent) {
     try {
