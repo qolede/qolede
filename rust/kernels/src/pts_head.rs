@@ -84,7 +84,9 @@ pub unsafe extern "C" fn las_head(data: *const u8, len: usize, file_size: f64) -
 }}
 
 /// lasCs: VLR の並び (desc = [数, (LASF_Projection か, id, 中身の位置, 長さ)…]) から GeoKey の EPSG か WKT。結果は RESULT の文字 (無ければ空)
-fn cs_scan(b: &[u8], v: &[(bool, u32, usize, usize)]) -> Vec<u8> {
+/// wkt_first: 見出しの WKT の印 (LAS 1.4 の Global Encoding の bit 4) があるとき。座標系は WKT と決まっているので、GeoKey があっても WKT を先に使う
+fn cs_scan(b: &[u8], v: &[(bool, u32, usize, usize)], wkt_first: bool) -> Vec<u8> {
+    let mut epsg: Option<Vec<u8>> = None;
     let mut wkt: Option<Vec<u8>> = None;
     for &(proj, id, at, l) in v {
         if at + l > b.len() { continue; }
@@ -93,13 +95,13 @@ fn cs_scan(b: &[u8], v: &[(bool, u32, usize, usize)]) -> Vec<u8> {
             let mut i = 0;
             while i < n && 8 + i * 8 + 8 <= l {
                 let o = at + 8 + i * 8;
-                if u16le(b, o) == 3072 && u16le(b, o + 2) == 0 { let val = u16le(b, o + 6); if val > 0 && val < 32767 { return format!("EPSG:{val}").into_bytes(); } }
+                if u16le(b, o) == 3072 && u16le(b, o + 2) == 0 { let val = u16le(b, o + 6); if val > 0 && val < 32767 { if !wkt_first { return format!("EPSG:{val}").into_bytes(); } epsg.get_or_insert_with(|| format!("EPSG:{val}").into_bytes()); } }
                 i += 1;
             }
         }
         if proj && id == 2112 && wkt.as_ref().is_none_or(|w| w.is_empty()) { wkt = Some(ascii(b, at, l.min(4000)).unwrap_or(&[]).to_vec()); }
     }
-    wkt.unwrap_or_default()
+    match wkt { Some(w) if !w.is_empty() => w, _ => epsg.unwrap_or_default() }
 }
 /// 見出しの VLR の座標系 (las_head と同じ並びを読み直す)
 /// # Safety
@@ -119,7 +121,7 @@ pub unsafe extern "C" fn las_cs(data: *const u8, len: usize) -> u32 { unsafe {
         at += 54 + l;
         i += 1;
     }
-    set_result(cs_scan(b, &v));
+    set_result(cs_scan(b, &v, u16le(b, 6) & 0x10 != 0 && b[24] == 1 && b[25] >= 4));
     0
 }}
 /// lasEvlrCs の 1 つの EVLR の見出し (60 バイト): [0 飛ばす・1 座標系を読む・-1 やめる, 中身の長さ]。rest = ファイルの残り (見出しの後ろ)
@@ -144,7 +146,7 @@ pub unsafe extern "C" fn las_evlr(data: *const u8, len: usize, rest: f64, cs_max
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn las_evlr_cs(data: *const u8, len: usize, id: u32) -> u32 { unsafe {
     let b = bytes(data, len);
-    set_result(cs_scan(b, &[(true, id, 0, b.len())]));
+    set_result(cs_scan(b, &[(true, id, 0, b.len())], false));
     0
 }}
 
