@@ -1135,7 +1135,8 @@ export const LandXmlDraw = {
       s.addEventListener('change', () => on(s.value));
       return s;
     };
-    const withProf = m.aligns.map((a, i) => ({ a, i })).filter(x => LandXmlDraw.tab !== 'prof' && LandXmlDraw.tab !== 'sect' || (LandXmlDraw.tab === 'prof' ? x.a.profs.length : x.a.sects.length));
+    // 【変更 0.14101】横断は、面の点がある横断を持つ線形だけを選ぶ (中身の無い横断だけの線形が先に選ばれると、何も描かれなかった)
+    const withProf = m.aligns.map((a, i) => ({ a, i })).filter(x => LandXmlDraw.tab !== 'prof' && LandXmlDraw.tab !== 'sect' || (LandXmlDraw.tab === 'prof' ? x.a.profs.length : x.a.sects.some(c => c.surfs.length)));
     // 【修正 0.506】今の線形に縦断 (横断) が無ければ、ある線形へ移す。0.503 までは線形が 2 本以上あると移らず、図が空のままだった
     if (withProf.length && !withProf.some(x => x.i === LandXmlDraw.alignAt) && (LandXmlDraw.tab === 'prof' || LandXmlDraw.tab === 'sect')) {
       LandXmlDraw.alignAt = withProf[0].i;
