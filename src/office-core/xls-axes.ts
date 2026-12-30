@@ -18,12 +18,14 @@ export interface XlsXAxis { min?: number; max?: number; major?: number; rev?: bo
 }
 /** シートの名前 → そのシートのグラフ (記録の順) の横軸の指定。指定の無いグラフは null */
 export type XlsXAxes = Record<string, (XlsXAxis | null)[]>;
+/** 【追加】シートの列の幅の指定 (DefColWidth・StandardWidth・ColInfo)。表示用ライブラリは既定の幅を読まず 8.43 にし、利用者が決めた印の無い列の幅も返さない */
+export interface XlsColSpec { base?: number; std?: number; cols?: [number, number, number][] }
 
-const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, AXIS = 0x101D, VALUE_RANGE = 0x101F, CAT_SER_RANGE = 0x1020;
+const BOF = 0x0809, EOF = 0x000A, BOUNDSHEET = 0x0085, FILEPASS = 0x002F, AXIS_PARENT = 0x1041, DEF_COL_WIDTH = 0x0055, STANDARD_WIDTH = 0x0099, COL_INFO = 0x007D, AXIS = 0x101D, VALUE_RANGE = 0x101F, CAT_SER_RANGE = 0x1020;
 const CHART_FORMAT = 0x1014, SER_TO_CRT = 0x1045, TICK = 0x101E, LEGEND = 0x1015, TEXT = 0x1025, OBJECT_LINK = 0x1027;
 
 /** Workbook (BIFF8) か Book (BIFF5) の流れから読む。暗号化されたものは読まない */
-export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
+export function xlsAxesFromStream(s: Uint8Array, widths?: Record<string, XlsColSpec>): XlsXAxes {
   const dv = new DataView(s.buffer, s.byteOffset, s.byteLength);
   const out: XlsXAxes = {};
   const sheets: { at: number; name: string }[] = [];
@@ -50,6 +52,7 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
     const charts: (XlsXAxis | null)[] = [];
     let depth = 0, chartDepth = 0, primary = true, axis = -1;
     let dlp = 0;
+    const spec: XlsColSpec = {};
     // 【追加 0.13751】グラフごとの、系列の属するグループの番号と、第 2 軸のグループの番号・値の軸の指定
     let crts: number[] = [], sec = new Set<number>(), y2: NonNullable<XlsXAxis['y2']> = {};
     const closeChart = () => {
@@ -65,6 +68,15 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
       } else if (id === EOF) {
         if (depth === chartDepth) { closeChart(); chartDepth = 0; }
         if (--depth <= 0) break;
+      } else if (depth === 1 && !chartDepth && id === DEF_COL_WIDTH && n >= 2) {
+        const v = dv.getUint16(d, true);
+        if (v <= 255) spec.base = v;
+      } else if (depth === 1 && !chartDepth && id === STANDARD_WIDTH && n >= 2) {
+        spec.std = dv.getUint16(d, true) / 256;
+      } else if (depth === 1 && !chartDepth && id === COL_INFO && n >= 10) {
+        // 隠した列 (1) と、利用者が決めた印 (2) のある列は、ライブラリが返す
+        const first = dv.getUint16(d, true), last = Math.min(255, dv.getUint16(d + 2, true));
+        if (!(dv.getUint16(d + 8, true) & 3) && first <= last && (spec.cols?.length ?? 0) < 256) (spec.cols ??= []).push([first + 1, last + 1, dv.getUint16(d + 4, true) / 256]);
       } else if (chartDepth) {
         if (id === AXIS_PARENT && n >= 2) primary = dv.getUint16(d, true) === 0;
         else if (id === AXIS && n >= 2) axis = dv.getUint16(d, true);
@@ -123,6 +135,7 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
       p = d + n;
     }
     if (charts.length) out[sh.name] = charts;
+    if (widths && Object.keys(spec).length) widths[sh.name] = spec;
   }
   return out;
 }
@@ -130,14 +143,17 @@ export function xlsAxesFromStream(s: Uint8Array): XlsXAxes {
 /** 指定があれば控えを後ろに付けた写しを返す。無ければ (読めなければ) 元のまま */
 export function withXlsAxes(buf: ArrayBuffer): ArrayBuffer {
   let axes: XlsXAxes;
+  const widths: Record<string, XlsColSpec> = {};
   try {
     const cfb = readCfb(buf);
     const s = cfb.stream('Workbook') || cfb.stream('Book');
     if (!s) return buf;
-    axes = xlsAxesFromStream(s);
+    axes = xlsAxesFromStream(s, widths);
   } catch { return buf; }
-  if (!Object.values(axes).some(c => c.some(Boolean))) return buf;
-  const json = new TextEncoder().encode(JSON.stringify(axes));
+  const hasWidths = Object.keys(widths).length > 0;
+  if (!hasWidths && !Object.values(axes).some(c => c.some(Boolean))) return buf;
+  // "*w" は列の幅の指定 (シートの名前に * は使えないので、重ならない)
+  const json = new TextEncoder().encode(JSON.stringify(hasWidths ? { ...axes, '*w': widths } : axes));
   const out = new Uint8Array(buf.byteLength + json.length + 8);
   out.set(new Uint8Array(buf));
   out.set(json, buf.byteLength);

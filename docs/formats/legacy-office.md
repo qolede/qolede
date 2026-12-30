@@ -504,6 +504,13 @@ XOR・RC4・RC4 CryptoAPI を [MS-OFFCRYPTO]・[MS-XLS] のとおりに解きま
 
 ---
 
+### 5.8 列の幅 (確か。[MS-XLS] の DefColWidth・StandardWidth・ColInfo)
+
+- DefColWidth (0x0055) は余白を含まない文字数 (通常 8)。画素の幅は、余白を足して 8 画素単位に切り上げます (最大の数字の幅が 7 画素なら 64 画素)。
+- StandardWidth (0x0099) は 1/256 文字単位の標準の幅で、DefColWidth より優先します。ColInfo (0x007D) の幅と同じ単位です。
+- ColInfo の幅は、利用者が決めた印 (fUserSet) の有無にかかわらず使います。
+- 表示用のライブラリはこれらを読まないため (既定の幅が 8.43 文字になり、Excel より狭く出ます)、Qolédé が記録を読んで読みの結果に足します。
+
 ## 6. まだ分からないこと・実装していないこと
 
 1. Word 2.0 以前、Excel 4.0 以前 (BIFF2〜4)。
