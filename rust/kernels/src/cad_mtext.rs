@@ -24,9 +24,11 @@ fn stacks(s: &[u16]) -> Vec<u16> {
             let sep = |c: u16| c == b'^' as u16 || c == b'/' as u16 || c == b'#' as u16;
             let mut j = i + 2;
             while j < s.len() && s[j] != b';' as u16 && !sep(s[j]) { j += 1; }
+            if j == s.len() { o.extend_from_slice(&s[i..]); break; }   // 【追加 0.14101】この先に区切りが無ければ後ろの \S も重ね文字にならない (1 つずつ末尾まで探さない)
             if j < s.len() && sep(s[j]) {
                 let mut k = j + 1;
                 while k < s.len() && s[k] != b';' as u16 { k += 1; }
+                if k == s.len() { o.extend_from_slice(&s[i..]); break; }
                 if k < s.len() {
                     let (a, b) = (trim(&s[i + 2..j]), trim(&s[j + 1..k]));
                     if !a.is_empty() && !b.is_empty() { o.extend_from_slice(a); o.push(b'/' as u16); o.extend_from_slice(b); }
