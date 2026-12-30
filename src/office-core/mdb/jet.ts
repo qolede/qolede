@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.9824】Access のデータベース (.mdb・.accdb) を読む。0.9823 までは mdb-reader 3.2.2 (MIT、純 JavaScript) で読んでいた。
-// ページ・テーブルの定義のページ・使用ページの地図・行・長い値 (メモ・OLE) は rust/kernels/src/office/mdb.rs が読み、ここは
+// ページ・テーブルの定義のページ・使用ページの地図・行・長い値 (メモ・OLE) は rust/kernels/src/office/mdb.rs が読む。
 // 列の定義と値 (数・日付・通貨・10 進・文字のデコード) も Rust が作り、ここは並んだ値から物を組むだけ (Jet 3 の 1 バイトの文字は
 // TextDecoder、添付ファイルは表をたどる)。値は mdb-reader の data/*.ts と同じ (その元は mdbtools と Jackcess)。mdb.ts が使う所だけを持つ (getTableNames・getTable・getCreationDate、Table の
 // name・rowCount・getColumns・getData)。暗号化したデータベースは MdbEncryptedError (パスワードを持たないので読まない)。

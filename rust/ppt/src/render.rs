@@ -873,7 +873,7 @@ fn auto_number(sch: u16, n: u32) -> String {
         _ => a + ".",
     }
 }
-/// Symbol・Wingdings の字 (箇条書きの印に使う所だけ) を Unicode の近い字に。私用の領域 (F0xx) も同じに読む
+// ---- 記号の書体の字 ----
 /// Symbol 書体の字の番号 (0x20〜0xFE) → Unicode (Adobe の Symbol の符号の表)
 fn sym_uni(v: u32) -> u32 {
     const T: [u16; 95] = [
@@ -899,7 +899,7 @@ fn symbol_font(font: &str) -> bool {
     let lf = font.to_ascii_lowercase();
     lf == "symbol" || lf.starts_with("wingdings") || lf.starts_with("monotype sorts") || lf.starts_with("zapf")
 }
-fn map_symbol(s: &str, font: &str) -> String {   // 記号の書体の字を、同じ見た目の Unicode に
+fn map_symbol(s: &str, font: &str) -> String {   // Symbol・Wingdings・Zapf の字 (箇条書きの印に使う所だけ) を同じ見た目の Unicode の字に。私用の領域 (F0xx) も同じに読む
     let lf = font.to_ascii_lowercase();
     let wing = lf.starts_with("wingdings");
     let sym = lf == "symbol";

@@ -119,14 +119,14 @@ fn w6_entry(n: u8, cjk: bool) -> Option<(i32, u16)> {
     })
 }
 
-/// 書式の指定 1 つ (Word 97 の番号・値の位置・値の長さ) を並べる
+/// sprmPChgTabs の値の長さ
 /// sprmPChgTabs の長さの欄が 255 のときは、中身 (消すタブの数と 4 バイトずつ、足すタブの数と 3 バイトずつ) から長さを出す ([MS-DOC] PChgTabsOperand)
 pub(crate) fn chg_tabs_len(b: &[u8], p: usize) -> i64 {
     let Some(&del) = b.get(p) else { return -1 };
     let Some(&add) = b.get(p + 1 + del as usize * 4) else { return -1 };
     2 + del as i64 * 4 + add as i64 * 3
 }
-fn sprms(b: &[u8], mut p: usize, end: usize, mode: u32, out: &mut Vec<(u16, usize, usize)>) {
+fn sprms(b: &[u8], mut p: usize, end: usize, mode: u32, out: &mut Vec<(u16, usize, usize)>) {   // p〜end の書式の指定を (Word 97 の番号・値の位置・値の長さ) にして out に足す
     let end = end.min(b.len());
     if mode & MODE_W6 == 0 {
         while p + 2 <= end {

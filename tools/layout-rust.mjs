@@ -1,5 +1,5 @@
-// 【追加 仮】rust/kernels/src をフォルダーに分けて改名する (中身は直さない)。移し方は docs/layout.tsv の段 1 の行。
-//   node tools/layout-rust.mjs                今の作業ツリーに当てる (git mv・mod の行・crate:: の道筋・ソースの道筋の文字)
+// 【追加 0.14281】rust/kernels/src をフォルダーに分けて改名する (段 1。中身は直さない)。段 2・4 は layout-ts.mjs を呼ぶ。移し方は docs/layout.tsv。
+//   node tools/layout-rust.mjs                今の作業ツリーに当てる (git mv・mod の行・crate:: の道筋・ソースの道筋の文字。--stage・--area で絞れる)
 //   node tools/layout-rust.mjs --port <枝>    古い置き場で作った枝を、移した後の今の HEAD に載せ直した枝 <枝>-layout を作る
 //                                             (--base <移す直前の main> を付ける。枝は先にその上に載せ直しておく)
 // 使い方と手順は docs/layout.md。

@@ -3,7 +3,7 @@
 //     presetShapeDefinitions を写したもの。kernels と同じファイルを読む) の式で経路にする。調整値 (adjustValue ほか) は形の座標
 //     (既定 21600) の値なので、DrawingML の 100000 の値に直す (角度の形は 度 × 65536 → 60000 分の 1 度)。
 //   ・形の番号 0 (自由な形) は性質の頂点 (pVertices)・区切り (pSegmentInfo)・座標の範囲 (geoLeft・geoTop・geoRight・geoBottom) から作る
-//     ([MS-ODRAW] 2.2.? MSOPATHINFO: 上 3 ビットが種類、下 13 ビットが数)。
+//     ([MS-ODRAW] の MSOPATHINFO: 上 3 ビットが種類、下 13 ビットが数)。
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
