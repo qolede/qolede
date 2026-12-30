@@ -50,6 +50,13 @@ describe('文字フォント (SFC 編 文字フォントフィーチャ・実装
     const sx = { doc: { _sxfCheck: [] } };
     expect(R._textFace.call(sx, { style: 'ＭＳ 明朝' }).css).toContain('MS Mincho');
     expect(R._textFace.call(sx, { style: undefined }).css).toBe("'MS Gothic', sans-serif");
+    // 無い書体は、名前に合わせて明朝系かゴシック系 (作者の指示)。全角・半角の違いは同じ
+    const css = (style: string) => R._textFace.call(sx, { style }).css;
+    expect(css('無い明朝')).toBe("'無い明朝', 'MS Mincho', 'Yu Mincho', 'Hiragino Mincho ProN', serif");
+    for (const s of ['@NoSuch Mincho', 'ＮｏＳｕｃｈＭｉｎｃｈｏ', 'ﾐﾝﾁｮｳ']) expect(css(s)).toMatch(/'MS Mincho'.*, serif$/);
+    for (const s of ['架空ゴシック', 'NoSuch Gothic', 'Ｇｏｔｈｉｃ', '架空ｺﾞｼｯｸ', '無い書体']) expect(css(s)).toMatch(/'MS Gothic'.*, sans-serif$/);
+    expect(css('MS ｺﾞｼｯｸ')).toBe("'MS Gothic', sans-serif");
+    expect(css('MS明朝')).toContain("'MS Mincho'");
     expect(R._sxfVertFont.call(sx, { style: '@ＭＳ ゴシック', isVert: true })).toBe(true);
     expect(R._sxfVertFont.call(sx, { style: 'ＭＳ ゴシック', isVert: true })).toBe(false);
     expect(R._sxfVertFont.call({ doc: {} }, { style: '@x', isVert: true })).toBe(false);

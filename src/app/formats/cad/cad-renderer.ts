@@ -2904,9 +2904,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     'Calibri': 0.644, 'Cambria': 0.667, 'Segoe UI': 0.700, 'Georgia': 0.692, 'Trebuchet MS': 0.715, 'Century Gothic': 0.718, 'Consolas': 0.638,
   };
   static _faceK = new Map<string, number>();
-  // 【追加 0.13861】1 行の文字の書体。JWW・JWC と SXF は図面の書体名 (SXF は文字フォントフィーチャの名前。無い書体は ＭＳ ゴシック)
+  // 【追加 0.13861】1 行の文字の書体。JWW・JWC と SXF は図面の書体名 (SXF は文字フォントフィーチャの名前。無い書体は名前に合わせて明朝系かゴシック系)
   _textFace(e: CadText): { css: string; k: number } {
-    return e.jwwCell || this.doc?._sxfCheck ? CadRenderer.jwwFace(e.style) : CadRenderer.cadFace(this._styleFamily(e.style));
+    if (e.jwwCell) return CadRenderer.jwwFace(e.style);
+    return this.doc?._sxfCheck ? CadRenderer.sxfFace(e.style) : CadRenderer.cadFace(this._styleFamily(e.style));
+  }
+  // 【追加 0.13861】SXF の書体。無い書体は、名前に明朝 (Mincho) とあれば明朝系、ゴシック (Gothic) などほかは ゴシック系で表示する。
+  //   全角・半角 (英字・半角カナ) の違いは同じに扱う。実装規約 1-3 は一律 ＭＳ ゴシックだが、作者の指示 2026-12-30 で系統を合わせる
+  static sxfFace(name: string | null | undefined): { css: string; k: number } {
+    const n = (name || '').trim().replace(/^@/, '').replaceAll('\'', '');
+    const key = n.normalize('NFKC');
+    if (!n || /^MS ?ゴシック$/.test(key)) return CadRenderer.DEFAULT_FACE;
+    const known: Record<string, string> = { 'MS明朝': 'MS Mincho', 'MSP明朝': 'MS PMincho', 'MSPゴシック': 'MS PGothic' };
+    const k = key.replaceAll(' ', '');
+    const mincho = /明朝|ミンチョ|mincho/i.test(key);
+    const rest = mincho ? ['MS Mincho', 'Yu Mincho', 'Hiragino Mincho ProN'] : ['MS Gothic', 'Yu Gothic', 'Hiragino Kaku Gothic ProN'];
+    const list = [...new Set([...(Object.hasOwn(known, k) ? [known[k]] : []), n, ...rest])];
+    return { css: list.map(f => `'${f}'`).join(', ') + (mincho ? ', serif' : ', sans-serif'), k: 1 };
   }
   // 【追加 0.13861】SXF の縦書きフォント (名前が @ で始まる) の縦書き。半角と長音・かっこは寝かせる (フィーチャ仕様編 4 章 3 の図)
   _sxfVertFont(e: CadText): boolean { return !!(e.isVert && this.doc?._sxfCheck && e.style?.startsWith('@')); }
