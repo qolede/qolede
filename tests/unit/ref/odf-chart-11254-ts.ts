@@ -369,10 +369,11 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const valLabels = ys.ticks.map(v => fmtNum(v, c.percent));
   const valW = Math.max(...valLabels.map(s => s.length)) * 7 + 8;
   const topX = c.horizontal ? catRev !== yFar : yRev !== xFar, rightV = c.horizontal ? yRev !== xFar : ((catRev || xRev) !== yFar) && !y2;
+  const titleTop = c.horizontal ? catRev !== !!c.yEnd : yRev !== !!c.xEnd, titleRight = c.horizontal ? yRev !== !!c.xEnd : ((catRev || xRev) !== !!c.yEnd) && !y2;
   const sideTitle = c.horizontal ? c.xTitle : c.yTitle, acrossTitle = c.horizontal ? c.yTitle : c.xTitle;
-  if (sideTitle) { const x = rightV ? right - 8 : left + 8; text(x, (top + bottom) / 2, sideTitle, 11, 'middle', 'transform="rotate(-90 ' + f(x) + ' ' + f((top + bottom) / 2) + ')"'); if (rightV) right -= 18; else left += 18; }
+  if (sideTitle) { const x = titleRight ? right - 8 : left + 8; text(x, (top + bottom) / 2, sideTitle, 11, 'middle', 'transform="rotate(-90 ' + f(x) + ' ' + f((top + bottom) / 2) + ')"'); if (titleRight) right -= 18; else left += 18; }
   let acrossY = 0;
-  if (acrossTitle) { if (topX) { acrossY = top + 12; top += 18; } else { bottom -= 18; acrossY = bottom + 14; } }
+  if (acrossTitle) { if (titleTop) { acrossY = top + 12; top += 18; } else { bottom -= 18; acrossY = bottom + 14; } }
   const catW = c.horizontal ? Math.min(w * 0.3, Math.max(0, ...c.categories.map(s => s.length)) * 11 + 8) : 0;
   const val2Labels = y2 ? y2.ticks.map(v => fmtNum(v, false)) : [];
   const val2W = y2 && !c.horizontal ? Math.max(...val2Labels.map(s => s.length)) * 7 + 8 + (c.y2Title ? 18 : 0) : 0;

@@ -38,7 +38,7 @@ export interface OdfChart {   // グラフ 1 つ
   yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
   xMin?: number; xMax?: number; // 【追加 0.13721】散布図の横軸の最小・最大の指定
   yRev?: boolean; xRev?: boolean; catRev?: boolean;   // 【追加 0.13811】軸の反転 (値の軸・散布図の横軸・項目の軸)
-  y2Rev?: boolean; xFar?: boolean; yFar?: boolean; xAtMax?: boolean; xAtMin?: boolean;   // 【追加 0.13831】第 2 軸の反転と、軸の文字を相手の軸の最大の側に置く指定 (xFar は項目・横軸の文字、yFar は値の軸の文字)。xAtMax・xAtMin は項目の軸が値の最大・最小で交わる
+  y2Rev?: boolean; xFar?: boolean; yFar?: boolean; xAtMax?: boolean; xAtMin?: boolean; xEnd?: boolean; yEnd?: boolean;   // 【追加 0.13831】第 2 軸の反転と、軸の文字を相手の軸の最大の側に置く指定 (xFar は項目・横軸の文字、yFar は値の軸の文字)。xAtMax・xAtMin は項目の軸が値の最大・最小で交わる。xEnd・yEnd は軸が相手の軸の最大で交わる (軸の題の側)
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
   y2Min?: number; y2Max?: number; // 【追加 0.13321】第 2 軸の最小・最大の指定 (Lotus 1-2-3)
@@ -84,7 +84,7 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
   }
   for (const p of pcs) strs.push(p || '');
   const xFix = c.xMin !== undefined || c.xMax !== undefined;
-  const flags = (c.yRev ? 1 : 0) | (c.xRev ? 2 : 0) | (c.catRev ? 4 : 0) | (c.y2Rev ? 8 : 0) | (c.xFar ? 16 : 0) | (c.yFar ? 32 : 0) | (c.xAtMax ? 64 : 0) | (c.xAtMin ? 128 : 0);
+  const flags = (c.yRev ? 1 : 0) | (c.xRev ? 2 : 0) | (c.catRev ? 4 : 0) | (c.y2Rev ? 8 : 0) | (c.xFar ? 16 : 0) | (c.yFar ? 32 : 0) | (c.xAtMax ? 64 : 0) | (c.xAtMin ? 128 : 0) | (c.xEnd ? 256 : 0) | (c.yEnd ? 512 : 0);
   if (flags || xFix || c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
   if (flags || xFix) nums.push(c.xMin ?? NaN, c.xMax ?? NaN);   // 【追加 0.13721】その後ろに横軸
   if (flags) nums.push(flags);   // 【追加 0.13811】その後ろに軸の反転の印

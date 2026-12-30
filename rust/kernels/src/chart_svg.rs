@@ -164,9 +164,11 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let tail = at;
     // 【追加 0.13811】軸の反転の印 (数の並びの末尾の 5 番目): 1 値の軸・2 散布図の横軸・4 項目の軸
     // 【追加 0.13831】8 第 2 軸の反転・16 項目 (横) の軸の文字を値の最大の側に・32 値の軸の文字を項目の最大の側に・64 項目の軸が値の最大で交わる・128 最小で交わる
-    let flags = g.get(tail + 4).copied().filter(|v| v.is_finite()).unwrap_or(0.0) as u8;
+    // 【追加 0.13841】256 項目 (横) の軸・512 値の軸が、相手の軸の最大で交わる (軸の題の側)
+    let flags = g.get(tail + 4).copied().filter(|v| v.is_finite()).unwrap_or(0.0) as u16;
     let (y_rev, x_rev, cat_rev) = (flags & 1 != 0, flags & 2 != 0, flags & 4 != 0);
     let (y2_rev, x_far, y_far) = (flags & 8 != 0, flags & 16 != 0, flags & 32 != 0);
+    let (x_end, y_end) = (flags & 256 != 0, flags & 512 != 0);
     let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
 
     let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
@@ -356,15 +358,18 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     // 【追加 0.13831】目盛りの札の位置と軸の交わる位置が最大のときも側を替える。軸の題も同じ側に置く
     let top_x = if horizontal { cat_rev != y_far } else { y_rev != x_far };
     let right_v = if horizontal { y_rev != x_far } else { ((cat_rev || x_rev) != y_far) && y2.is_none() };
+    // 【変更 0.13841】軸の題は札の位置ではなく軸の位置に合わせる (Excel と同じ)
+    let title_top = if horizontal { cat_rev != y_end } else { y_rev != x_end };
+    let title_right = if horizontal { y_rev != x_end } else { ((cat_rev || x_rev) != y_end) && y2.is_none() };
     let (side_title, across_title) = if horizontal { (&x_title, &y_title) } else { (&y_title, &x_title) };
     if !side_title.is_empty() {
-        let x = if right_v { right - 8.0 } else { left + 8.0 };
+        let x = if title_right { right - 8.0 } else { left + 8.0 };
         s.text(x, (top + bottom) / 2.0, side_title, 11, "middle", &format!("transform=\"rotate(-90 {} {})\"", f(x), f((top + bottom) / 2.0)));
-        if right_v { right -= 18.0; } else { left += 18.0; }
+        if title_right { right -= 18.0; } else { left += 18.0; }
     }
     let mut across_y = 0.0;
     if !across_title.is_empty() {
-        if top_x { across_y = top + 12.0; top += 18.0; }
+        if title_top { across_y = top + 12.0; top += 18.0; }
         else { bottom -= 18.0; across_y = bottom + 14.0; }
     }
     let cat_w = if horizontal { jmin(w * 0.3, jmax(0.0, max_of(cats.iter().map(|x| u16len(x)))) * 11.0 + 8.0) } else { 0.0 };

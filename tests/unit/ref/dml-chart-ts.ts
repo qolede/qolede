@@ -220,7 +220,12 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   const pie = kind === 'circle' || kind === 'ring';
   if (!pie && kind !== 'scatter' && val(ooxmlChild(xAx, 'scaling'), 'orientation') === 'maxMin') {
     categories = categories.toReversed();
-    for (const s of series) { s.values = s.values.toReversed(); if (s.pointColors) s.pointColors = s.pointColors.toReversed(); }
+  }
+  // 【追加 0.13841】第 2 軸の系列は第 2 の項目の軸の向きに従う (dml_chart.rs と同じ)
+  if (!pie && kind !== 'scatter') {
+    const flipped = (a: typeof xAx | undefined) => !!a && val(ooxmlChild(a, 'scaling'), 'orientation') === 'maxMin';
+    const x2Ax = axes.filter(isX)[1];
+    for (const s of series) if (s.axis2 ? flipped(x2Ax || xAx) : flipped(xAx)) { s.values = s.values.toReversed(); if (s.pointColors) s.pointColors = s.pointColors.toReversed(); }
   }
   // 【追加 0.13811】軸の反転の印 (dml_chart.rs と同じ)
   const rev = (a: typeof yAx) => val(ooxmlChild(a, 'scaling'), 'orientation') === 'maxMin';
@@ -242,6 +247,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     ...(!pie && Number.isFinite(yMin) ? { yMin } : {}), ...(!pie && Number.isFinite(yMax) ? { yMax } : {}),
     ...(!pie && rev(yAx) ? { yRev: true } : {}), ...(kind === 'scatter' && rev(xAx) ? { xRev: true } : {}), ...(!pie && kind !== 'scatter' && rev(xAx) ? { catRev: true } : {}),
     ...(!pie && rev(y2Ax) ? { y2Rev: true } : {}), ...(far(xAx) ? { xFar: true } : {}), ...(far(yAx) ? { yFar: true } : {}),
+    ...(!pie && val(xAx, 'crosses') === 'max' ? { xEnd: true } : {}), ...(!pie && val(yAx, 'crosses') === 'max' ? { yEnd: true } : {}),
     ...(!pie && kind !== 'scatter' && val(xAx, 'crosses') === 'max' ? { xAtMax: true } : {}), ...(!pie && kind !== 'scatter' && val(xAx, 'crosses') === 'min' ? { xAtMin: true } : {}),
     ...(Number.isFinite(xMin) ? { xMin } : {}), ...(Number.isFinite(xMax) ? { xMax } : {}),
     ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),

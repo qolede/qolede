@@ -231,7 +231,15 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let pie = kind == "circle" || kind == "ring";
     if !pie && kind != "scatter" && is(val(d, kid(d, x_ax, "scaling"), "orientation"), "maxMin") {
         categories.reverse();
-        for s in series.iter_mut() { s.values.reverse(); if let Some(p) = s.point_colors.as_mut() { p.reverse(); } }
+    }
+    // 【追加 0.13841】第 2 軸の系列は、第 2 の項目の軸があればその向きに従う (Excel と同じ。第 1 の項目の軸だけを反転した図で、第 2 の系列は反転しない)
+    if !pie && kind != "scatter" {
+        let flipped = |a: Option<usize>| is(val(d, kid(d, a, "scaling"), "orientation"), "maxMin");
+        let x2_ax = axes.iter().copied().filter(|&a| is_x(a)).nth(1);
+        let (first, second) = (flipped(x_ax), if x2_ax.is_some() { flipped(x2_ax) } else { flipped(x_ax) });
+        for s in series.iter_mut() {
+            if if s.axis2 { second } else { first } { s.values.reverse(); if let Some(p) = s.point_colors.as_mut() { p.reverse(); } }
+        }
     }
     // 【追加 0.13811】値の軸の反転、散布図の横軸の反転、項目の軸の反転 (棒の並び・軸の文字の側・凡例の順に使う)
     let rev = |a: Option<usize>| is(val(d, kid(d, a, "scaling"), "orientation"), "maxMin");
@@ -241,6 +249,9 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let (y2_rev, x_far, y_far) = (!pie && rev(y2_ax), far(x_ax), far(y_ax));
     let at = |w: &str| !pie && kind != "scatter" && is(val(d, x_ax, "crosses"), w);
     let (x_at_max, x_at_min) = (at("max"), at("min"));
+    // 【追加 0.13841】軸の題は、札の位置ではなく軸の位置に合わせる (軸が相手の軸の最大で交わる指定)
+    let end = |a: Option<usize>| !pie && is(val(d, a, "crosses"), "max");
+    let (x_end, y_end) = (end(x_ax), end(y_ax));
     let ysc = kid(d, y_ax, "scaling");
     let yv = |n: &str| -> f64 { if ysc.is_some() && kid(d, ysc, n).is_some() { val(d, ysc, n).map_or(0.0, js_number) } else { f64::NAN } };
     let (y_min, y_max) = (yv("min"), yv("max"));
@@ -295,6 +306,8 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     if y2_rev { s.push_str(",\"y2Rev\":true"); }
     if x_far { s.push_str(",\"xFar\":true"); }
     if y_far { s.push_str(",\"yFar\":true"); }
+    if x_end { s.push_str(",\"xEnd\":true"); }
+    if y_end { s.push_str(",\"yEnd\":true"); }
     if x_at_max { s.push_str(",\"xAtMax\":true"); }
     if x_at_min { s.push_str(",\"xAtMin\":true"); }
     if x_min.is_finite() { s.push_str(",\"xMin\":"); json_num(s, x_min); }
