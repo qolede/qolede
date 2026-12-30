@@ -2,6 +2,8 @@
 // 計画のメモ (RTF) を素の文字にする所と、カレンダーの形・.mpp のカレンダーの中身の解き方。
 // .mpp の並びは非公開で、読み方は MPXJ (LGPL-2.1 以降) を参考にした。XML (MSPDI) のカレンダーは model.ts で読む。
 // =================================================================================================
+import { MPP_MEMO_CHARS } from '../../common/limits';
+
 export type Times = [number, number][];   // 稼働の時間帯 (0 時からの分の始めと終わり)。空なら休み
 export type Week = (Times | null)[];      // 日曜から 7 日分。null は元のカレンダー・既定に従う
 export interface PException {   // 例外の日
@@ -127,7 +129,7 @@ export function rtfPlain(b: Uint8Array): string {
   };
   const add = (c: string) => { if (!st.skip) { flush(); out += c; } };
   const re = /\\([a-z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^a-z])|([{}])|[\r\n]+|([^\\{}\r\n])/g;
-  for (let m = re.exec(s); m && out.length < 20000; m = re.exec(s)) {
+  for (let m = re.exec(s); m && out.length < MPP_MEMO_CHARS; m = re.exec(s)) {
     const [, word, arg, hex, sym, brace, ch] = m;
     if (brace === '{') { flush(); stack.push({ ...st }); continue; }
     if (brace === '}') { flush(); st = stack.pop() ?? st; continue; }
@@ -152,5 +154,5 @@ export function rtfPlain(b: Uint8Array): string {
     else if (word === 'u') { add(String.fromCharCode(n < 0 ? n + 65536 : n)); drop = st.uc; }
   }
   flush();
-  return out.replace(/\n+$/, '').trim();
+  return out.replace(/\0/g, '').trim();
 }
