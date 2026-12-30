@@ -347,6 +347,42 @@ fn map_cond(c: &str) -> Option<(String, String)> {
     if i != w.len() { return None; }
     Some((op.to_string(), n))
 }
+/// セルの値が条件に合うか。cell-content()・value() の比べと、cell-content-is-between / is-not-between (式の条件は見ない)
+fn cell_cond(cond: &str, num: Option<f64>, text: Option<&str>) -> bool {
+    let c = cond.trim().strip_prefix("of:").unwrap_or(cond.trim());
+    for (head, inside) in [("cell-content-is-between(", true), ("cell-content-is-not-between(", false)] {
+        if let Some(rest) = c.strip_prefix(head) {
+            let Some((a, b)) = rest.strip_suffix(')').and_then(|r| r.split_once([',', ';'])) else { return false };
+            let (Ok(a), Ok(b), Some(x)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>(), num) else { return false };
+            return (x >= a.min(b) && x <= a.max(b)) == inside;
+        }
+    }
+    let Some(rest) = c.strip_prefix("cell-content()").or_else(|| c.strip_prefix("value()")) else { return false };
+    let rest = rest.trim_start();
+    let Some(op) = ["!=", ">=", "<=", ">", "<", "="].into_iter().find(|o| rest.starts_with(o)) else { return false };
+    let want = rest[op.len()..].trim();
+    if let Some(w) = want.strip_prefix('"').and_then(|w| w.strip_suffix('"')) {
+        let Some(t) = text else { return false };
+        let w = w.replace("\"\"", "\"");
+        return match op { "=" => t == w, "!=" => t != w, _ => false };
+    }
+    let (Ok(w), Some(x)) = (want.parse::<f64>(), num) else { return false };
+    match op { "=" => x == w, "!=" => x != w, ">" => x > w, "<" => x < w, ">=" => x >= w, _ => x <= w }
+}
+/// セルのスタイル name (と親) の style:map のうち、初めに合う条件の当てるスタイル
+fn cond_style(d: &Doc, set: &Set, name: &str, num: Option<f64>, text: Option<&str>) -> Option<String> {
+    let mut cur = Some(name.to_string());
+    for _ in 0..16 {
+        let &s = set.cell.get(cur.as_deref()?)?;
+        let maps = kids_n(d, Some(s), "map");
+        if !maps.is_empty() {
+            return maps.into_iter().find(|&m| cell_cond(&oas(d, Some(m), "condition").unwrap_or_default(), num, text))
+                .and_then(|m| oas(d, Some(m), "apply-style-name")).filter(|t| set.cell.contains_key(t));
+        }
+        cur = oas(d, Some(s), "parent-style-name");
+    }
+    None
+}
 /// 引用符の中に - ( − を持つ区画があるか ("[^"]*[-(−][^"]*")
 fn quoted_sign(s: &str) -> bool {
     let parts: Vec<&str> = s.split('"').collect();
@@ -978,6 +1014,14 @@ impl Book<'_> {
                     _ => if !ct.text.is_empty() { v = Some(jstr_of(&ct.text)); kind = "s"; },
                 } }
                 if let Some(x) = vnum { v = Some(jnum_of(x)); }
+                // 条件つきの書式 (セルのスタイルの style:map)。条件に合えば、当てるスタイルに替える
+                let style_name = match style_name {
+                    Some(name) => {
+                        let text = if kind == "s" { Some(ct.text.as_str()) } else { None };
+                        Some(cond_style(d, &self.set, &name, vnum, text).unwrap_or(name))
+                    }
+                    None => None,
+                };
                 let mut sx = match style_name.as_deref() { Some(x) if x != "Default" => self.xf_for(Some(x), false), _ => 0 };
                 let general = vt.as_deref() != Some("float") && self.xfs.get(sx).unwrap_or(&self.xfs[0]).fmt == "General";
                 let early = vt.as_deref() == Some("date") && vnum.is_some_and(|x| x < if date_shift != 0.0 { 0.0 } else { 1.0 });
