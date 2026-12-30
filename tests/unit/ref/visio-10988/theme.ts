@@ -32,14 +32,16 @@ export function readTheme(doc: Document | null): VTheme | null {
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as VTheme | null;
   });
 }
-// 色に明るく (tint)・暗く (shade) を当てる
+// 色に明るく (tint)・暗く (shade) を当てる (【変更】線形の RGB で掛ける)
 function adjust(hex: string, tint: number, shade: number): string {
   if (tint === 1 && shade === 1) return hex;
   const n = parseInt(hex.slice(1), 16);
   const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => {
-    let x = c * shade;
-    x = 255 - (255 - x) * tint;
-    return Math.max(0, Math.min(255, Math.round(x)));
+    const s = c / 255;
+    let l = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    l = Math.max(0, Math.min(1, 1 - (1 - l * shade) * tint));
+    const v = l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055;
+    return Math.max(0, Math.min(255, Math.round(v * 255)));
   });
   return '#' + ch.map(c => c.toString(16).padStart(2, '0')).join('').toUpperCase();
 }

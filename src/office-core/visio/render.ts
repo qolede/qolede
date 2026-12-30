@@ -9,7 +9,8 @@ import { EMF_RECORDS_RTF } from '../../common/limits';
 import { IMG_MIME, svgEl } from '../prelude';
 import type { OfficeUrls } from '../prelude';
 import { Jtd } from '../jtd';
-import type { DrawItem, DrawPage, DrawText } from './model';
+import type { DrawItem, DrawPage, DrawPara, DrawPath, DrawRun, DrawText } from './model';
+import { arrowShape } from './arrows';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const FONT_FALLBACK = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
@@ -24,53 +25,115 @@ function measure(text: string, font: string, size: number): number {
   for (const ch of text) w += /[\u2E80-\uFFEF]/.test(ch) ? size : size * 0.55;
   return w;
 }
-const fontCss = (r: DrawText['paras'][number]['runs'][number]) =>   // 文字の書体の CSS
-  (r.italic ? 'italic ' : '') + (r.bold ? 'bold ' : '') + r.size.toFixed(2) + 'px ' + (r.font ? '"' + r.font.replace(/["\\]/g, '') + '",' : '') + FONT_FALLBACK;
+// 書体の並び (欧文の書体に無い字は東アジアの字の書体で出る)
+const quoted = (f: string | null) => (f ? '"' + f.replace(/["\\]/g, '') + '",' : '');
+const family = (r: DrawRun) => quoted(r.font) + quoted(r.asian) + FONT_FALLBACK;
+// 上付き・下付きは字を小さくする
+const sizeOf = (r: DrawRun) => (r.pos === 1 || r.pos === 2 ? r.size * 0.67 : r.size);
+const fontCss = (r: DrawRun) =>   // 文字の書体の CSS
+  (r.italic ? 'italic ' : '') + (r.deco & 16 ? 'small-caps ' : '') + (r.bold ? 'bold ' : '') + sizeOf(r).toFixed(2) + 'px ' + family(r);
+const widthOf = (t: string, r: DrawRun) => (measure(t, fontCss(r), sizeOf(r)) + r.spacing * [...t].length) * r.scale;   // 字幅の倍率と字送りを入れた幅
 
-/* 段落を枠の幅で行に分ける (行 = 続きの並び) */
-function wrapPara(p: DrawText['paras'][number], width: number) {
-  type Piece = { text: string; r: DrawText['paras'][number]['runs'][number]; w: number };   // 同じ書式の文字の切れ端 (w は幅)
-  const lines: { pieces: Piece[]; w: number; h: number }[] = [];
-  let line: Piece[] = [], lw = 0, lh = 0;
-  const push = () => { lines.push({ pieces: line, w: lw, h: lh || (p.runs[0]?.size ?? 12) }); line = []; lw = 0; lh = 0; };   // 今の行を閉じる
+type Piece = { text: string; r: DrawRun; w: number; x: number };   // 同じ書式の文字の切れ端 (w は幅、x は行の中の左端)
+interface Line { pieces: Piece[]; w: number; h: number; left: number; avail: number; align: number; before: number; after: number; sp: number; mark: { text: string; x: number; r: DrawRun } | null }
+
+/* 次のタブの位置 (x より右)。指定が無ければ既定の間隔 */
+function nextTab(t: DrawText, x: number): [number, number] {
+  for (const s of t.tabs) if (s[0] > x + 0.01) return s;
+  return [(Math.floor(x / t.tabStep + 1e-6) + 1) * t.tabStep, 0];
+}
+/* 段落を枠の幅で行に分ける。x は段落の左の端 (字下げの前) からの位置 */
+function wrapPara(t: DrawText, p: DrawPara, width: number): Line[] {
+  const lines: Line[] = [];
+  const [first, left, right] = p.indent;
+  const bulletRun = p.runs[0];
+  // 箇条書きは、印を 1 行目の字下げの所に置き、本文は左の字下げ (印の幅より狭ければ印の後ろ) から始める
+  const markW = p.bullet && bulletRun ? widthOf(p.bullet + ' ', bulletRun) : 0;
+  let line: Piece[] = [], x = 0, h = 0;
+  let start = p.bullet ? Math.max(left, left + first + markW) : left + first;
+  let avail = Math.max(1, width - start - right);
+  let tabAt: { from: number; stop: [number, number] } | null = null;   // 中央・右揃えのタブ (後ろの文字の幅で位置が決まる)
+  const closeTab = () => {
+    if (!tabAt) return;
+    const { from, stop } = tabAt;
+    const rest = line.slice(from);
+    if (rest.length) {
+      const w = x - rest[0].x;
+      const dot = rest.find(pc => pc.text.includes('.'));
+      const before = stop[1] === 3 && dot ? dot.x - rest[0].x + widthOf(dot.text.slice(0, dot.text.indexOf('.')), dot.r) : stop[1] === 1 ? w / 2 : w;
+      const shift = Math.max(0, stop[0] - start - before) - rest[0].x;
+      if (shift > -rest[0].x) for (const pc of rest) pc.x += shift;
+      x += shift;
+    }
+    tabAt = null;
+  };
+  const push = () => {   // 今の行を閉じる
+    closeTab();
+    lines.push({ pieces: line, w: x, h: h || (p.runs[0]?.size ?? 12), left: start, avail, align: p.align, before: 0, after: 0, sp: p.space[2], mark: null });
+    line = []; x = 0; h = 0; start = left; avail = Math.max(1, width - start - right);
+  };
   for (const r of p.runs) {
-    const font = fontCss(r);
     // 英数字は語ごと、日本語は 1 字ずつ折り返せる
-    const toks = r.text.match(/[A-Za-z0-9\u00C0-\u024F.,:;!?'"()\-]+\s*|\s+|[^]/gu) || [];
-    for (const t of toks) {
-      const tw = measure(t, font, r.size);
-      if (lw + tw > width && line.length && width > r.size) push();
+    const toks = r.text.match(/\t|[A-Za-z0-9\u00C0-\u024F.,:;!?'"()\-]+[^\S\t]*|[^\S\t]+|[^]/gu) || [];
+    for (const tok of toks) {
+      if (tok === '\t') {
+        closeTab();
+        const stop = nextTab(t, start + x);
+        if (stop[1] === 0) x = Math.max(x, stop[0] - start); else tabAt = { from: line.length, stop };
+        h = Math.max(h, r.size);
+        continue;
+      }
+      const tw = widthOf(tok, r);
+      if (x + tw > avail && line.length && avail > r.size) push();
       const last = line[line.length - 1];
-      if (last && last.r === r) { last.text += t; last.w += tw; } else line.push({ text: t, r, w: tw });
-      lw += tw;
-      lh = Math.max(lh, r.size);
+      if (last && last.r === r && Math.abs(last.x + last.w - x) < 0.01 && !(tabAt && tabAt.from === line.length)) { last.text += tok; last.w += tw; } else line.push({ text: tok, r, w: tw, x });
+      x += tw;
+      h = Math.max(h, r.size);
     }
   }
   if (line.length || !lines.length) push();
+  lines[0].before = p.space[0];
+  lines[lines.length - 1].after = p.space[1];
+  if (p.bullet && bulletRun) lines[0].mark = { text: p.bullet, x: left + first, r: bulletRun };
   return lines;
+}
+const lineHeight = (l: Line) => (l.sp > 0 ? l.sp : l.h * -l.sp);
+// 1 つの切れ端を text の要素にする
+function pieceText(r: DrawRun, text: string, x: number, y: number): SVGElement {
+  const lines = [r.underline || r.deco & 4 ? 'underline' : '', r.deco & 3 ? 'line-through' : '', r.deco & 8 ? 'overline' : ''].filter(Boolean).join(' ');
+  const dy = r.pos === 1 ? -r.size * 0.35 : r.pos === 2 ? r.size * 0.15 : 0;
+  const te = svgEl('text', {
+    x: x.toFixed(2), y: (y + dy).toFixed(2), 'xml:space': 'preserve', fill: r.color, 'font-size': sizeOf(r).toFixed(2), 'font-family': family(r),
+    'font-weight': r.bold ? 'bold' : null, 'font-style': r.italic ? 'italic' : null, 'letter-spacing': r.spacing ? r.spacing.toFixed(2) : null,
+    'text-decoration': lines || null, transform: r.scale !== 1 ? 'matrix(' + r.scale + ' 0 0 1 ' + (x * (1 - r.scale)).toFixed(2) + ' 0)' : null,
+  });
+  if (r.deco & 6 && lines) (te as SVGElement).style.textDecorationStyle = 'double';
+  if (r.deco & 16) (te as SVGElement).style.fontVariant = 'small-caps';
+  te.textContent = text;
+  return te;
 }
 // 文字の枠を行に分け、縦の揃えと回転を付けて SVG の text にする
 function drawText(svg: SVGSVGElement, t: DrawText) {
-  const innerW = Math.max(1, t.w - t.margin[0] - t.margin[1]);
-  const lines = t.paras.flatMap(p => wrapPara(p, innerW).map(l => ({ ...l, align: p.align })));
-  const total = lines.reduce((a, l) => a + l.h * 1.2, 0);
-  const innerH = t.h - t.margin[2] - t.margin[3];
-  let y = t.margin[2] + (t.valign === 0 ? 0 : t.valign === 2 ? innerH - total : (innerH - total) / 2);
-  const g = svgEl('g', { transform: 'translate(' + t.x.toFixed(2) + ' ' + t.y.toFixed(2) + ') rotate(' + (t.angle * 180 / Math.PI).toFixed(3) + ')' });
+  // 縦書きは枠の縦横を入れ替えて組み、90 度回して行を右から左に並べる
+  const bw = t.vertical ? t.h : t.w, bh = t.vertical ? t.w : t.h;
+  const [ml, mr, mt, mb] = t.vertical ? [t.margin[2], t.margin[3], t.margin[1], t.margin[0]] : t.margin;
+  const innerW = Math.max(1, bw - ml - mr);
+  const lines = t.paras.flatMap(p => wrapPara(t, p, innerW));
+  const total = lines.reduce((a, l) => a + lineHeight(l) + l.before + l.after, 0);
+  const innerH = bh - mt - mb;
+  let y = mt + (t.valign === 0 ? 0 : t.valign === 2 ? innerH - total : (innerH - total) / 2);
+  let tf = 'translate(' + t.x.toFixed(2) + ' ' + t.y.toFixed(2) + ') rotate(' + (t.angle * 180 / Math.PI).toFixed(3) + ')';
+  if (t.vertical) tf += ' translate(' + t.w.toFixed(2) + ' 0) rotate(90)';
+  const g = svgEl('g', { transform: tf });
   for (const l of lines) {
-    y += l.h * 0.95;
-    const x = t.margin[0] + (l.align === 0 ? 0 : l.align === 2 ? innerW - l.w : (innerW - l.w) / 2);
-    const te = svgEl('text', { x: x.toFixed(2), y: y.toFixed(2), 'xml:space': 'preserve' });
-    for (const pc of l.pieces) {
-      const ts = svgEl('tspan', {
-        fill: pc.r.color, 'font-size': pc.r.size.toFixed(2), 'font-family': (pc.r.font ? '"' + pc.r.font.replace(/["\\]/g, '') + '",' : '') + FONT_FALLBACK,
-        'font-weight': pc.r.bold ? 'bold' : null, 'font-style': pc.r.italic ? 'italic' : null, 'text-decoration': pc.r.underline ? 'underline' : null,
-      });
-      ts.textContent = pc.text;
-      te.appendChild(ts);
-    }
-    g.appendChild(te);
-    y += l.h * 0.25;
+    y += l.before;
+    const lh = lineHeight(l);
+    const x = ml + l.left + (l.align === 0 || l.align === 3 ? 0 : l.align === 2 ? l.avail - l.w : (l.avail - l.w) / 2);
+    const base = y + l.h * 0.95 + (lh - l.h * 1.2) / 2;
+    if (t.bg && l.w > 0) g.appendChild(svgEl('rect', { x: x.toFixed(2), y: (base - l.h * 0.95).toFixed(2), width: l.w.toFixed(2), height: (l.h * 1.2).toFixed(2), fill: t.bg, 'fill-opacity': t.bgOpacity < 1 ? t.bgOpacity.toFixed(3) : null }));
+    if (l.mark) g.appendChild(pieceText(l.mark.r, l.mark.text, ml + l.mark.x, base));
+    for (const pc of l.pieces) g.appendChild(pieceText(pc.r, pc.text, x + pc.x, base));
+    y += lh + l.after;
   }
   svg.appendChild(g);
 }
@@ -122,21 +185,52 @@ function paintDef(svg: SVGSVGElement, paint: string, color: string, opacity: num
   svg.appendChild(el);
   return 'url(#' + id + ')';
 }
+// 線の端の矢印を足す (形は arrows.ts)
+function drawArrow(svg: SVGSVGElement, it: DrawPath, a: DrawPath['arrows'][number]) {
+  const c = Math.cos(a.ang), n = Math.sin(a.ang);
+  const pt = (x: number, y: number) => (a.x + (x * c - y * n) * a.size).toFixed(2) + ' ' + (a.y + (x * n + y * c) * a.size).toFixed(2);   // 回転した座標の点を文字に
+  const color = it.stroke || '#000000';
+  const op = it.strokeOpacity < 1 ? it.strokeOpacity.toFixed(3) : null;
+  const sw = Math.max(0.5, Math.min(it.width, a.size / 4)).toFixed(2);
+  for (const part of arrowShape(a.shape)) {
+    let d = '';
+    if ('circle' in part) {
+      const [x, y, r] = part.circle;
+      const rr = (r * a.size).toFixed(2);
+      d = 'M' + pt(x - r, y) + 'A' + rr + ' ' + rr + ' 0 1 0 ' + pt(x + r, y) + 'A' + rr + ' ' + rr + ' 0 1 0 ' + pt(x - r, y) + 'Z';
+    } else {
+      d = part.path.map(([cmd, ...v]) => { let o = String(cmd); for (let i = 0; i < v.length; i += 2) o += (i ? ' ' : '') + pt(v[i] as number, v[i + 1] as number); return o; }).join('');
+    }
+    svg.appendChild(svgEl('path', part.kind === 'fill' ? { d, fill: color, 'fill-opacity': op }
+      : { d, fill: part.kind === 'hollow' ? '#FFFFFF' : 'none', stroke: color, 'stroke-width': sw, 'stroke-opacity': op, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }));
+  }
+}
 // 描く部品 1 つ (path・画像・文字) を SVG に足す
 function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   if (it.kind === 'path') {
     const paint = it.fill && it.paint ? paintDef(svg, it.paint, it.fill, it.fillOpacity) : null;
+    const cap = it.cap === 1 ? 'butt' : it.cap === 2 ? 'square' : 'round';
+    // 二重線・三重線は、線の中ほどを抜いた形の型で切り抜く (太い・細いの組も二重線で描く)
+    let mask: string | null = null;
+    if (it.stroke && it.compound && it.width > 0) {
+      const id = 'vsd-mask-' + (++paintSeq);
+      const size = { x: 0, y: 0, width: svg.getAttribute('width'), height: svg.getAttribute('height') };
+      const m = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...size });
+      const cut = (color: string, w: number) => m.appendChild(svgEl('path', { d: it.d, fill: 'none', stroke: color, 'stroke-width': w.toFixed(2), 'stroke-linejoin': 'round', 'stroke-linecap': cap }));
+      m.appendChild(svgEl('rect', { ...size, fill: '#FFFFFF' }));
+      cut('#000000', it.width * (it.compound === 4 ? 0.6 : 0.34));
+      if (it.compound === 4) cut('#FFFFFF', it.width * 0.2);
+      svg.appendChild(m);
+      mask = 'url(#' + id + ')';
+    }
     const p = svgEl('path', {
+      mask,
       d: it.d, fill: paint || it.fill || 'none', 'fill-opacity': !paint && it.fill && it.fillOpacity < 1 ? it.fillOpacity.toFixed(3) : null, 'fill-rule': 'evenodd',
       stroke: it.stroke || 'none', 'stroke-width': it.stroke ? it.width.toFixed(2) : null, 'stroke-opacity': it.stroke && it.strokeOpacity < 1 ? it.strokeOpacity.toFixed(3) : null,
-      'stroke-dasharray': it.dash, 'stroke-linejoin': 'round', 'stroke-linecap': it.dash ? 'butt' : 'round',
+      'stroke-dasharray': it.dash, 'stroke-linejoin': 'round', 'stroke-linecap': cap,
     });
     svg.appendChild(p);
-    for (const a of it.arrows) {
-      const s = a.size, c = Math.cos(a.ang), n = Math.sin(a.ang);
-      const pt = (dx: number, dy: number) => (a.x + dx * c - dy * n).toFixed(2) + ' ' + (a.y + dx * n + dy * c).toFixed(2);   // 回転した座標の点を文字に
-      svg.appendChild(svgEl('path', { d: 'M' + pt(0, 0) + 'L' + pt(-s, s * 0.45) + 'L' + pt(-s, -s * 0.45) + 'Z', fill: it.stroke || '#000000', 'fill-opacity': it.strokeOpacity < 1 ? it.strokeOpacity.toFixed(3) : null }));
-    }
+    for (const a of it.arrows) drawArrow(svg, it, a);
     return;
   }
   if (it.kind === 'text') { drawText(svg, it); return; }

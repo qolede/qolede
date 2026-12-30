@@ -14,12 +14,17 @@
 import { elTree } from '../prelude';
 import { takeResult, withKernels } from '../../common/kernels';
 
-interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }   // テーマの塗り 1 つ
+interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; alpha?: number; }   // テーマの塗り 1 つ
+export type ThemeLine = ThemeFill & { w: number; cap?: number };   // テーマの線 1 つ (cap は Visio の LineCap の番号、無ければ -1)
+export type ThemeLineEx = number[];   // [線の模様, 角の丸み (inch), 始点の矢印, その大きさ, 終点の矢印, その大きさ] (無い値は -1)
 export interface VTheme {   // テーマ
   colors: (string | null)[];          // 0〜8
   variations: string[][];             // 変化ごとの 7 色
-  fills: ThemeFill[]; lines: (ThemeFill & { w: number })[];
-  varStyles: { fill: number; line: number }[][];
+  fills: ThemeFill[]; lines: ThemeLine[];
+  varStyles: { fill: number; line: number; font?: number }[][];
+  // コネクタの様式の組・線の追加の設定・文字の様式の色・塗りの模様 (Visio のテーマの拡張。無ければ空)
+  connLines?: ThemeLine[]; lineEx?: ThemeLineEx[]; connLineEx?: ThemeLineEx[];
+  fontStyles?: ThemeFill[]; connFontStyles?: ThemeFill[]; fillPatterns?: number[];
 }
 // テーマ (theme1.xml) の色の組・書体・線と塗りの既定を読む
 export function readTheme(doc: Document | null): VTheme | null {
