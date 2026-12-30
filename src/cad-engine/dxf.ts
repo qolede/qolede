@@ -1,7 +1,7 @@
 import { SortEnts } from './sortents';   // 【追加 0.1184】
 import type { SortTable } from './sortents';
 import { XClip } from './xclip';   // 【追加 0.1185】
-import { buildDimension } from './dim-build';   // 【追加 0.3432】
+import { buildDimension, propsWith } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadGeoData, HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
@@ -832,6 +832,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * $PDSIZE: 正 = 図面の単位の大きさ、0 = 図面の高さの 5%、負 = 図面の高さに対する割合 (%)。図面の高さは点以外の図形の範囲から出す。
    * 寸法のブロック (*D…) の点 (寸法の定義点) と DEFPOINTS の画層の点はそのまま */
   static applyPointDisplay(header: CadHeader, model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
+    this.applyFillMode(header, model, paper, blocks);   // 【追加 0.13901】
     const mode = parseInt(header.variable('$PDMODE') || '0') || 0;
     if (mode === 0) return;
     let size = parseFloat(header.variable('$PDSIZE') || '0') || 0;
@@ -861,10 +862,21 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (mode & 64) out.push(new CadPolyline([new V(at(-r, -r), 0), new V(at(r, -r), 0), new V(at(r, r), 0), new V(at(-r, r), 0)], true, p));
       return out;
     };
-    const conv = (list: CadEntity[]) => {   // 並びの点を形に置き換えた並びを返す (点が無ければ同じ並び)
-      if (!list.some(e => e instanceof CadPoint)) return list;
+    this.replaceEntities(CadPoint, shape, model, paper, blocks);
+  }
+  /* 【追加 0.13901】$FILLMODE が 0 の図面は塗らない (DXF Reference の $FILLMODE。AutoCAD の FILL と同じ): ハッチングは出さず、
+   *  SOLID・TRACE・幅のある折れ線の帯 (どれも CadSolid) は輪郭だけにする */
+  static applyFillMode(header: CadHeader, model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
+    if (String(header.variable('$FILLMODE') ?? '').trim() !== '0') return;
+    this.replaceEntities(CadHatch, () => [], model, paper, blocks);
+    this.replaceEntities(CadSolid, (s: CadSolid) => [new CadPolyline([s.p1, s.p2, s.p4, s.p3].map(q => new CadPolyline.Vertex(q, 0)), true, s.properties())], model, paper, blocks);
+  }
+  /* 並び (モデル・用紙・寸法でないブロック) の中の type の図形を、shape が返す図形に置き換える */
+  static replaceEntities<T extends CadEntity>(type: new (...a: any[]) => T, shape: (e: T) => CadEntity[], model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
+    const conv = (list: CadEntity[]) => {   // 置き換えた並びを返す (対象が無ければ同じ並び)
+      if (!list.some(e => e instanceof type)) return list;
       const out: CadEntity[] = [];
-      for (const e of list) { if (e instanceof CadPoint) { for (const x of shape(e)) out.push(x); } else out.push(e); }
+      for (const e of list) { if (e instanceof type) { for (const x of shape(e)) out.push(x); } else out.push(e); }
       return out;
     };
     const rep = (list: CadEntity[]) => { const n = conv(list); if (n !== list) { list.length = 0; for (const x of n) list.push(x); } };   // 並びの中身をその場で置き換える
@@ -1124,7 +1136,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
     if (type === "OLE2FRAME") return buildOleFrame(G(0), G(2), S(g[4]), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
-    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, g, S(g[5]), p);
+    // 【追加 0.13901】280 (下敷きの印) に 2 (表示する) が無ければ出さない
+    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return codes.some(gc => gc.code === 280 && (parseInt(gc.value) & 2) === 0) ? [] : this.underlayOf(type, g, S(g[5]), p);
     if (type === "ARCALIGNEDTEXT") {
       // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
       // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
@@ -1200,6 +1213,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10852】値は部品 (dxf_doc.rs): [72, 71, 寸法の変数, 頂点の数, (x, y)…]
     const g = geomRec.get(codes)!;
+    p = propsWith(p, this.dimVarsAt(g[2]).clrd);   // 【追加 0.13901】寸法の変数 DIMCLRD (1〜255) があれば、引出線と矢印の色 (DXF Reference の DIMSTYLE の 176)
     const verts = [];
     for (let k = 0, o = 4; k < g[3]; k++, o += 2) verts.push(new CadPolyline.Vertex(new Point2D(g[o], g[o + 1]), 0));
     if (verts.length < 2) return null;

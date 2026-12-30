@@ -1,7 +1,8 @@
 import { GeoDataReader } from './objects';   // 【追加 0.1183】
 import { SortEnts } from './objects';   // 【追加 0.1184】
 import { XClip } from './objects';   // 【追加 0.1185】
-import { buildDimension } from './dim-build';   // 【追加 0.3432】
+import { buildDimension } from './dim-build';
+import { propsWith } from '../../../../src/cad-engine/dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/model';
 import type { HatchPatLine, SxfRaster } from '../../../../src/cad-engine/model';   // 【追加 0.706】
@@ -1733,7 +1734,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
     if (type === "OLE2FRAME") return buildOleFrame(P(10), P(11), this.getStr(codes, 3, ""), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
-    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
+    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return codes.some(gc => gc.code === 280 && (parseInt(gc.value) & 2) === 0) ? [] : this.underlayOf(type, codes, p);
     if (type === "ARCALIGNEDTEXT") {
       // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
       // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
@@ -1813,6 +1814,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    p = propsWith(p, this.dimVarsOf(codes, 3).clrd);   // 【追加 0.13901】
     const verts = [];
     let x = 0;
     for (const gc of codes) {

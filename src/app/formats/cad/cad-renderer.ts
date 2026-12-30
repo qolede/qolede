@@ -551,6 +551,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 【追加 0.8361】図形・ブロックの範囲の覚えは、この用紙のビューポートで分け合う (ブロックの中の図形を見分けるので、ビューポートごとに求め直さない)
       const ranges = CadRenderer.viewportRanges(doc.blocks(), ln => doc.layer(ln)?.lineTypeName || '');
       const layersOf = CadRenderer.layerWalker(doc.blocks()), weigh = CadRenderer.drawWeigher(doc.blocks());
+      const hv = (doc._header as { variable?: (k: string) => unknown } & Record<string, unknown>);
+      const psPaperDash = String((typeof hv?.variable === 'function' ? hv.variable('$PSLTSCALE') : hv?.['$PSLTSCALE']) ?? '').trim() === '1';   // 【追加 0.13901】
       for (const vp of layout.viewports()) {
         const xf = CoordinateTransform.forViewport(vp, NEUTRAL_BOUNDS, 0);
         const vpCache = Object.create(null);
@@ -603,6 +605,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           try { transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks()); } finally { DocumentPostProcessor.placedCull = null; }
         } else transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
         for (const ln of order) if (!frz || !frz.has(ln.toUpperCase())) vpCache[ln] = [];
+        // 【追加 0.13901】$PSLTSCALE が 1 (既定) の図面は、ビューポートの中の線種も用紙の上の長さで描く (模様はビューポートの尺度で縮まない)。
+        //   0.13891 まではいつも尺度で縮め、AutoCAD の印刷より細かい破線になった (omd-test-drawings の G1・G2・psltwo)
+        if (psPaperDash) CadRenderer.paperDashScale(transformed, xf.scale, gapProps, new Set(kept));
         const cutNext = new Set<string>();
         for (const t of transformed) {
           const g = gapProps.size ? gapProps.get(t.properties() as object) : undefined;
@@ -2250,6 +2255,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       },
       seen() { open = null; },   // 飛ばした組をここで区切る (描く図形が間に入ったとき)
     };
+  }
+  /* 【追加 0.13901】ビューポートに写した図形の線種の尺度を、ビューポートの尺度 scale で割る (描くときに掛かる尺度を打ち消し、用紙の上の長さにする)。
+   *  元の図形と分け合うことのある属性は写して変える。skip にある属性 (省いた所の印) はそのまま */
+  static paperDashScale(ents: CadEntity[], scale: number, skip: Map<object, unknown>, originals: Set<CadEntity>) {
+    if (!(scale > 0) || !Number.isFinite(scale) || scale === 1) return;
+    const done = new Map<EntityProperties, EntityProperties>();
+    for (const e of ents) {
+      const p = e.properties();
+      if (!p || skip.has(p) || originals.has(e)) continue;
+      let q = done.get(p);
+      if (!q) {
+        q = Object.assign(Object.create(EntityProperties.prototype) as EntityProperties, p);
+        q.ltScale = (p.ltScale || 1) / scale;
+        done.set(p, q);
+      }
+      e._props = q;
+    }
   }
   static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {   // モデルの図形を、紙に置く位置と倍率へ写す
     const dummyBlock = new CadBlock("__compose__", new Point2D(0, 0), entities);

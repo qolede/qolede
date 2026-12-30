@@ -32,7 +32,7 @@ export interface DimGeom {
   text: string;    // 1 (無ければ '')
 }
 /* 色の変数 (ACI) を図形の属性に。0 (ByBlock) と 256 (ByLayer) と無しは寸法の色のまま */
-function propsWith(base: EntityProperties, aci: number | undefined): EntityProperties {
+export function propsWith(base: EntityProperties, aci: number | undefined): EntityProperties {
   const p = new EntityProperties(base.handle, base.layerName, base.color, base.lineTypeName, base.lineWeightMm);
   if (base.alpha !== undefined) p.alpha = base.alpha;
   if (aci !== undefined && aci > 0 && aci < 256) p.color = CadColor.byIndex(aci);
