@@ -7,8 +7,8 @@ import { SxfAnnot } from './ref/sxf-10971/sxf-annot';   // 【変更 0.10973】�
 
 const P = EntityProperties.of('0', '#000000', 'CONTINUOUS', 0.25);
 describe('白抜きの記号', () => {
-  test('1 blanked arrow・2 blanked box・3 blanked dot・4 dimension origin は枠つきの背景塗り', () => {
-    for (const code of [1, 2, 3, 4]) {
+  test('1 blanked arrow・2 blanked box・3 blanked dot は枠つきの背景塗り', () => {
+    for (const code of [1, 2, 3]) {
       const es = SxfAnnot.arrow(code, 10, 10, 1, 0, 1, P);
       expect(es.length).toBe(1);
       expect(es[0]).toBeInstanceOf(CadWipeout);
@@ -18,7 +18,8 @@ describe('白抜きの記号', () => {
     const tri = SxfAnnot.arrow(1, 10, 10, 1, 0, 1, P)[0] as CadWipeout;
     expect(tri.boundary.map(p => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100])).toEqual([[10, 10], [2.5, 11.25], [2.5, 8.75]]);
   });
-  test('11 unfilled arrow は枠だけ (下を隠さない)', () => {
+  test('4 dimension origin と 11 unfilled arrow は枠だけ (下を隠さない)', () => {
+    expect(SxfAnnot.arrow(4, 10, 10, 1, 0, 1, P)[0]).toBeInstanceOf(CadPolyline);
     expect(SxfAnnot.arrow(11, 10, 10, 1, 0, 1, P)[0]).toBeInstanceOf(CadPolyline);
   });
 });

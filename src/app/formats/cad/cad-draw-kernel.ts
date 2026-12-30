@@ -166,7 +166,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadSpline) k = K_SPLINE;
         else if (ent instanceof CadPoint) k = K_POINT;
         else if (ent instanceof CadXline) k = K_XLINE;
-        else if (ent instanceof CadText && textByKernel(ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
+        else if (ent instanceof CadText && textByKernel(r, ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
         else if (ent instanceof CadHatch && hatchByKernel(ent) && !(r._printing && ent.printTint !== undefined)) k = K_HATCH;   // 【追加 0.13051】印刷の薄い塗りは JS
         else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】   // 【追加 0.10845】
         let lay: MtLayout | null = null;
@@ -239,7 +239,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
         } else if (k === K_TEXT) {
           // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
-          const e = ent as CadText, pos = e.effectivePosition(), face = e.jwwCell ? R.jwwFace(e.style) : R.cadFace(r._styleFamily(e.style));   // 【変更 0.11312】Jw_cad・JWC は図面の書体名
+          const e = ent as CadText, pos = e.effectivePosition(), face = r._textFace(e);   // 【変更 0.11312】Jw_cad・JWC は図面の書体名
           const fi = faceOf(face.css);
           const t = e.plainText();
           const num = (v: unknown) => (typeof v === 'number' ? v : NaN);   // 数でなければ NaN にする
@@ -387,11 +387,12 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
  * 【追加 0.10842】1 行の文字を命令の束で描けるか。字の幅を測る所 (両端揃え・フィット・下線などの飾り) と、JWW・JWC の文字
  * (升目・特殊文字・埋め込み文字・背景) は今までどおり JS の _paintText で描く
  */
-function textByKernel(e: CadText): boolean {
+function textByKernel(r: any, e: CadText): boolean {
   // 【変更 0.11312】Jw_cad・JWC の升目の普通の文字 (字の枠の下の端が始点) も束。特殊文字・両端揃えと、埋め込み文字を置き換えるとき (設定)は JS
   if (e.jwwGlyphs) return false;
   if (e.jwwEmbed !== undefined && JwwEmbed.current) return false;
   if (e.jwwCell && (e.ha === 3 || e.ha === 5) && e.alignPt) return false;
+  if (r._sxfVertFont(e)) return false;   // 【追加 0.13941】SXF の縦書きフォントの縦書きは JS
   return true;
 }
 

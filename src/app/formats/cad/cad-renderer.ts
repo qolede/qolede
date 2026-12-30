@@ -2976,6 +2976,41 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     'Calibri': 0.644, 'Cambria': 0.667, 'Segoe UI': 0.700, 'Georgia': 0.692, 'Trebuchet MS': 0.715, 'Century Gothic': 0.718, 'Consolas': 0.638,
   };
   static _faceK = new Map<string, number>();
+  // 【追加 0.13941】1 行の文字の書体。JWW・JWC と SXF は図面の書体名 (SXF は文字フォントフィーチャの名前。無い書体は名前の似た書体)
+  _textFace(e: CadText): { css: string; k: number } {
+    if (e.jwwCell) return CadRenderer.jwwFace(e.style);
+    return this.doc?._sxfCheck ? CadRenderer.sxfFace(e.style) : CadRenderer.cadFace(this._styleFamily(e.style));
+  }
+  // 【追加 0.13941】SXF の書体。無い書体は、名前の似た書体 (丸ゴシック・行書など)、次に名前に明朝 (Mincho) とあれば明朝系、ほかはゴシック系で表示する。
+  //   全角・半角 (英字・半角カナ) の違いは同じに扱う。実装規約 1-3 は一律 ＭＳ ゴシックだが、作者の指示 2026-12-30 で似た書体にする
+  static sxfFace(name: string | null | undefined): { css: string; k: number } {
+    const n = (name || '').trim().replace(/^@/, '').replaceAll('\'', '');
+    const key = n.normalize('NFKC');
+    if (!n || /^MS ?ゴシック$/.test(key)) return CadRenderer.DEFAULT_FACE;
+    const known: Record<string, string> = { 'MS明朝': 'MS Mincho', 'MSP明朝': 'MS PMincho', 'MSPゴシック': 'MS PGothic' };
+    const k = key.replaceAll(' ', '');
+    const like = CadRenderer.SXF_LIKE_FACES.filter(([re]) => re.test(k)).flatMap(([, faces]) => faces);
+    const mincho = /明朝|ミンチョ|mincho|行書|楷書|教科書/i.test(k);
+    const rest = mincho ? ['MS Mincho', 'Yu Mincho', 'Hiragino Mincho ProN'] : ['MS Gothic', 'Yu Gothic', 'Hiragino Kaku Gothic ProN'];
+    const list = [...new Set([...(Object.hasOwn(known, k) ? [known[k]] : []), n, key, ...like, ...rest])];
+    return { css: list.map(f => `'${f}'`).join(', ') + (mincho ? ', serif' : ', sans-serif'), k: 1 };
+  }
+  // 名前 (空白を除いて NFKC) と、似た書体 (Windows・Office・macOS にある名前)。端末に無ければ次の候補に進む
+  static SXF_LIKE_FACES: ReadonlyArray<[RegExp, string[]]> = [
+    [/丸ゴ|丸ゴシック|maru ?gothic|rounded/i, ['HGMaruGothicMPRO', 'Hiragino Maru Gothic ProN']],
+    [/行書|gyo+sho/i, ['HGGyoshotai']],
+    [/楷書|kaisho/i, ['HGSeikaishotaiPRO']],
+    [/教科書|kyokasho/i, ['UD Digi Kyokasho N-R', 'HGKyokashotai']],
+    [/UD.*(明朝|mincho)/i, ['BIZ UDMincho']],
+    [/UD.*(ゴシック|gothic)/i, ['BIZ UDGothic']],
+    [/メイリオ|meiryo/i, ['Meiryo']],
+    [/游明朝|yu ?mincho/i, ['Yu Mincho']],
+    [/游ゴ|yu ?gothic/i, ['Yu Gothic']],
+    [/ポップ|pop体/i, ['HGSoeiKakupoptai']],
+  ];
+  // 【追加 0.13941】SXF の縦書きフォント (名前が @ で始まる) の縦書き。半角と長音・かっこは寝かせる (フィーチャ仕様編 4 章 3 の図)
+  _sxfVertFont(e: CadText): boolean { return !!(e.isVert && this.doc?._sxfCheck && e.style?.startsWith('@')); }
+  static VERT_TURN = 'ー－～〜…‥＝（）「」『』【】〔〕［］｛｝〈〉《》';
   /* 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
   _styleFamily(style: string | null | undefined): string | null {
     const tf = this.doc && this.doc._textFonts;
@@ -3023,7 +3058,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const a = this.toScreen(ent.pos.x, ent.pos.y), b = this.toScreen(ent.alignPt.x, ent.alignPt.y);
       const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (t1 && dist > 0.01) {
-        const face = ent.jwwCell ? CadRenderer.jwwFace(ent.style) : CadRenderer.cadFace(this._styleFamily(ent.style));   // 【追加 0.4062】【変更 0.4101】JWW は書体名
+        const face = this._textFace(ent);   // 【追加 0.4062】【変更 0.4101】JWW は書体名
         const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
         ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px ${face.css}`;
         const mw = ctx.measureText(t1).width;
@@ -3044,7 +3079,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const pos = ent.effectivePosition();
     const [sx, sy] = this.toScreen(pos.x, pos.y);
     // 【変更 0.4062】TrueType の文字スタイルは、その書体で大文字の高さを文字の高さに (cadFace)
-    const face = ent.jwwCell ? CadRenderer.jwwFace(ent.style) : CadRenderer.cadFace(this._styleFamily(ent.style));   // 【変更 0.4101】JWW・JWC は図面の書体名
+    const face = this._textFace(ent);   // 【変更 0.4101】JWW・JWC は図面の書体名
     const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
     ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px ${face.css}`;
     // SvgRendererに準拠したテキストのアライメント処理
@@ -3111,6 +3146,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.save(); ctx.translate(x, y); ctx.scale(1, k); fillT(ch, 0, 0); ctx.restore();
       };
       let left = false;
+      const vertFont = this._sxfVertFont(ent);
       const paired = (ch: string | undefined) => ch !== undefined && half(ch) && !CadRenderer.JWW_LIES.includes(ch);
       s.forEach((ch, i) => {
         const adv = cell * units[i];
@@ -3123,7 +3159,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           return;
         }
         if (ch !== ' ' && ch !== '　') {
-          if (ent.halfUpright ? CadRenderer.JWW_LIES.includes(ch) : half(ch)) {   // 【変更 0.12871】Jw_cad の属性の旗の縦字は半角も立てる
+          if (ent.halfUpright ? CadRenderer.JWW_LIES.includes(ch) : half(ch) || (vertFont && (!CadRenderer.isFullWidthChar(ch) || CadRenderer.VERT_TURN.includes(ch)))) {   // 【変更 0.12871】Jw_cad の属性の旗の縦字は半角も立てる
             ctx.save();
             ctx.translate(cxOff, cy + adv / 2);
             ctx.rotate(Math.PI / 2);

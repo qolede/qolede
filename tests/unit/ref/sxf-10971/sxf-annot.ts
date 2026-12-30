@@ -49,7 +49,7 @@ export const SxfAnnot = {
     const fp = sxfFixedProps(props, x, y);
     const L = SxfAnnot.ARROW_LEN, H = SxfAnnot.ARROW_W / 2;
     switch (code) {
-      // 【変更 0.2544】blanked (白抜き) の 1・2・3・4 は中を背景の色で塗り、下の寸法線などを隠して枠を引く (WIPEOUT と同じ。bdf と同じ見た目)。
+      // 【変更 0.2544】blanked (白抜き) の 1・2・3 (0.13941 から 4 は除く) は中を背景の色で塗り、下の寸法線などを隠して枠を引く (WIPEOUT と同じ。bdf と同じ見た目)。
       //   0.2543 までは枠だけで、矢じり・四角・丸の中を寸法線が通って見えた。11 unfilled arrow は枠だけ (下を隠さない)
       case 1: return [new CadWipeout([P(0, 0), P(-L, H), P(-L, -H)], true, fp)];
       case 11: return [pl([P(0, 0), P(-L, H), P(-L, -H)], true, fp)];
@@ -60,17 +60,17 @@ export const SxfAnnot = {
       case 3: case 4: {
         const pts: Point2D[] = [];
         for (let i = 0; i < 32; i++) { const a = 2 * Math.PI * i / 32; pts.push(new Point2D(x + H * k * Math.cos(a), y + H * k * Math.sin(a))); }
-        return [new CadWipeout(pts, true, fp)];
+        return [code === 4 ? pl(pts, true, fp) : new CadWipeout(pts, true, fp)];   // 【変更 0.13941】4 dimension origin は下を隠さない
       }
       case 7: return [disc(x, y, H * k, fp)];
       case 10: { const c = H * Math.SQRT1_2; return [new CadLine(P(-c, -c), P(c, c), fp)]; }
       case 8: {
-        // 45° の向きに長さ 2.5 の S 字 (半円 2 つ)
+        // 【変更 0.13941】SFC 編 図 19: 半径 2.5 の 4 分の 1 の円弧 2 つの S 字
         const pts: Point2D[] = [];
-        const c = Math.SQRT1_2;
+        const R = 2.5;
         for (let i = 0; i <= 16; i++) {
-          const t = -1 + 2 * i / 16, s = t * H, w = Math.sin(Math.PI * t) * H * 0.4;
-          pts.push(P(s * c - w * c, s * c + w * c));
+          const [cx, t] = i <= 8 ? [-R, -Math.PI / 2 + Math.PI / 2 * i / 8] : [R, Math.PI - Math.PI / 2 * (i - 8) / 8];
+          pts.push(P(cx + R * Math.cos(t), R * Math.sin(t)));
         }
         return [pl(pts, false, fp)];
       }

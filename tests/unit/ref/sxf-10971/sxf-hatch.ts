@@ -101,13 +101,13 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
   }
   // 既定義シンボル (共通既定義要素編 1-5) の線分。基準点を原点、mm
   //   馬踏み sxf_hatch_style_7_symbol (200 × 100 の煉瓦を 100 ずらして 2 段)
-  //   45 度重ねあじろ sxf_hatch_style_8_symbol (200 × 100 の煉瓦を 45° と 135° に交互に重ねる。図からの近似)
+  //   45 度重ねあじろ sxf_hatch_style_8_symbol (【変更 0.13941】共通既定義要素編 1-5 の図の寸法どおり)
   static TILE_SYMBOLS: Record<string, Array<[number, number, number, number]>> = {
     sxf_hatch_style_7_symbol: [[0, 0, 200, 0], [0, 100, 200, 100], [200, 0, 200, 100], [100, 100, 100, 200]],
     sxf_hatch_style_8_symbol: (() => {
       const c = Math.SQRT1_2, P = (u: number, v: number): [number, number] => [(u - v) * c, (u + v) * c];   // u: 45° の向き、v: 135° の向き
       const L = (u0: number, v0: number, u1: number, v1: number): [number, number, number, number] => [...P(u0, v0), ...P(u1, v1)];
-      return [L(0, 0, 200, 0), L(0, 100, 200, 100), L(0, 0, 0, 100), L(200, 0, 200, 100), L(100, 100, 100, 300), L(200, 100, 200, 300)];
+      return [L(0, 0, 100, 0), L(100, 100, 100, -100), L(200, 100, 200, -200), L(100, 100, 300, 100), L(300, 100, 300, 0), L(300, 0, 400, 0), L(300, -100, 200, -100)];
     })()
   };
   /** パターンの線分を格子に並べ、外形と中抜き (偶奇) で切り取る。知らないシンボルは null。数が多すぎるときは空 */

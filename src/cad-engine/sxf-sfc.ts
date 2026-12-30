@@ -311,7 +311,8 @@ export class SxfFeatureParser {   // SFC と P21 の読みで共通に使う所 
   // 決まりに合わないものは属性の名前と見ない (null)
   static parseAttrName(raw: string): SxfAttrName | null {
     const s = /\\X/.test(raw) ? p21DecodeStepString(raw) : raw;
-    const p = s.split('$$');
+    // 【変更 0.13941】属性値 "$$$" (文字の中身を値にする。附属書 属性付加機構編 2-4) は区切りの "$$" と続くので、先に置き換えて分ける
+    const p = s.replace(/\$\$\$\$\$(?=\$\$|$)/g, '$$$$\u0001').split('$$').map(v => v === '\u0001' ? '$$$' : v);
     if (p[0] !== '' || !/^ATR[UFS]$/.test(p[1] || '')) return null;
     const f = p.slice(2);
     const max = p[1] === 'ATRU' ? 6 : (p[1] === 'ATRF' ? 2 : 4);

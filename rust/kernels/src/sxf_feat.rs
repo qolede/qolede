@@ -411,17 +411,17 @@ impl<'a> Ctx<'a> {
         else if code == 3.0 || code == 4.0 {
             let mut v = Vec::with_capacity(32);
             for i in 0..32 { let a = 2.0 * PI * i as f64 / 32.0; v.push(self.pt(x + H * k * cos(a), y + H * k * sin(a))); }
-            out.push(self.ent(Ent::Wipeout { p: fp, v }));
+            // 【変更 0.13941】4 dimension origin は寸法線が中心まで入る白い丸 (SFC 編 図 19)。下の線を隠さない
+            out.push(self.ent(if code == 4.0 { Ent::Poly { p: fp, closed: true, v } } else { Ent::Wipeout { p: fp, v } }));
         } else if code == 7.0 { let e = self.disc(x, y, H * k, fp); out.push(e); }
         else if code == 10.0 { let c = H * SQRT1_2; let a = p(self, -c, -c); let b = p(self, c, c); out.push(self.ent(Ent::Line { p: fp, a, b })); }
         else if code == 8.0 {
+            // 【変更 0.13941】SFC 編 図 19: 半径 2.5 の 4 分の 1 の円弧 2 つの S 字 (両端は 45° の向き)
+            const R: f64 = 2.5;
             let mut v = Vec::with_capacity(17);
-            let c = SQRT1_2;
             for i in 0..=16 {
-                let t = -1.0 + 2.0 * i as f64 / 16.0;
-                let s = t * H;
-                let w = sin(PI * t) * H * 0.4;
-                v.push(p(self, s * c - w * c, s * c + w * c));
+                let (cx, t) = if i <= 8 { (-R, -PI / 2.0 + PI / 2.0 * i as f64 / 8.0) } else { (R, PI - PI / 2.0 * (i - 8) as f64 / 8.0) };
+                v.push(p(self, cx + R * cos(t), R * sin(t)));
             }
             out.push(self.ent(Ent::Poly { p: fp, closed: false, v }));
         }
@@ -925,7 +925,8 @@ impl<'a> Ctx<'a> {
                 let c = SQRT1_2;
                 let p = |u: f64, v: f64| ((u - v) * c, (u + v) * c);
                 let l = |u0: f64, v0: f64, u1: f64, v1: f64| { let (a, b) = p(u0, v0); let (d, e) = p(u1, v1); [a, b, d, e] };
-                vec![l(0.0, 0.0, 200.0, 0.0), l(0.0, 100.0, 200.0, 100.0), l(0.0, 0.0, 0.0, 100.0), l(200.0, 0.0, 200.0, 100.0), l(100.0, 100.0, 100.0, 300.0), l(200.0, 100.0, 200.0, 300.0)]
+                // 【変更 0.13941】共通既定義要素編 1-5 の図の寸法どおり (u: 45° の向き、v: 135° の向き。基準点が原点)
+                vec![l(0.0, 0.0, 100.0, 0.0), l(100.0, 100.0, 100.0, -100.0), l(200.0, 100.0, 200.0, -200.0), l(100.0, 100.0, 300.0, 100.0), l(300.0, 100.0, 300.0, 0.0), l(300.0, 0.0, 400.0, 0.0), l(300.0, -100.0, 200.0, -100.0)]
             }
             _ => return None,
         };
@@ -1187,7 +1188,9 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
                     let p1 = strip_quotes16(&f.s(1)).to_vec();
                     let parsed = pint10(&p0);
                     let (name, idx, shown);
-                    if !parsed.is_nan() && u16s(&js_num_str(parsed)) == trim16(&p0) { idx = parsed; name = p1; shown = true; }
+                    // 【変更 0.13941】仕様の形は (名前, 表示 0/1)。2 つ目が 0・1 のときは、名前が数字だけでも名前として読む
+                    let flag = trim16(&p1) == [48] || trim16(&p1) == [49];
+                    if !flag && !parsed.is_nan() && u16s(&js_num_str(parsed)) == trim16(&p0) { idx = parsed; name = p1; shown = true; }
                     else { name = p0; idx = layer_list.len() as f64 + 1.0; shown = trim16(&p1) != [48]; }
                     c.layer_names.set(idx, name.clone());
                     layer_list.push(name.clone());
