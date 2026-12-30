@@ -78,7 +78,8 @@ import { TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIX
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
-//   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
+//   ここに残したのは、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies と、そこから使う小さな部品
+//   (一覧の表の操作 wireRecordTable、動画・音声を作り直して再生する playConverted、TIFF を窓で描く TiffPane)。
 /* 主表示の組み立て方 (showPreview から呼ぶ) */
 type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
 // 【変更 0.1045】一覧の表の操作 (印刷・行を押して開く・見出しを押して並べ替え)。並べ替えたら表だけを作り直してつなぎ直す
@@ -183,9 +184,6 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       viewImageEl.style.display = 'none';
       showUnsupported(msg);
     };
-    // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (formats/image/image-entry)。
-    // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
-    // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
     // 【追加 0.2662】DocuWorks の文書・バインダーは 1 ページずつ絵にして出す (formats/xdw)。0.2661 までは対応していない案内だけ
     if (XdwPage.isName(fileData.name)) {
       await XdwPager.load(fileData, 0, {
@@ -208,6 +206,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 【追加 0.2871】100 MB (TIFF_FILE_BYTES) を超える TIFF は、案内と「開く」を出して、押されてから読む (shell/big-file。図面の 0.1761 と同じ作り)。
     // 0.2870 までは「ファイルサイズが大きすぎます」と断っていた。判定 (ImageEntry.plan) もファイル全体を読むので、その前に止める
     if (isTiffRouteName(fileData.name) && BigFile.needsAsk('tiff', fileData, file0.size)) { failHeld(''); BigFile.ask('tiff', fileData, file0.size); return; }
+    // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (formats/image/image-entry)。
+    // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
+    // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
     const plan = await ImageEntry.plan(file0, fileData.name);
     if (isPreviewStale(token)) return;
     if (plan.fmt && plan.route === 'browser') {
@@ -257,14 +258,12 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // PDFのような連続スクロール表示にはせず、1ページ=1枚の図面として扱う。
       // ホイールは拡大縮小のまま、ページ送りは下部のページャで行う。
       // 【追加 0.687】白黒の CCITT (G4 など) は、PDF に包んで PdfPane で見えている範囲だけ描く (TiffPane)。
-      // 【追加 0.688】3000 万画素を超えるカラー・灰色・パレットも
+      // 【追加 0.688】3000 万画素を超えるカラー・灰色・パレットも窓で描く。
       // それ以外と、PDFium で開けないものは今までどおり <img> (TiffPager)
       if (await TiffPane.show(fileData, 0, viewImageEl, token)) return;
       if (isPreviewStale(token)) return;
       await TiffPager.load(fileData, 0, viewImageEl, token);
     } else {
-      // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
-      // 0.278 までは SvgLayers.load が上限なしで展開していた (コードレビュー_0277 の R3)
       // 【追加 0.606】JPEG 2000 は PDFium で描いた PNG を出す。読めなければ理由を出す
       // 【追加 0.697】変換に失敗したら、残していた前の写真と「読み込み中」の札を片付けてから理由を出す。0.680 までは残したままで、
       // 読み込み中に見え続け、写真の印刷も残している間として止まった (0.653 のレビューの X37。SVGZ も同じ形なので合わせた)。
@@ -281,6 +280,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         AppState.previewUrl = createTrackedObjectURL(png);
         if (old) revokePreviewUrl(old);
       }
+      // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
+      // 0.278 までは SvgLayers.load が上限なしで展開していた (コードレビュー_0277 の R3)
       if (Svgz.isName(fileData.name) || (SvgLayers.isSvgFile(fileData) && await Svgz.sniffGzip(fileOf(fileData)))) {
         // 【追加 0.250】SVGZ は展開した SVG を出す。開けなければ理由を出す
         let svg;
