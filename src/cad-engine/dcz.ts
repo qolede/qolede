@@ -240,7 +240,7 @@ export const DczReader = {
   },
 
   // DynaCAD の図面を読む: 見出し → 本体 (圧縮と行ごとの XOR) を戻す → 行の表を読む (レイヤ・部品・まとまり・画像) → 図形にする → 開く範囲を用紙に合わせる
-  parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
+  parse(buffer: ArrayBuffer, _fileName?: string, paper?: string | null): CadDocument {   // paper = 利用者が選んだ用紙の色 (#rrggbb。無ければ図面どおり)
     const u8 = new Uint8Array(buffer);
     if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
     const head = DczReader.header(u8);
@@ -270,6 +270,8 @@ export const DczReader = {
     else if (declared && bodyBytes < declared) ParseWarn.cut('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + bodyBytes + ')'));
     // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
     const pal = paletteAt(u8, k.dcz_find(0, 0, 0, best));
+    // 用紙の色を選んだときは、その色の用紙の図面として読む (同じ色のペンの黒白の入れ替えと、面の色の混ぜ方もその色で)
+    if (pal && paper) pal.background = [1, 3, 5].map(i => parseInt(paper.slice(i, i + 2), 16));
     const pens = pal ? pal.colors : pensAt(u8, k.dcz_find(0, 0, 1, best));
     const lt = lineTypesAt(u8, k.dcz_find(0, 0, 2, best), best);
     // 本体の後ろの画像 (使うのは画像の枠 0x96・0x97 の記録があるときだけ。探すのは先に済ませ、ファイルの写しを放す)

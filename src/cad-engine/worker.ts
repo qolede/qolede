@@ -16,7 +16,7 @@ Object.assign(self, E);
 // ファイルをまたいで残してよいのは、読み取り部の定数だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
 // 【削除 0.1491】inflate の WASM (inflatePack・prepareInflate)。展開は TypeScript になった
 self.onmessage = async (e) => {
-  const { job, buffer, fileName, ext, shx, kernels } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
+  const { job, buffer, fileName, ext, shx, kernels, paper } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
     if (kernels) provideKernels(kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (展開・CRC・JWC など)
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
@@ -57,7 +57,7 @@ self.onmessage = async (e) => {
     } else if (ext === 'dm') {
       doc = E.DmReader.parse(buffer, fileName);   // 【追加 0.957】数値地形図データ (DM・拡張 DM)
     } else if (ext === 'dcz' || ext === 'bcz' || ext === 'pzd') {   // 【変更 0.1677】.pzd (部品のファイル) も
-      doc = E.DczReader.parse(buffer, fileName);   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。見本で確かめた読み方の参考表示)
+      doc = E.DczReader.parse(buffer, fileName, paper);   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。見本で確かめた読み方の参考表示)
     } else if (ext === 'jwc') {
       // 【追加 0.190】DOS 版 Jw_cad の JWC (【変更 0.1481】ezjww の WASM でなく TypeScript の読み取り)
       doc = await E.JwcReader.parse(buffer, fileName);

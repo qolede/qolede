@@ -937,6 +937,20 @@ describe('DczReader 0.6733', () => {
   });
 });
 
+test('DczReader: 用紙の色を選ぶと、その色の用紙として読む (同じ色のペンは黒か白に入れ替える)', () => {
+  nextId = 1;
+  const pal = Array.from({ length: 256 }, () => [9, 9, 9]);
+  pal[1] = [128, 128, 128]; pal[2] = [0, 0, 0]; pal[3] = [255, 255, 255];
+  const buf = build([...layers(['テスト']), ...[1, 2, 3].flatMap(p => line([0, p], [9, p], p + 1))], { palette: pal, bg: [128, 128, 128] });
+  const read = (paper?: string) => {
+    const d = DczReader.parse(buf.slice(0), '', paper);
+    return [d._dcz!.background, ...d.entities().map(e => { const c = e.properties().color; return c.r + c.g + c.b; })];
+  };
+  expect(read()).toEqual(['#808080', 765, 0, 765]);
+  expect(read('#000000')).toEqual(['#000000', 384, 765, 765]);
+  expect(read('#ffffff')).toEqual(['#ffffff', 384, 0, 0]);
+});
+
 // 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描く。版 7 は付けない
 test('版 9 以降はファイルの順に描く (版 7 は今までどおり)', () => {
   const v16 = DczReader.parse(build(doc1()));

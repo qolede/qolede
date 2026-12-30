@@ -92,7 +92,7 @@ async function readWithProgress(file: File, onProgress: CadProgress, stopped: ()
   onProgress('read', 1);
   return u8.buffer as ArrayBuffer;
 }
-export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null, paper: string | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   if (file.size > maxBytes) {
     throw new UserError(`CADファイルが大きすぎます (${mbText(file.size)})。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
@@ -181,6 +181,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         fileName: file.name,
         ext: ext,
         shx,   // 【追加 0.972】
+        paper,   // DynaCAD の用紙の色を選んだとき
         kernels: kernelsModule()   // 【追加 0.1601】計算の部品 (組み立て済み。Worker は組み立て直さない)
       }, shx ? [buffer, shx] : [buffer]);
     }
