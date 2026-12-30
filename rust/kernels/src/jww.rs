@@ -250,6 +250,7 @@ struct Hdr {
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
+    point_on: (bool, bool),   // 実点を指定の半径で描く (画面, 印刷)
     print: Option<(bool, bool, bool, Vec<String>)>,   // カラー印刷・グレー出力・表示のみレイヤを出力しない・プリンタ出力色 (読めない色は "")
     d25mm: Option<bool>,
 }
@@ -333,7 +334,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             info.order = Some((flags[2] % 10, flags[2] / 10, (moji_bg / 10) % 10 == 1));
             let bg = moji_bg % 10;
             if (bg == 2 || bg == 3) && moji_pad.is_finite() && (0.0..100.0).contains(&moji_pad) { info.text_bg = Some((bg, moji_pad)); }
-            if flags[1] != 0 && ten_mm.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_mm = Some(ten_mm.clone()); }
+            // 【変更 0.13871】画面は 0 番、印刷は 1 番 (前は 1 番を画面にも使っていた。Jw_cad の画面で確かめた)
+            if (flags[0] != 0 || flags[1] != 0) && ten_mm.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_mm = Some(ten_mm.clone()); info.point_on = (flags[0] != 0, flags[1] != 0); }
         }
     }
     let mut ext: Option<Vec<String>> = None;
@@ -996,6 +998,8 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         }
         if hdr.dash_print > 0.0 && hdr.dash_print != 1.0 { meta.k("dashPrint").num(hdr.dash_print); }
         if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
+        if hdr.point_on.0 { meta.k("pointScreen").raw("true"); }   // 【追加 0.13871】画面・印刷で実点を指定の半径で描く図面
+        if hdr.point_on.1 { meta.k("pointPrint").raw("true"); }
         if !hdr.screen_dash.is_empty() {
             meta.k("screenDash").raw("{");
             for (n, v) in &hdr.screen_dash { meta.key(n).raw("["); for x in v { meta.sep().num(x.abs()); } meta.raw("]"); }

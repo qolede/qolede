@@ -25,6 +25,8 @@ interface JwwHdrJson {
   randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>;
   dashPrint?: number;
   screenDash?: Record<string, number[]>;
+  pointScreen?: boolean;   // 【追加 0.13871】画面で実点を指定の半径で描く図面
+  pointPrint?: boolean;   // 【追加 0.13871】同じく印刷
   d25mm?: boolean;
   lineTypes: Record<number, number[]>;
 }
@@ -190,6 +192,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
     if (hdr.dashPrint) doc._jww.dashPrint = hdr.dashPrint;   // 【追加 0.12991】印刷の点線の長さの倍率
     if (hdr.screenDash) doc._jww.screenDash = hdr.screenDash;   // 【追加 0.12991】画面の点線の模様 (画素)
+    if (hdr.pointScreen) doc._jww.pointScreen = true;   // 【追加 0.13871】
+    if (hdr.pointPrint) doc._jww.pointPrint = true;
     // 【追加 0.3402】表示のみレイヤと印刷の設定 (描く側の cad-renderer の jwwVisibility が使う)
     const screenGray = hdr.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
     if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };
