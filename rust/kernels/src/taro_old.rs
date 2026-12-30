@@ -297,7 +297,7 @@ impl Build {
     }
     /// 桁 from から width 桁になるまで空白を足す
     fn blanks(&mut self, from: f64, width: usize) { while self.col < from + width.min(WIDE_PAD) as f64 { self.char(b' ', 0); } }
-    fn turn(&mut self) { let t = sjis_decode(&self.run); self.run.clear(); self.seg.add(&t, self.now); }   // 続きを見た目つきで溜める
+    fn turn(&mut self) { let t = sjis_decode(&self.run).replace('\u{FFFD}', "〓"); self.run.clear(); self.seg.add(&t, self.now); }   // 続きを見た目つきで溜める。【追加 0.14091】読めない字は 〓
     fn put(&mut self, s: &[u8], wide: usize) {   // 文字を足す (wide: 半角の桁数)
         let mut k = std::mem::take(&mut self.next);
         (k.line, k.face) = (self.deco.line, self.deco.face);
@@ -380,6 +380,7 @@ impl Build {
         while let Some(r) = self.rows.get(self.row).filter(|r| r.at <= i) {
             let (pitch, top) = (r.pitch, r.top && self.row > 0);
             if self.rest() { self.end(true); }   // 制御の無い、自動の折り返し
+            if top && matches!(self.out.last(), Some(Para::Rule(..))) { self.unfeed(); }
             if top && !self.pb { self.part(); self.pb = true; }
             self.form.pitch = pitch;
             self.row += 1;
@@ -420,8 +421,11 @@ impl Build {
         self.odd = false;
     }
     fn rest(&mut self) -> bool { !self.run.is_empty() || !self.seg.0.is_empty() || self.line.any() }   // 行の途中か
+    /// 【追加 0.14091】改ページの直前の罫線の行に付いた行送りの指定は、次の頁へ持ち越さない (持ち越すと行の高さが 0 になり、表の行が重なる)
+    fn unfeed(&mut self) { (self.form.feed, self.saved) = ([0; 2], None); }
     fn page(&mut self) {   // 改ページ
         if self.rest() { self.end(false); }
+        self.unfeed();
         self.text.chomp();
         self.flush();
         self.col = 0.0;
