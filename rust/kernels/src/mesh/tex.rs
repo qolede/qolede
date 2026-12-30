@@ -113,6 +113,8 @@ pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) { unsafe {
     let mut names: Vec<Vec<u16>> = Vec::new();
     let mut mats: Vec<Mat> = Vec::new();
     let mut texs: Vec<(Vec<u16>, bool)> = Vec::new();
+    let mut name_at: std::collections::HashMap<Vec<u16>, usize> = std::collections::HashMap::new();   // 材質の名前 → 場所 (0.14101: 材質の多い MTL で並びを毎回探さない)
+    let mut tex_at: std::collections::HashMap<(Vec<u16>, bool), usize> = std::collections::HashMap::new();   // 貼る画像 (名前・繰り返しの有無) → 場所
     let mut cur: Option<usize> = None;
     for raw in lines(t) {
         let tr = trim(raw);
@@ -124,9 +126,9 @@ pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) { unsafe {
             for (j, x) in tk[1..].iter().enumerate() { if j > 0 { name.push(32); } name.extend_from_slice(x); }
             // 同じ名前は前の場所を新しい材質にする (Map の set は順を変えない)
             let fresh = Mat { color: None, opacity: None, map: None };
-            let at = match names.iter().position(|n| *n == name) {
-                Some(p) => { mats[p] = fresh; p }
-                None => { names.push(name); mats.push(fresh); mats.len() - 1 }
+            let at = match name_at.get(&name) {
+                Some(&p) => { mats[p] = fresh; p }
+                None => { name_at.insert(name.clone(), mats.len()); names.push(name); mats.push(fresh); mats.len() - 1 }
             };
             cur = Some(at);
             continue;
@@ -136,10 +138,7 @@ pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) { unsafe {
         if lower_is(k, "map_kd") && m.map.is_none() {
             let a = map_args(&tr[k.len()..]);
             if a.name.is_empty() { continue; }
-            let ti = match texs.iter().position(|(n, cl)| *n == a.name && *cl == a.clamp) {
-                Some(p) => p,
-                None => { texs.push((a.name.clone(), a.clamp)); texs.len() - 1 }
-            };
+            let ti = *tex_at.entry((a.name.clone(), a.clamp)).or_insert_with(|| { texs.push((a.name.clone(), a.clamp)); texs.len() - 1 });
             m.map = Some((ti, [a.s[0], a.o[0], a.s[1], a.o[1]]));
         } else if is(k, "Kd") && tk.len() >= 4 {
             let c = [arg(1), arg(2), arg(3)];

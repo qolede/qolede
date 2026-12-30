@@ -294,6 +294,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
         if ci_at(&s, i, "general") { sec.toks.push(tok(TT::Gen)); sec.is_general = true; i += 7; continue; }
         if at(&s, i, "G/標準") { sec.toks.push(tok(TT::Gen)); sec.is_general = true; i += 4; continue; }
         if ci_at(&s, i, "am/pm") { let mut k = tok(TT::Ampm); k.f = 2; sec.toks.push(k); sec.is_date = true; i += 5; continue; }
+        if at(&s, i, "\u{E000}") { let mut k = tok(TT::Ampm); k.f = 4; sec.toks.push(k); sec.is_date = true; i += 1; continue; }   // 【追加 0.18001】小文字の am・pm (三四郎の [S;p;"am";"pm"])
         if ci_at(&s, i, "a/p") { let mut k = tok(TT::Ampm); k.f = 1; sec.toks.push(k); sec.is_date = true; i += 3; continue; }
         if at(&s, i, "午前/午後") { let mut k = tok(TT::Ampm); k.f = 3; sec.toks.push(k); sec.is_date = true; i += 5; continue; }
         if ch(b'0') || ch(b'#') || ch(b'?') { let mut k = tok(TT::D); k.c = c; sec.toks.push(k); sec.has_digits = true; i += 1; continue; }
@@ -893,7 +894,7 @@ fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時
                 out.push(b'.' as u16);
                 out.extend(db(pad_start(wn((p.ms / pow(10.0, 3.0 - fnn)).floor()), fnn, b'0' as u16), false));
             }
-            TT::Ampm => push(&mut out, if x.f == 3 { if h < 12.0 { "午前" } else { "午後" } } else if x.f == 2 { if h < 12.0 { "AM" } else { "PM" } } else if h < 12.0 { "A" } else { "P" }),
+            TT::Ampm => push(&mut out, if x.f == 4 { if h < 12.0 { "am" } else { "pm" } } else if x.f == 3 { if h < 12.0 { "午前" } else { "午後" } } else if x.f == 2 { if h < 12.0 { "AM" } else { "PM" } } else if h < 12.0 { "A" } else { "P" }),
             TT::D => { if x.c == b'0' as u16 { out.push(b'0' as u16); } }
             TT::Dot => out.push(b'.' as u16),
             TT::Slash => out.push(b'/' as u16),

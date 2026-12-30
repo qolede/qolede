@@ -75,7 +75,7 @@ describe('三四郎のブック', () => {
   test('列の幅・行の高さ・書体・途中で変わる字 (0x2F の行は隠さない)', async () => {
     const { s, at, xf } = await read([
       ...HEAD, ...rec(0x20, [...w(0, 2), ...d(800)]), ...rec(0x28, [...w(1, 3), ...d(0x80000000 + 444), ...w(5, 5), ...d(200)]), ...rec(0x2F, w(2, 2)),
-      ...cell(5, 0, 1, [], str('小さい'), rec(6, [...d(2), ...w(0, 0xFFFF)])), ...cell(5, 0, 2, [], str('m3/s'), rec(6, [...d(1), ...w(0, 0), ...d(2), ...w(1, 1), ...d(1), ...w(2, 0xFFFF)]))
+      ...cell(5, 0, 1, [], str('小さい'), rec(6, [...d(2), ...w(0, 0xFFFF)])), ...cell(5, 0, 2, [], str('m3/s'), rec(6, [...d(1), ...w(0, 1), ...d(2), ...w(2, 2), ...d(1), ...w(3, 0xFFFF)]))
     ]);
     expect(s.cols).toMatchObject([{ min: 1, max: 3, width: 8 }]);
     expect(s.rows.get(2)!.ht).toBeCloseTo(12.59, 1);

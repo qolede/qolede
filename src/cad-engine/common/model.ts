@@ -1691,6 +1691,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
       result = cand;
     }
     baseArea = result.width() * result.height();
+    const blockBounds = new Map<CadBlock, Bounds2D[]>();   // ブロックの図形の範囲は 1 度だけ求める (同じブロックを何度も置く図面)
     for (const entity of this._entities) {
       if (entity instanceof CadInsert) {
         const block = ownEntry(this._blocks, entity.blockName());   // 【変更 0.857】
@@ -1699,8 +1700,10 @@ export class CadDocument { // mathacad/model/CadDocument.java
           const cos = Math.cos(rotRad),
             sin = Math.sin(rotRad);
           let insertBounds = null;
-          for (const be of block.entities()) {
-            const b = CadDocument.transformInsertBounds(be.bounds(), entity, block, cos, sin);
+          let parts = blockBounds.get(block);
+          if (!parts) blockBounds.set(block, parts = block.entities().map(be => be.bounds()));
+          for (const part of parts) {
+            const b = CadDocument.transformInsertBounds(part, entity, block, cos, sin);
             if (!CadDocument.finiteBounds(b)) continue;   // 【修正 0.439】
             insertBounds = insertBounds ? insertBounds.expand(b) : b;
           }

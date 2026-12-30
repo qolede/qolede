@@ -143,6 +143,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
     // メモ: (行, 列, 作者, 本文)。同じセルは始めの位置のまま中身を差し替える (JS の Map と同じ)。BIFF5 の続きは最後のメモに足す
     // (BIFF5 の続きは別々に返す: JS がそれぞれをコードページで読んで足すのと同じにするため)
     let mut notes: Vec<(f64, f64, Option<Vec<u8>>, Vec<Vec<u8>>)> = Vec::new();
+    let mut note_at: std::collections::HashMap<(u32, u32), usize> = std::collections::HashMap::new();   // 注の (行, 列) → 並びの場所 (0.14101: 注の多いシートで並びを毎回探さない)
     let mut last_note: Option<usize> = None;
     while p + 4 <= len {
         let typ = u16at(p);
@@ -243,7 +244,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
                     if r == 65535.0 { if let Some(i) = last_note { notes[i].3.push(t); } }
                     else {
                         let key = (r + 1.0, c + 1.0);
-                        let i = match notes.iter().position(|x| (x.0, x.1) == key) { Some(i) => { notes[i] = (key.0, key.1, None, vec![t]); i } None => { notes.push((key.0, key.1, None, vec![t])); notes.len() - 1 } };
+                        let i = match note_at.get(&(key.0 as u32, key.1 as u32)) { Some(&i) => { notes[i] = (key.0, key.1, None, vec![t]); i } None => { note_at.insert((key.0 as u32, key.1 as u32), notes.len()); notes.push((key.0, key.1, None, vec![t])); notes.len() - 1 } };
                         last_note = Some(i);
                     }
                 } else if n >= 8 {
@@ -252,7 +253,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
                     let tb: Vec<u8> = note_text.get(&id).map_or_default(|v| v.iter().flat_map(|c| c.to_le_bytes()).collect());
                     let ab: Vec<u8> = author.unwrap_or_default().iter().flat_map(|c| c.to_le_bytes()).collect();
                     let key = (r + 1.0, c + 1.0);
-                    match notes.iter().position(|x| (x.0, x.1) == key) { Some(i) => notes[i] = (key.0, key.1, Some(ab), vec![tb]), None => notes.push((key.0, key.1, Some(ab), vec![tb])) }
+                    match note_at.get(&(key.0 as u32, key.1 as u32)) { Some(&i) => notes[i] = (key.0, key.1, Some(ab), vec![tb]), None => { note_at.insert((key.0 as u32, key.1 as u32), notes.len()); notes.push((key.0, key.1, Some(ab), vec![tb])) } }
                 }
             },
             _ => {}

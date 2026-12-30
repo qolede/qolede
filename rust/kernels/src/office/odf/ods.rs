@@ -1076,7 +1076,9 @@ impl Book<'_> {
                 let mut i = 0.0;
                 while i < n && cc + i < lim.cols {
                     let col = cc + i + 1.0;
-                    match built.iter_mut().find(|x| x.0 == col) { Some(x) => x.1 = cs.clone(), None => built.push((col, cs.clone())) }
+                    // 列は左から増えるので、末より後ろは探さない (列の多い行で 2 乗になった)
+                    let old = if built.last().is_some_and(|x| x.0 >= col) { built.iter_mut().find(|x| x.0 == col) } else { None };
+                    match old { Some(x) => x.1 = cs.clone(), None => built.push((col, cs.clone())) }
                     if any { has_content = true; }
                     if span_c > 1.0 || span_r > 1.0 { row_merges.push((col, jmin(span_r, lim.rows), jmin(span_c, lim.cols))); }
                     if let Some(l) = &ct.link { row_links.push((col, l.clone())); }

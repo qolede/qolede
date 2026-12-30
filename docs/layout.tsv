@@ -509,3 +509,4 @@
 4id	xt_shared	xlsx_text_shared
 4id	xt_sheets	xlsx_text_sheets
 4id	DwgKernel	DwgWasm
+2	src/office-core/jsd-press.ts	src/office-core/old/jsd-press.ts

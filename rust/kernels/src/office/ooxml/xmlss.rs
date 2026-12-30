@@ -264,7 +264,7 @@ fn formula_text(f: &[u16], r: f64, c: f64, rows: f64, cols: f64) -> S {
                 }
                 let mut q = p;
                 while seg.get(q).is_some_and(|&c| digit(c)) { q += 1; }
-                for e in (p + 1..=q).rev() { o.push((e, Some((true, parse_int(&seg[p..e]))))); }
+                if q > p { o.push((q, Some((true, parse_int(&seg[p..q]))))); }   // 【変更 0.14101】数字の途中で切った候補は次が数字なので必ず外れる。作らない (長い数字の並びで固まらないように)
                 o.push((p, None));
                 o
             };
@@ -463,6 +463,7 @@ impl Book<'_> {
             let hidden = on(sa(d, Some(row), "Hidden").as_ref());
             let row_style = sa(d, Some(row), "StyleID").filter(|x| !x.is_empty());
             let mut built: Vec<(f64, String)> = Vec::new();
+            let mut built_max = 0.0f64;   // 【追加 0.14101】ここまでの列の最大 (これより右の列は探さずに足す)
             let mut cc = 0.0;
             for ce in d.kids(Some(row), Some("Cell")) {
                 let ci = num(sa(d, Some(ce), "Index").as_deref(), 0.0);
@@ -518,7 +519,8 @@ impl Book<'_> {
                     cs.push_str(",\"rich\":"); cs.push_str(rich.as_deref().unwrap_or("null"));
                     if let Some(f) = sa(d, Some(ce), "Formula").filter(|x| !x.is_empty()) { cs.push_str(",\"f\":"); json_str(&mut cs, &formula_text(&f, r, c, lim.rows, lim.cols)); }
                     cs.push('}');
-                    match built.iter_mut().find(|x| x.0 == c) { Some(x) => x.1 = cs, None => built.push((c, cs)) }
+                    match if built_max < c { None } else { built.iter_mut().find(|x| x.0 == c) } { Some(x) => x.1 = cs, None => built.push((c, cs)) }
+                    built_max = built_max.max(c);
                     cells += 1.0;
                 }
                 if across != 0.0 || down != 0.0 {

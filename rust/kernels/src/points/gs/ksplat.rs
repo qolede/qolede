@@ -85,8 +85,9 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
             let pos: [f32; 3] = if level == 0 {
                 [f32le(d, o), f32le(d, o + 4), f32le(d, o + 8)]
             } else {
+                // 0.14101: 端数の区画は始まりの順に並ぶので、点ごとに後ろから順に探さず 2 分で探す (区画の多いファイルで速くなる。結果は同じ)
                 let bi = if s.bucket > 0 && li < s.full * s.bucket { li / s.bucket }
-                    else { s.full + part_start.iter().rposition(|&st| st <= li).unwrap_or(0) };
+                    else { s.full + part_start.partition_point(|&st| st <= li).saturating_sub(1) };
                 let sf = s.block / 2.0 / s.range;
                 let bk = s.bk_at + bi * 12;
                 if bk + 12 > len { return 4; }

@@ -382,8 +382,11 @@ pub(crate) fn walk(files: &[S], roots: &[S], known: &HashSet<S>, f: &Facts, st: 
     for (dir, _, level, n) in &st.per_folder {
         if *n > MAX_PER_KIND { finding(o, first, dir, level, &w(&format!("(このフォルダのファイルに、同じ種類の指摘がほかに {} 件あります)", n - MAX_PER_KIND))); }
     }
+    // 【変更 0.14101】ファイルの根は 1 度だけ調べる (根が多いと、根の数の 2 乗 × ファイル数の手間になっていた)
+    let mut by_root: HashMap<&S, Vec<&S>> = HashMap::new();
+    for p in files { if let Some(r) = root_of(roots, p) { by_root.entry(r).or_default().push(p); } }
     for root in roots {
-        let mine: Vec<&S> = files.iter().filter(|p| root_of(roots, p) == Some(root)).collect();
+        let mine: Vec<&S> = by_root.remove(root).unwrap_or_default();
         folder_contents(root, &mine, f.editions.get(root), known, o, first);
     }
     true

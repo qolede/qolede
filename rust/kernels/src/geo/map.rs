@@ -359,14 +359,14 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
     }
     let hidden = |e: usize| { let mut c = Some(e); while let Some(z) = c { if hidden_set[z] { return true; } c = x.parent(z); } false };
     // 描き方
-    let mut styles: Vec<(Vec<u16>, usize)> = Vec::new();
-    for st in x.by_local(None, "Style") { if let Some(id) = x.attr_nz(st, "id") { match styles.iter_mut().find(|e| e.0 == id) { Some(e) => e.1 = st, None => styles.push((id.to_vec(), st)) } } }
-    let mut maps: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
+    let mut styles: std::collections::HashMap<Vec<u16>, usize> = std::collections::HashMap::new();   // 0.14101 様式が多い KML で番号ごとの探し直しをしない (同じ id は後の物)
+    for st in x.by_local(None, "Style") { if let Some(id) = x.attr_nz(st, "id") { styles.insert(id.to_vec(), st); } }
+    let mut maps: std::collections::HashMap<Vec<u16>, Vec<u16>> = std::collections::HashMap::new();
     for sm in x.by_local(None, "StyleMap") {
         let id = x.attr(sm, "id");
         let normal = x.kids(sm, "Pair").into_iter().find(|&pr| eq(&x.text_of(x.kid(pr, "key")), "normal"));
         let uu = match normal { Some(nm) => x.text_of(x.kid(nm, "styleUrl")), None => Vec::new() };
-        if let Some(id) = id.filter(|v| !v.is_empty()) && !uu.is_empty() { match maps.iter_mut().find(|e| e.0 == id) { Some(e) => e.1 = uu, None => maps.push((id.to_vec(), uu)) } }
+        if let Some(id) = id.filter(|v| !v.is_empty()) && !uu.is_empty() { maps.insert(id.to_vec(), uu); }
     }
     let style_of = |pm: usize| -> Option<usize> {
         if let Some(i) = x.kid(pm, "Style") { return Some(i); }
@@ -374,8 +374,8 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
         for _ in 0..3 {
             if uu.first() != Some(&0x23) { break; }
             let id = &uu[1..];
-            if let Some(e) = styles.iter().find(|e| e.0 == id) { return Some(e.1); }
-            uu = maps.iter().find(|e| e.0 == id).map_or_default(|e| e.1.clone());
+            if let Some(&e) = styles.get(id) { return Some(e); }
+            uu = maps.get(id).cloned().unwrap_or_default();
         }
         None
     };

@@ -80,7 +80,7 @@ pub(crate) fn strip_decl_encoding(t: &[u16]) -> S {
         }
         // [^?]*? を 1 字のばす
         if k >= t.len() || t[k] == 0x3F { return t.to_vec(); }
-        k += 1;
+        k = if j > k { j } else { k + 1 };   // 0.14101 同じ空白の並びを 1 字ごとに読み直さない
     }
 }
 /// /\bxmlns="[^"]*"/gi を消す

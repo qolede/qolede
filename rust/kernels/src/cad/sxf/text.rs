@@ -297,6 +297,7 @@ pub(crate) fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec
     let mut seg = lo;
     let mut ins = false;
     let mut sxs = false;
+    let mut open_comment = false;   // 閉じない注釈の後は /* を探し直さない
     let mut i = lo;
     let push = |cur: &mut Vec<u8>, a: usize, b: usize, ps: &mut Vec<P>, own: &mut Vec<u8>| {
         if cur.is_empty() {
@@ -317,11 +318,12 @@ pub(crate) fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec
         if !ins {
             if c != b'/' && c != b'\\' && c != b'\'' && c != b'(' && c != b')' && c != b',' { i += 1; continue; }
         } else if c != b'\\' && c != b'\'' { i += 1; continue; }
-        if c == b'/' && !ins && i + 1 < n && s[i + 1] == b'*' {
+        if c == b'/' && !ins && !open_comment && i + 1 < n && s[i + 1] == b'*' {
             // indexOf('*/', i + 2) は s (= lo..hi) の中で探す
             let mut e = None;
             let mut k = i + 2;
             while k + 1 < n { if s[k] == b'*' && s[k + 1] == b'/' { e = Some(k); break; } k += 1; }
+            open_comment = e.is_none();
             if let Some(e) = e {
                 if seg < i { cur.extend_from_slice(&s[seg..i]); }
                 i = e + 1;
@@ -406,12 +408,14 @@ pub(crate) fn matching_paren(s: &[u8], open: usize) -> Option<usize> {
     let n = s.len();
     let mut depth: i64 = 0;
     let mut ins = false;
+    let mut open_comment = false;   // 【変更 0.14101】閉じない注釈が 1 つあれば、後の /* は探し直さない (2 乗にしない)
     let mut i = open;
     while i < n {
         let c = s[i];
         if c != b'/' && c != b'\'' && c != b'(' && c != b')' { i += 1; continue; }
-        if !ins && c == b'/' && i + 1 < n && s[i + 1] == b'*'
-            && let Some(e) = find2(s, i + 2, b'*', b'/') { i = e + 2; continue; }
+        if !ins && !open_comment && c == b'/' && i + 1 < n && s[i + 1] == b'*' {
+            match find2(s, i + 2, b'*', b'/') { Some(e) => { i = e + 2; continue; } None => open_comment = true }
+        }
         if c == b'\'' && i + 1 < n && s[i + 1] == b'\'' { i += 2; continue; }
         if c == b'\'' { ins = !ins; }
         else if !ins {

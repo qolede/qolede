@@ -884,18 +884,19 @@ fn split_runs(s: &[u16], cc: &[(S, f64)], pc: &[(S, f64)]) -> Vec<Run> {
     }
     let nc = chars.len() as f64;
     let mut bounds: Vec<f64> = vec![0.0, nc];
-    let add = |b: &mut Vec<f64>, x: f64| if !b.contains(&x) { b.push(x); };
     let marks = |list: &[(S, f64)], b: &mut Vec<f64>| -> Vec<(f64, S)> {
         let mut out = Vec::new(); let mut at = 0.0;
-        for (k, n) in list { out.push((at, k.clone())); at += n; if *n > 0.0 { add(b, at.min(nc)); } }
+        for (k, n) in list { out.push((at, k.clone())); at += n; if *n > 0.0 { b.push(at.min(nc)); } }
         out
     };
     if nc == 0.0 { bounds.truncate(1); }
     let cm = marks(cc, &mut bounds);
     let pm = marks(pc, &mut bounds);
-    let key_at = |m: &[(f64, S)], i: f64| -> S { let mut k = if m.is_empty() { u("0") } else { m[0].1.clone() }; for (a, kk) in m { if *a <= i { k = kk.clone(); } } k };
+    // 【変更 0.14101】区切りは後で並べて重なりを消し、番号は二分して引く (行が多い文字で 2 乗にしない)。at は減らない
+    let key_at = |m: &[(f64, S)], i: f64| -> S { match m.partition_point(|x| x.0 <= i) { 0 => m.first().map_or_else(|| u("0"), |x| x.1.clone()), n => m[n - 1].1.clone() } };
     let mut bs = bounds;
     bs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    bs.dedup();
     let mut out = Vec::new();
     for w in bs.windows(2) {
         let (a, b) = (w[0], w[1]);
@@ -972,8 +973,12 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
     let mut gi = 0usize;
     let mut data: HashMap<u32, S> = HashMap::new();
     fn walk_data(f: &Forest, k: usize, data: &mut HashMap<u32, S>) {   // 形のデータのチャンク (0xd1) を木をたどって集め、id ごとの式の文字にする
-        if f.c(k).typ == 0xd1 && let Some(d) = shape_data(f.d(k)) { data.insert(f.c(k).id, d); }
-        for &x in &f.nodes[k].kids { walk_data(f, x, data); }
+        // 【変更 0.14101】再帰にしない (深さの番号は 65535 まであり、壊れた入力でスタックがあふれる)
+        let mut st = vec![k];
+        while let Some(k) = st.pop() {
+            if f.c(k).typ == 0xd1 && let Some(d) = shape_data(f.d(k)) { data.insert(f.c(k).id, d); }
+            st.extend(f.nodes[k].kids.iter().rev());
+        }
     }
     for &k in &f.nodes[n].kids { walk_data(f, k, &mut data); }
     let mut foreign_bytes: Option<&[u8]> = None;

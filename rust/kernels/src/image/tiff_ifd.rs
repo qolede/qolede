@@ -201,13 +201,13 @@ fn list(r: &mut Rd, big: bool, pages_max: f64) -> Vec<Page> {   // TIFF のペ�
         let page = Page { tags, kids: Vec::new() };
         let sub = i32of(t1n(&page.tags, 254, 0.0));
         let is_page = sized(&page) && (sub & if big { 5 } else { 1 }) == 0 && (big || sub & 4 == 0) && !t1_is2(&page.tags, 255, 1.0);
-        // all (寸法の無いものも) の写し: ページが無いときにだけ使う。そのときは子を付けないので、中身の写しで足りる
-        let copy = Page { tags: page.tags.clone(), kids: Vec::new() };
-        if sized(&copy) { all_sized.push(copy); order.push(true); } else { all_rest.push(copy); order.push(false); }
         if is_page {
             pages.push(page);
             let last = pages.last_mut().unwrap();
             if big { attach_sub_ifds(r, last, true, &mut seen_sub); } else { attach_sub_ifds(r, last, false, &mut seen_sub); }
+        } else if pages.is_empty() {
+            // all (寸法の無いものも) はページが無いときにだけ使うので、ページが 1 つも出ていない間のものを写さずに移す (0.14101)
+            if sized(&page) { all_sized.push(page); order.push(true); } else { all_rest.push(page); order.push(false); }
         } else {
             attach_sub(pages.last_mut(), page);
         }

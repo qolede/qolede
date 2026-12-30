@@ -834,7 +834,8 @@ fn step(a: &[f64]) -> [f64; 3] {
     let mut memo: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();   // 差 → 丸めた差 (同じ差が多いので 1 度だけ丸める)
     for i in 1..n {
         let d = u[i] - u[i - 1];
-        if d > 1e-9 { let r = *memo.entry(d.to_bits()).or_insert_with(|| prec6(d).to_bits()); *cnt.entry(r).or_insert(0) += 1; }
+        // 【変更 0.14101】無限大は丸めない (1e999 のような座標で止まらなくなった)
+        if d > 1e-9 { let r = *memo.entry(d.to_bits()).or_insert_with(|| if d.is_finite() { prec6(d).to_bits() } else { d.to_bits() }); *cnt.entry(r).or_insert(0) += 1; }
     }
     let (mut best, mut bc) = (0f64, 0usize);
     for (&k, &c) in &cnt { let d = f64::from_bits(k); if c > bc || (c == bc && d < best) { best = d; bc = c; } }

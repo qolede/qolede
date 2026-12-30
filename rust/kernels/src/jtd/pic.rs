@@ -318,10 +318,10 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
     }
     if p != b.len() || count != u(56) as f64 { return None; }
     // 同じ Y のものを X の順につないで 1 行にする。行の順は最初に出てきた順
-    let mut ys: Vec<i64> = Vec::new();
+    let mut ys: std::collections::HashMap<i64, usize> = Default::default();   // 【変更 0.14101】高さ → 行の番号 (行が多いときに探し直さない)
     let mut lines: Vec<Vec<usize>> = Vec::new();
     for (k, t) in texts.iter().enumerate() {
-        match ys.iter().position(|&y| y == t.2) { Some(i) => lines[i].push(k), None => { ys.push(t.2); lines.push(vec![k]); } }
+        match ys.get(&t.2) { Some(&i) => lines[i].push(k), None => { ys.insert(t.2, lines.len()); lines.push(vec![k]); } }
     }
     let mut joined = Vec::new();
     for mut l in lines {

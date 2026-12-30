@@ -1,4 +1,4 @@
-import { OfficeError, diagonalLinesCss, ooxmlAll, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ptToPx, readRels, safeUrl, svgEl } from './prelude';
+import { OfficeError, diagonalLinesCss, ooxmlAll, fontStack, imagePlaceholder, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlPath, ptToPx, readRels, safeUrl, svgEl } from './prelude';
 import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from '../dml/omml';
 import { mathDom } from '../odf/math';
@@ -281,7 +281,9 @@ const docxFlow = {
   async renderPara(p: Element, ctx: WRenderCtx, flow: WFlow) {
     const head = paraItems(p)[0];
     const { sid, P, baseR, numInfo } = this.paraProps(head, ctx);
-    const markR = applyProps(baseR, head[3]);
+    // 【追加 0.18001】段落記号の文字スタイル (17.3.1.29)。番号の字と空の段落の高さに効く
+    const mrs = ooxmlAttr(ooxmlPath(p, 'pPr', 'rPr', 'rStyle'), 'val');
+    const markR = applyProps(this.runBase(baseR, mrs), head[3]);
     if (P.pbb && ctx.allowBreaks && flow.breakPage) flow.breakPage();
     const el = htmlEl('p', 'ofd-p');
     const geo = this.applyP(el, P, markR, ctx);
@@ -487,10 +489,9 @@ const docxFlow = {
   text(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
     if (!s) return;
     // 【追加 0.3485】hint="eastAsia" の文字 (英数字を含まないもの) は東アジアの書体を先にする (記号・かっこが和文の書体になる。I6)
-    if (R.hintEa && (R.fE || R.fET) && !/[A-Za-z0-9]/.test(s)) R = R._ea || (R._ea = { ...R, fA: R.fE, fAT: R.fET, fH: R.fE, fHT: R.fET, hintEa: false, _css: undefined, _ea: undefined });
+    if (R.hintEa && (R.fE || R.fET) && !/[A-Za-z0-9]/.test(s)) R = { ...R, fA: R.fE, fAT: R.fET, fH: R.fE, fHT: R.fET, hintEa: false };
     if (R.eaCombine != null || R.eaVert || R.fitW) { this.textEa(pb, s, R, ctx); return; }
-    if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
-    const css = R._css;
+    const css = this.cssOf(R, pb.P, ctx);
     if (pb.lastSpan && pb.lastSpan.parentNode === pb.cur && pb.lastCss === css) {
       pb.lastSpan.appendChild(document.createTextNode(s));
     } else {
@@ -507,9 +508,8 @@ const docxFlow = {
    *  縦中横 (vert): 縦書きの中で横に並べる (text-combine-upright。横書きの段落では変えない)。
    *  文字の幅を合わせる (fitText): 同じ組 (id) の文字を指定の幅の箱に入れ、両端にそろえる */
   textEa(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
-    if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
     const sp = htmlEl('span');
-    sp.style.cssText = R._css;
+    sp.style.cssText = this.cssOf(R, pb.P, ctx);
     if (R.eaCombine != null) {
       const br = ({ round: '()', square: '[]', angle: '<>', curly: '{}' } as Record<string, string>)[R.eaCombine] || '';
       const half = Math.ceil(Array.from(s).length / 2), chars = Array.from(s);
@@ -541,7 +541,7 @@ const docxFlow = {
   tab(pb: WParaBuilder, R: WRPr, ctx: WRenderCtx) {
     if (pb.P.tabs?.size) {
       const t = htmlEl('span', 'ofd-tab');
-      t.style.cssText = R._css !== undefined ? R._css : (R._css = this.runCss(R, pb.P, ctx));
+      t.style.cssText = this.cssOf(R, pb.P, ctx);
       pb.add(t);
       this.tabItems.push({ span: t, P: pb.P });
     } else this.text(pb, '\t', R, ctx);

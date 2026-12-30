@@ -366,11 +366,17 @@ impl<'a> Res<'a> {
             if secs.iter().any(|x| x.is_some_and(|x| x.del))
                 && let Some(first) = secs.iter().find_map(|x| *x) && first.del { continue; }
             let mut rkeys: Vec<T<'a>> = Vec::new();
-            for sx in secs.iter().flatten() { for (k, _) in &sx.rows { if !rkeys.contains(k) { rkeys.push(k); } } }
+            // 行の名前の表は区画ごとに 1 度作る (行の多い形で 2 乗になった)
+            let mut seen: std::collections::HashSet<T<'a>> = Default::default();
+            let maps: Vec<std::collections::HashMap<T<'a>, &'a Row<'a>>> = secs.iter().map(|sx| {
+                let mut m = std::collections::HashMap::new();
+                if let Some(sx) = *sx { for (k, r) in &sx.rows { m.entry(*k).or_insert(r); if seen.insert(k) { rkeys.push(k); } } }
+                m
+            }).collect();
             rkeys.sort_by(|a, b| num_cmp(a, b));
             let mut rows = Vec::new();
             for rk in rkeys {
-                let rs: Vec<Option<&'a Row<'a>>> = secs.iter().map(|sx| sx.and_then(|sx| get_row(&sx.rows, rk))).collect();
+                let rs: Vec<Option<&'a Row<'a>>> = maps.iter().map(|m| m.get(rk).copied()).collect();
                 let Some(first) = rs.iter().find_map(|r| *r) else { continue };
                 if first.del { continue; }
                 let t: T<'a> = rs.iter().flatten().find(|r| !r.t.is_empty()).map(|r| r.t).unwrap_or(&[]);
@@ -532,12 +538,15 @@ impl Out {
     fn ostr(&mut self, t: Option<&[u16]>) { match t { Some(t) => self.str(t), None => { self.f.push(-1.0); self.f.push(0.0); } } }   // 文字か無し (-1) を出力に足す
     fn astr(&mut self, t: &str) { let off = self.s.len(); self.s.extend(t.encode_utf16()); self.f.push(off as f64); self.f.push((self.s.len() - off) as f64); }   // ASCII の文字を出力に足す
 }
-struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f64, var_style: f64, items: usize, cut: bool, max: f64, hidden: Vec<S>, shadow: Pt, o: Out }   // ページを描く物にする作業の状態 (尺度・ページの高さ・テーマの変化形・物の数と上限)
+struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f64, var_style: f64, items: usize, visits: u32, cut: bool, max: f64, hidden: Vec<S>, shadow: Pt, o: Out }   // ページを描く物にする作業の状態 (尺度・ページの高さ・テーマの変化形・物の数と上限)
 
 fn to_px(cx: &Ctx, m: &M, p: Pt) -> Pt { let q = apply(m, p[0], p[1]); [q[0] * cx.scale * PX, (cx.h - q[1] * cx.scale) * PX] }   // 図の座標 p を画面の座標 (px、下が正) にする
 
 fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth: u32) {   // 形 s を描く物 (線・面・文字・画像) にして cx に足す。ガイド・隠したレイヤの形・深さ 32 超・数の上限は描かない。子の形は行列を掛けて再帰する
     if depth > 32 { return; }
+    // 子がマスターの親を指し返す壊れた図面は、描く物が増えないまま辿り続けるので、辿る数にも上限を置く
+    cx.visits += 1;
+    if cx.visits > 4_000_000 { cx.cut = true; return; }
     if cx.items as f64 >= cx.max { cx.cut = true; return; }
     let d = cx.d;
     let sh = &d.shapes[s];
@@ -1100,7 +1109,7 @@ pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16
         let vci = num(pc("VariationColorIndex"), 0.0); let vsi = num(pc("VariationStyleIndex"), 0.0);
         let shadow = [num(pc("ShdwOffsetX"), 0.125), num(pc("ShdwOffsetY"), -0.125)];
         let mut cx = Ctx { d: &d, res: Res { d: &d }, scale, h: hh, var_color: if (0.0..64.0).contains(&vci) { vci } else { 0.0 }, var_style: if (0.0..64.0).contains(&vsi) { vsi } else { 0.0 },
-            items: 0, cut: false, max, hidden: Vec::new(), shadow, o: out };
+            items: 0, visits: 0, cut: false, max, hidden: Vec::new(), shadow, o: out };
         let mut bgs: Vec<usize> = Vec::new();
         let mut seen: Vec<f64> = vec![pg.id];
         let mut b = pg.back;

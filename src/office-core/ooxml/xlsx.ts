@@ -44,11 +44,12 @@ export function cellNumberText(v: number, numFmtId: number, custom: Map<number, 
 //   wb.xfs[i]    = { font, fill, border, align, fmt }  (セルの s が指す書式)
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
-export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
+export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; xs?: number; }   // 【追加 0.18001】xs: 字の横の伸び (縦に対する比。無ければ 1)
+
 export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
 /* 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }   // セルの文字の配置
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; }   // セルの文字の配置
 /* セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /* 書式付き文字の 1 区切り */
@@ -65,13 +66,16 @@ export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
   pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
+  button?: boolean;       // 【追加 0.18001】text を押しボタンの見た目で出す (三四郎。押せない)
   text?: string;          // 【追加 0.13541】文字の枠 (三四郎の貼り付けた文字の枠、出せない物の名前)
   behind?: boolean;   // 【追加 0.13541】セルの後ろに置く
   box?: XlTextBox;   // 【追加 0.13541】文字の枠の書式 (あれば白地と枠線を付けない)
   line?: XlLine;   // 【追加 0.13301】表の上の 2 点を結ぶ直線 (三四郎)。from・to は 2 点を囲む範囲
+  diag?: { style: number; color: string; up?: boolean };   // up: 左下から右上へ   // from から to への直線 (1-2-3 の図形)
 }
 export interface XlTextBox { fill?: string; color?: string; sz?: number; b?: boolean; i?: boolean; font?: string;
-  pad?: [number, number, number, number]; }   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
+  pad?: [number, number, number, number];
+  border?: string; radius?: string; center?: boolean; }   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
 /* 【追加 0.13301】直線。点は [列の左の境目, 行の上の境目, 列の幅の半分だけ右へ, 行の高さの半分だけ下へ]。style: 線の種類 (1 細・2 中・3 太・4 破線・7 二重) */
 export interface XlLine { a: [number, number, boolean, boolean]; b: [number, number, boolean, boolean]; style: number; color: string; }
 export interface XlSheet {   // シート 1 枚

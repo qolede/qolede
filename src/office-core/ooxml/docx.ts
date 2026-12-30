@@ -210,15 +210,15 @@ export interface WPPr {
   numId?: string | null; ilvl?: number; pbb?: boolean; ctxSp?: boolean; snap?: boolean; shd?: string | null;
   bdr?: Record<string, WBorder>; tabs?: Map<number, WTab>; outline?: number | null; textDir?: string | null;
 }
-/* 文字の書式 (w:rPr を読んだもの。f* は書体、f*T はテーマの書体、sz は半ポイント。_css は作った CSS の控え) */
+/* 文字の書式 (w:rPr を読んだもの。f* は書体、f*T はテーマの書体、sz は半ポイント。作った CSS は cssOf が控える) */
 export interface WRPr {
   fA?: string | null; fAT?: string | null; fH?: string | null; fHT?: string | null; fE?: string | null; fET?: string | null;
   b?: boolean; i?: boolean; caps?: boolean; smallCaps?: boolean; strike?: boolean; dstrike?: boolean; vanish?: boolean;
   color?: string | null; sz?: number; hl?: string | null; u?: string | null; uColor?: string | null; shd?: string | null;
-  va?: string | null; em?: string | null; spacing?: number; pos?: number; bdr?: WBorder | null; w?: number; _css?: string;
+  va?: string | null; em?: string | null; spacing?: number; pos?: number; bdr?: WBorder | null; w?: number;
   /* 【追加 0.3485】fitW・fitId: 文字の幅を合わせる (w:fitText。twip と組の番号)、eaVert: 縦中横、eaCombine: 割注 (かっこの種類か '')、
    *  hintEa: 東アジアの書体を先に (rFonts の hint="eastAsia")。OOXML を OSS と比べた結果_20261212 の I6 */
-  fitW?: number; fitId?: string | null; eaVert?: boolean; eaCombine?: string | null; hintEa?: boolean; _ea?: WRPr;
+  fitW?: number; fitId?: string | null; eaVert?: boolean; eaCombine?: string | null; hintEa?: boolean;
 }
 /* スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
 /* 【変更 0.10783】pPr・rPr は部品 (rust/kernels/src/docx.rs) が読んだ重ね方の並び (無ければ null)。tblPr・tcPr は表を描く所が読む要素 */
@@ -339,6 +339,7 @@ export class DocxDoc {
   declare cacheP: Map<string, WPPr>;
   declare cacheR: Map<string, WRPr>;
   declare cacheT: Map<string, WTableStyle>;
+  declare cssCache: WeakMap<WRPr, [WPPr | null, WSectGrid | null | undefined, string]>;
   declare abs: Map<string, { lvls: Map<number, WLvl>; link: string | null }>;
   declare nums: Map<string, WNum>;
   declare counters: Map<string, (number | null)[]>;   // 段ごとの今の番号 (null はまだ数えていない)
@@ -431,6 +432,7 @@ export class DocxDoc {
     this.cacheP = new Map();
     this.cacheR = new Map();
     this.cacheT = new Map();
+    this.cssCache = new WeakMap();
     this.abs = new Map();
     this.nums = new Map();
     this.counters = new Map();
@@ -608,6 +610,15 @@ export class DocxDoc {
     }
   }
   // 文字の CSS
+  /* 【変更 0.18001】作った CSS の控え。0.18000 までは書式の物の中 (_css) に置いたので、書式を写して重ねる (文字スタイル・直接の指定・注の番号) と
+   *  控えも写り、重ねた指定が画面に出なかった。行の高さは段落と区切りで変わるので、同じ段落・区切りの時だけ使い回す */
+  cssOf(R: WRPr, P: WPPr | null, ctx: { sect?: WSectGrid | null }): string {
+    const c = (this.cssCache ??= new WeakMap()).get(R);
+    if (c && c[0] === P && c[1] === ctx.sect) return c[2];
+    const css = this.runCss(R, P, ctx);
+    this.cssCache.set(R, [P, ctx.sect, css]);
+    return css;
+  }
   runCss(R: WRPr, P: WPPr | null, ctx: { sect?: WSectGrid | null }) {
     const d: string[] = [];
     const fonts = this.fontsOf(R);

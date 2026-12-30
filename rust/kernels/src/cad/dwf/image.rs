@@ -40,22 +40,40 @@ pub(crate) fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&
     }
     chunk(&mut out, b"IDAT", &mut |o| {
         o.extend_from_slice(&[0x78, 0x01]);
+        // 0.14101: 1 バイトずつ足して毎回割っていたのを、行ごとのまとまりで写し、検査値の割り算は 5552 バイトごとにする (出る値は同じ)
         let (mut s1, mut s2) = (1u32, 0u32);
-        let mut left = body as u64;
-        let (mut row, mut col) = (0usize, -1isize);
-        while left > 0 {
-            let n = left.min(65535);
-            left -= n;
-            let n16 = n as u32;
-            o.extend_from_slice(&[if left > 0 { 0 } else { 1 }, (n16 & 255) as u8, (n16 >> 8) as u8, (!n16 & 255) as u8, ((!n16 >> 8) & 255) as u8]);
-            for _ in 0..n {
-                let v = if col < 0 { 0 } else { raw.get(row * stride + col as usize).copied().unwrap_or(0) };
-                col += 1;
-                if col as usize >= stride { col = -1; row += 1; }
-                o.push(v);
-                s1 = (s1 + v as u32) % 65521;
-                s2 = (s2 + s1) % 65521;
+        let mut left = body as u64;   // まだ区切りに入れていないバイト数
+        let mut room = 0usize;   // 今の区切りの残り
+        let zeros = [0u8; 256];
+        let mut put = |o: &mut Vec<u8>, mut part: &[u8]| {
+            while !part.is_empty() {
+                if room == 0 {
+                    let n = left.min(65535);
+                    if n == 0 { return; }
+                    left -= n;
+                    room = n as usize;
+                    let n16 = n as u32;
+                    o.extend_from_slice(&[if left > 0 { 0 } else { 1 }, (n16 & 255) as u8, (n16 >> 8) as u8, (!n16 & 255) as u8, ((!n16 >> 8) & 255) as u8]);
+                }
+                let (now, rest) = part.split_at(room.min(part.len()));
+                part = rest;
+                room -= now.len();
+                o.extend_from_slice(now);
+                for c in now.chunks(5552) {
+                    for &v in c { s1 += v as u32; s2 += s1; }
+                    s1 %= 65521;
+                    s2 %= 65521;
+                }
             }
+        };
+        let rows = (body as u64) / (stride as u64 + 1);
+        for row in 0..rows as usize {
+            put(o, &zeros[..1]);
+            let at = (row * stride).min(raw.len());
+            let line = &raw[at..raw.len().min(at + stride)];
+            put(o, line);
+            let mut short = stride - line.len();   // 画素の足りない所は 0
+            while short > 0 { let n = short.min(zeros.len()); put(o, &zeros[..n]); short -= n; }
         }
         o.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
     });

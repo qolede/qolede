@@ -103,7 +103,7 @@ pub unsafe extern "C" fn cad_curve_pts(p: *const f64, n: usize) { unsafe {
 }}
 /// 楕円 g = [中心 x, y, t=0 の方向 x, y, t=90° の方向 x, y, 始め, 開き (度)] を点に (全周を 128 等分する細かさ)。finite なら数でない点を除く
 fn ell_pts(g: &[f64], finite: bool, o: &mut Vec<f64>) {
-    let n = js_max(4.0, (g[7].abs() / 360.0 * 128.0).ceil());
+    let n = js_min(65536.0, js_max(4.0, (g[7].abs() / 360.0 * 128.0).ceil()));   // 0.14101 壊れた開きの角 (無限大など) で点を作り続けない (正しい値は 360 度まで = 128)
     let mut i = 0.0;
     while i <= n {
         let t = (g[6] + g[7] * i / n) * PI / 180.0;

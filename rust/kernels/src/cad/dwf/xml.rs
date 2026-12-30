@@ -34,9 +34,14 @@ fn unescape(s: &[u16]) -> S {
     if !s.contains(&0x26) { return s.to_vec(); }
     let mut o = Vec::with_capacity(s.len());
     let mut i = 0;
+    let mut semi_at: Option<usize> = None;
     while i < s.len() {
         if s[i] == 0x26
-            && let Some(semi) = s[i + 1..].iter().position(|&c| c == 0x3B).map(|p| i + 1 + p) {
+            && let Some(semi) = {
+                // 【変更 0.14101】次の ; の位置は覚えておく (& が多いときに毎回末尾まで探さない)
+                if semi_at.is_none_or(|p| p <= i) { semi_at = Some(s[i + 1..].iter().position(|&c| c == 0x3B).map_or(s.len(), |p| i + 1 + p)); }
+                semi_at.filter(|&p| p < s.len())
+            } {
                 let e = &s[i + 1..semi];
                 let named = match () { _ if eq(e, "amp") => Some(0x26u16), _ if eq(e, "lt") => Some(0x3C), _ if eq(e, "gt") => Some(0x3E), _ if eq(e, "quot") => Some(0x22), _ if eq(e, "apos") => Some(0x27), _ => None };
                 if let Some(c) = named { o.push(c); i = semi + 1; continue; }
@@ -60,16 +65,23 @@ fn unescape(s: &[u16]) -> S {
     o
 }
 /// 前の JS の xmlTags と同じ切り方。f にタグを順に渡す
+fn close(s: &[u16], from: usize, p: &str, none: &mut bool) -> Option<usize> {   // find と同じ。一度無ければ後ろからも無いので探さない
+    if *none { return None; }
+    let r = find(s, from, p);
+    *none = r.is_none() && from <= s.len();
+    r
+}
 pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {
+    let mut none = [false; 4];   // 【追加 0.14101】閉じが後ろに無いと分かった種類 (閉じない注釈が多いときに毎回末尾まで探さない)
     let n = s.len();
     let mut i = 0;
     while i < n {
         let Some(p) = s[i..].iter().position(|&c| c == 0x3C).map(|x| i + x) else { break };
         // 注釈・処理命令・CDATA・DOCTYPE (閉じが無ければ次の形を試す)
-        if starts(s, p, "<!--") && let Some(e) = find(s, p + 4, "-->") { i = e + 3; continue; }
-        if starts(s, p, "<?") && let Some(e) = find(s, p + 2, "?>") { i = e + 2; continue; }
-        if starts(s, p, "<![CDATA[") && let Some(e) = find(s, p + 9, "]]>") { i = e + 3; continue; }
-        if starts(s, p, "<!DOCTYPE") && let Some(e) = s[p + 9..].iter().position(|&c| c == 0x3E) { i = p + 9 + e + 1; continue; }
+        if starts(s, p, "<!--") && let Some(e) = close(s, p + 4, "-->", &mut none[0]) { i = e + 3; continue; }
+        if starts(s, p, "<?") && let Some(e) = close(s, p + 2, "?>", &mut none[1]) { i = e + 2; continue; }
+        if starts(s, p, "<![CDATA[") && let Some(e) = close(s, p + 9, "]]>", &mut none[2]) { i = e + 3; continue; }
+        if starts(s, p, "<!DOCTYPE") && let Some(e) = close(s, p + 9, ">", &mut none[3]) { i = e + 1; continue; }
         match tag_at(s, p) {
             Some((t, end)) => { f(t); i = end; }
             None => { i = p + 1; }

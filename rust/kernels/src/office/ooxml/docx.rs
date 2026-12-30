@@ -1217,12 +1217,14 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
         }
         s.push_str("],\"chains\":{");
         // chain: 同じ styleId は後のものが効く (Map.set)。継承は元から順、循環と 32 段で止める
-        let last = |id: &[u16]| ids.iter().rposition(|x| x.0 == id);
-        let mut done: Vec<&S> = Vec::new();
+        // 【変更 0.14101】後ろのものの番号は表で引く (スタイルが数万ある文書で、1 つずつ後ろから探すと 2 乗になった)
+        let lasts: std::collections::HashMap<&[u16], usize> = ids.iter().enumerate().map(|(i, x)| (&x.0[..], i)).collect();
+        let last = |id: &[u16]| lasts.get(id).copied();
+        let mut n_done = 0usize;
         for (i, (id, _)) in ids.iter().enumerate() {
-            if last(id) != Some(i) || done.contains(&id) { continue; }
-            done.push(id);
-            if done.len() > 1 { s.push(','); }
+            if last(id) != Some(i) { continue; }
+            n_done += 1;
+            if n_done > 1 { s.push(','); }
             json_str(&mut s, id); s.push_str(":[");
             let mut out: Vec<usize> = Vec::new();
             let mut seen: Vec<S> = Vec::new();
