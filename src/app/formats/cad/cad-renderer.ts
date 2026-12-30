@@ -2888,6 +2888,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.restore();
     if (ent.frame) ctx.stroke();
   }
+  /*
+   * 半径の指定の無い点の半径 (canvas の単位)。描く命令の表 (cad-draw-kernel) も同じ値を使う。
+   * 【追加 0.13871】Jw_cad の実点は、画面では表示倍率によらず直径 7〜8 画素の塗りつぶし (Jw_cad の画面で測った)。
+   *   半径の指定がある図面 (画面での大きさは未測定)・印刷・一覧の小さな絵は今までどおり
+   */
+  _pointRadius(): number {
+    const d = this.doc;
+    if (d && d._jww && !d._jww.pointSpec && !this.isThumbnail && !(this as unknown as { _printing?: boolean })._printing) {
+      return 3.5 / ((typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    }
+    return d && (d._shp || d._sima || d._dm) ? 2.5 : 0.75;
+  }
   /* 【変更 0.1673】点を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintPoint(ent: CadPoint, effectiveScale: number) {
     const ctx = this.ctx;
@@ -2896,7 +2908,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
     // 【追加 0.1232】JWW の「実点を指定半径で描く」図面は、線色ごとの半径 (用紙の mm。JWW の座標も用紙の mm) で描く
     const pm = ent._props?.pointMm;
-    const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : (this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75);
+    const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : this._pointRadius();
     ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
     ctx.fill();
   }

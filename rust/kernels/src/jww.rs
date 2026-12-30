@@ -997,6 +997,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         }
         if hdr.dash_print > 0.0 && hdr.dash_print != 1.0 { meta.k("dashPrint").num(hdr.dash_print); }
         if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
+        if hdr.point_mm.is_some() { meta.k("pointSpec").raw("true"); }   // 【追加 0.13871】実点の半径の指定がある図面
         if !hdr.screen_dash.is_empty() {
             meta.k("screenDash").raw("{");
             for (n, v) in &hdr.screen_dash { meta.key(n).raw("["); for x in v { meta.sep().num(x.abs()); } meta.raw("]"); }
