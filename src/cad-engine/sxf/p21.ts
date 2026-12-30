@@ -234,9 +234,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
-    // 【追加 0.14281】塗りは濃く塗るので、塗りのある図面は定義の順に描いて、後から書いた文字や線を隠さない (実装規約 2-1)
+    // 【追加 0.14281】塗りは濃く塗るので、塗りのある図面は塗りを線と字より先に描く (定義の順の並びから塗りを前に出す)
     const solid = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === CadHatch.HatchType.SOLID);
-    if (solid(expanded) || Object.values(blocks).some(b => solid(b.entities()))) p21Doc._drawOrder = true;
+    if (solid(expanded) || Object.values(blocks).some(b => solid(b.entities()))) p21Doc._drawOrder = p21Doc._fillsUnder = true;
     // 【追加 0.1098】ラスタ・SAF の名前・属性「ファイル名」 (SFC と同じ)
     const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
     if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
