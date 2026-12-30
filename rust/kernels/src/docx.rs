@@ -22,6 +22,20 @@ fn opt_str(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s,
 /// ooxmlNum(v, d)
 fn num_or(v: Option<&[u16]>, d: f64) -> f64 { onum(v).unwrap_or(d) }
 fn attr<'a>(d: &'a Doc, e: usize, n: &str) -> Option<&'a [u16]> { oa(d, Some(e), n) }   // 要素 e の属性 n
+/// 【追加 0.13901】単位の付いた長さ (ECMA-376 22.9.2.15 ST_UniversalMeasure。mm・cm・in・pt・pc・pi) を pt に。単位が無ければ None
+/// (Word の Strict 形式の保存は w:w="595.30pt" のように書く。0.17700 までは読めず、用紙の大きさや字下げが既定の値になった)
+fn unit_pt(v: &[u16]) -> Option<f64> {
+    if v.len() < 3 { return None; }
+    let (n, unit) = v.split_at(v.len() - 2);
+    let k = if eq(unit, "pt") { 1.0 } else if eq(unit, "in") { 72.0 } else if eq(unit, "cm") { 72.0 / 2.54 } else if eq(unit, "mm") { 72.0 / 25.4 }
+        else if eq(unit, "pc") || eq(unit, "pi") { 12.0 } else { return None };
+    onum(Some(n)).map(|x| x * k)
+}
+/// twip の値 (単位付きも)
+fn tw(v: Option<&[u16]>) -> Option<f64> { v.and_then(unit_pt).map(|p| p * 20.0).or_else(|| onum(v)) }
+fn tw_or(v: Option<&[u16]>, d: f64) -> f64 { tw(v).unwrap_or(d) }
+/// 半ポイントの値 (単位付きも)
+fn hps(v: Option<&[u16]>) -> Option<f64> { v.and_then(unit_pt).map(|p| p * 2.0).or_else(|| onum(v)) }
 /// onOff (要素はある)
 fn on_off(d: &Doc, e: usize) -> bool {
     let v = attr(d, e, "val");
@@ -89,19 +103,19 @@ pub(crate) fn ppr_ops(s: &mut String, d: &Doc, el: usize) {
         let g = |n: &str| attr(d, c, n);
         if eq(ln, "jc") { o.str("jc", g("val")); }
         else if eq(ln, "ind") {
-            if let Some(l) = g("left").or(g("start")) { o.num("indL", num_or(Some(l), 0.0)); }
-            if let Some(r) = g("right").or(g("end")) { o.num("indR", num_or(Some(r), 0.0)); }
-            if let Some(h) = g("hanging") { o.num("indF", -num_or(Some(h), 0.0)); } else if let Some(f) = g("firstLine") { o.num("indF", num_or(Some(f), 0.0)); }
+            if let Some(l) = g("left").or(g("start")) { o.num("indL", tw_or(Some(l), 0.0)); }
+            if let Some(r) = g("right").or(g("end")) { o.num("indR", tw_or(Some(r), 0.0)); }
+            if let Some(h) = g("hanging") { o.num("indF", -tw_or(Some(h), 0.0)); } else if let Some(f) = g("firstLine") { o.num("indF", tw_or(Some(f), 0.0)); }
             if let Some(l) = g("leftChars").or(g("startChars")) { o.num("indLC", num_or(Some(l), 0.0)); }
             if let Some(h) = g("hangingChars") { o.num("indFC", -num_or(Some(h), 0.0)); } else if let Some(f) = g("firstLineChars") { o.num("indFC", num_or(Some(f), 0.0)); }
             if let Some(r) = g("rightChars").or(g("endChars")) { o.num("indRC", num_or(Some(r), 0.0)); }
         } else if eq(ln, "spacing") {
-            if let Some(v) = g("before") { o.num("spB", num_or(Some(v), 0.0)); }
-            if let Some(v) = g("after") { o.num("spA", num_or(Some(v), 0.0)); }
+            if let Some(v) = g("before") { o.num("spB", tw_or(Some(v), 0.0)); }
+            if let Some(v) = g("after") { o.num("spA", tw_or(Some(v), 0.0)); }
             if let Some(v) = g("beforeLines") { o.num("spBL", num_or(Some(v), 0.0)); }
             if let Some(v) = g("afterLines") { o.num("spAL", num_or(Some(v), 0.0)); }
             if let Some(v) = g("line") {
-                o.num("line", num_or(Some(v), 240.0));
+                o.num("line", tw_or(Some(v), 240.0));
                 let r = truthy(g("lineRule")).map_or_else(|| u("auto"), |x| x.to_vec());
                 o.str("lineRule", Some(&r));
             }
@@ -130,7 +144,7 @@ pub(crate) fn ppr_ops(s: &mut String, d: &Doc, el: usize) {
             o.s.push('[');
             for (i, tb) in kids(d, Some(c), Some("tab")).into_iter().enumerate() {
                 if i > 0 { o.s.push(','); }
-                let pos = num_or(attr(d, tb, "pos"), 0.0);
+                let pos = tw_or(attr(d, tb, "pos"), 0.0);
                 let v = attr(d, tb, "val");
                 o.s.push('['); json_num(o.s, pos);
                 if !v.is_some_and(|v| eq(v, "clear")) { o.s.push(','); opt_str(o.s, v); o.s.push(','); opt_str(o.s, attr(d, tb, "leader")); }
@@ -182,7 +196,7 @@ pub(crate) fn rpr_ops(s: &mut String, d: &Doc, el: usize) {
             let v = truthy(g("val")).filter(|v| !eq(v, "auto")).and_then(|v| hex6(Some(v)));
             o.str("color", v.as_deref());
         } else if eq(ln, "sz") {
-            match onum(g("val")) { Some(v) => o.num("sz", v), None => { o.key("="); o.s.push_str("\"sz\"]"); } }
+            match hps(g("val")) { Some(v) => o.num("sz", v), None => { o.key("="); o.s.push_str("\"sz\"]"); } }
         } else if eq(ln, "highlight") {
             // HIGHLIGHT[val] || null (Object.prototype の名前 [constructor など] は JS では関数になったが、ここでは null)
             let v = g("val").and_then(|v| HIGHLIGHT.iter().find(|h| eq(v, h.0)).map(|h| u(h.1)));
@@ -196,10 +210,10 @@ pub(crate) fn rpr_ops(s: &mut String, d: &Doc, el: usize) {
             let v = g("val").filter(|v| eq(v, "superscript") || eq(v, "subscript"));
             o.str("va", v);
         } else if eq(ln, "em") { o.str("em", truthy(g("val")).filter(|v| !eq(v, "none"))); }
-        else if eq(ln, "spacing") { o.num("spacing", num_or(g("val"), 0.0)); }
-        else if eq(ln, "position") { o.num("pos", num_or(g("val"), 0.0)); }
+        else if eq(ln, "spacing") { o.num("spacing", tw_or(g("val"), 0.0)); }
+        else if eq(ln, "position") { o.num("pos", hps(g("val")).unwrap_or(0.0)); }
         else if eq(ln, "bdr") { o.key("bdr"); border_json(o.s, d, c); o.s.push(']'); }
-        else if eq(ln, "w") { o.num("w", num_or(g("val"), 100.0)); }
+        else if eq(ln, "w") { o.num("w", num_or(g("val").map(|v| v.strip_suffix(&[0x25]).unwrap_or(v)), 100.0)); }
     }
     s.push(']');
 }
@@ -223,7 +237,7 @@ fn side_mar(s: &mut String, d: &Doc, box_: Option<usize>) {
     s.push('[');
     for (i, k) in kids(d, box_, None).into_iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push('['); side_json(s, &d.els[k].local); s.push(','); json_num(s, num_or(attr(d, k, "w"), 0.0)); s.push(']');
+        s.push('['); side_json(s, &d.els[k].local); s.push(','); json_num(s, tw_or(attr(d, k, "w"), 0.0)); s.push(']');
     }
     s.push(']');
 }
@@ -263,7 +277,7 @@ pub(crate) fn tblpr_json(s: &mut String, d: &Doc, el: usize) {
     s.push_str(",\"bdr\":"); side_borders(s, d, c("tblBorders"));
     s.push_str(",\"mar\":"); side_mar(s, d, c("tblCellMar"));
     if let Some(j) = c("jc") { s.push_str(",\"jc\":"); opt_str(s, attr(d, j, "val")); }
-    if let Some(e) = c("tblInd") { s.push_str(",\"ind\":"); json_num(s, num_or(attr(d, e, "w"), 0.0)); }
+    if let Some(e) = c("tblInd") { s.push_str(",\"ind\":"); json_num(s, tw_or(attr(d, e, "w"), 0.0)); }
     if let Some(tw) = c("tblW") {
         let raw = attr(d, tw, "w").unwrap_or(&[]);
         let mut k = raw.len();
@@ -273,7 +287,7 @@ pub(crate) fn tblpr_json(s: &mut String, d: &Doc, el: usize) {
             let f = crate::ods::parse_float(&String::from_utf16_lossy(raw));
             s.push_str("{\"w\":0,\"type\":\"pct\",\"pct\":"); json_num(s, if f.is_nan() || f == 0.0 { 0.0 } else { f }); s.push('}');
         } else {
-            s.push_str("{\"w\":"); json_num(s, num_or(Some(raw), 0.0)); s.push_str(",\"type\":"); opt_str(s, attr(d, tw, "type")); s.push('}');
+            s.push_str("{\"w\":"); json_num(s, tw_or(Some(raw), 0.0)); s.push_str(",\"type\":"); opt_str(s, attr(d, tw, "type")); s.push('}');
         }
     }
     if let Some(e) = c("tblStyleRowBandSize") { s.push_str(",\"rowBand\":"); json_num(s, crate::xmlss::jmax(1.0, num_or(attr(d, e, "val"), 1.0))); }
@@ -286,7 +300,7 @@ pub(crate) fn tblpr_json(s: &mut String, d: &Doc, el: usize) {
     for (i, (key, name, bit)) in [("firstRow", "firstRow", 0x20), ("lastRow", "lastRow", 0x40), ("firstCol", "firstColumn", 0x80), ("lastCol", "lastColumn", 0x100), ("noH", "noHBand", 0x200), ("noV", "noVBand", 0x400)].iter().enumerate() {
         if i > 0 { s.push(','); }
         let a = lk.and_then(|e| attr(d, e, name));
-        let on = match a { Some(a) => eq(a, "1"), None => lv & bit != 0 };
+        let on = match a { Some(a) => xsd_on(Some(a)), None => lv & bit != 0 };
         s.push('"'); s.push_str(key); s.push_str("\":"); s.push_str(if on { "true" } else { "false" });
     }
     s.push_str("}}");
@@ -313,7 +327,7 @@ pub(crate) fn trpr_json(s: &mut String, d: &Doc, el: usize) {
     s.push_str(",\"h\":");
     match c("trHeight") {
         None => s.push_str("null"),
-        Some(e) => { s.push('['); json_num(s, num_or(attr(d, e, "val"), 0.0)); s.push(','); s.push_str(if attr(d, e, "hRule").is_some_and(|v| eq(v, "exact")) { "true" } else { "false" }); s.push(']'); }
+        Some(e) => { s.push('['); json_num(s, tw_or(attr(d, e, "val"), 0.0)); s.push(','); s.push_str(if attr(d, e, "hRule").is_some_and(|v| eq(v, "exact")) { "true" } else { "false" }); s.push(']'); }
     }
     s.push('}');
 }
@@ -321,13 +335,13 @@ pub(crate) fn trpr_json(s: &mut String, d: &Doc, el: usize) {
 pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     let c = |n: &str| kid(d, Some(sp), n);
     let (mut pg_w, mut pg_h, mut m_t, mut m_b, mut m_l, mut m_r, mut hdr, mut ftr, mut cols, mut col_sp) = (11906.0, 16838.0, 1985.0, 1701.0, 1701.0, 1701.0, 851.0, 992.0, 1.0, 425.0);
-    if let Some(pz) = c("pgSz") { pg_w = num_or(attr(d, pz, "w"), pg_w); pg_h = num_or(attr(d, pz, "h"), pg_h); }
+    if let Some(pz) = c("pgSz") { pg_w = tw_or(attr(d, pz, "w"), pg_w); pg_h = tw_or(attr(d, pz, "h"), pg_h); }
     if let Some(pm) = c("pgMar") {
-        m_t = num_or(attr(d, pm, "top"), m_t).abs(); m_b = num_or(attr(d, pm, "bottom"), m_b).abs();
-        m_l = num_or(attr(d, pm, "left").or(attr(d, pm, "start")), m_l); m_r = num_or(attr(d, pm, "right").or(attr(d, pm, "end")), m_r);
-        hdr = num_or(attr(d, pm, "header"), hdr); ftr = num_or(attr(d, pm, "footer"), ftr);
+        m_t = tw_or(attr(d, pm, "top"), m_t).abs(); m_b = tw_or(attr(d, pm, "bottom"), m_b).abs();
+        m_l = tw_or(attr(d, pm, "left").or(attr(d, pm, "start")), m_l); m_r = tw_or(attr(d, pm, "right").or(attr(d, pm, "end")), m_r);
+        hdr = tw_or(attr(d, pm, "header"), hdr); ftr = tw_or(attr(d, pm, "footer"), ftr);
     }
-    if let Some(cl) = c("cols") { cols = crate::xmlss::jmax(1.0, crate::xmlss::jmin(6.0, num_or(attr(d, cl, "num"), 1.0))); col_sp = num_or(attr(d, cl, "space"), 425.0); }
+    if let Some(cl) = c("cols") { cols = crate::xmlss::jmax(1.0, crate::xmlss::jmin(6.0, num_or(attr(d, cl, "num"), 1.0))); col_sp = tw_or(attr(d, cl, "space"), 425.0); }
     for (k, v) in [("pgW", pg_w), ("pgH", pg_h), ("mT", m_t), ("mB", m_b), ("mL", m_l), ("mR", m_r), ("hdr", hdr), ("ftr", ftr), ("cols", cols), ("colSp", col_sp)] {
         s.push(if k == "pgW" { '{' } else { ',' }); s.push('"'); s.push_str(k); s.push_str("\":"); json_num(s, v);
     }
@@ -339,7 +353,13 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     s.push_str(",\"grid\":");
     match c("docGrid") {
         None => s.push_str("null"),
-        Some(e) => { s.push_str("{\"type\":"); json_str(s, truthy(attr(d, e, "type")).unwrap_or(&u("default"))); s.push_str(",\"pitch\":"); json_num(s, num_or(attr(d, e, "linePitch"), 360.0) / 20.0); s.push('}'); }
+        Some(e) => { s.push_str("{\"type\":"); json_str(s, truthy(attr(d, e, "type")).unwrap_or(&u("default"))); s.push_str(",\"pitch\":"); json_num(s, tw_or(attr(d, e, "linePitch"), 360.0) / 20.0); s.push('}'); }
+    }
+    // 【追加 0.13901】脚注・文末脚注の番号の形式と始まり (w:footnotePr・w:endnotePr の numFmt・numStart。17.11)。指定があるときだけ
+    for (tag, fk, sk) in [("footnotePr", "fnFmt", "fnStart"), ("endnotePr", "enFmt", "enStart")] {
+        let Some(pr) = c(tag) else { continue };
+        if let Some(f) = kid(d, Some(pr), "numFmt").and_then(|e| truthy(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(fk); s.push_str("\":"); json_str(s, f); }
+        if let Some(v) = kid(d, Some(pr), "numStart").and_then(|e| onum(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(sk); s.push_str("\":"); json_num(s, v); }
     }
     for (key, name) in [("hdrs", "headerReference"), ("ftrs", "footerReference")] {
         s.push_str(",\""); s.push_str(key); s.push_str("\":[");
@@ -351,6 +371,8 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     }
     s.push_str(",\"pgStart\":");
     match c("pgNumType") { Some(e) if attr(d, e, "start").is_some() => json_num(s, num_or(attr(d, e, "start"), 1.0)), _ => s.push_str("null") }
+    // 【追加 0.13901】ページ番号の形式 (w:pgNumType の fmt。17.6.12)。指定があるときだけ
+    if let Some(f) = c("pgNumType").and_then(|e| truthy(attr(d, e, "fmt"))) { s.push_str(",\"pgFmt\":"); json_str(s, f); }
     s.push('}');
 }
 // ---- 【追加 0.10831】ラン (w:r) の中身の並び (page-flow.ts の renderRun が子を読んでいた所。0.10784 までは tests/unit/ref/docx-run-ts.ts、【変更 0.11032】書式・図・脚注・ルビも。0.11031 までは tests/unit/ref/docx-run2-ts.ts) ----
@@ -394,7 +416,7 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
         else if eq(ln, "instrText") { it(s, "i"); s.push(','); json_str(s, &d.text(c)); }
         else if eq(ln, "t") { it(s, "t"); s.push(','); json_str(s, &d.text(c)); }
         else if eq(ln, "tab") || eq(ln, "ptab") { it(s, "tab"); }
-        else if eq(ln, "br") { it(s, "br"); s.push_str(if attr(d, c, "type").is_some_and(|v| eq(v, "page")) { ",true" } else { ",false" }); }
+        else if eq(ln, "br") { it(s, "br"); s.push_str(match attr(d, c, "type") { Some(v) if eq(v, "page") => ",true", Some(v) if eq(v, "column") => ",\"column\"", _ => ",false" }); }
         else if eq(ln, "cr") { it(s, "cr"); }
         else if eq(ln, "lastRenderedPageBreak") { it(s, "lrpb"); }
         else if eq(ln, "noBreakHyphen") { it(s, "x"); s.push_str(",\"\u{2011}\""); }
@@ -601,7 +623,7 @@ pub(crate) fn tbl_json(s: &mut String, d: &Doc, tbl: usize) {
     s.push_str(",\"g\":[");
     for (i, g) in grid.iter().enumerate() {
         if i > 0 { s.push(','); }
-        json_num(s, num_or(attr(d, *g, "w"), 0.0));
+        json_num(s, tw_or(attr(d, *g, "w"), 0.0));
     }
     s.push(']');
     struct Cell { tc: usize, tcpr: Option<usize>, g: f64, span: f64, vm: u8, rs: u32, hidden: bool }   // 表のセル 1 つ (要素・設定の要素・列の位置と数・縦の結合と行の数・隠れるか)
@@ -1184,7 +1206,7 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
             }
             s.push_str("]]");
             ids.push((id.to_vec(), based.map(|x| x.to_vec())));
-            let def = attr(&d, st, "default").is_some_and(|v| eq(v, "1") || eq(v, "true"));
+            let def = xsd_on(attr(&d, st, "default"));
             if def && ty.is_some_and(|t| eq(t, "paragraph")) { def_para = Some(id.to_vec()); }
             if def && ty.is_some_and(|t| eq(t, "table")) { def_table = Some(id.to_vec()); }
         }

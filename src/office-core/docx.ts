@@ -111,7 +111,8 @@ export function tcPrInto(st: TcState, P: TcProps | null) {
 /* セクションの設定 (w:sectPr) を読んだもの (長さは twip、ヘッダーとフッターは [種類, 関係 Id] の並び) */
 export interface SectProps {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
-  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
+  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string;
+  fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number;
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
 export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }   // 節の設定 (w:sectPr) を読む
@@ -120,7 +121,7 @@ export function readSectPr(el: Element): SectProps { return propOf(el, 7) as Sec
  *  n は脚注・文末脚注の参照 [種類, id]、ruby は RunRuby */
 export type RunHead = ['R', PropOps | null, string | null];
 export type RunRuby = ['ruby', PropOps | null, string | null, string, string];   // ルビ
-export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;   // ランの中身の 1 つ
+export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean | 'column'] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;   // ランの中身の 1 つ
 export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }   // ラン (w:r) の中身の並びを読む
 /* 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
 export interface AnchorProps {
@@ -168,6 +169,13 @@ export function descendants(p: Element): Element[] {
     e = nx;
   }
   return out;
+}
+/* 【追加 0.13901】切り替えの性質 (ECMA-376 17.7.3)。表・段落・文字のスタイルの段をまたぐときは、上書きではなく排他的論理和にする
+ *  (段落スタイルが太字で文字スタイルも太字なら、太字でなくなる)。文書の既定 (docDefaults) が入なら常に入。直接の書式は後で重ねるので、そのまま勝つ。
+ *  out に重ね、upper の指定が無い性質は触らない */
+const TOGGLES = ['b', 'i', 'caps', 'smallCaps', 'strike', 'vanish'] as const;
+export function toggleInto(out: WRPr, def: WRPr, lower: WRPr, upper: WRPr) {
+  for (const k of TOGGLES) if (upper[k] !== undefined) out[k] = def[k] ? true : !!lower[k] !== !!upper[k];
 }
 /* 【追加 0.10783】重ね方の並びを当てる (並びが無ければ X0 のまま) */
 export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
@@ -318,6 +326,7 @@ export class DocxDoc {
   declare theme: OfficeTheme;
   declare defTab: number;
   declare evenOdd: boolean;
+  declare notePr: { fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number };   // 【追加 0.13901】settings.xml の脚注・文末脚注の番号の指定
   declare mathLim: { int: string; nary: string };   // 【追加 0.3485】数式の大型演算子の上下の位置の既定 (m:mathPr の intLim・naryLim)
   declare notes: { fn: Map<string, Element>; en: Map<string, Element>; fnRels: Map<string, OfficeRel> | null; enRels: Map<string, OfficeRel> | null; };
   declare media: OfficeMedia;
@@ -375,7 +384,15 @@ export class DocxDoc {
     const sd = se ? await z.xml(se.target) : null;
     this.defTab = 720;
     this.evenOdd = false;
+    this.notePr = {};
     if (sd) {
+      for (const [tag, k] of [['footnotePr', 'fn'], ['endnotePr', 'en']] as const) {
+        const pr = ooxmlAll(sd, tag)[0];
+        if (!pr) continue;
+        const fmt = ooxmlAttr(ooxmlChild(pr, 'numFmt'), 'val'), start = ooxmlNum(ooxmlAttr(ooxmlChild(pr, 'numStart'), 'val'), 0);
+        if (fmt) this.notePr[(k + 'Fmt') as 'fnFmt' | 'enFmt'] = fmt;
+        if (start) this.notePr[(k + 'Start') as 'fnStart' | 'enStart'] = start;
+      }
       const dt = ooxmlAll(sd, 'defaultTabStop')[0];
       if (dt) this.defTab = ooxmlNum(ooxmlAttr(dt, 'val'), 720) || 720;
       this.evenOdd = !!onOff(ooxmlAll(sd, 'evenAndOddHeaders')[0]);

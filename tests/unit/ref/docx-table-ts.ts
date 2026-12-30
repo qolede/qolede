@@ -21,7 +21,7 @@ export function refStyleId(tblPr: Element | null) { return ooxmlAttr(ooxmlChild(
 export function refLook(tblPr: Element | null) {
   const lk = ooxmlChild(tblPr, 'tblLook');
   const lv = lk ? parseInt(ooxmlAttr(lk, 'val') || '0', 16) || 0 : 0x04A0;
-  const flag = (name: string, bit: number) => lk && ooxmlAttr(lk, name) !== null ? ooxmlAttr(lk, name) === '1' : !!(lv & bit);
+  const flag = (name: string, bit: number) => lk && ooxmlAttr(lk, name) !== null ? ['1', 'true', 'on'].includes(ooxmlAttr(lk, name)!) : !!(lv & bit);   // 【変更 0.13901】ST_OnOff
   return { firstRow: flag('firstRow', 0x20), lastRow: flag('lastRow', 0x40), firstCol: flag('firstColumn', 0x80),
     lastCol: flag('lastColumn', 0x100), noH: flag('noHBand', 0x200), noV: flag('noVBand', 0x400) };
 }
@@ -72,5 +72,12 @@ export function refParseSect(sp: Element | null) {
   for (const r of ooxmlChildren(sp, 'footerReference')) s.footers[ooxmlAttr(r, 'type') || 'default'] = ooxmlRelId(r);
   const pn = ooxmlChild(sp, 'pgNumType');
   if (pn && ooxmlAttr(pn, 'start') !== null) s.pgStart = ooxmlNum(ooxmlAttr(pn, 'start'), 1);
+  if (pn && ooxmlAttr(pn, 'fmt')) (s as any).pgFmt = ooxmlAttr(pn, 'fmt');   // 【追加 0.13901】ページ番号の形式
+  for (const [tag, k] of [['footnotePr', 'fn'], ['endnotePr', 'en']]) {   // 【追加 0.13901】脚注の番号の指定
+    const pr = ooxmlChild(sp, tag);
+    const f = pr && ooxmlAttr(ooxmlChild(pr, 'numFmt'), 'val'), v = pr && ooxmlNum(ooxmlAttr(ooxmlChild(pr, 'numStart'), 'val'), NaN);
+    if (f) (s as any)[k + 'Fmt'] = f;
+    if (v !== null && Number.isFinite(v)) (s as any)[k + 'Start'] = v;
+  }
   return s;
 }

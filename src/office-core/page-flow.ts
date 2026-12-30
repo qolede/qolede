@@ -3,7 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, blocksOf, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, TBL_COND_NAMES, tblConds, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, blocksOf, descendants, fieldKind, fmtListNum, toggleInto, paraItems, readDrawing, readRPr, readSectPr, readTbl, TBL_COND_NAMES, tblConds, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -13,11 +13,11 @@ import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
 interface WSect {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
-  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
+  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string; fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number;
   headers: Record<string, string | null>; footers: Record<string, string | null>; pgStart: number | null;
 }
 /* 脚注・文末脚注の参照 */
-interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: number; }
+interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: string; }   // n は番号の字
 /* 用紙 1 枚 (flow は中身を足す先。段組みなら段の入れ物) */
 interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
 /* 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
@@ -32,7 +32,7 @@ interface WParaBuilder {
   p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
   lastSpan: HTMLElement | null; lastCss: string | null; split: boolean; readonly cur: HTMLElement;
   fitBox?: { id: string | null; el: HTMLElement } | null;   // 【追加 0.3485】幅を合わせる文字の箱 (w:fitText の同じ組の文字を入れる)
-  push(e: HTMLElement): void; pop(): void; add(node: Node, content?: boolean): void; splitPage?: () => Promise<void>;
+  push(e: HTMLElement): void; pop(): void; add(node: Node, content?: boolean): void; splitPage?: (column?: boolean) => Promise<void>;
 }
 /* 描くときの手がかり (本文・表のセル・脚注・ヘッダーで作り直して渡す) */
 interface WRenderCtx {
@@ -110,6 +110,19 @@ class PageFlow {
   }
 }
 
+/* 【追加 0.13901】フィールドの書式の指定 \* (17.16.4.3) を番号の形式の名前に。大文字で書けば大文字 (roman → ii、ROMAN・Roman → II) */
+export function fieldNumFmt(instr: string | undefined): string | undefined {
+  let fmt: string | undefined;
+  for (const [, w] of (instr || '').matchAll(/\\\*\s*([A-Za-z]+)/g)) {
+    const u = w.toUpperCase(), up = w[0] === u[0];
+    if (u === 'ROMAN') fmt = up ? 'upperRoman' : 'lowerRoman';
+    else if (u === 'ALPHABETIC') fmt = up ? 'upperLetter' : 'lowerLetter';
+    else if (u === 'ARABIC') fmt = 'decimal';
+    else if (u === 'DBCHAR') fmt = 'decimalFullWidth';
+    else if (u === 'CIRCLENUM') fmt = 'decimalEnclosedCircle';
+  }
+  return fmt;
+}
 // 【変更 0.353】DocxDoc の prototype に足すもの。this を DocxDoc として型を検査する (noImplicitThis)
 const docxFlow = {
   // セクションの設定 (sectPr: 用紙・余白・ヘッダーとフッターの位置・段組・縦書き・行の格子・始まりのページ番号) を読む
@@ -210,6 +223,9 @@ const docxFlow = {
     }
     P = applyProps(P, ops);
     const baseR = isDef ? { ...this.defR, ...this.styleR(sid), ...ctx.tblR } : { ...this.defR, ...ctx.tblR, ...this.styleR(sid) };
+    // 【追加 0.13901】段落スタイルと表のスタイルの切り替えの性質は排他的論理和 (17.7.3)
+    if (ctx.tblR) toggleInto(baseR, this.defR, this.styleR(sid), ctx.tblR);
+    for (const k of ['b', 'i', 'caps', 'smallCaps', 'strike', 'vanish'] as const) if (this.defR[k]) baseR[k] = true;
     return { sid, P, baseR, numInfo };
   },
   charPt() {   // 標準の文字の大きさ pt (1 度だけ求める)
@@ -276,14 +292,17 @@ const docxFlow = {
       pop() { if (this.stack.length > 1) this.stack.pop(); this.lastSpan = null; },   // 今の要素から出る (いちばん外からは出ない)
       add(node: Node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }   // 今の要素に足す (content なら中身ありの印を付ける)
     };
-    pb.splitPage = async () => {
+    // 【変更 0.13901】column なら段区切り (17.3.3.1 の w:br type="column")。段組みでなければ改ページと同じ。0.17700 までは段区切りが改行になった
+    pb.splitPage = async (column?: boolean) => {
       if (!ctx.allowBreaks || !flow.breakPage) { pb.add(htmlEl('br')); return; }
-      if (!pb.hasContent) { flow.breakPage(); return; }
+      const col = !!column && ctx.sect.cols > 1;
+      if (!pb.hasContent) { if (col) pb.p.style.breakBefore = 'column'; else flow.breakPage(); return; }
       flow.append(pb.p, true);
-      flow.breakPage();
+      if (!col) flow.breakPage();
       const np = pb.p.cloneNode(false) as HTMLElement;
       np.style.textIndent = '0';
       np.style.paddingTop = '0';
+      np.style.breakBefore = col ? 'column' : '';
       const ns = [np];
       for (let i = 1; i < pb.stack.length; i++) { const c = pb.stack[i].cloneNode(false) as HTMLElement; ns[ns.length - 1].appendChild(c); ns.push(c); }
       pb.p = np;
@@ -321,7 +340,11 @@ const docxFlow = {
   },
   // 【変更 0.11032】文字スタイルの名前 (w:rStyle の val) を受ける。0.11031 までは w:rPr の要素を読んでいた
   runBase(R0: WRPr, rs: string | null) {
-    return rs ? { ...R0, ...this.styleR(rs) } : R0;
+    if (!rs) return R0;
+    const cs = this.styleR(rs);
+    const R: WRPr = { ...R0, ...cs };
+    toggleInto(R, this.defR, R0, cs);   // 【追加 0.13901】文字スタイルの切り替えの性質 (17.7.3)
+    return R;
   },
   // 【変更 0.11031】段落の中の並び (ハイパーリンク・フィールド・しおり・数式と、ins・sdt などの入れ物のほどき、入れ子の深さ WORD_NEST_DEPTH まで) の読みは
   //   rust/kernels/src/docx.rs の para_items。ここは並びのとおりに描くだけ。0.10962 までの inlineKids・renderInline は tests/unit/ref/docx-inline-ts.ts
@@ -372,9 +395,12 @@ const docxFlow = {
       }
     }
   },
-  fieldValue(kind: string, ctx: WRenderCtx) {   // PAGE・NUMPAGES の値の字
-    if (kind === 'PAGE') return String(ctx.pageNum !== undefined ? ctx.pageNum : '');
-    return String(ctx.numPages !== undefined ? ctx.numPages : '');
+  // PAGE・NUMPAGES の値の字。【変更 0.13901】書式の指定 (\* roman など。17.16.4.3) と、節のページ番号の形式 (w:pgNumType の fmt。17.6.12) を当てる
+  fieldValue(kind: string, ctx: WRenderCtx, instr?: string) {
+    const v = kind === 'PAGE' ? ctx.pageNum : ctx.numPages;
+    if (v === undefined) return '';
+    const fmt = fieldNumFmt(instr) || (kind === 'PAGE' ? ctx.sect?.pgFmt : undefined);
+    return fmt ? fmtListNum(v, fmt) : String(v);
   },
   inHiddenField(ctx: WRenderCtx) {   // 隠すフィールドの中か
     return ((ctx.fld as WFieldStack).hidden || 0) > 0;   // 【変更 0.948】数えておいた数で見る
@@ -385,7 +411,7 @@ const docxFlow = {
     if (((ctx.fld as WFieldStack).hidden || 0) > 0) return;
     const kind = fieldKind(top.instr);
     if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
-      this.text(pb, this.fieldValue(kind, ctx), top.R, ctx);
+      this.text(pb, this.fieldValue(kind, ctx, top.instr), top.R, ctx);
       top.skip = true;
       fldHidden(ctx.fld, 1);
     } else if (kind === 'HYPERLINK') {
@@ -437,7 +463,7 @@ const docxFlow = {
       switch (n) {
         case 't': case 'x': this.text(pb, it[1], R, ctx); break;
         case 'tab': this.tab(pb, R, ctx); break;
-        case 'br': if (it[1] && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
+        case 'br': if (it[1] && pb.splitPage) await pb.splitPage(it[1] === 'column'); else pb.add(htmlEl('br')); break;
         case 'cr': pb.add(htmlEl('br')); break;
         case 'lrpb': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
         case 'd': await this.drawing(el(it[1]), pb, ctx); break;
@@ -447,7 +473,7 @@ const docxFlow = {
         case 'nr':
           if (ctx.noteNum) this.text(pb, String(ctx.noteNum), { ...R, va: 'superscript' }, ctx);
           break;
-        case 'pg': if (ctx.pageNum !== undefined) this.text(pb, String(ctx.pageNum), R, ctx); break;
+        case 'pg': if (ctx.pageNum !== undefined) this.text(pb, this.fieldValue('PAGE', ctx), R, ctx); break;
         case 'sep': pb.add(htmlEl('span', 'ofd-fnsep'), false); break;
       }
     }
@@ -529,8 +555,11 @@ const docxFlow = {
   // 脚注・文末脚注の印 (上付きの番号) を足し、後で本文を出す一覧に入れる
   // 【変更 0.11032】id は run_items が読んだ w:id
   noteRef(id: string | null, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
-    const n = ++this.noteCount[kind];
-    const s = htmlEl('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
+    // 【変更 0.13901】番号の形式と始まりは節の指定、無ければ settings.xml の指定 (17.11)。どちらも無ければ脚注は算用数字、文末脚注は小文字のローマ数字 (Word と同じ)
+    const st = (kind === 'fn' ? ctx.sect?.fnStart ?? this.notePr?.fnStart : ctx.sect?.enStart ?? this.notePr?.enStart) ?? 1;
+    const fmt = (kind === 'fn' ? ctx.sect?.fnFmt ?? this.notePr?.fnFmt : ctx.sect?.enFmt ?? this.notePr?.enFmt) ?? (kind === 'fn' ? 'decimal' : 'lowerRoman');
+    const n = fmtListNum(++this.noteCount[kind] + st - 1, fmt);
+    const s = htmlEl('sup', 'ofd-noteref', n);
     s.style.fontSize = (this.szOf(R) * 0.65) + 'pt';
     pb.add(s);
     if (kind === 'en') this.endList.push({ kind, id, n });
@@ -546,7 +575,7 @@ const docxFlow = {
       const el = it.id ? this.notes[it.kind].get(it.id) : undefined;
       if (!el) continue;
       const ctx: WRenderCtx = { rels: this.notes[(it.kind + 'Rels') as 'fnRels' | 'enRels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
-        pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
+        pageEl: () => pageEl, noteNum: it.n, prev: null };
       await this.renderBlocks(el, ctx);
     }
     pageEl.appendChild(box);
