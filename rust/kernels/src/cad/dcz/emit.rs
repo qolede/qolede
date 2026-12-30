@@ -317,6 +317,22 @@ impl Em<'_> {
                 self.line(P { x: q.x, y: q.y - h }, P { x: q.x, y: q.y + h });
                 self.count(C::Mark); Ok(true)
             }
+            // 矢印の線 (6 行か 9 行): 0・1 行目が矢じりを含む外形、4・5 行目が線の 2 点、矢じりは 4 行目の点の側。9 行の形は 7 行目に矢じりの長さと角度、
+            // 6 行の形は開き 30 度で大きさは外形に合わせる
+            0xa4 => {
+                if n != 6 && n != 9 { return Ok(false); }
+                let (Some(tip), Some(end)) = (self.pt(h0 + 4)?, self.pt(h0 + 5)?) else { return err("矢印の線が読めない") };
+                let l = hypot(end.x - tip.x, end.y - tip.y);
+                if !(l > 0.0) { self.count(C::Zero); return Ok(true); }
+                let (size, ang) = if n == 9 { (self.x(h0 + 7)?, self.y(h0 + 7)?) } else { (0.0, 30.0) };
+                if n == 9 && (!(size > 0.0) || !okv(size) || !okv(ang)) { return err("矢印の線が読めない"); }
+                let (ux, uy, half) = ((end.x - tip.x) / l, (end.y - tip.y) / l, (ang / 2.0) * PI / 180.0);
+                let size = if n == 9 { size } else { arrow_size(tip, end, self.pt(h0)?, self.pt(h0 + 1)?, half) };
+                self.line(pm(tip, xf), pm(end, xf));
+                let vs: Vec<P> = arrow_head(tip, ux, uy, size, half).iter().map(|&p| pm(p, xf)).collect();
+                self.pline(false, &vs, -1);
+                self.count(C::Arrow); Ok(true)
+            }
             0x95 => {
                 let (tip, dir, len, ang) = (self.pt(h0 + 2)?, self.pt(h0 + 3)?, self.x(h0 + 4)?, self.y(h0 + 4)?);
                 let (Some(tip), Some(dir)) = (tip, dir) else { return err("矢印が読めない") };
@@ -592,6 +608,23 @@ impl Em<'_> {
 fn arrow_head(tip: P, ux: f64, uy: f64, len: f64, half: f64) -> [P; 3] {
     let wing = |sgn: f64| { let (c, s) = (cos(sgn * half), sin(sgn * half)); P { x: tip.x + (ux * c - uy * s) * len, y: tip.y + (ux * s + uy * c) * len } };
     [wing(1.0), tip, wing(-1.0)]
+}
+/// 矢印の線の矢じりの長さ: 外形 (min・max) が 2 点の範囲より外へ出ていれば、外形に収まる一番大きい長さ (線の半分まで)。
+/// 分からなければ 2.8 と線の 1/4 の小さい方
+fn arrow_size(tip: P, end: P, min: Option<P>, max: Option<P>, half: f64) -> f64 {
+    let l = hypot(end.x - tip.x, end.y - tip.y);
+    let (ux, uy, e) = ((end.x - tip.x) / l, (end.y - tip.y) / l, l * 1e-6);
+    let other = 2.8f64.min(l / 4.0);
+    let (Some(a), Some(b)) = (min, max) else { return other };
+    if !(a.x < tip.x.min(end.x) - e || a.y < tip.y.min(end.y) - e || b.x > tip.x.max(end.x) + e || b.y > tip.y.max(end.y) + e) { return other; }
+    let mut fit = f64::INFINITY;
+    for sgn in [1.0, -1.0] {
+        let (c, s) = (cos(sgn * half), sin(sgn * half));
+        for (w, at, lo, hi) in [(ux * c - uy * s, tip.x, a.x, b.x), (ux * s + uy * c, tip.y, a.y, b.y)] {
+            if w > 1e-9 { fit = fit.min((hi - at) / w); } else if w < -1e-9 { fit = fit.min((lo - at) / w); }
+        }
+    }
+    if fit > e && fit.is_finite() { fit.min(l / 2.0) } else { other }
 }
 /// .replace(/\r\n?/g, '\n')
 fn crlf(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
