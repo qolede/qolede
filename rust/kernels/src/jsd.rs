@@ -375,7 +375,7 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
     let k = book(head);
     if k.sheets.is_empty() { return 1; }
     let (mut left, mut cut, mut pool, mut j) = (cap, false, Pool::default(), Json::new());
-    pool.font((370, 0, 0));
+    pool.font((370, 0, 0, (100, 100)));
     pool.xf((0, 0, 0, NO_FILL, [0; 4], 0));
     j.raw("{").k("sheets").raw("[");
     let mut done: HashSet<usize> = HashSet::new();   // 同じ流れを 2 度指すブックは、始めの 1 度だけ読む
