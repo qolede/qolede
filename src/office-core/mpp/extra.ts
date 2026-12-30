@@ -124,7 +124,7 @@ export function rtfPlain(b: Uint8Array): string {
   let drop = 0;   // \u の後ろの代わりの字を捨てる数
   const flush = () => {
     if (!pending.length) return;
-    try { out += new TextDecoder(st.cp).decode(Uint8Array.from(pending)); } catch { out += String.fromCharCode(...pending); }
+    try { out += new TextDecoder(st.cp).decode(Uint8Array.from(pending)); } catch { for (const c of pending) out += String.fromCharCode(c); }   // 【変更 0.14371】長い並びを引数に展開しない
     pending = [];
   };
   const add = (c: string) => { if (!st.skip) { flush(); out += c; } };
