@@ -335,7 +335,20 @@ export const GEOKERNEL_EXPORT = {
 };
 
 // 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
+// 【追加 0.14291】PowerPoint で東アジアの書体の指定が無い日本語の字は、0.91.2 と同じく MS ゴシック (明朝系の字なら MS 明朝) で描く。
+// 0.92.0 はこの指定を外して Noto などに回すので、太字だった日本語の題が細く見えることがあった。日本語の書体の指定 (latin) はそのまま使う
+export const PPTX_EA_FONT = {
+  id: 'ooxml-pptx-ea-font', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  find: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):O,P=',
+  replace: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):qdEaFont(O,M,u.lang),P=',
+  helpers: `function qdEaFont(f,t,lang){if(/^(ko|zh)/i.test(lang||""))return f;if(!/[\\u3000-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef]/.test(t)||/[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]/.test(t))return f;if(/[^ -~]|gothic|mincho|meiryo|^ms |^ud |^biz |^hg/i.test(f))return f;return/times|century|georgia|cambria|garamond|book|roman|^serif$/i.test(f)?"MS Mincho":"MS Gothic"}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 export const RUNTIME_PATCHES = [
+  PPTX_EA_FONT,
   PPT_SCRIPT,
   XLS_SMOOTH,
   LINK_GUARD,
@@ -576,6 +589,19 @@ export function applyXlsxStrike(src, name) {
   }
   return src;
 }
+/**
+ * 【追加 0.14291】東アジアの書体の指定が無い日本語の字の書体を 0.91.2 と同じにする。対象の部品 (PPTX_EA_FONT.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyPptxEaFont(src, name) {
+  if (name !== PPTX_EA_FONT.part) return src;
+  const n = src.split(PPTX_EA_FONT.find).length - 1;
+  if (n !== PPTX_EA_FONT.expected) throw new Error('東アジアの書体を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return PPTX_EA_FONT.helpers + src.replace(PPTX_EA_FONT.find, () => PPTX_EA_FONT.replace);
+}
+
 /**
  * 【追加 0.13281】.ppt の上付き・下付きの控えを読む所を足す。対象の部品 (PPT_SCRIPT.part) で 1 か所でないときは例外にする
  * @param {string} src

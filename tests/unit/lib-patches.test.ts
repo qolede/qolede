@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -108,6 +108,20 @@ describe('実行時の書き換え', () => {
     expect(Object.entries(parts).filter(([, s]) => s.includes(BUILTIN_NUMFMT.find)).map(([n]) => n)).toEqual([BUILTIN_NUMFMT.part]);
     expect(applyBuiltinNumFmt(parts[BUILTIN_NUMFMT.part], BUILTIN_NUMFMT.part)).toContain('36:"[$-411]ge.m.d"}[t]');
     expect(() => applyBuiltinNumFmt('const a = 1;', BUILTIN_NUMFMT.part)).toThrow(/0 か所/);
+  });
+  // 【追加 0.14291】
+  test('東アジアの書体の指定が無い日本語の字は MS ゴシック・MS 明朝にする', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(PPTX_EA_FONT.find)).map(([n]) => n)).toEqual([PPTX_EA_FONT.part]);
+    expect(applyPptxEaFont(parts[PPTX_EA_FONT.part], PPTX_EA_FONT.part)).toContain(PPTX_EA_FONT.replace);
+    const f = new Function(PPTX_EA_FONT.helpers + 'return qdEaFont;')() as (font: string, text: string, lang?: string) => string;
+    expect(f('Arial', '工事の概要')).toBe('MS Gothic');
+    expect(f('Times New Roman', '工事の概要', 'ja-JP')).toBe('MS Mincho');
+    expect(f('ＭＳ Ｐゴシック', '工事の概要')).toBe('ＭＳ Ｐゴシック');
+    expect(f('Meiryo UI', '工事の概要')).toBe('Meiryo UI');
+    expect(f('Arial', '')).toBe('Arial');
+    expect(f('Arial', '한글')).toBe('Arial');
+    expect(f('Arial', '中文', 'zh-CN')).toBe('Arial');
+    expect(() => applyPptxEaFont('const a = 1;', PPTX_EA_FONT.part)).toThrow(/0 か所/);
   });
   // 【追加 0.14241】
   test('取り消し線の高さを直す所は、対象の部品に 1 か所ずつある', () => {

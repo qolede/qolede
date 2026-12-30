@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
-import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, applyXlsSmooth, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyTimeFormat, applyXlsSmooth, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -136,6 +136,7 @@ export const OoxmlLib = {
       src = applyBuiltinNumFmt(src, name);   // 【追加 0.13091】分数と日本語の日付・時刻の内蔵の番号
       src = applyTimeFormat(src, name);   // 【追加 0.13191】時刻の「分」と秒の丸め
       src = applyDateFormat(src, name);   // 【追加 0.13231】1900/1/0 と英語の月名
+      src = applyPptxEaFont(src, name);   // 【追加 0.14291】書体の指定が無い日本語の字は MS ゴシック・MS 明朝
       src = applyXlsxStrike(src, name);   // 【追加 0.14241】下揃えのセルの取り消し線の高さ
       src = applyChartClip(src, name);   // 【追加 0.13631】グラフの線と印をプロットの枠で切る
       src = applyChartTitle(src, name);   // 【追加 0.13791】軸の題を軸の側に置く
