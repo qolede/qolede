@@ -679,7 +679,7 @@ fn styles_and_curves() {   // 2 回目: 表示の様式と曲線を表に入れ�
                 let hs: Vec<f64> = refs.iter().copied().filter(|&r| t.fill_hatches.has(r)).collect();
                 if !hs.is_empty() && !t.fill_colours.has(i.id) {
                     let mut all: Vec<u32> = Vec::new();
-                    for r in hs { let k = *t.fill_hatches.get(r).unwrap(); all.extend_from_slice(&t.fhs[k as usize]); }
+                    for r in hs { let k = *t.fill_hatches.get(r).unwrap(); all.extend_from_slice(&t.fhs[k as usize]); all.truncate(64); }   // 【変更 0.14101】線は 64 本まで (様式が互いを 2 度ずつ指す壊れた入力で倍々に増えた。仕様の組は 4 本まで)
                     t.fhs.push(all);
                     t.fill_hatches.set(i.id, t.fhs.len() as u32 - 1);
                 } else if !t.fill_colours.has(i.id)
