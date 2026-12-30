@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.14281】SXF の塗りは指定の色で濃く塗る (薄い塗りにしない)。塗りは線と字より先に描く
+// 【追加 0.14361】SXF の塗りは指定の色で濃く塗る (薄い塗りにしない)。塗りは線と字より先に描く
 import { describe, expect, test } from 'vitest';
 import { CadHatch, P21Reader, SfcReader } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';

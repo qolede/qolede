@@ -686,7 +686,7 @@ export class CadRenderer {
     if (jo && this._seqOf && this._sxfSeq && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
       this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence({ '': this._sxfSeq }, jo));
     }
-    // 【追加 0.14281】SXF の濃い塗りは、同じ並びの線と字より先に描く (定義が後の塗りが、下の線や字を消さないように)
+    // 【追加 0.14361】SXF の濃い塗りは、同じ並びの線と字より先に描く (定義が後の塗りが、下の線や字を消さないように)
     if (doc._fillsUnder && this._seqOf) for (const cache of [this._byLayerCache, ...this._viewportClips.map(v => v.layerCache)]) {
       const sq = this._seqOf.get(cache);
       if (sq) this._seqOf.set(cache, CadRenderer.fillsUnder(sq));
@@ -701,7 +701,7 @@ export class CadRenderer {
     if (this.initialRel && this.initialRel !== 1 && Number.isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
   }
   // -------------------------------------------------------------------------------------------------
-  /* 【追加 0.14281】塗りを先に、ほかを後に並べる (どちらも元の順のまま)。画像との上下は変えないので、画像の所で区切って並べ替える */
+  /* 【追加 0.14361】塗りを先に、ほかを後に並べる (どちらも元の順のまま)。画像との上下は変えないので、画像の所で区切って並べ替える */
   static fillsUnder(seq: CadEntity[]): CadEntity[] {
     const out: CadEntity[] = [];
     let fills: CadEntity[] = [], rest: CadEntity[] = [];
