@@ -12,7 +12,7 @@ pub(crate) mod proxy_gfx;   // 【追加 0.9481】DWG・DXF の代理図形 (pro
 pub(crate) mod draw;   // 【追加 0.10741】図面の 1 コマの描く手順 (命令の束) を作る
 pub(crate) mod gl;     // 【追加 0.10742】図面の線・円・円弧・折れ線・塗りを GPU (WebGL2) に送る並び
 pub(crate) mod thumb;   // 【追加 0.9961】DWG・DXF の埋め込み縮小画像の取り出しと一覧に置く RGBA
-pub(crate) mod measure;   // 【追加 0.11257】図面で測る・文字を探す (cad-measure.ts)
+pub(crate) mod measure;   // 【追加 0.11257】図面で測る・文字を探す (common/measure.ts)
 pub(crate) mod box_grid;   // 【追加 0.10712】外接矩形の格子の索引 (描くときの CadGrid・測るときの BoxGrid)
 pub(crate) mod pick;   // 【追加 0.10714】図面で測るときの線の形 (離れ・交点・近い形・押して調べる候補・折れ線の長さと面積)
 pub(crate) mod flat;   // 【追加 0.11944】図形の並びから計算する小さな処理 (スプライン・線の形・地図の線・図枠・新旧の比べ)

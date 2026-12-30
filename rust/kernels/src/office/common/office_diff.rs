@@ -1,4 +1,4 @@
-// 【追加 0.10713】2 つの納品の比べ合わせの「どこが違うか」の文 (src/common/office-diff.ts の pdfDiff・seqDiff・xlsxDiff と、
+// 【追加 0.10713】2 つの納品の比べ合わせの「どこが違うか」の文 (src/common/delivery/office-diff.ts の pdfDiff・seqDiff・xlsxDiff と、
 // src/common/delivery/diff.ts の xmlDiff の葉を比べる所)。0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts。
 // XML・書庫から文字を取り出すのは前と同じ JS (正規表現・DOMParser)。ここは文字の並びと数を受け取り、文を作るだけ。
 // 受け渡し: 文字はみな UTF-16 の単位をつないで 1 つの並び (pool) に、形 (shape) は f64 の並び。形の中の文字は長さ (null は -1) で、

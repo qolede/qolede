@@ -48,7 +48,7 @@ export const MPP_MEMO_CHARS = 20000;                // 計画のメモ (RTF) か
 export const MPP_GANTT_ROWS = 40;                   // 【追加 0.3504】ガントチャートの 1 ページの行の数
 export const MPP_GANTT_PX = 16000;                 // 【追加 0.8451】ガントチャートの日付の欄の幅の上限 (期間が 175 年を超える計画は 1 日の幅を詰める)
 export const MPP_LINKS = 20000;                    // 【追加 0.3504】ガントチャートに描く先行の線の数
-export const WORD_NEST_DEPTH = 64;                  // 【追加 0.5381】【変更 0.11031】rust/kernels/src/docx.rs の WORD_NEST_DEPTH も同じ値に。内蔵の表示で Word の表の中の表・ハイパーリンクとフィールドの入れ子を描く深さ。これより内側の表は省いて知らせる (1,000 段の表の入れ子で呼び出しが深すぎて開けなかった)。sdt・ins などの入れ物は深さによらずほどく
+export const WORD_NEST_DEPTH = 64;                  // 【追加 0.5381】【変更 0.11031】rust/kernels/src/office/ooxml/docx.rs の WORD_NEST_DEPTH も同じ値に。内蔵の表示で Word の表の中の表・ハイパーリンクとフィールドの入れ子を描く深さ。これより内側の表は省いて知らせる (1,000 段の表の入れ子で呼び出しが深すぎて開けなかった)。sdt・ins などの入れ物は深さによらずほどく
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
 export const DOCX_LIB_PARA_FREE = 2000;              // 【追加 0.12081】この字の数までの段落は、表示用ライブラリの重さに数えない
 export const DOCX_LIB_PARA_LOAD = 36_000_000;        // 【追加 0.12081】表示用ライブラリに任せる docx・odt の段落の重さ (FREE を超えた字の数の 2 乗の合計) の上限。8,000 字の段落 1 つ、5,000 字の段落 4 つで届く
@@ -375,7 +375,7 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
-export const POINT_REC_BATCH_BYTES = mb(4);            // 【追加 0.9781】点群の 2 進の記録を部品 (rust/kernels の pts.rs) に 1 度に渡す大きさ (LAZ・COPC・LAS の縮小画像。部品のメモリーを小さく保つ)
+export const POINT_REC_BATCH_BYTES = mb(4);            // 【追加 0.9781】点群の 2 進の記録を部品 (rust/kernels の points/thin.rs) に 1 度に渡す大きさ (LAZ・COPC・LAS の縮小画像。部品のメモリーを小さく保つ)
 // 【追加 0.958】グリッドデータ (数値標高モデル。formats/geo/grid-read・formats/geo/grid-view)
 export const GRID_CELLS = 25_000_000;                // 格子の升の数 (列 × 行。Float32 で 100 MB)
 export const GRID_FILE_BYTES = mb(600);              // 丸ごと文字にして読むグリッドのファイルの大きさ (JPGIS の XML・ESRI ASCII)
@@ -445,7 +445,7 @@ export const CAD_FRAME_ENTS = 2_000_000;             // 図枠を探す図形の
 // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS。src/mesh)。ファイルの大きさは STEP と同じ STEP_FILE_BYTES・STEP_AUTO_BYTES
 export const MESH_TRIS = 20_000_000;                 // 持つ三角形の数 (これより多い分は読まない)
 export const MESH_DEDUP_TRIS = 4_000_000;            // 頂点を重ねてまとめるのは、この数までの三角形のとき (多いと遅い)
-export const MESH_KERNEL_TRIS = 262_144;             // 【追加 0.9791】添字の無い平らなメッシュ・2 進の STL を部品 (rust/kernels の mesh.rs) に 1 度に渡す三角形の数 (部品のメモリーを小さく保つ)
+export const MESH_KERNEL_TRIS = 262_144;             // 【追加 0.9791】添字の無い平らなメッシュ・2 進の STL を部品 (rust/kernels の mesh/build.rs) に 1 度に渡す三角形の数 (部品のメモリーを小さく保つ)
 export const MESH_KERNEL_FLOATS = 4_194_304;         // 【追加 0.9791】finish で位置に倍率を掛け範囲を求めるのに 1 度に渡す数の数 (輪郭線を作らないとき)
 export const MESH_FBX_NODES = 100_000_000;           // FBX の節の木をたどる数の上限 (壊れたファイルで止まらないように)
 export const MESH_FBX_DEPTH = 256;                   // 【追加 0.1281】FBX の節の入れ子の深さ (ふつうは 10 段に満たない)

@@ -160,7 +160,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
 }
 
 // シート 1 枚のレコード (セル・行・列の幅・結合・リンク・固定・図) を読む
-// 【変更 0.9833】レコードはすべて rust/kernels/src/xls.rs の xls_sheet が読み、種類と値の並びと文字を返す。ここは物を組むだけ
+// 【変更 0.9833】レコードはすべて rust/kernels/src/office/excel/cells.rs の xls_sheet が読み、種類と値の並びと文字を返す。ここは物を組むだけ
 // (共有文字列・書体を引く・BIFF5 の文字をコードページで読む・リンク先を確かめる・上限で切る)。0.9821 までの TypeScript は tests/unit/ref/xls-ts.ts
 function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, dec5: TextDecoder | null = null): XlSheet {
   const sh: XlSheet = {

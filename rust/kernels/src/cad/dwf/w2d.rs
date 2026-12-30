@@ -5,7 +5,7 @@
 // ASCII でないバイトの文字は、読んだその場で text_encoding.rs の short_text (UTF-8 か Shift_JIS か。0.9970 までは JS の decodeShortText) で UTF-16 にする。
 // 外枠の左辺の長さも JS の Math.hypot を呼ぶ (値を前と同じにするため)。W2D の読み方の決まりはこのファイルだけにある
 // (JS は結果の並びから形の物を作るだけ。0.9441 までの TypeScript の版は tests/unit/ref/dwf-w2d-ts.ts に凍結した)。
-// 受け渡し (w2d_begin・w2d_step・w2d_end): 結果は区切りごとに OUT_F64 (記録の並び) と RESULT (文字と画像の中身のバイト)。並びは dwf-w2d.ts の W2dOutReader が読む。
+// 受け渡し (w2d_begin・w2d_step・w2d_end): 結果は区切りごとに OUT_F64 (記録の並び) と RESULT (文字と画像の中身のバイト)。並びは dwf/w2d.ts の W2dOutReader が読む。
 use std::collections::HashMap;
 use std::vec::Vec;
 use crate::{bytes, set_result, OUT_F64};
@@ -15,7 +15,7 @@ unsafe extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 
-// ---- 誤りの番号 (JS の文と種類は dwf-w2d.ts の W2D_ERRORS) ----
+// ---- 誤りの番号 (JS の文と種類は dwf/w2d.ts の W2D_ERRORS) ----
 const E_DEEP: u32 = 1; const E_STR_CUT: u32 = 2; const E_STR_LEN: u32 = 3; const E_EOF: u32 = 4; const E_NUM: u32 = 5;
 const E_TEXT_SPEC: u32 = 6; const E_NO_HEAD: u32 = 7; const E_NEST: u32 = 8; const E_TRAILER: u32 = 9; const E_TOO_BIG: u32 = 10;
 const E_EXT_LEN: u32 = 11; const E_IMG_MAP: u32 = 12; const E_OP: u32 = 13; const E_ZHEAD: u32 = 14; const E_ZDICT: u32 = 15; const E_BROKEN: u32 = 16;
@@ -440,7 +440,7 @@ impl W {
         Ok(())
     }
 
-    // ---- 圧縮の展開 (cad-engine/inflate.ts の expandZlib・expandLz と同じ) ----
+    // ---- 圧縮の展開 (ref/w2d-inflate-ts.ts の expandZlib・expandLz と同じ) ----
     fn expand_zlib(&self, start: i64) -> R<(Vec<u8>, i64)> {   // 位置 start からの zlib の圧縮を展開し、中身と次の位置を返す
         if start + 2 > self.len() { return er(E_BROKEN); }
         let g = |i: i64| self.at(i).unwrap_or(0) as u32;

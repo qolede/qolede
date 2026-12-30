@@ -7,7 +7,7 @@
 //   cad_dxf_tail : DXF の最後の方から THUMBNAILIMAGE の節の中身 (文字の DXF は 16 進、2 進の DXF はそのままのバイト)
 //   cad_dib      : DIB (ファイルの頭なし) を上から下の RGBA に (1・4・8・24・32 ビットの無圧縮と 32 ビットの BI_BITFIELDS)
 //   cad_for_list : 一覧の白い地に合わせる (地が暗いときは地を白に、白に近い線を黒に。1 色だけなら使わない)
-// JS (cad-thumb.ts) に残したのは、ファイルから範囲を読む所 (Blob の slice) と PNG を画素にする所 (ブラウザ) だけ。
+// JS (common/thumb.ts) に残したのは、ファイルから範囲を読む所 (Blob の slice) と PNG を画素にする所 (ブラウザ) だけ。
 // 縮小画像の読み方を直すときはこのファイルだけを直せばよい。前の TypeScript は tests/unit/ref/cad-thumb-ts.ts に凍結し、
 // tests/unit/wasm-kernels-9961.test.ts が手で組み立てた図面とそれを壊したもので同じ結果かを比べる。
 use std::vec::Vec;

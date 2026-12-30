@@ -1130,7 +1130,7 @@ export const PointView = {
     // 【変更 0.813】描いた点の上 (点の半径の内) にある点のうち一番手前を選ぶ。その中に無ければ、カーソルに一番近い点 (同じ近さなら手前)。
     // 0.766 までは 14 px の内で一番手前を選び、カーソルの真下の点より、離れた手前の点を測った (0.680 のレビューの点群測定のクリック位置)
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
-    // 【変更 0.9811】点を探す回りは計算の部品 (pts_view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
+    // 【変更 0.9811】点を探す回りは計算の部品 (points/view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
     const shown = P.shownMask();
     const best = withPts((q) => q.k.pts_view_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
@@ -1387,7 +1387,7 @@ export const PointView = {
   fitKept() {
     const P = PointView, ps = P.ps, k = P.keep;
     if (!ps || !k) { P.fit(); return; }
-    const b = withPts(q => { q.k.point_kept_box(q.hold(ps.pos), q.put(k), ps.n); return takeF64(q.k); }, ps.pos);   // 【変更 0.11946】範囲は point_measure.rs
+    const b = withPts(q => { q.k.point_kept_box(q.hold(ps.pos), q.put(k), ps.n); return takeF64(q.k); }, ps.pos);   // 【変更 0.11946】範囲は points/measure.rs
     if (!b.length) return;
     const mn = b.subarray(0, 3), mx = b.subarray(3);
     const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];

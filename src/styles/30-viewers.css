@@ -697,7 +697,7 @@
       .jtd-page .jtd-imgrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin: 4pt 0; line-height: 0; }   /* 【追加 0.254】本文の位置の画像 */
       .jtd-page .jtd-img { display: inline-block; max-width: 100%; border: 0.75px solid #ccc; box-sizing: border-box; }
       /* 【追加 0.260】一太郎文書の書式付きの表示 (行送りは用紙の行数から。表は列の位置どおり、画像・図形は Frame の座標の位置に重ねる) */
-      .jtd-page.jtd-fmt, .jtd-page.jtd-fmt .ofd-p { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【変更 0.12111】--jtd-ax・--jtd-ah: 字の幅の丸めを戻す分 (全角・半角。jtd-advance.ts) */
+      .jtd-page.jtd-fmt, .jtd-page.jtd-fmt .ofd-p { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【変更 0.12111】--jtd-ax・--jtd-ah: 字の幅の丸めを戻す分 (全角・半角。jtd/advance.ts) */
       .jtd-page.jtd-fmt rt { margin-block-start: -1em; }   /* 【追加 0.12201】一太郎は、ふりがなのある行も高くしない (行間と前の行の下にふりがなを置く) */
       .jtd-page.jtd-fmt .ofd-p { min-height: 0; }   /* 【追加 0.12201】行送り 1/4 などの行は、字の半分より低い */
       .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
@@ -761,7 +761,7 @@
       .jtd-page.jtd-fmt .jtd-tbox { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.1023】枠の字間は枠の字送りから (用紙の字間を受け継ぐと、ちょうどの幅の名札「ＶＴ」が 2 行に折れた) */
       .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
       .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; max-width: 100%; box-sizing: border-box; }   /* 【追加 0.1021】均等割付の幅 */
-      .jtd-page.jtd-fmt .jtd-fit.jtd-fx { text-align: start; text-align-last: start; }   /* 【追加 0.12211】余りを字の間に同じだけ足す (--jtd-fx。jtd-layout.ts) */
+      .jtd-page.jtd-fmt .jtd-fit.jtd-fx { text-align: start; text-align-last: start; }   /* 【追加 0.12211】余りを字の間に同じだけ足す (--jtd-fx。jtd/layout.ts) */
       .jtd-page.jtd-fmt .jtd-fit.jtd-fx, .jtd-page.jtd-fmt .jtd-fit.jtd-fx span { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-fx) + var(--jtd-ax, 0em)); }
       .jtd-page.jtd-fmt .jtd-fit.jtd-fx .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2 + var(--jtd-fx) + var(--jtd-ah, 0em)); }
       .jtd-page.jtd-fmt .jtd-fit.jtd-fx .jtd-sp { letter-spacing: 0; inline-size: calc(0.5em + var(--jtd-ls, 0em) / 2 + var(--jtd-fx)); }

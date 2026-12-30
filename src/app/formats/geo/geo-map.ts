@@ -100,7 +100,7 @@ function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Ge
 
 // 【追加 0.1116】LatLonBox の 4 隅 (左下・右下・右上・左上、[経度, 緯度])。rotation は箱の中心まわりの反時計回りの角度 (度)。
 // 回すときは東西の度を cos(緯度) で縮めた平らな面で回す (箱の形が地図の上で崩れないように)
-// 【変更 0.10990】計算は部品 (geo_map.rs の overlay_corners、三角関数は JS の Math)
+// 【変更 0.10990】計算は部品 (geo/map.rs の overlay_corners、三角関数は JS の Math)
 export function overlayCorners(n: number, s: number, e: number, w: number, rot: number): Pos[] {
   const c = withKernels(k => { k.geo_overlay_corners(n, s, e, w, rot); return takeF64(k); });
   return [0, 2, 4, 6].map(i => [c[i], c[i + 1]] as Pos);

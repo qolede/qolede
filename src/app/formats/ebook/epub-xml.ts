@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.9031】EPUB の XML を rust/kernels (epub.rs) で読む所。作者の依頼「EPUB の処理を Rust/WebAssembly に安全に移す」(2026-12-18)。
+// 【追加 0.9031】EPUB の XML を rust/kernels (book/epub_xml.rs) で読む所。作者の依頼「EPUB の処理を Rust/WebAssembly に安全に移す」(2026-12-18)。
 //
 // ・kernelXmlTree: 目録 (OPF)・container.xml・encryption.xml・目次 (NCX・nav.xhtml)・表紙を探す最初の章を、DOMParser の代わりに
 //   部品で読み、要素の木 (XmlDoc・XmlEl) にする。XmlEl は epub-read が使う Element の所 (localName・nodeName・children・

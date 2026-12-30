@@ -16,7 +16,7 @@ const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5,
 const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;   // ほとんど白の色か
 
 // ---- XML の読み (計算の部品) ---------------------------------------------------------------------
-// 【変更 0.10989】manifest・シートの説明・XPS の並びの XML と、DWFx のページ (XPS の FixedPage) の読みは計算の部品 (rust/kernels の dwf_xml.rs の
+// 【変更 0.10989】manifest・シートの説明・XPS の並びの XML と、DWFx のページ (XPS の FixedPage) の読みは計算の部品 (rust/kernels の dwf/xml.rs の
 //   dwf_xml・dwfx_page) に移した。TS は書庫の出し入れと図形作りだけ。0.10988 までの TS (xmlTags・parseXpsData・xpsColor・arcSample・drawFixedPage) は
 //   tests/unit/ref/dwf-10989/dwf.ts
 // 【変更 0.1514】XML は common/text-encoding の decodeXmlBytes で読む (EPUB と共通)

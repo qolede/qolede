@@ -332,7 +332,7 @@ export class GeomBuilder {
     for (const b of this.buckets) {
       if (b.idx.n === 0) continue;
       const positions = b.pos.take();
-      // 【変更 0.9791】倍率・範囲・目立つ辺は計算の部品 (mesh.rs の mesh_scale_box・mesh_edges)
+      // 【変更 0.9791】倍率・範囲・目立つ辺は計算の部品 (mesh/build.rs の mesh_scale_box・mesh_edges)
       const ed = this.scaleBox(positions, b.idx, s, bbox, withEdges ? cosLim : null);
       const materialId = materials.length + 1;
       const mat = b.mat;
@@ -365,7 +365,7 @@ export class GeomBuilder {
       const b = this.elBox.get(e.id);
       if (b && Number.isFinite(b.min[0])) e.bbox = { min: [b.min[0] * s, b.min[1] * s, b.min[2] * s], max: [b.max[0] * s, b.max[1] * s, b.max[2] * s] };
     }
-    if (this.lines.n) withKernels((k, put) => {   // 【変更 0.11972】倍率と範囲は rust/kernels の mesh.rs の mesh_lines_box
+    if (this.lines.n) withKernels((k, put) => {   // 【変更 0.11972】倍率と範囲は rust/kernels の mesh/build.rs の mesh_lines_box
       const a = this.lines.a.subarray(0, this.lines.n), p = put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), b = put(f64Bytes([...bbox.min, ...bbox.max]));
       k.mesh_lines_box(p.ptr, a.length, s, b.ptr);
       a.set(new Float32Array(k.memory.buffer, p.ptr, a.length));

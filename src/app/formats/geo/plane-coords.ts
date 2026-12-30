@@ -46,7 +46,7 @@ export const PlaneCoords = {
     checkZone(zone);
     return withKernels(k => { const x = k.plane_from_ll(zone, lat, lon); return [x, k.plane_out1()]; });
   },
-  /* 【変更 0.10715】見分けは Rust (rust/kernels/src/cs_name.rs の plane_info。名前の NFKC・正規表現の写し・EPSG の表)。
+  /* 【変更 0.10715】見分けは Rust (rust/kernels/src/geo/cs_name.rs の plane_info。名前の NFKC・正規表現の写し・EPSG の表)。
    *  0.10714 までの TypeScript は tests/unit/ref/plane-coords-info-ts.ts */
   info(attrs: { name?: string | null; desc?: string | null; horizontalDatum?: string | null; horizontalCoordinateSystemName?: string | null; epsgCode?: string | null }): CsInfo {
     const vals = [attrs.name, attrs.desc, attrs.horizontalDatum, attrs.horizontalCoordinateSystemName, attrs.epsgCode].map(v => (v ? String(v) : null));

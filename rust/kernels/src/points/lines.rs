@@ -1,4 +1,4 @@
-// 【追加 0.11942】文字の形式の点群 (OBJ の頂点・PTX・文字の PLY・文字の PCD) の点の行を読んで、間引き (pts.rs の Sampler) に足す所。
+// 【追加 0.11942】文字の形式の点群 (OBJ の頂点・PTX・文字の PLY・文字の PCD) の点の行を読んで、間引き (points/thin.rs の Sampler) に足す所。
 // src/app/formats/points/point-read.ts の readObj・readPtx・plyLine・pcdLine と、行の欄を読む src/common/num-text.ts の WsFields
 // (0.503〜0.11611) をそのまま写した。移す前の TypeScript は tests/unit/ref/points-11941/point-read.ts に凍結し、試験 wasm-kernels-11941 が結果を比べる。
 // JS はファイルを流して読んだバイトをそのまま渡す (前は TextDecoder で文字にし、行ごとに文字列を作っていた)。UTF-8 のバイトのまま読むので:

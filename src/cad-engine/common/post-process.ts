@@ -68,7 +68,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const t = texts[i], p = t.effectivePosition();
       px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
     }
-    // 【変更 0.11182】升目に分けて近くの同じ文字・近い数を探す所 (と areNumericNearDuplicates) は rust/kernels の cad_dim.rs (cad_dim_dedupe)。
+    // 【変更 0.11182】升目に分けて近くの同じ文字・近い数を探す所 (と areNumericNearDuplicates) は rust/kernels の common/dim.rs (cad_dim_dedupe)。
     //   比べる順も結果も前と同じ (0.11181 までの TypeScript は凍結した tests/unit/ref/post-process-ts.ts)
     const removed = new Uint8Array(n);
     for (const i of dimDedupe(px, py, hh, canRemove, str)) removed[i] = 1;
@@ -94,7 +94,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * 3. 文字の無いブロックには、文字の位置があれば MTEXT を足す。
    * (値が求まらない寸法と、空白 1 つの寸法は何もしない)
    */
-  // 【変更 0.11221】formatMeasurement (測った長さの字) と estimateDimTextHeight (文字の高さの見積り) は rust/kernels の cad_dim.rs
+  // 【変更 0.11221】formatMeasurement (測った長さの字) と estimateDimTextHeight (文字の高さの見積り) は rust/kernels の common/dim.rs
   // (cad_dim_fill・cad_dim_text_h) に移した。前の TypeScript は tests/unit/ref/post-process-ts.ts
   // -------------------------------------------------------------------------------------------------
   static fillDimensionBlockText(entities: CadEntity[], blocks: CadBlocks): void {
@@ -104,7 +104,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (!block) continue;
       const defPoints = block.entities().filter((be: CadEntity): be is CadPoint => be instanceof CadPoint).map((pt: CadPoint) => pt.pos);
       if (defPoints.length < 2) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
-      // 【変更 0.11221】測った値の字と、空白 1 つ (値を出さない)・<> の置き換えは cad_dim.rs (cad_dim_fill)
+      // 【変更 0.11221】測った値の字と、空白 1 つ (値を出さない)・<> の置き換えは common/dim.rs (cad_dim_fill)
       const dimText = dimFillText(defPoints[0].x, defPoints[0].y, defPoints[1].x, defPoints[1].y, e.dimensionText() || '');
       if (dimText === null) continue;
       let hasMtext = false,
@@ -128,7 +128,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         });
         blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
       } else if (!hasMtext && textMid) {   // 【変更 0.381】文字の位置の無い寸法には、文字を足さない
-        const mh: number[] = [], ln: number[] = [];   // 【変更 0.11221】高さの見積りは cad_dim.rs (cad_dim_text_h)
+        const mh: number[] = [], ln: number[] = [];   // 【変更 0.11221】高さの見積りは common/dim.rs (cad_dim_text_h)
         for (const be of block.entities()) {
           if (be instanceof CadMtext) mh.push(be.h);
           else if (be instanceof CadLine) ln.push(be.startPt.x, be.startPt.y, be.endPt.x, be.endPt.y);
@@ -248,10 +248,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   /*
    * 【追加 0.2847】縦横の尺度が違う置き方の線形の部分 (a b; c d) で、向き rotDeg (度) の文字を写したときの向き (度)・字の高さの倍率 hk・
-   * 幅係数の倍率 wk・基線の方向の伸び uk。【変更 0.11051】計算は rust/kernels の cad_geom.rs (呼ぶのは cad-geom.ts)
+   * 幅係数の倍率 wk・基線の方向の伸び uk。【変更 0.11051】計算は rust/kernels の common/geom.rs (呼ぶのは common/geom.ts)
    */
   static textAffine = textAffine;
-  // 【追加 0.706】楕円に線形の変換を掛けた楕円を CadEllipse の形で返す。【変更 0.11051】計算は rust/kernels の cad_geom.rs
+  // 【追加 0.706】楕円に線形の変換を掛けた楕円を CadEllipse の形で返す。【変更 0.11051】計算は rust/kernels の common/geom.rs
   static linearEllipse = linearEllipse;
   // 【追加 0.1179】多角形のビューポートの切り抜き: 境界にした用紙空間の図形 (閉じた折れ線・円・楕円・スプライン) を多角形にして vp.clip に入れる。
   // 境界の図形は用紙空間の図形としても描かれる (AutoCAD と同じ)。見つからない・3 点未満のときは今までどおり四角で切る
@@ -262,7 +262,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     for (const e of ents) { const h = e.properties && e.properties()?.handle; if (h) byH.set(String(h).toUpperCase(), e); }
     for (const v of want) {
       const e = byH.get(v.clipHandle!);
-      // 【変更 0.11113】形を点にし、数でない点と閉じた最後の点を除くのは cad_geom.rs の cad_vp_clip
+      // 【変更 0.11113】形を点にし、数でない点と閉じた最後の点を除くのは common/geom.rs の cad_vp_clip
       let pts: Point2D[] | null = null;
       if (e instanceof CadPolyline) pts = vpClip(3, e.vertices().flatMap(q => [q.point.x, q.point.y, q.bulge]));
       else if (e instanceof CadCircle) { const c = e.center(); pts = vpClip(1, [c.x, c.y, e.radius()]); }
@@ -330,7 +330,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (p.pointMm) np.pointMm = p.pointMm;   // 【追加 0.1232】
       return np;
     };
-    // 【追加 0.11052】図形の形は rust/kernels の cad_geom.rs の cad_place で置く (cad-geom.ts の place・placePoints)。
+    // 【追加 0.11052】図形の形は rust/kernels の common/geom.rs の cad_place で置く (common/geom.ts の place・placePoints)。
     //   置き方の 7 数 (基点・倍率・挿入点・回転) を毎回渡す (入れ子の展開で部品に状態を持たない)。
     //   【変更 0.11053】文字・MTEXT・ハッチング・寸法・入れ子の挿入も。縦横の尺度が違う置き方 (0.706) の線形の部分 (LA〜LD) の式もそちら
     const PL = [block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), insert.position().x, insert.position().y, insert.rotation()];
@@ -375,7 +375,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           else result.push(new CadCircle(pt2(F, 1), F[3], resolveByBlock(e._props)));
         } else if (e instanceof CadPolyline) {
           // 【追加 0.706】縦横の尺度が違うときのふくらみ (円弧の区間) は楕円弧になるので、点に分けてから置く (ふくらみ 0)。
-          // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する。式は cad_geom.rs の cad_place (種類 3)
+          // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する。式は common/geom.rs の cad_place (種類 3)
           const vs = e.verticesArr, d = new Float64Array(2 + 3 * vs.length);
           d[0] = e.closedFlag ? 1 : 0; d[1] = vs.length;
           vs.forEach((v: { point: Point2D; bulge: number }, i: number) => { d[2 + 3 * i] = v.point.x; d[3 + 3 * i] = v.point.y; d[4 + 3 * i] = v.bulge; });
@@ -389,7 +389,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           {
             // 【追加 0.1234】JWW の裏返しの置き方は、文字の向き (基線の方向) を置き方の線形の部分で写した向きにする (字は裏返さない)。
             // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す。
-            // 【修正 0.103】文字列長 (fitW・fitSp) も部分図の縮尺を受ける。式は cad_geom.rs の place_text (【変更 0.11053】)
+            // 【修正 0.103】文字列長 (fitW・fitSp) も部分図の縮尺を受ける。式は common/geom.rs の place_text (【変更 0.11053】)
             const al = e.alignPt;
             const F = place(6, PL, [e.rot, e.h, e.wf, e.fitW, e.fitSp, DocumentPostProcessor._textUnmirrored ? 1 : 0, e.pos.x, e.pos.y, al ? al.x : NaN, al ? al.y : NaN,
               // 【追加 0.12901】縦書きか、文字の長さ (等幅の幅を持たない字は、半角を半分に数えて高さと幅係数から)
@@ -410,7 +410,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           }
         } else if (e instanceof CadMtext) {
           // 【変更 0.2847】縦横の尺度が違う置き方では、向き・字の高さ・枠の幅を基線の方向の伸びで写す (字の幅は MTEXT に係数が無いので変えない)
-          // 【追加 0.3434】段組みの長さは横の倍率、図形の高さは縦の倍率を掛ける。式は cad_geom.rs の place_mtext (【変更 0.11053】)
+          // 【追加 0.3434】段組みの長さは横の倍率、図形の高さは縦の倍率を掛ける。式は common/geom.rs の place_mtext (【変更 0.11053】)
           const c = e.cols, hs = c ? c.heights : [];
           const F = place(7, PL, [e.rot, e.h, e.refW, e.pos.x, e.pos.y, e.defH ?? NaN, c ? c.width : NaN, c ? c.gutter : NaN, hs.length, ...hs]);
           const mt = new CadMtext(pt2(F, 3), F[1], e.txt, F[0], F[2], e.ap, e.style, resolveByBlock(e._props));
@@ -435,7 +435,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(new CadWipeout(pts(e.boundary), e.frame, resolveByBlock(e._props)));   // 【追加 0.971】(【変更 0.11052】cad_place)
         } else if (e instanceof CadEllipse) {
           // 【追加 0.706】縦横の尺度が違うときは、長軸・短軸を変えた 2 つの直径から新しい楕円の軸を求める。同じときは長軸の端 (中心からの向き) に
-          // 回転と尺度だけを掛け、【修正 0.185】鏡像なら媒介変数の角度も反転する。式は cad_geom.rs の cad_place (種類 4)
+          // 回転と尺度だけを掛け、【修正 0.185】鏡像なら媒介変数の角度も反転する。式は common/geom.rs の cad_place (種類 4)
           const F = place(4, PL, [e.centerPt.x, e.centerPt.y, e.majorEnd.x, e.majorEnd.y, e.ratioVal, e.sp, e.ep]);
           result.push(new CadEllipse(pt2(F, 0), pt2(F, 2), F[4], F[5], F[6], resolveByBlock(e._props)));
         } else if (e instanceof CadSpline) {
@@ -444,7 +444,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(sp);
         } else if (e instanceof CadHatch) {
           // 向き・尺度・グラデーションの向き (【追加 0.4164】鏡像なら向きを返す)・模様の線の組 (【追加 0.706】基準点は点として、向き・ずれ・破線の長さは
-          // 線形の部分で変える。【変更 0.974】用紙の mm の破線はそのまま) は cad_geom.rs の place_hatch (【変更 0.11053】)
+          // 線形の部分で変える。【変更 0.974】用紙の mm の破線はそのまま) は common/geom.rs の place_hatch (【変更 0.11053】)
           const L = e.patLines || [], d: number[] = [e.ang, e.scl, e.grad ? e.grad.ang : NaN, e.patPaper ? 1 : 0, L.length];
           for (const l of L) d.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash);
           const F = place(8, PL, d);
@@ -467,7 +467,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(h);
         } else if (e instanceof CadDimension) {
           // 【修正 0.209】寸法の向き (ang) は弧度で持っている。【修正 0.103】部分図 (sfig) の縮尺を寸法の文字の高さにも掛ける。
-          //   式は cad_geom.rs の cad_place の種類 9 (【変更 0.11053】)
+          //   式は common/geom.rs の cad_place の種類 9 (【変更 0.11053】)
           const q = [e.defPt, e.txtPos, e.fp1, e.fp2];
           const F = place(9, PL, [e.ang, e.meas, e.txtH, e.txtRot, ...q.flatMap(p => (p ? [p.x, p.y] : [NaN, NaN]))]);
           const at = (i: number) => (q[i] ? pt2(F, 4 + 2 * i) : null);   // 部品が返した i 番目の点 (無ければ null)
@@ -490,7 +490,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 【追加 0.706】縦横の尺度が違う親に、180° の倍数でない向きの子を入れるときは、尺度と回転を掛け合わせて 1 つの INSERT にできない
         // (順を入れ替えられない)。子を親のブロックの座標で展開してから、親の変換を図形ごとに掛ける。0.701 までは掛け合わせたので、
         // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
-        // 【変更 0.11053】見分けと、掛け合わせた置き方の式は cad_geom.rs の cad_place の種類 10
+        // 【変更 0.11053】見分けと、掛け合わせた置き方の式は common/geom.rs の cad_place の種類 10
         const C = place(10, PL, [e.position().x, e.position().y, e.xScale(), e.yScale(), e.rotation()]);
         if (C[0]) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));

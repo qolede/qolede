@@ -30,10 +30,10 @@ export function bytesToBase64(b: Uint8Array): string {
 
 /* 【追加 0.9711】Brotli の部品の頭 ("QDBR"・広げた後の大きさ・広げた後の CRC-32。数は 4 バイト LE で、頭は 12 バイト)。tools/pack-codec.mjs が付ける */
 export const BROTLI_PACK_MAGIC = [0x51, 0x44, 0x42, 0x52];
-/* 【追加 0.9711】Brotli を広げる関数 (入力は頭を外した Brotli、size・crc は広げた後の大きさと CRC-32)。本体の画面だけが src/common/brotli.ts で渡す */
+/* 【追加 0.9711】Brotli を広げる関数 (入力は頭を外した Brotli、size・crc は広げた後の大きさと CRC-32)。本体の画面だけが src/common/wasm/brotli.ts で渡す */
 type BrotliDecoder = (br: Uint8Array<ArrayBuffer>, size: number, crc: number) => Promise<Uint8Array<ArrayBuffer>>;
 let brotliDecoder: BrotliDecoder | null = null;
-/* 【追加 0.9711】Brotli を広げる関数を渡す (src/common/brotli.ts が読み込まれたときに呼ぶ)。
+/* 【追加 0.9711】Brotli を広げる関数を渡す (src/common/wasm/brotli.ts が読み込まれたときに呼ぶ)。
  * ここから直に import しないのは、Worker (occt・3D メッシュ) もこのファイルを使い、Worker には部品を置く HTML が無いため */
 export function setBrotliDecoder(f: BrotliDecoder): void { brotliDecoder = f; }
 

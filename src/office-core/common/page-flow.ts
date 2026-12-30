@@ -137,7 +137,7 @@ const docxFlow = {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
     if (!so) return s;
-    // 【変更 0.10784】読みは rust/kernels/src/docx.rs の sect_json。ヘッダーとフッターの関係 Id は前と同じ順に入れる
+    // 【変更 0.10784】読みは rust/kernels/src/office/ooxml/docx.rs の sect_json。ヘッダーとフッターの関係 Id は前と同じ順に入れる
     const { hdrs, ftrs, ...o } = so;
     Object.assign(s, o);
     if (o.grid) s.grid = { ...o.grid };
@@ -434,7 +434,7 @@ const docxFlow = {
   },
   // ラン (w:r) の中身 (文字・タブ・改行・図・脚注の印・フィールドの印など) を順に段落へ足す
   async renderRun(r: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    // 【変更 0.10831】子の読み (文字・フィールドの印・記号の字など) は rust/kernels/src/docx.rs の run_items。
+    // 【変更 0.10831】子の読み (文字・フィールドの印・記号の字など) は rust/kernels/src/office/ooxml/docx.rs の run_items。
     // 【変更 0.11032】書式 (w:rPr・rStyle)・図 (AlternateContent の選び)・脚注の参照・ルビも run_items が読む。要素が要る図だけ子孫の番号で引く
     //   (0.11031 までの renderRun・ruby・noteRef は tests/unit/ref/docx-run2-ts.ts)
     const items = runItems(r);
@@ -627,7 +627,7 @@ const docxFlow = {
 
   // ---- 表 -----------------------------------------------------------------------------------
   async renderTable(tbl: Element, ctx: WRenderCtx) {
-    // 【変更 0.10784】表・行・セルの設定の読みは rust/kernels/src/docx.rs (tblpr_json・trpr_json・tcpr_json)。ここは前と同じ順に重ねるだけ
+    // 【変更 0.10784】表・行・セルの設定の読みは rust/kernels/src/office/ooxml/docx.rs (tblpr_json・trpr_json・tcpr_json)。ここは前と同じ順に重ねるだけ
     // 【変更 0.11035】行・セルの並び (sdt・customXml の中をほどく)・列の幅・設定は rust/kernels/src/docx.rs の tbl_json (0.11034 までは tests/unit/ref/docx-tbl-ts.ts)
     const tr0 = readTbl(tbl);
     let tels: Element[] | null = null;
@@ -852,7 +852,7 @@ const docxFlow = {
   },
 
   // ---- 図 (VML: Word 2003 までの形式から変換された文書に多い) ----------------------------------
-  // 【変更 0.10881】VML の図形の読み (style・長さ・色・グループの縮み・浮動の置き方) は rust/kernels/src/docx.rs の vml_json。ここは読んだ節から
+  // 【変更 0.10881】VML の図形の読み (style・長さ・色・グループの縮み・浮動の置き方) は rust/kernels/src/office/ooxml/docx.rs の vml_json。ここは読んだ節から
   //   要素を作って置くだけ (大きさは前と同じく、要素の style に入れた幅・高さを読み戻して使う)。0.10832 までの読みは tests/unit/ref/docx-vml-ts.ts
   async vml(c: Element, pb: WParaBuilder, ctx: WRenderCtx) {
     const kids = ooxmlChildren(c);

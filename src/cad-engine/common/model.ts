@@ -412,7 +412,7 @@ export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | 
   return any ? out : null;
 }
 // 図面の文字の書き方の印 (積み上げ \S、\U+ ・\M+ の文字の番号、%%c・%%d などの特別な字) を表示する字に直す
-// 【変更 0.11114】置き換えは rust/kernels の cad_mtext.rs (cad_text_decode)。\ も %% も無ければ置き換える所が無いので部品を呼ばない
+// 【変更 0.11114】置き換えは rust/kernels の common/mtext.rs (cad_text_decode)。\ も %% も無ければ置き換える所が無いので部品を呼ばない
 //   (0.11113 までの正規表現は凍結した tests/unit/ref/cad-text-ts.ts)
 const textK = new KernelsSlot();
 export function decodeCadTextCodes(s: string) {   // CAD の文字の書式の印 (%%d・\U+ など) を字に直す (計算は部品)
@@ -932,7 +932,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare sx: number;
   declare sy: number;
   declare rot: number;
-  declare clip?: Point2D[];   // 【追加 0.1185】ブロックの切り抜き (XCLIP) の境界 (ブロックの座標。cad-engine/xclip.ts)
+  declare clip?: Point2D[];   // 【追加 0.1185】ブロックの切り抜き (XCLIP) の境界 (ブロックの座標。common/xclip.ts)
   declare clipInv?: boolean;   // 【追加 0.3436】反転した切り抜き (境界の内を消し、外を残す)
   declare clipFrame?: boolean;   // 【追加 0.13901】$XCLIPFRAME が 1 の図面は切り抜きの境界も線で描く
   constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props: EntityProperties) {
@@ -1399,10 +1399,10 @@ export class CadText extends CadEntity {
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
   declare halfUpright?: boolean;   // 【追加 0.12871】縦字の半角の字を倒さず立てる (Jw_cad の属性の旗の縦字)
-  declare jwwEmbed?: number;   // 【追加 0.3405】Jw_cad の埋め込み文字 (jww-embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
+  declare jwwEmbed?: number;   // 【追加 0.3405】Jw_cad の埋め込み文字 (jww/embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
   declare jwwEnd?: number;   // 【追加 0.12991】JWW の文字のファイルの始点と終点の距離 (字は大きさと間隔どおりに描く。裏返した部分図だけ終点の位置を使う)
   declare jwwCell?: boolean;   // 【追加 0.3403】JWW・JWC の文字。始点は字の枠 (MS ゴシックの em) の下の端 (描く側がベースラインを上げる)
-  declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)
+  declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww/special.ts。描くときは字ごとの大きさ・位置をこれで決める)
   declare bold?: boolean;   // 【追加 0.1232】太字 (JWW の文字種 +20000)
   declare mirror?: number;   // 【追加 0.706】DXF の TEXT の 71 (2 = 左右の鏡像、4 = 上下の鏡像)
   declare oblique?: number;   // 【追加 0.971】斜体の角度 (度、右へ傾くのが正)。DXF の TEXT の 51・DWG の TEXT の Oblique ang

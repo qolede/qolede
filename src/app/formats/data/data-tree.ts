@@ -8,7 +8,7 @@
 //   ・読み取れないときは parse が投げる。TextView が文字の表示に切り替えて理由を出す。
 // =================================================================================================
 import { DATA_TREE_BYTES, DATA_TREE_JSON_BYTES, DATA_TREE_YAML_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
-import { DataRead } from './data-read';   // 【変更 0.559】型と読み取りは formats/data/data-parse.ts
+import { DataRead } from './data-read';   // 【変更 0.559】型と読み取りは data/data-read.ts
 import type { DataFormat } from './data-read';
 import { DataOpen } from './data-open';   // 【変更 0.560】行・開閉・検索・状態は別のファイルに分けた
 import { DataRows } from './data-rows';

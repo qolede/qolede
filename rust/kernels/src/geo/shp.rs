@@ -1,4 +1,4 @@
-// 【追加 0.9431】ESRI Shapefile (.shp・.shx) の読み取り (0.947〜0.9430 は TypeScript の src/cad-engine/shapefile.ts)。
+// 【追加 0.9431】ESRI Shapefile (.shp・.shx) の読み取り (0.947〜0.9430 は TypeScript の src/cad-engine/geo/shapefile.ts)。
 // 規格: ESRI Shapefile Technical Description (1998)。ヘッダー 100 バイト (ファイルコード 9994 は大きい方の端から、版 1000・図形の種類・
 // 範囲は小さい方の端から)。記録は「番号・長さ (16 ビット語)」の見出し 8 バイト (大きい方の端から) と中身。
 // 図形の種類: 0 なし、1 点、3 線、5 面、8 複数点、11・13・15・18 は Z 付き、21・23・25・28 は M 付き、31 マルチパッチ。

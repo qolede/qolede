@@ -162,7 +162,7 @@ export function readLotus(bytes: Uint8Array, fm3?: Uint8Array | null): { wb: XlW
 export function isJac(b: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(b.subarray(0, 256)); return k.jac_kind(d.ptr, d.len) !== 0; });
 }
-/* 【追加 0.11992】古い三四郎のワークシート (.jac) を読む。読むのは rust/kernels/src/jac.rs (並びの説明は docs/formats/sanshiro-jac.md)。結果の形は Lotus 1-2-3 と同じ */
+/* 【追加 0.11992】古い三四郎のワークシート (.jac) を読む。読むのは rust/kernels/src/sanshiro/jac.rs (並びの説明は docs/formats/sanshiro-jac.md)。結果の形は Lotus 1-2-3 と同じ */
 export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   const r = withKernels((k, put) => {
     const d = put(bytes);
@@ -287,7 +287,7 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
   return { rows, cols, merges: [], links: new Map(), drawings, freeze: null, showGrid: true, showZeros: true, defRowHt: s.defh || null, defColW: defw, baseColW: defw, zeroHeight: false };
 }
 
-// ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
+// ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/sanshiro/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number, number, number, number][]; fonts: [string, number, number, number, number, number][];

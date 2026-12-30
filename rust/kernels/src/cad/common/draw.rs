@@ -28,7 +28,7 @@ fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 /// JS の真偽 (0・NaN は偽)
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
 
-// 場面の図形の種類 (JS の cad-draw-kernel.ts の K_… と同じ番号)
+// 場面の図形の種類 (JS の cad/cad-draw-wasm.ts の K_… と同じ番号)
 pub(crate) const K_JS: u32 = 0;
 pub(crate) const K_LINE: u32 = 1;
 pub(crate) const K_CIRCLE: u32 = 2;
@@ -36,7 +36,7 @@ pub(crate) const K_ARC: u32 = 3;
 pub(crate) const K_POLY: u32 = 4;
 pub(crate) const K_SOLID: u32 = 5;
 pub(crate) const K_WIPEOUT: u32 = 6;
-// 【追加 0.10841】楕円・スプライン (JS が求めた折れ線)・点・XLINE と RAY。GPU の再生器 (cad_gl.rs) はまだ JS で描く図形として扱う
+// 【追加 0.10841】楕円・スプライン (JS が求めた折れ線)・点・XLINE と RAY。GPU の再生器 (common/gl.rs) はまだ JS で描く図形として扱う
 pub(crate) const K_ELLIPSE: u32 = 7;
 pub(crate) const K_SPLINE: u32 = 8;
 pub(crate) const K_POINT: u32 = 9;
@@ -64,7 +64,7 @@ pub(crate) const K_RANDOM: u32 = 19;
 pub(crate) const HEAD: usize = 10;
 const F_GAP: u32 = 1;   // ビューポートの窓で省いた図形の後 (_gapBefore)
 
-// 命令 (JS の cad-draw-kernel.ts の O_… と同じ番号)
+// 命令 (JS の cad/cad-draw-wasm.ts の O_… と同じ番号)
 const O_LW: f64 = 1.0;
 const O_COLOR: f64 = 2.0;
 const O_DASH: f64 = 3.0;
@@ -129,7 +129,7 @@ pub(crate) struct Scene {   // 描く図面 1 枚 (図形の数の並び・図�
     /// 【追加 0.11172】区間ごとのレイヤ名の番号 (描く順の指定のある図面は、同じレイヤが何度も出る。空なら区間ごとに別)
     pub(crate) seg_ln: Vec<u32>,
 }
-/// 【追加 0.10742】GPU の再生器 (cad_gl.rs) が場面を読む
+/// 【追加 0.10742】GPU の再生器 (common/gl.rs) が場面を読む
 pub(crate) fn scene_ref(id: usize) -> Option<&'static Scene> { scenes().get(id).and_then(|s| s.as_ref()) }
 
 struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }   // 線種 1 つの、画面の単位に直した破線の控え (尺度が同じなら作り直さない)

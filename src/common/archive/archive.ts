@@ -15,7 +15,7 @@
 //   ・【追加 0.1193】7z (.7z): rust/sevenz (zesven) の WebAssembly で読む (common/sevenz)。書庫は丸ごと読み、中身はまとめて取り出す。
 //     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
-// 【変更 0.9963】LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーをバイトから読む所は rust/kernels (archive_toc.rs)。
+// 【変更 0.9963】LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーをバイトから読む所は rust/kernels (archive/toc.rs)。
 //   ここに残すのは名前を文字にする所・DOS の日時を Date にする所・ファイルから読む所。0.9962 までの TypeScript は tests/unit/ref/archive-toc-ts.ts
 // =================================================================================================
 import { archiveNames, archiveNameText } from '../text/encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)【変更 0.9972】決め方は text_encoding.rs
@@ -27,7 +27,7 @@ import type { ZipFile, ZipOpened } from '../delivery/zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
 import '../wasm/sevenz-pack';   // 【追加 0.12461】部品を渡す
 import { sevenzExtract, sevenzHeadOnly, sevenzList } from './sevenz';   // 【追加 0.1193】 【変更 0.5621】sevenzHeadOnly
-import { kernelsF64, takeResult, withKernels } from '../wasm/kernels';   // 【追加 0.9963】LZH・tar・gz の目次は rust/kernels (archive_toc.rs)
+import { kernelsF64, takeResult, withKernels } from '../wasm/kernels';   // 【追加 0.9963】LZH・tar・gz の目次は rust/kernels (archive/toc.rs)
 import type { SevenzOut } from './sevenz';
 import '../wasm/rar-pack';   // 【追加 0.12461】部品を渡す
 import { rarExtract, rarList } from './rar';   // 【追加 0.4842】
@@ -81,7 +81,7 @@ function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
   return b => m.get(b) ?? nameText(b);
 }
 
-/* MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に。【変更 0.9963】欄に分けて月・日を確かめるのは rust/kernels (archive_toc.rs) */
+/* MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に。【変更 0.9963】欄に分けて月・日を確かめるのは rust/kernels (archive/toc.rs) */
 function dosTime(y: number, mo: number, da: number, h: number, mi: number, s: number): number | undefined {
   const ms = new Date(y, mo - 1, da, h, mi, s).getTime();
   return Number.isFinite(ms) ? ms : undefined;
@@ -95,7 +95,7 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {   // 書
 // ---- LZH ----
 // 【変更 0.9963】頭を読む所 (レベル 0〜3・拡張ヘッダー・検査値・名前の 0xFF を / に・自己解凍の頭探し) と方式から展開の形を決める所は
 //   rust/kernels (archive_toc.rs の lzh_find・lzh_head・lzh_list)。0.9962 までの lzhHead・LZH_METHODS は tests/unit/ref/archive-toc-ts.ts
-/* 1 件の f64 の数 (archive_toc.rs の LREC) */
+/* 1 件の f64 の数 (archive/toc.rs の LREC) */
 const LREC = 23;
 type LzhHead = { method: string; kind: number; np: number; pbit: number; packed: number; size: number; crc: number; mtime: number | undefined; data: number; nb: Uint8Array | null; db: Uint8Array | null };   // LZH の 1 件の頭
 /* 部品が返した 1 件 (f の r から) を頭にする。names は名前・フォルダーのバイトの置き場 */
@@ -284,7 +284,7 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
 }
 
 // ---- gz ----
-/* gzip の頭から元の名前を読む (無ければ null)。【変更 0.9963】頭をたどって名前の位置を探すのは rust/kernels (archive_toc.rs の gz_name) */
+/* gzip の頭から元の名前を読む (無ければ null)。【変更 0.9963】頭をたどって名前の位置を探すのは rust/kernels (archive/toc.rs の gz_name) */
 export function gzName(h: Uint8Array): string | null {
   const r = withKernels((k, put) => { const d = put(h); const v = k.gz_name(d.ptr, d.len); if (v < 0) return null; const n = kernelsF64(k)[0]; k.f64_free(); return [v, n]; });
   if (!r) return null;
@@ -310,7 +310,7 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
 }
 /* 【追加 0.1301】gzip のメンバーを順に展開してつなぐ (RFC 1952)。メンバーの後ろの 0 の詰め物は読み飛ばす。
  *  どこかが壊れている (見出し・CRC・大きさが合わない) ときは null (呼ぶ側が元の失敗を出す)。上限を超えたら UserError
- *  【変更 0.9963】見出しをたどる所・展開・CRC と大きさの確かめは rust/kernels (archive_toc.rs の gz_members) */
+ *  【変更 0.9963】見出しをたどる所・展開・CRC と大きさの確かめは rust/kernels (archive/toc.rs の gz_members) */
 export function gunzipMembers(a: Uint8Array, limit: number): Uint8Array | null {
   const r = withKernels((k, put) => { const d = put(a); const st = k.gz_members(d.ptr, d.len, limit); return st === 0 ? takeResult(k) : st; });
   if (r === 2) throw Object.assign(new UserError('展開した大きさが上限 (' + mbText(limit) + ') を超えるため開けません。'), { tooLarge: true });

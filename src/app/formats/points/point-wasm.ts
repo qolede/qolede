@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.9811】点群の画面の操作を計算の部品 (rust/kernels の pts_view.rs) で行うための受け渡し。
+// 【追加 0.9811】点群の画面の操作を計算の部品 (rust/kernels の points/view.rs) で行うための受け渡し。
 //   ・点の位置など点群ごとに変わらない並び (hold) は、開いている点群の 1 つ分だけ部品のメモリーに置いたままにし、
 //     操作のたびに写さない (5 百万点で 30 ms ほどかかるため)。別の点群の並びが来たら部品ごと捨てて起こし直す。releasePts で放す。
 //   ・切り出しの印・描く点の印など操作ごとの並び (put) は、操作が終われば放す。
@@ -85,7 +85,7 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
   }
 }
 
-/* 【追加 0.11971】描いた画素 (pts_draw.rs) を画像にする */
+/* 【追加 0.11971】描いた画素 (points/draw.rs) を画像にする */
 export const canvasPixels = (k: KernelsExports, w: number, h: number): ImageData => new ImageData(new Uint8ClampedArray(k.memory.buffer, k.pts_draw_ptr() >>> 0, w * h * 4).slice(), w, h);
 
 /* 隠した分類の集まりを 256 ビット (u32 × 8) に */

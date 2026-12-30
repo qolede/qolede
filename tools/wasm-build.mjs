@@ -18,7 +18,7 @@ import { encodeGzipPack, encodePack } from './pack-codec.mjs';
 
 // 【変更 0.1018】jxl (JPEG XL の復号) を足した。kernels 以外は src/vendor/<名前> に置き、読む所が ?pack で読む (0.1810 までは ?raw)
 const MODULES = [
-  // 【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
+  // 【削除 0.1491】inflate (TypeScript の common/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
   { name: 'jxl', pack: 'jxl/jxl.wasm.br.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.br.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.br.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
@@ -31,7 +31,7 @@ const MODULES = [
   // 【追加 0.10771】FFmpeg 9.1 (LGPL-2.1 以降) の一部 (MPEG-TS・MP4 などの分け方、AC-3 などの音の復号、MP4 へのまとめ)。C を wasi-sdk の clang で組む。
   // 組む .c は rust/ffmpeg/c/sources.txt (tools/ffmpeg-vendor.mjs が写したもの)。formats/media/ffmpeg.ts が ?pack で読む
   { name: 'ffmpeg', pack: 'ffmpeg/ffmpeg.wasm.br.b64.txt', c: true },
-  // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。common/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
+  // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。wasm/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
   { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.10011】LAZ の点の記録の展開 (laz 0.14 = laz-rs、Apache-2.0)。common/laszip.ts が ?pack で読む。0.10010 までは laz-perf (C++、src/vendor/lazperf)
   { name: 'laszip', pack: 'laszip/laszip.wasm.br.b64.txt' },

@@ -1,5 +1,5 @@
 // 【追加 0.10742】図面の線・円・円弧・折れ線・SOLID・WIPEOUT を GPU (WebGL2) で描く再生器 (作者の決定 2026-12-19「③ を ② の前に、自前で」)。
-//   ・Rust (rust/kernels/src/cad/common/gl.rs) が場面 (cad-draw-kernel.ts の sceneFor) を図面の座標の「かけら」(線分・塗りの四角) の並びにし、
+//   ・Rust (rust/kernels/src/cad/common/gl.rs) が場面 (cad/cad-draw-wasm.ts の sceneFor) を図面の座標の「かけら」(線分・塗りの四角) の並びにし、
 //     ここで 1 度だけ GPU に送る。1 コマごとに送るのは倍率・ずらし・回転・レイヤの表示・色の表・線の太さの換算の値だけ。
 //   ・線の太さ・破線の模様と位相・色・不透明度は canvas の描き方 (renderEntity) と同じ式をシェーダーで計算する。縁は画素の覆いで滑らかにする。
 //   ・GPU の絵は画面の外の canvas に描き、描く順の所で図面の canvas に drawImage で重ねる (ビューポートの切り抜きもそのまま効く)。

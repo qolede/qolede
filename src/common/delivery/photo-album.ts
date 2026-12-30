@@ -2,11 +2,11 @@
 // 日付の書き方 (和暦西暦併記)・説明欄の項目・部の分け方・ページの組み方・写真の枠の大きさ。
 // 仕様は reports/工事写真台帳印刷仕様_0246.md。作者の決定 (2026-12-04): 題は「工事写真台帳」、日付は「2026(R8).12.4」の形、
 // 様式はまず 3 枚 (と同じ組みの 2 枚)。6 枚は第 2 段。部に分ける目安は 200 枚。
-// ほかの分野を import しない (common の決まり)。【変更 0.11255】日付・和暦・部の分け方・割り付け・枠の大きさ・番号の並びの計算は rust/kernels/src/photo_album.rs。
+// ほかの分野を import しない (common の決まり)。【変更 0.11255】日付・和暦・部の分け方・割り付け・枠の大きさ・番号の並びの計算は rust/kernels/src/delivery/photo_album.rs。
 import { takeF64, takeResult, withKernels } from '../wasm/kernels';
 
 // ---- 日付 ----
-// 【変更 0.11255】日付・和暦の計算は rust/kernels/src/photo_album.rs (album_era・album_ymd・album_date)。元号の表もそちら
+// 【変更 0.11255】日付・和暦の計算は rust/kernels/src/delivery/photo_album.rs (album_era・album_ymd・album_date)。元号の表もそちら
 /* 年月日から元号の頭文字と年 (R8 など)。分からなければ '' */
 export function eraYear(y: number, m: number, d: number): string {
   return withKernels((k) => { k.album_era(y, m, d); return new TextDecoder().decode(takeResult(k)); });

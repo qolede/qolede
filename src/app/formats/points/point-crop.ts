@@ -4,7 +4,7 @@
 //   ・lasBytes: 点を LAS 1.2 (点形式 0 か、色があれば 2) に書く。座標は 1 mm 刻み、原点は点群の原点
 //   ・pointsCsv: 点を CSV (x, y, z、あれば強度・分類・色・比べた差) に書く
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品は読まない。
-// 【変更 0.9811】数の所は計算の部品 (rust/kernels の pts_view.rs)。使う点は印の並び (0 で外す。null は全部) で渡す。
+// 【変更 0.9811】数の所は計算の部品 (rust/kernels の points/view.rs)。使う点は印の並び (0 で外す。null は全部) で渡す。
 //   0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts (試験 wasm-kernels-9811 が結果を比べる)
 // =================================================================================================
 import type { PointSet } from './point-read';

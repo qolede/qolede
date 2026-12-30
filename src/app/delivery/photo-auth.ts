@@ -81,7 +81,7 @@ export const PhotoAuth = {
   wasm: null as Sha256Stream | null,
   // JPEG のマーカーを頭から辿る。Exif のサムネイルや MakerNote の中にも FFDA が
   // 現れるので、バイト列を探すのではなく区画の長さで飛ばす。
-  // 【変更 0.11256】区画の切り分けと DCPMI の拾い出しは rust/kernels/src/jpeg_scan.rs。写真は大きいので、頭の一部だけ渡し、足りなければ長くして呼び直す。
+  // 【変更 0.11256】区画の切り分けと DCPMI の拾い出しは rust/kernels/src/image/jpeg_scan.rs。写真は大きいので、頭の一部だけ渡し、足りなければ長くして呼び直す。
   // dcpmiHashes は「最初に値の入った区画を優先し、どれにも無ければ最初の DCPMI の区画」(0.227 のレビューの N9 と同じ決まり)
   scanJpeg(u8: Uint8Array) {
     for (let take = 1 << 16; ; take *= 16) {

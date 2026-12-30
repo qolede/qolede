@@ -11,10 +11,10 @@ export const global: any = window;
 // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
 export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize) ||
   function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };   // 【変更 0.515】サニタイザが無いときは、タグを正規表現で消さず全部を文字にする
-// 【追加 0.542】Markdown の出力用 (許可の一覧が違う。common/sanitize.ts)
+// 【追加 0.542】Markdown の出力用 (許可の一覧が違う。text/sanitize.ts)
 export const safeSanitizeMarkdown = (global.EDelivViewer && global.EDelivViewer.sanitizeMarkdown) ||
   function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };
-// 【追加 0.1140】EPUB の本文 (要素の木) をその場で消毒する (common/sanitize.ts)。サニタイザが無いときは文字だけを残す
+// 【追加 0.1140】EPUB の本文 (要素の木) をその場で消毒する (text/sanitize.ts)。サニタイザが無いときは文字だけを残す
 export const safeSanitizeEpub: (root: Element) => void = (global.EDelivViewer && global.EDelivViewer.sanitizeEpub) ||
   function (root: Element) { root.textContent = root.textContent || ''; };
 // 【追加 0.542】style に入れる色の値を確かめる。#rgb・#rgba・#rrggbb・#rrggbbaa・rgb()・rgba()・hsl()・hsla() の数の形だけを通し、ほかは fallback にする

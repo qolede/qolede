@@ -21,7 +21,7 @@ export interface DwfImageOut {   // 描ける形にした画像
   ink: number[] | null;
 }
 
-/* 形の名前 (整えたもの) から部品の番号 (dwf_image.rs) */
+/* 形の名前 (整えたもの) から部品の番号 (dwf/image.rs) */
 const KIND: Record<string, number> = { png: 1, jpeg: 2, jpg: 2, rgb: 3, rgba: 4, indexed: 5, mapped: 5, bitonal: 6, bitonal_mapped: 6, group4: 7, group4x: 7, group4x_mapped: 7 };
 
 /* W2D の画像を描ける形にする。描けない (形が分からない・中身が合わない・大きすぎる) ときは理由を投げる */

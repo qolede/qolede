@@ -40,7 +40,7 @@ export function defaultMtParaProps(): MtParaProps { return { indent: 0, left: 0,
 /*
  * MTEXT の文字を段落に分ける。decode は字の並びに掛ける置き換え (%%d・\U+XXXX など。model の decodeCadTextCodes)。
  * base を渡すと、それを書式の始まりにする (文字スタイルの幅係数・斜体)。height は MTEXT の文字の高さ (40)。\H の値 (x の無いもの) を倍率に直す
- * 【変更 0.11121】読みは rust/kernels の cad_mtext.rs (cad_mtext_parse)。ここは記録から段落・字・書式の物を作るだけ
+ * 【変更 0.11121】読みは rust/kernels の common/mtext.rs (cad_mtext_parse)。ここは記録から段落・字・書式の物を作るだけ
  * (0.11114 までの読みは凍結した tests/unit/ref/mtext-ts.ts)。書式は変えるたびに新しい物 (前と同じ)。decodeCadTextCodes は部品の中で掛け、
  * ほかの decode はここで掛ける
  */

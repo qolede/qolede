@@ -1,4 +1,4 @@
-// 【追加 0.12391】漢字の部品の表 (IDS) を、青空文庫の外字に使う分だけの 1 つのファイルに詰める (rust/kernels/src/aozora_ids.rs が読む)。
+// 【追加 0.12391】漢字の部品の表 (IDS) を、青空文庫の外字に使う分だけの 1 つのファイルに詰める (rust/kernels/src/book/aozora_ids.rs が読む)。
 //   git clone https://github.com/cjkvi/cjkvi-ids <フォルダー>   (使うのは ids.txt だけ。CHISE の IDS をもとにした表、GPL-2.0 以降)
 //   node tools/ids-pack.mjs <フォルダー>/ids.txt
 // 出力: rust/kernels/src/book/ids.bin。生の Deflate で、中は UTF-8 の文字列。範囲 (統合漢字・拡張 A・拡張 B) ごとに、符号の順に 1 字ずつの

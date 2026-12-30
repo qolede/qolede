@@ -1,4 +1,4 @@
-//! 【追加 0.10992】電子小黒板の記入内容を写真の XMP と作成ソフト独自の記録から読む所 (src/common/chalkboard.ts の boardFromXmp・boardVendorRows・
+//! 【追加 0.10992】電子小黒板の記入内容を写真の XMP と作成ソフト独自の記録から読む所 (src/common/delivery/chalkboard.ts の boardFromXmp・boardVendorRows・
 //! boardFromJpegApps・boardFromJpeg から移した。0.10991 の TypeScript は tests/unit/ref/chalk-10992/chalkboard.ts)。
 //!
 //! 前の TS の正規表現と同じ所で切るよう、文字は UTF-16 のまま扱う (\s・trim は JS の空白、\w・\b は ASCII)。結果は Board の JSON か null。

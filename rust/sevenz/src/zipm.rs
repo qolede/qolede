@@ -1,4 +1,4 @@
-// 【追加 0.12102】ZIP の 1 件を、Deflate 以外の方式で展開する (呼ぶ所は src/common/sevenz.ts の zipDecode)。
+// 【追加 0.12102】ZIP の 1 件を、Deflate 以外の方式で展開する (呼ぶ所は src/common/archive/sevenz.ts の zipDecode)。
 // 方式 12 = BZip2、14 = LZMA、93 (古い番号 20) = Zstandard、95 = XZ、98 = PPMd。展開器は 7z の部品がもう持っているもの。
 // 入力は alloc で置いた DATA、結果は OUT。大きさと CRC の確かめは JS の側がする
 use std::io::{Cursor, Read};
