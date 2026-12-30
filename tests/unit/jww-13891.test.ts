@@ -16,8 +16,8 @@ describe('円の点線の刻み', () => {
     expect(200 * Math.sin(d[0][1])).toBeCloseTo(13, 0);
     expect(200 * Math.sin(d[1][0])).toBeCloseTo(15, 0);
   });
-  test('模様の先頭が長い線の途中にある線種は、そこから描き始める', () => {
-    const d = CadRenderer.jwwCurveDashes(circle(200), 0, Math.PI, [26, 2, 2, 2], 629, 13)!;
+  test('ビット 0 が長い線の途中にある模様 (空き 0 で組にする) は、半分の線から描き始める', () => {
+    const d = cut(200, [13, 2, 2, 2, 13, 0]);
     expect(200 * Math.sin(d[0][1])).toBeCloseTo(13, 0);
     expect(200 * Math.sin(d[1][0])).toBeCloseTo(15, 0);
   });
@@ -28,5 +28,15 @@ describe('円の点線の刻み', () => {
   test('大きすぎる弧と、長さの無い模様は分けない', () => {
     expect(cut(1e7, [2, 2])).toBeNull();
     expect(cut(10, [0, 0])).toBeNull();
+  });
+});
+
+describe('直線の点線の伸び縮み', () => {
+  test('長さに模様が整数個 (切り捨て、最小 1) 入るように伸ばす', () => {
+    const p = [13, 2, 2, 2, 13, 0];
+    expect(CadRenderer.jwwScreenFit(p, 100)).toBeCloseTo(100 / 96);
+    expect(CadRenderer.jwwScreenFit(p, 63)).toBeCloseTo(63 / 32);
+    expect(CadRenderer.jwwScreenFit(p, 8)).toBeCloseTo(8 / 32);
+    expect(CadRenderer.jwwScreenFit(p, 0)).toBe(1);
   });
 });
