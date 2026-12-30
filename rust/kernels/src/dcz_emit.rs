@@ -155,8 +155,8 @@ impl Em<'_> {
         if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
         let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);
         self.out.extend_from_slice(&[HEAD, h0 as f64, ly, pen, lt]);
-        // 【追加】部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤの色で、置いた側のレイヤが表示なら描く (HOST で知らせる)。点の印 (0x85) は除く (推測)
-        if xf.is_some() && t != 0x85 && pen == 0.0 && self.b(h0, 12) != Some(0xff) && self.host >= 1.0 && self.host <= 4096.0 && self.host != ly { self.out.extend_from_slice(&[HOST, self.host]); }
+        // 【追加】部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤの色で、置いた側のレイヤが表示なら描く (HOST で知らせる)
+        if xf.is_some() && pen == 0.0 && self.b(h0, 12) != Some(0xff) && self.host >= 1.0 && self.host <= 4096.0 && self.host != ly { self.out.extend_from_slice(&[HOST, self.host]); }
         if matches!(t, 0x83 | 0x88 | 0x8a | 0x8c) {   // 【追加 0.13051】面の段は塗りと同じ欄。2〜7 だけが面を持つ
             let level = self.fill_level(h0, ly);
             if (2.0..=7.0).contains(&level) { self.out.extend_from_slice(&[FACE, level]); }
