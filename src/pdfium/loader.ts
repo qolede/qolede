@@ -12,12 +12,13 @@ import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 //   ・PDFium は専用の Worker 1 本で動かす (画面が固まらないように)。最初に PDF を描くときに
 //     埋め込みを展開して起こし、以後は使い回す。止まったら次の要求で起こし直す。
 //   ・書体を埋め込んでいない日本語 (MS 明朝・MS ゴシックの指定だけ、など) は、同梱の
-//     Noto Sans JP (Shift_JIS / CP932 の文字だけに絞ったもの。【変更 0.1129】BIZ UDゴシックに替えた) で描く。0.191 までは明朝もゴシックで出ていたが、
-//     0.192 から明朝は同じく絞った Noto Serif JP で描く (【変更 0.1126】BIZ UD明朝に替えた。tools/jpfont-pack.py)。
+//     BIZ UDゴシック (Shift_JIS / CP932 の文字だけに絞ったもの。【変更 0.1129】0.1128 までは Noto Sans JP) で描く。0.191 までは明朝もゴシックで出ていたが、
+//     0.192 から明朝は同じく絞った BIZ UD明朝で描く (【変更 0.1126】0.1125 までは Noto Serif JP。tools/jpfont-pack.py)。
 //   ・呼び出し側 (PdfPane・サムネイル・PDF 情報) は pdf.js の使い方のまま書かれているので、
 //     ここで pdf.js と同じ形の窓口 (window.pdfjsLib・ensurePdfJs・createPdfWorker) を用意する。
-//     使うのは getDocument / numPages / getPage / getViewport / render / getMetadata /
-//     destroy と、パスワードを尋ねる onPassword だけ。
+//     pdf.js と同じ形なのは getDocument / numPages / getPage / getViewport / render / getMetadata /
+//     destroy と、パスワードを尋ねる onPassword。ほかに PDFium だけの窓口 (renderRegion、名前が Qd で終わる
+//     しおり・添付・文字など) を持つ。
 //
 // 【追加 0.187】ネットに繋がっているときだけ、足りない日本語の書体を取ってくる
 //   同梱の書体は「ゴシック・標準の太さ」(Noto Sans JP、0.1129 から BIZ UDゴシック) と、0.192 からの「明朝・標準の太さ」(Noto Serif JP、0.1126 から BIZ UD明朝)。
@@ -368,7 +369,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     return ready;
   }
 
-  // PDF の 1 ページ (pdf.js と同じ形の窓口: getViewport・render・getTextContent など)
+  // PDF の 1 ページ (pdf.js と同じ形の窓口: getViewport・render・renderRegion など)
   class PdfiumPage {
     // 【追加 0.307】TypeScript のための値の宣言
     declare _doc: PdfiumDocument;
