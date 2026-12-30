@@ -413,6 +413,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const F = place(7, PL, [e.rot, e.h, e.refW, e.pos.x, e.pos.y, e.defH ?? NaN, c ? c.width : NaN, c ? c.gutter : NaN, hs.length, ...hs]);
           const mt = new CadMtext(pt2(F, 3), F[1], e.txt, F[0], F[2], e.ap, e.style, resolveByBlock(e._props));
           if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+          if (e.spacingExact) mt.spacingExact = true;   // 【追加 0.13901】
           if (c) mt.cols = { ...c, width: F[6], gutter: F[7], heights: Array.from(F.subarray(8)) };
           if (e.defH) mt.defH = F[5];
           if (e.styleWf) mt.styleWf = e.styleWf;
@@ -491,7 +492,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const C = place(10, PL, [e.position().x, e.position().y, e.xScale(), e.yScale(), e.rotation()]);
         if (C[0]) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
-          if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】(反転 0.3436)
+          if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; if (e.clipFrame) child.clipFrame = true; }   // 【追加 0.1185】(反転 0.3436)
           const pl = DocumentPostProcessor.placements;
           // 【追加 0.8361】子はこのブロックの座標で展開する (置いた先の座標でない) ので、中では窓で見分けない
           pc?.seen();
@@ -509,7 +510,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
           const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
           const child = new CadInsert(e.blockName(), pt2(C, 1), C[3], C[4], C[5], resolveByBlock(e._props));
-          if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
+          if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; if (e.clipFrame) child.clipFrame = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
           if (pc) { const r = pc.cull(child, child, blocks[e.blockName()]); if (r !== undefined) { if (r) result.push(r); continue; } }   // 【追加 0.8361】
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
             if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
@@ -533,6 +534,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const poly = pts(insert.clip);
       if (insert.clipInv) this.invClips.add(poly);   // 【追加 0.3436】
       for (const r of result) { const a = this.clips.get(r); this.clips.set(r, a ? a.concat([poly]) : [poly]); }
+      // 【追加 0.13901】境界の線 ($XCLIPFRAME)。自分の境界では切らない
+      if (insert.clipFrame) result.push(new CadPolyline(poly.map(q => new CadPolyline.Vertex(q, 0)), true, insert.properties()));
     }
     // 【追加 0.12871】JWW のブロックの参照に「元データのレイヤを優先する」の旗 (線種番号の 0x40) が無いときは、中身の表示は参照を置いたレイヤで決まる。
     //   部分図の定義と属性を分け合うので、写してからレイヤを替える

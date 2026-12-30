@@ -3430,7 +3430,7 @@ export class CadRenderer {
     if (c && c.key === key) return c.lay;
     const ap = ent.ap >= 1 && ent.ap <= 9 ? ent.ap : 1;
     const lay = layoutMtext(ent.paragraphs(base), {
-      h: ent.h, width: ent.refW, spacing: ent.lineSpacing(), hAlign: ((ap - 1) % 3) + 1, columns: ent.cols || null, defHeight: ent.defH,
+      h: ent.h, width: ent.refW, spacing: ent.spacingExact ? -ent.lineSpacing() : ent.lineSpacing(), hAlign: ((ap - 1) % 3) + 1, columns: ent.cols || null, defHeight: ent.defH,
       measure: CadRenderer.mtextMeasure,
     });
     CadRenderer._mtLayouts.set(ent, { key, lay });

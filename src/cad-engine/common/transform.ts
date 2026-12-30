@@ -136,14 +136,14 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // 0.8205 までは XY の弦の長さだけで作り、高さのある 3D のスプラインと「平方根」「等間隔」で描いたものの形が AutoCAD と少し違った
   // 【変更 0.11111】計算は rust/kernels の cad_spline.rs (cad_fit_spline)。ここは並びを渡し、答えから制御点を作るだけ
   //   (0.11056 までの式は凍結した tests/unit/ref/spline-fit-ts.ts)。頭と尻の制御点は通過点の物そのもの (番号で返る)
-  static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number }): { knots: number[]; ctrl: Point2D[] } | null {
+  static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number; periodic?: boolean }): { knots: number[]; ctrl: Point2D[] } | null {
     const n = fit.length, z = opt?.z ?? [], nz = z.length, len = 12 + 2 * n + nz;
     const num = (v: unknown) => typeof v === 'number' ? v : NaN;   // 数でなければ NaN にする
     const kk = fitK.take(), nb = Math.max(8, len * 8), dp = kk.alloc8(nb) >>> 0;
     let F: Float64Array;
     try {
       const D = new Float64Array(kk.memory.buffer, dp, len);
-      D[0] = n; D[1] = closed ? 1 : 0;
+      D[0] = n; D[1] = closed ? (opt?.periodic ? 2 : 1) : 0;
       D[2] = t0 ? 1 : 0; D[3] = t0 ? num(t0.x) : 0; D[4] = t0 ? num(t0.y) : 0;
       D[5] = t1 ? 1 : 0; D[6] = t1 ? num(t1.x) : 0; D[7] = t1 ? num(t1.y) : 0;
       D[8] = num(opt?.t0z); D[9] = num(opt?.t1z); D[10] = num(opt?.param); D[11] = nz;

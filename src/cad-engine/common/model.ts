@@ -932,6 +932,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare rot: number;
   declare clip?: Point2D[];   // 【追加 0.1185】ブロックの切り抜き (XCLIP) の境界 (ブロックの座標。cad-engine/xclip.ts)
   declare clipInv?: boolean;   // 【追加 0.3436】反転した切り抜き (境界の内を消し、外を残す)
+  declare clipFrame?: boolean;   // 【追加 0.13901】$XCLIPFRAME が 1 の図面は切り抜きの境界も線で描く
   constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props: EntityProperties) {
     super(props);
     // blockName()というアクセサメソッドと同名にできないため、内部フィールドは
@@ -1315,6 +1316,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   styleName() {   // 文字スタイルの名前
     return this.style;
   }
+  declare spacingExact?: boolean;   // 【追加 0.13901】行間の型が 2 (正確に)。大きい字があっても行送りを広げない (DXF の MTEXT の 73)
   lineSpacing() {
     // 【変更 0.706】DXF の 44 (行送りの倍率) を掛ける。0.701 までは 1・2・4 倍のどれも同じ 1.2 だった (0.720 のレビューの DXF MTEXT の行送り)
     const f = this.spacing;

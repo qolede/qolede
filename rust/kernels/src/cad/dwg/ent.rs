@@ -552,8 +552,8 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     }
     crate::set_result(out);
     if v < 15 { return Ok(()); }
-    let sp = (|| -> R<f64> { r.bs()?; r.bd() })();
-    match sp { Ok(ls) => { let o = rec(); o[18] = 0.0; o[19] = ls; } Err(e) => rec()[18] = e as f64 }
+    let sp = (|| -> R<(f64, f64)> { let style = r.bs()? as f64; Ok((style, r.bd()?)) })();
+    match sp { Ok((style, ls)) => { let o = rec(); o[18] = 0.0; o[19] = ls; o[37] = style; } Err(e) => rec()[18] = e as f64 }   // 37 = 行間の型 (【追加 0.13901】)
     if v < 18 { return Ok(()); }
     let bg = (|| -> R<()> {
         r.bit()?;
@@ -1154,9 +1154,10 @@ fn underlay(r: &mut Bits) -> R<()> {
     r.bd3()?;
     let ins = r.bd3()?; let rot = r.bd()?; let sx = r.bd()?; let sy = r.bd()?;
     r.bd()?;
-    r.ub()?; r.ub()?; r.ub()?;
+    let flags = r.ub()?; r.ub()?; r.ub()?;   // 印 (2 = 表示する)・濃さ・薄さ
     let n = r.bl()?;
     let o = rec();
+    o[10] = flags as f64;
     o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = rot; o[6] = sx; o[7] = sy; o[8] = 0.0; o[9] = 0.0;
     if !(0..=POLY_POINTS).contains(&n) { o[8] = 1.0; return Ok(()); }
     for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }

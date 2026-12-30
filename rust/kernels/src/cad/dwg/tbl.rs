@@ -40,6 +40,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2001 => db_color(&mut r, ver, flags),                         // 【追加 0.10897】色見本 (DBCOLOR)
         2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10899】持ち主
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
+        2012 => raster_vars(&mut r, ver, flags),                     // 【追加 0.13901】RASTERVARIABLES
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.10902】ビューポートの表 (保存時の画面)
@@ -177,7 +178,7 @@ fn skip_t(r: &mut Bits, sr: Option<&mut Bits>) -> R<()> {
 fn dimstyle(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; o[13] = 0.0; }
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; o[13] = 0.0; o[19] = 0.0; }
     name(r, sr.as_deref_mut(), out, 5)?;
     r.bit()?;
     if flags & 1 == 0 { r.bs()?; }
@@ -217,6 +218,13 @@ fn dimstyle(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i
         gap = r.bd()?;
     }
     { let o = rec(); o[8] = scale; o[9] = txt; o[10] = gap; o[11] = asz; }
+    // 【追加 0.13901】R2000 からは DIMGAP の後の DIMALTRND・DIMALT・DIMALTD・DIMTOFL・DIMSAH・DIMTIX・DIMSOXD の次が DIMCLRD (引出線の色)。REC 19 = 色番号
+    if v >= 15 {
+        let at = r.pos;   // ハンドルの区画が別に無いときは今の位置から読むので、読んだ後に戻す
+        let clrd = (|| -> R<f64> { r.bd()?; r.bit()?; r.bs()?; for _ in 0..4 { r.bit()?; } Ok(cmc(r, sr.as_deref_mut(), v)?.0) })();
+        if let Ok(c) = clrd { rec()[19] = c; }
+        r.pos = at;
+    }
     if v >= 15 && txt.is_finite() && txt > 0.0 && scale.is_finite() && gap.is_finite() {
         let has_sr = sr.is_some();
         let res = match hr {
@@ -349,6 +357,14 @@ fn owner(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
 /// 【追加 0.10899】WIPEOUT の枠の表示 (WIPEOUTVARIABLES、仕様書 20.4.81。0.10898 までの applyWipeoutFrame)。見出しの後の BS。REC 8 = その値
 fn wipeout_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
     tbl_head(r, v, flags)?;
+    rec()[8] = r.bs()? as f64;
+    Ok(())
+}
+
+/// 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES、ODA 20.4.91)。見出しの後の 版 BL・表示 BS。REC 8 = 表示
+fn raster_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.bl()?;
     rec()[8] = r.bs()? as f64;
     Ok(())
 }
@@ -869,12 +885,12 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
 /// LTSCALE までが読めて値がもっともらしいものを採り、その後ろは読めた所までを返す。REC: 8 = 1 採れた (0 なら無し)、9 LTSCALE・10 TEXTSIZE・
 /// 11 LUNITS・12 ATTMODE・13 PDMODE・14 PDSIZE・15 作った日時・16 更新した日時・17 日時の所まで来た・18 編集時間・19〜22 図形の範囲・
 /// 23〜26 DIMSCALE・DIMASZ・DIMTXT・DIMGAP・27〜29 HYPERLINKBASE の文字 (種類・位置・長さ)・30 INSUNITS・31 線の太さを出す・
-/// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)。値の無い所は NaN。RESULT = 文字のバイト
+/// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)、33〜35 FILLMODE・PSLTSCALE・SPLFRAME、36 XCLIPFRAME (R2004 以降)。値の無い所は NaN。RESULT = 文字のバイト
 #[unsafe(no_mangle)]
 pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
     let d = data();
     let o = rec();
-    for i in 8..=32 { o[i] = f64::NAN; }
+    for i in 8..=36 { o[i] = f64::NAN; }
     o[8] = 0.0; o[17] = 0.0; o[27] = 0.0; o[32] = 0.0;
     const SENT: [u8; 16] = [0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F];
     let Some(s_pos) = d.windows(16).position(|w| w == SENT) else { set_result(Vec::new()); return 0; };
@@ -913,7 +929,11 @@ fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {   // ヘッダ
     let mut nb = 2 + 7 + 4 + 2 + 3 + 2;
     if v <= 14 { nb += 1 + 1 + 2 + 1 + 1; }
     if v >= 18 { nb += 1; }
-    for _ in 0..nb { r.bit()?; }
+    // 【変更 0.13901】旗の並びから FILLMODE・PSLTSCALE・SPLFRAME を控える (仕様書 9 章の並び)
+    let fill = if v <= 14 { 6 } else { 5 };
+    let spl = fill + 4 + (v <= 14) as i32 + (v >= 18) as i32 + 3;
+    let mut flags = [false; 3];
+    for i in 0..nb { let b = r.bit()?; if i == fill { flags[0] = b; } else if i == fill + 2 { flags[1] = b; } else if i == spl { flags[2] = b; } }
     r.bs()?;
     if v <= 14 { r.bs()?; }
     r.bs()?;
@@ -930,6 +950,7 @@ fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {   // ヘッダ
     if !(1..=6).contains(&lunits) || !(lt.is_finite() && lt > 0.0) || !(ts.is_finite() && ts >= 0.0) { return Ok(None); }
     let o = rec();
     o[9] = lt; o[10] = ts; o[11] = lunits as f64; o[12] = att as f64; o[13] = pd as f64;
+    for (k, &f) in flags.iter().enumerate() { o[33 + k] = f as i32 as f64; }
     Ok(Some(()))
 }
 fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッダー変数の残り (単位・系・既定値など) を版ごとの並びで読み、必要なものを出す
@@ -1006,6 +1027,14 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッ�
     let flags = r.bl()?;
     let iu = r.bs()?;
     if (0..=24).contains(&iu) { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
+    // 【追加 0.13901】ODA 9 章: CEPSNTYPE (3 なら CPSNID)・FINGERPRINTGUID・VERSIONGUID の後、R2004 以降は SORTENTS・INDEXCTL・HIDETEXT・XCLIPFRAME (RC)
+    if v >= 18 {
+        if r.bs()? == 3 { h!(); }
+        tv!(); tv!();
+        for _ in 0..3 { r.ub()?; }
+        let xc = r.ub()?;
+        if (0..=2).contains(&xc) { o[36] = xc as f64; }
+    }
     Ok(())
 }
 

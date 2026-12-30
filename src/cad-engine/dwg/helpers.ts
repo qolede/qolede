@@ -17,6 +17,7 @@ import { kernelsF64, takeF64, takeResult, withKernels } from '../../common/wasm/
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
+  fillMode?: number; psLtScale?: number; splFrame?: number; xclipFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
   tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
@@ -339,6 +340,22 @@ export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
   // 【変更 0.11511】辺の選びは rust/kernels の cad_geom.rs (cad_mesh の 0)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
+  /* 【追加 0.13901】$SPLFRAME が 1 の図面で出すスプラインの制御の枠 (当てはめたポリラインの枠の頂点・HELIX の制御点)。実線で描く */
+  static frameLine(pts: Point2D[], closed: boolean, props: EntityProperties): CadPolyline {
+    props.lineTypeName = 'CONTINUOUS';
+    return new CadPolyline(pts.map(q => new CadPolyline.Vertex(q, 0)), closed, props);
+  }
+  /* 【追加 0.13901】RASTERVARIABLES の枠の表示 (DXF の 70) が 0 でない図面は、中身を描けた画像にも枠を出す。画像の枠 (rasterIdx の付いた
+   *  4 点の折れ線) は中身が描けないときの代わりなので、同じ形の枠をもう 1 つ足す */
+  static addImageFrames(lists: CadEntity[][]) {
+    for (const list of lists) for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      if (!(e instanceof CadPolyline) || e.vertices().length !== 4) continue;
+      const q = e.properties();
+      if (q.rasterIdx === undefined) continue;
+      list.splice(i + 1, 0, new CadPolyline(e.vertices(), true, EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm)));
+    }
+  }
   static faceEdges(p: number[][], inv: number, props: EntityProperties) {
     return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
   }
@@ -501,7 +518,7 @@ export class DwgHelpers {
     K.k.dwg_header(ver, maint);
     const R = K.R(), b = K.takeBytes();
     if (R[8] !== 1) return null;
-    const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13] };
+    const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13], fillMode: R[33], psLtScale: R[34], splFrame: R[35] };   // 【変更 0.13901】表示の旗
     const has = (i: number) => !Number.isNaN(R[i]);   // 値が入っているか
     if (has(14)) out.pdSize = R[14];
     if (R[17] === 1) {
@@ -514,6 +531,7 @@ export class DwgHelpers {
     if (has(23)) Object.assign(out, { dimScale: R[23], dimAsz: R[24], dimTxt: R[25], dimGap: R[26] });
     if (R[27] === 1) { const hb = DwgWasm.text(R, 27, b, { textDecoder: decoder }).trim(); if (hb) out.hyperlinkBase = hb; }   // 【変更 0.4612】残す
     if (has(30)) { out.insUnits = R[30]; out.lwDisplay = R[31] === 1; }
+    if (has(36)) out.xclipFrame = R[36];   // 【追加 0.13901】切り抜きの枠
     if (R[32]) ParseWarn.skip('DwgHelpers.readHeaderVars', DwgWasm.error(R[32]));
     return out;
   }
@@ -528,6 +546,7 @@ export class DwgHelpers {
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
     put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
     put('$INSUNITS', hv.insUnits);
+    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame); put('$XCLIPFRAME', hv.xclipFrame);   // 【追加 0.13901】
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
     put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
@@ -568,7 +587,7 @@ export class DwgHelpers {
     return {
       leaders,
       arrowSize: m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize * (m.scale > 0 ? m.scale : 1),
-      arrowBlock: null,
+      arrowBlock: m.arrowBlock || null,
       spline: m.leaderType === 2,
       lineColor: cc(m.leaderColor),
       text: t ? { ins: P(t.loc), height: m.textHeight, content: t.content, width: t.width, attachment: 1 + align, rotation: t.rot * 180 / Math.PI, color: cc(t.color) } : null,
