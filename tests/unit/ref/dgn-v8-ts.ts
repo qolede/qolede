@@ -491,7 +491,7 @@ class ModelReader {
         if (b.length < base + (three ? 72 : 40)) throw new Error('短い');
         const prim = d.getFloat64(base, true) * this.scale, sec = d.getFloat64(base + 8, true) * this.scale;
         let ax: [number, number, number, number], cOff;
-        if (three) { ax = quatAxes(d, base + 16); cOff = base + 48; }
+        if (three) { ax = conjugate(quatAxes(d, base + 16)); cOff = base + 48; }
         else { const r = d.getFloat64(base + 16, true); ax = [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r)]; cOff = base + 24; }
         const start = arc ? d.getFloat64(0x68, true) * 180 / Math.PI : 0;
         let sweep = arc ? d.getFloat64(0x70, true) * 180 / Math.PI : 360;
@@ -517,7 +517,7 @@ class ModelReader {
         const m = this.xf, h = hm * 6 / 1000 * this.scale * (m ? Math.hypot(m.b, m.d) : 1);
         if (!(h > 0)) return;
         // 2D は回転 (ラジアン)。3D は向きの 6 つの実数の先頭が文字の方向
-        const rot = (three ? Math.atan2(d.getFloat64(0x88, true), d.getFloat64(0x80, true)) : d.getFloat64(0x90, true)) + (m ? Math.atan2(m.c, m.a) : 0);
+        const rot = (three ? textAngle(conjugate(quatAxes(d, 0x90))) : d.getFloat64(0x90, true)) + (m ? Math.atan2(m.c, m.a) : 0);
         const p = this.pt(d, three ? 0xb0 : 0x98);
         const t = new CadText(new Point2D(p[0], p[1]), h, str, rot * 180 / Math.PI, hm > 0 && wm > 0 ? wm / hm : 1, '', 0, 0, null, false, this.props(o));
         t.literal = true;
@@ -571,7 +571,7 @@ class ModelReader {
     const p: Xy = [org[0] + off[0], org[1] + off[1]];
     let rot: number;
     const q = [0, 1, 2, 3].map(k => d.getFloat64(0x100 + k * 8, true));
-    if (three || (q[0] === -1 && !q[1] && !q[2] && !q[3])) { const ax = quatAxes(d, 0x100); rot = Math.atan2(ax[1], ax[0]); }
+    if (three || (q[0] === -1 && !q[1] && !q[2] && !q[3])) { rot = textAngle(conjugate(quatAxes(d, 0x100))); }
     else rot = q[0];
     if (m) rot += Math.atan2(m.c, m.a);
     // 揃え: MicroStation の番号 (左 0〜2・中 6〜8・右 12〜14、上・中・下)。DXF の水平 (0 左・1 中・2 右) と垂直 (3 上・2 中・1 下) にする
@@ -746,3 +746,7 @@ export class DgnReader {
     return DgnV7Reader.parse(buffer);
   }
 }
+
+// 【追加】円弧・楕円・文字の四元数は共役で読む (前の版の誤りの直し。部品と同じにする)
+function conjugate(a: [number, number, number, number]): [number, number, number, number] { return [a[0], a[2], a[1], a[3]]; }
+function textAngle(a: [number, number, number, number]) { return Math.hypot(a[0], a[1]) > 1e-6 ? Math.atan2(a[1], a[0]) : 0; }
