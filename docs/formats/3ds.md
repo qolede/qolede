@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 3 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-3DS の作り手は公式の仕様を公開していません。出回っているのは古くからの非公式の塊 (チャンク) の説明だけです。Qolédé の読み取り (0.1168 から。塊の読みは `rust/kernels/src/mesh/tds_read.rs`、法線と三角形は `tds.rs`、形を作るのは `src/mesh/tds.ts`) は、ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/tds.ts を写したもので、その作者は「出回っている塊の説明と、見本のファイルの解析から書いた (クリーンルーム)」と書いています。Qolédé 自身は並びを解析していません。
+3DS の作り手は公式の仕様を公開していません。出回っているのは古くからの非公式の塊 (チャンク) の説明だけです。Qolédé の読み取り (0.1168 から。塊の読みは `rust/kernels/src/mesh/tds_read.rs`、法線と三角形は `tds.rs`、形を作るのは `src/mesh/tds.ts`) は、ezpzfile-cad 0.1.0 (MIT) の src/mesh/tds.ts を写したもので、その作者は「出回っている塊の説明と、見本のファイルの解析から書いた (クリーンルーム)」と書いています。Qolédé 自身は並びを解析していません。
 
 ## 確かさと出典
 
@@ -14,7 +14,7 @@
 | 略号 | 出典 |
 |---|---|
 | ソース | rust/kernels/src/mesh/tds_read.rs・tds.rs、src/mesh/tds.ts (0.2063 で画像、0.9801・0.10979 で Rust へ) |
-| ezpzfile-cad | ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/tds.ts と NOTEBOOK.md |
+| ezpzfile-cad | ezpzfile-cad 0.1.0 (MIT) の src/mesh/tds.ts と NOTEBOOK.md |
 
 数値はリトルエンディアン。公開の OSS では lib3ds (LGPL、https://sourceforge.net/projects/lib3ds/) が同じ塊を読む (Qolédé はこれと照合していない)。
 

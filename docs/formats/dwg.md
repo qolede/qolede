@@ -22,7 +22,7 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 
 | 略号 | 出典 |
 |---|---|
-| ソース | Qolédé の rust/kernels/src/cad/dwg/・acis.rs・proxy_gfx.rs と src/cad-engine/dwg/・proxy-graphics.ts・acis.ts・sortents.ts・xclip.ts・geodata.ts・common/thumb.ts (【変更 0.9961】読みは rust/kernels/src/cad/common/thumb.rs) |
+| ソース | Qolédé の rust/kernels/src/cad/dwg/・acis.rs・proxy_gfx.rs と src/cad-engine/dwg/・proxy-graphics.ts・common/ の acis.ts・sortents.ts・xclip.ts・thumb.ts、地理位置は dwg/base.ts (【変更 0.9961】読みは rust/kernels/src/cad/common/thumb.rs) |
 | ODA 資料 | Open Design Specification for .dwg files 5.4.1 (2026-12-05 時点で最新) |
 | LibreDWG | LibreDWG 0.15 (GPL-3.0 以降) の dwg.spec・dwg2.spec・decode_r2007.c・decode_r11.c・summaryinfo.spec・appinfo.spec など。0.1145〜0.1150・0.1211〜0.1215 で照合 |
 | acad-ts | acad-ts 3.10 (MIT)。0.1179〜0.1185 で照合 |
@@ -41,17 +41,17 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 |---|---|---|
 | AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005 | AutoCAD 1.2〜2.6・R9 | rust/kernels の cad/dwg/r12.rs (read_r1 ほか。0.9721 までは dwg/r12.ts の readR1) |
 | AC1006 / AC1007・AC1008 / AC1009 | R10 / R11 の試作版 / R11・R12 | rust/kernels の cad/dwg/r12.rs (文字にするのは dwg/r12.ts) |
-| AC1012・AC1014・AC1015 | R13・R14・R2000 | dwg-2000.ts |
-| AC1018 | R2004 | dwg-2004.ts |
-| AC1021 | R2007 | dwg-2007.ts |
-| AC1024・AC1027・AC1032 | R2010・R2013・R2018 (AutoCAD 2027 まで AC1032 のまま) | dwg-2010.ts |
+| AC1012・AC1014・AC1015 | R13・R14・R2000 | dwg/r2000.ts |
+| AC1018 | R2004 | dwg/r2004.ts |
+| AC1021 | R2007 | dwg/r2007.ts |
+| AC1024・AC1027・AC1032 | R2010・R2013・R2018 (AutoCAD 2027 まで AC1032 のまま) | dwg/r2010.ts |
 
 ## 2. ODA 資料が誤っていた・あいまいだった所
 
 | 項目 | ODA 資料 | 実物に合う読み方 | 確かさ | 出典 |
 |---|---|---|---|---|
 | BLL の長さ | 「1〜3 ビット (3B)」 | **3 ビットの数**。R2013・R2018 の見本 9 件のヘッダーの REQUIREDVERSIONS の後ろの決まった値 412148564080.0 が、3 ビットの数として読んだときだけ合う | 確か | ソース (0.970 の B-2) |
-| ENC の 0x4000 (色見本の参照) | 「0x8000 もこのとき立つ」(だから RGB の BL を読む、と読める) | **0x4000 のときは RGB の BL を読まない**。色は DBCOLOR のハンドルにある。0x4000 に 0x0100・0x0200 が付けば、色の名前・色見本の名前 (TV) が透過の後に続く。0.970 で資料どおりに読んだら LibreCAD の書いた色見本の線で後ろが 32 ビットずれ、0.1223 で戻した | 確か | LibreDWG (common_entity_data.spec)、ACadSharp、libdxfrw、ソース (dwg-bits.ts の readENC) |
+| ENC の 0x4000 (色見本の参照) | 「0x8000 もこのとき立つ」(だから RGB の BL を読む、と読める) | **0x4000 のときは RGB の BL を読まない**。色は DBCOLOR のハンドルにある。0x4000 に 0x0100・0x0200 が付けば、色の名前・色見本の名前 (TV) が透過の後に続く。0.970 で資料どおりに読んだら LibreCAD の書いた色見本の線で後ろが 32 ビットずれ、0.1223 で戻した | 確か | LibreDWG (common_entity_data.spec)、ACadSharp、libdxfrw、ソース (rust/kernels の cad/dwg/bits.rs の enc) |
 | 共通のハンドルの影 | 影の参照を書いていない | 材質の次・印刷スタイルの前に影のハンドル | 確か | 参照の実装、ソース (0.970 の E-2) |
 | R2004 以降の最大のクラスの番号 | 5.8 は BS、10.2 は BL と食い違う | **BS** (項目の番号が 500 から順になる読み方。13.2) | 確か | ソース |
 | ヘッダーの本体の長さ (ビット) の RL | R2007 だけ | 見本では R2007〜R2018 のすべてにあった。両方を試し、先頭の決まった値で選ぶ | 確か | ソース (0.970 の H-1) |
@@ -73,7 +73,7 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 | データの長さが誤ったオブジェクト | R13〜R2007 でデータの長さがオブジェクトの終わりまで届きハンドルの入る余地が無いときは、データを読み終えた所からハンドルを読む (LibreCAD の書く表の制御オブジェクト) | 確か | ソース (0.1223) |
 | R2007 の入れ物 | 0x80 から 0x3D8 バイトのリード・ソロモン (システムのページは RS(255,239)、データのページは RS(255,251)) を並べ替えて解く。R2007 独自の LZ77 (バイトの並べ替え付き)。ページは 0x480 から。区画の名前は UTF-16LE。ページの頭の 4 = リード・ソロモンの符号、1 = そのまま | 確か (誤り訂正はしない) | LibreDWG (decode_r2007.c を移した) |
 | R2007 のオブジェクト | 種類は BS、本体の長さ RL、文字は TU で、データの終わりに文字列の流れの印 (1 ビット) | 確か | LibreDWG、ソース |
-| ファイルの情報 (R2004 から) | AcDb:SummaryInfo: 文字 8 つ (T16)、編集時間・作成日時・更新日時 (日 RL・ミリ秒 RL)、カスタムの数 RS と (名前・値) の組。AcDb:AppInfo (R2004): 名前・数 RL・コメント・製品の情報・版。R2007 から: 版の印 RL・名前・数 RL・16 バイト・版・16 バイト・コメント・16 バイト・製品の情報 (XML)。T16 は R2004 が長さ RS + 図面の文字コード、R2007 から UTF-16LE | ほぼ確か | LibreDWG (summaryinfo.spec・appinfo.spec)、ソース (dwg-info.ts) |
+| ファイルの情報 (R2004 から) | AcDb:SummaryInfo: 文字 8 つ (T16)、編集時間・作成日時・更新日時 (日 RL・ミリ秒 RL)、カスタムの数 RS と (名前・値) の組。AcDb:AppInfo (R2004): 名前・数 RL・コメント・製品の情報・版。R2007 から: 版の印 RL・名前・数 RL・16 バイト・版・16 バイト・コメント・16 バイト・製品の情報 (XML)。T16 は R2004 が長さ RS + 図面の文字コード、R2007 から UTF-16LE | ほぼ確か | LibreDWG (summaryinfo.spec・appinfo.spec)、ソース (dwg/info.ts) |
 | ヘッダーの LTSCALE・TEXTSIZE より後ろ | LibreDWG の並びで単位など | ほぼ確か | LibreDWG、ソース (0.1212) |
 | R2000 までのファイルの情報 | R2004 からの区画が無いので、XRECORD「DWGPROPS COOKIE」(R14〜R2000 の図面のプロパティ。DXF と同じ群コード 2〜9・300〜309・40〜42) とヘッダー (編集時間 $TDINDWG・ハイパーリンクの基準) から出す。R10〜R12 は頭の日時の変数 (日数 RL・1 日のうちのミリ秒 RL) (0.4612) | ほぼ確か | LibreDWG、ソース |
 | 縮小画像 (R13 から) | 先頭 0x0D の 4 バイトが画像の置き場の位置。そこに 16 バイトの印、+20 に数 (1 バイト)、+21 から 9 バイトずつ「種類 (1 頭・2 BMP (ファイルの頭の無い DIB)・3 WMF・6 PNG)・開始 (ファイルの先頭から)・大きさ」。R2013 以降の AutoCAD は PNG、それより前は BMP (0.4401)。作者の手元の DWG 661 個のうち 657 個にあった | 確か | ODA 資料 26 章、LibreDWG (decode_preview) |
@@ -130,7 +130,7 @@ R2013 からは 3DSOLID・REGION・BODY・サーフェスの形 (ACIS の SAB) �
 ```
 
 - 型の表 (ASM_Data・AcDbDs::ID などの列の名前) は読まず、中身が SAB で始まるものだけを形と見なす。
-- 分からないこと: 型の表の中身全体、u32 の空欄の意味。出典: acad-ts (DwgPrototype1bReader)、LibreDWG (acds)、ソース (dwg-acds.ts)。
+- 分からないこと: 型の表の中身全体、u32 の空欄の意味。出典: acad-ts (DwgPrototype1bReader)、LibreDWG (acds)、ソース (dwg/acds.ts)。
 
 ## 7. R12 以前の DWG (AC1009 まで)
 
