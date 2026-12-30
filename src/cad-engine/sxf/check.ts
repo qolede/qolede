@@ -3,7 +3,7 @@
 //   許容差 (要件書 5-1 (1)): 整数は 0。用紙の大きさは ±2 mm (A2〜A4)・±3 mm (A0・A1)、線幅は ±10 %、文字の高さは ±0.01 mm
 //   SUV・C-ORD のレイヤ (測量の基準点・座標) は用紙外図形などの確認から外す (要件書 5-2 の注)
 // 【変更 0.11945】確かめと文を作る所は rust/kernels の sxf_check.rs。ここは図形の値と名前を拾って渡し、知らせを受け取るだけ
-import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from '../common/model';
+import { Bounds2D, CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 import { FlatBuf } from '../common/flat';
 import { type KernelsExports, f64Bytes, kernelsTextExact, takeI32, utf16Bytes, withKernels } from '../../common/wasm/kernels';
@@ -17,6 +17,24 @@ export interface SxfParseFacts {
 }
 /* 【追加 0.7902】長さ寸法 1 つ: 測る 2 点の寸法線の向きの間隔 (部分図の中の座標) と、書かれた数字 */
 export interface SxfDimFact { len: number; text: string }
+
+/** 【追加 0.14381】本体と同じ: 文字は文字範囲の矩形を回した所、ベジェのスプラインは曲線の上の点で範囲を取る */
+function sheetBounds(e: CadEntity) {
+  if (e instanceof CadText && e.fitW > 0) {
+    const w = e.isVert ? e.h : e.fitW, h = e.isVert ? e.fitW : e.h, x0 = -w * (e.ha === 1 ? 0.5 : e.ha === 2 ? 1 : 0), y0 = -h * (e.va === 2 ? 0.5 : e.va === 3 ? 1 : 0);
+    const a = e.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return Bounds2D.ofPoints([[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]].map(([x, y]) => new Point2D(e.pos.x + x * c - y * s, e.pos.y + x * s + y * c)));
+  }
+  if (e instanceof CadSpline && e.cpts.length >= 4) {
+    const c = e.cpts, pts = [c[0]];
+    for (let k = 0; k + 3 < c.length; k += 3) for (let i = 1; i <= 16; i++) {
+      const t = i / 16, u = 1 - t, q = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+      pts.push(new Point2D(q.reduce((s, v, j) => s + v * c[k + j].x, 0), q.reduce((s, v, j) => s + v * c[k + j].y, 0)));
+    }
+    return Bounds2D.ofPoints(pts);
+  }
+  return e.bounds();
+}
 
 const LEVELS = ['error', 'warn', 'info'] as const;
 const ATRU = '$$ATRU$$';
@@ -102,7 +120,7 @@ export const SxfCheck = {
         const p = e.properties(), c = p.color, w = p.lineWeightMm;
         const op = e instanceof CadText ? 1 : e instanceof CadLine ? 2 : e instanceof CadArc ? 3 : e instanceof CadCircle ? 4 : e instanceof CadPolyline ? 5 : 0;
         b.push(op, word(p.layerName), (c ? 1 : 0) + (w === undefined || w === null ? 0 : 2), c ? c.r : 0, c ? c.g : 0, c ? c.b : 0, word(p.lineTypeName), w ?? 0);
-        const q = sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length) && typeof e.bounds === 'function' ? e.bounds() : null;
+        const q = sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length) && typeof e.bounds === 'function' ? sheetBounds(e) : null;
         if (q) b.push(q.minX, q.minY, q.maxX, q.maxY); else b.push(NaN, NaN, NaN, NaN);
         if (e instanceof CadText) b.push(e.isVert ? NaN : e.h, e.h, e.pos.x, e.pos.y, e.rot, word(e.txt));   // 縦書きは大きさの確認の対象外 (5-2 (13))
         else if (e instanceof CadLine) b.push(e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
