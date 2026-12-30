@@ -512,16 +512,16 @@ export const DczReader = {
     };
     layerNames.forEach((_, k) => { if (head.version === '7' || !layerUnused[k]) layerOf(k + 1); });
     const { secLayer, secRows } = readLayerSections(rows);
-    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows);
-    // 【追加 0.6732】部品の番号 (1 から) → defs の位置
-    const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
-
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: 0, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const grp = findGroupTable(rows);
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
+    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows, recs.reduce((m, x) => x.t === 0x10 && !x.part && !x.hidden && x.n >= 7 ? Math.max(m, rows.U32(x.r + 2, 4)) : m, 0));
+    // 【追加 0.6732】部品の番号 (1 から) → defs の位置
+    const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
+    meta.parts = defs.length;
     // 【変更 0.10911】部品のファイル (.pzd) は部品の中身をその場に描くので、部分図の中身と見ない (0.4501〜0.10910 は版 7 の .pzd の中身を
     //   部分図の中身として描かず、「描ける図形が見つかりません」で開けないものがあった)
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
@@ -951,26 +951,40 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
+function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
   // 【追加 0.6732】部品の番号 − 1 → defs の位置 (角度の付いた行は -1)。角度の付いた行が無ければ null (番号 − 1 がそのまま位置)
   const byNo: number[] = [], rowsAll: number[] = [];
   let angled = false;
   let defsEnd = nRows;   // 部品の表の最後の行
+  const found: number[] = [];
   for (let r = 6; r < nRows; r++) {
     if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) === 0) continue;
     const lab = str(r, 8, 1, SJIS_WHATWG);
-    const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
-    if (!SCALE_LABEL.test(lab) && !angle) continue;
+    if (!SCALE_LABEL.test(lab) && !SCALE_ANGLE_LABEL.test(lab)) continue;
     let all = true;
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
-    if (!all) continue;
+    if (all) found.push(r);
+  }
+  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+  let unnamed = 0;
+  while (found.length && found.length < maxNo) {
+    const r0 = found[0]!;
+    if (r0 < 13 || [13, 12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
+    const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);
+    if (!n || start + n !== U32(r0 - 6, 4)) break;
+    found.unshift(r0 - 7);
+    unnamed++;
+  }
+  for (const [i, r] of found.entries()) {
+    const lab = str(r, 8, 1, SJIS_WHATWG);
+    const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
     rowsAll.push(r);
     if (angle) { byNo.push(-1); angled = true; continue; }
     byNo.push(defs.length);
     const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
-    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: !/^\d/.test(lab) });
+    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: i >= unnamed && !/^\d/.test(lab) });
     defsEnd = r;
   }
   return { defs, defsEnd, byNo: angled ? byNo : null, rowsAll: angled ? rowsAll : null };

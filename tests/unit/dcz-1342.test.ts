@@ -987,6 +987,23 @@ test('DczReader: 種類 0x87 は、点を全部通る閉じたなめらかな曲
   }
 });
 
+test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
+  nextId = 1;
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const first = line([2, 2], [3, 2], 1, 1, true);
+  const second = [...line([1, 1], [9, 1], 1, 1, true), ...head(0x87, 5, 2, 1, [1, 1], [5, 5], true), u32(P(0x87, 1, 1), 4, 3), P(0x87, 5, 1), P(0x87, 3, 5)];
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  const body = [...line([0, 50], [1, 50]), ...insert];
+  const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+    ...entry(0, first.length, 'abc'), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const doc = R.parse(u8.slice().buffer);
+    const es = doc.entities();
+    expect(es.map(e => e.constructor.name).sort()).toEqual(['CadLine', 'CadLine', 'CadPolyline']);
+    expect((es.filter(e => e instanceof CadLine) as CadLine[]).map(l => l.start().x).sort((a, b) => a - b)).toEqual([0, 101]);
+  }
+});
+
 // 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描く。版 7 は付けない
 test('版 9 以降はファイルの順に描く (版 7 は今までどおり)', () => {
   const v16 = DczReader.parse(build(doc1()));
