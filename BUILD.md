@@ -212,6 +212,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/cad/cad-style-filter | 図面を色・線種で絞って表示する (CadStyleFilter)。0.3343 から |
 | formats/cad/cad-diff | 図面の新旧を重ねて比べる: 図形の鍵と差 (diffEntities)。0.3345 から |
 | formats/cad/cad-diff-view | 重ね比べの操作盤のボタンと帯 (CadDiffView)。0.3345 から |
+| formats/cad/dcz-paper | 【0.13921】DynaCAD の図面の用紙の色 (図面どおり・白・黒) の切り替え |
 | formats/points/gs-view・gs-render | 【0.11081】3D Gaussian Splatting (3DGS の PLY・SuperSplat の圧縮 PLY・.splat・【0.11082】SOG・【0.11201】SPZ・【0.11202】GLB・【0.11203】.ksplat・【0.11204】展開した SOG) の画面と描き手。点群の画面 (point-view) が見出しで見分けて渡す。読み・並べ替え・canvas 用の射影は rust/kernels の gs.rs、SOG の WebP の復号は gs_sog.rs、SPZ は gs_spz.rs、GLB は gs_glb.rs、.ksplat は gs_ksplat.rs。描き手は WebGPU・WebGL2・canvas (設定「図面の描き方」に従う)。球面調和関数の 0 次の色だけ。煙試験は tests/regress/gs-smoke.mjs |
 | formats/points/gs-lod | 段階つき SOG を、見ている場所の近くは細かく遠くは粗く表示する。節ごとの段階の選びと組み立ては部品 (gs_lod.rs)、ここは組を要る分だけ読んで部品に控えさせる |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
