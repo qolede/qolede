@@ -113,7 +113,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
-    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 始まり, 長さ, 字の高さ, 次の行の始まり)。+8 は行の始まり、+18 は行の終わりの位置 (0 は分からない)
+    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 始まり, 長さ, 上から字の下端まで, 次の行の始まり)。横組みの字の下端は +12 の位置 (縦組みは +14 の字の高さ)。+8 は行の始まり、+18 は行の終わりの位置 (0 は分からない)
     let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
     let mut q = 0x62;
     let top = short(0x62 + 4)?;   // 1 行めの +4。行の位置は、枠の端 + (その行の +4 − この値)。縦組みは 1 行だけなので、列は枠の左上から
@@ -121,7 +121,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         let to = b.be16(q + 22)?;
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
         let (from, end) = (b.be16(q + 8)?, b.bei(q + 18)?);
-        recs.push((short(q + 4)? - top, from, if end > 0 { (end - from).max(0) } else { 0 }, b.be16(q + 14)?, to));
+        recs.push((short(q + 4)? - top, from, if end > 0 { (end - from).max(0) } else { 0 }, { let (tall, low) = (b.be16(q + 14)?, b.be16(q + 12)?); if !vertical && tall > 0 && low > 0 { low } else { tall } }, to));
         q += 24;
         if to > n { break; }
     }

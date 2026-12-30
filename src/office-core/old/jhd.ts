@@ -106,7 +106,7 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
     const a0 = b.v ? b.y + x : b.x + x, pos: number[] = [];
     slots.reduce((at, c) => { pos.push(at); return at + c; }, a0);
     const bottom = b.y + y + h, col = b.x + b.w - y - h / 2;   // 横組みの行の下の端と、縦組みの列の真ん中
-    // 横組みの並びの線は字ごとに「行の上端 + 行の高さ − 字の大きさ × 0.14」(字は行の下の端にそろう)
+    // 横組みの並びの線は字ごとに「行の上端 + h (行の表の +12) − 字の大きさ × 0.14」(字は行の下の端にそろう)
     const base = (size: number) => (bottom - size * 0.14).toFixed(1);
     const shaped = runs.some(([, , , , k]) => k && (k.sx || k.sy || k.i || k.r));   // 字の形を変える行は、続きごと (回すときは字ごと) に text を分ける
     const t = shaped ? null : b.v
