@@ -125,7 +125,7 @@ describe('古い花子の図面', () => {
   test('版 2 (.jah) の字の大きさは、34 バイトごとの表から', () => {
     const b = [...w16(1, 0x2014, 0, 0, 0, 2000, 1500), 0, 0];
     const entry = (n: number, size: number) => { const e = new Array(34).fill(0); w16(n).forEach((v, i) => { e[i] = v; }); w16(size).forEach((v, i) => { e[11 + i] = v; }); return e; };
-    b.push(0, ...entry(4, 268), ...entry(4, 706), 0);   // 表の位置は奇数でもよい
+    b.push(0, ...entry(2, 268), ...entry(2, 706), 0);   // 語数は 000D を数えない   // 表の位置は奇数でもよい
     b.push(...w16(13, 0x82A0, 0x82A2, 13, 0x82A0, 0x82A2, 13, 13));
     w16(b.length).forEach((v, i) => { b[14 + i] = v; });
     const t = textsOf(readOldHanako(file(2, [[2, b]])))[0]!;

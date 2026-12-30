@@ -182,18 +182,18 @@ fn lines_of(units: &[u16], wrap: usize, ink: impl Fn(usize) -> Ink) -> Vec<Line>
 }
 fn words(b: &[u8]) -> Vec<u16> { b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect() }   // 2 バイトずつの語
 /// 版 2 の字の見た目の表。34 バイトごとに [u16 語数] … +11 に [u16 字の大きさ]。表の始まりは分かっていないので、
-/// 語数の合計が本文の語数 (words。始まりの 000D から) と合う所を、from〜to (本文の手前) で探す。返すのは (続きの終わり, 大きさ)
+/// 語数の合計が本文の語数 (words。000D は数えない) と合う所を、from〜to (本文の手前) で探す。返すのは (続きの終わり, 大きさ)
 fn sizes(r: &[u8], from: usize, to: usize, words: usize) -> Vec<(usize, i64)> {
     for at in from..to.min(from + 4096) {
         let (mut q, mut sum, mut v) = (at, 0, Vec::new());
-        while sum + 1 < words && q + 13 <= to {
+        while sum < words && q + 13 <= to {
             let (Some(n), Some(size)) = (u16_at(r, q), u16_at(r, q + 11)) else { break };
             if n == 0 || !(40..=2000).contains(&size) { break; }
             sum += n as usize;
             v.push((sum, size));
             q += 34;
         }
-        if (words.saturating_sub(1)..=words + 2).contains(&sum) { return v; }
+        if sum == words && words > 0 { return v; }
     }
     Vec::new()
 }
@@ -217,8 +217,11 @@ fn text(r: &[u8], ver: i64) -> Option<String> {
             (u, p, end, Vec::new())
         }
     };
-    let tall = if ver == 2 { let body = bbox + 8 + 2 * p; sizes(r, bbox + 8, body, end + 2 - p) } else { Vec::new() };
-    let color_of = |i: usize| (ink.get(ink.partition_point(|l| l.0 <= i)).map_or([0; 3], |l| l.1), tall.get(tall.partition_point(|l| l.0 <= i)).map_or(0, |l| l.1));
+    // 版 2 の大きさの表は、000D を除いた語を数える。ordinal[i] は、始まりの 000D を 0 とした番号 i より前の、000D でない語の数
+    let ordinal: Vec<usize> = units.get(p..end).unwrap_or(&[]).iter().scan(0, |n, &u| { let at = *n; *n += (u != 13) as usize; Some(at) }).collect();
+    let words_n = units.get(p..end).map_or(0, |u| u.iter().filter(|&&c| c != 13).count());
+    let tall = if ver == 2 { sizes(r, bbox + 8, bbox + 8 + 2 * p, words_n) } else { Vec::new() };
+    let color_of = |i: usize| (ink.get(ink.partition_point(|l| l.0 <= i)).map_or([0; 3], |l| l.1), ordinal.get(i).and_then(|&n| tall.get(tall.partition_point(|l| l.0 <= n))).map_or(0, |l| l.1));
     let lines = lines_of(units.get(p + 1..end)?, if ver == 3 { u16_at(r, 112).unwrap_or(0) as usize } else { 0 }, color_of);
     if lines.is_empty() { return None; }
     let vertical = ver == 3 && u16_at(r, 28).is_some_and(|f| f & 4 != 0);

@@ -225,6 +225,22 @@ describe('花子の図面', () => {
     expect(area(0x24).match(/<linearGradient /g)).toHaveLength(4);
     expect(area(0x22, [...b16(40), 0, 0, 128, 0])).toContain('offset="0.4" stop-color="#008000"');
   });
+  test('色の変わる塗りの間の色は色相を回し、0x2a は頂点が P1 の正方形。模様 512 は記録の中の絵', () => {
+    const area = (pat: number, shape: number, c1: number[], c2: number[], tail: number[]) => {
+      const e = arc(0, 0, 100, 0, 0).bytes;
+      return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length + tail.length, 0), 0, 0, 0, 0, ...l32(pat), 8, 0, shape, 0, ...b32(-100, -100, 100, 100), ...c1, ...c2, ...b16(46), ...e, ...tail] }]]));
+    };
+    const spec = [...b16(1, 32), ...b32(100, 100, 150, 100, 0, 0), 0, 0, 0, 0];
+    // 赤と青の中ほどは、明るい赤紫
+    expect(area(256, 0x22, [0, 0, 0, 255], [0, 255, 0, 0], spec)).toContain('<stop offset="0.5" stop-color="#ff00ff"/>');
+    expect(area(256, 0x22, [0, 0, 0, 255], [0, 255, 255, 255], spec)).not.toContain('offset="0.5"');
+    // 中心 (100, 100)、頂点 (150, 100): 辺の中ほどは (125, 125) など
+    expect(area(256, 0x2a, [0, 0, 0, 255], [0, 255, 255, 255], spec)).toContain('x1="100" y1="100" x2="125" y2="125"');
+    const bits = [0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01];
+    const user = [...b16(1, 0, 0), 8, 8, ...bits, 16, 16, ...new Array(32).fill(0)];
+    const s = area(512, 0, [0, 0, 0, 255], [0, 255, 255, 255], user);
+    expect(s).toContain('<rect width="8" height="8" fill="#ffffff"/><path d="M0 0h1v1h-1zM1 1h1v1h-1z');
+  });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
       const r = read([[text(chars('ABCD'), [{ x: 0, y: 0, w: 100, h: 50, to: 3 }, { x: 0, y: 60, w: 100, h: 50, to: 6 }], [[7, 50, 0, 128, 0]], { spare })]]);
@@ -243,6 +259,14 @@ describe('花子の図面', () => {
     // 自分を置く定義は 1 回だけ
     const loop = read([[put(0, 0, 0)]], { defs: [erased(def([line(0xFF, 0, 1, 1, 1), put(0, 0, 0)]))] });
     expect(loop.pages[0].filter(p => typeof p !== 'string' && 'g' in p)).toHaveLength(1);
+  });
+  test('部品の倍率を変えても、線の太さと点線の間隔は変わらない', () => {
+    const put: Item = { type: 12, bytes: [1, 0, 0x0C, 0x60, ...b16(42), 0, 0, ...b16(0), ...b32(0, 0), ...b16(512, 512, 0, 0), ...b32(0, 0, 0, 0)] };
+    const def = { ...group([line(0xFF, 0, 0, 100, 0, { flag: 0x100, width: 32 })]), type: 11 };
+    def.bytes[0] = 0xFF;
+    const s = svgOf(read([[put]], { defs: [def] }));
+    expect(s).toContain('stroke-width="64.00"');
+    expect(s).toContain('stroke-dasharray="81.20 81.20"');
   });
   test('貼った絵: FDMBitmap の中の位置は、前の絵の長さを足した所', () => {
     const pic = (len: number): Item => ({ type: 15, bytes: [1, 0, 0x0F, 0x60, ...b16(42), ...b32(10, 20, 110, 70), 0, 0, 0, 0, 0, 0, 0, 0, ...b32(len), 0, 0, 0, 0, 0, 0, 0, 0] });
