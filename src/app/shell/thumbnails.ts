@@ -1036,11 +1036,15 @@ export const TextThumb = {
     return e === s.length ? s : s.slice(0, e).trimEnd();
   },
   // Markdown の行を、描くための { t: 文字, size, bold, color, font, indent } に直す
+  LINE: 4000,   // Markdown の 1 行で飾りを外す字の数
   mdLines(text: string) {
     const out: MdLine[] = [];
     const fst: { fence: { ch: string; n: number } | null } = { fence: null };   // 0.203: dropComments と同じ囲みの見分け方
-    const plain = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')   // Markdown の飾りを外した文字
+    // 【修正 0.14011】飾りを外すのは行の先頭の LINE 字だけ (縮小画像に入るのはそれより少ない)。後ろはそのまま。0.14001 までは
+    //   行を丸ごと正規表現に当てていて、閉じない括弧や長い空白の並ぶ行では時間が行の長さの 2 乗になった
+    const strip = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')   // Markdown の飾りを外した文字
       .replace(/(\*\*|__|~~|`)/g, '').replace(/(^|[^*])\*(?=\S)([^*]*\S)\*/g, '$1$2').replace(/<br\s*\/?>/gi, ' ');
+    const plain = (s: string) => strip(s.slice(0, TextThumb.LINE)) + s.slice(TextThumb.LINE);
     let lines = TextThumb.dropComments(text.split(/\r\n|\n|\r/));
     // 先頭の --- で囲んだ設定 (YAML) は描かない
     if (/^---\s*$/.test(lines[0] || '')) {
@@ -1072,7 +1076,7 @@ export const TextThumb = {
         out.push({ t: (/\d/.test(m[2]) ? m[2] + ' ' : '・') + box + plain(m[4]), indent: 6 + Math.min(4, Math.floor(m[1].length / 2)) * 10 });
         continue;
       }
-      if (/^\s*\|/.test(l)) { out.push({ t: plain(l).replace(/^\s*\|\s*|\s*\|\s*$/g, '').split(/\s*\|\s*/).join('　'), font: TextThumb.SANS }); continue; }
+      if (/^\s*\|/.test(l)) { out.push({ t: plain(l.slice(0, TextThumb.LINE)).replace(/^\s*\|\s*|\s*\|\s*$/g, '').split(/\s*\|\s*/).join('　'), font: TextThumb.SANS }); continue; }
       out.push({ t: plain(l.trim()) });
     }
     return out;

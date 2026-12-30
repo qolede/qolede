@@ -3,6 +3,8 @@
 import { describe, expect, test } from 'vitest';
 import { xlsAxesFromStream } from '../../src/office-core/xls-axes';
 import { strokeBox } from '../../src/office-core/visio/render';
+import { TextThumb } from '../../src/app/shell/thumbnails';
+import { ShpColor } from '../../src/app/formats/geo/shp-color';
 
 const rec = (id: number, b: number[]) => [id & 255, id >> 8, b.length & 255, b.length >> 8, ...b];
 /* グラフのシート 1 枚の流れ。値の札の指定の記録を links 件持つ */
@@ -45,5 +47,25 @@ describe('Visio の二重線の型の範囲', () => {
   test('数でない座標は null (ページ全体を使う)', () => {
     expect(strokeBox('MNaN 0.00L1.00 1.00', 5)).toBeNull();
     expect(strokeBox('', 5)).toBeNull();
+  });
+});
+
+describe('一覧の Markdown の縮小画像と、SHP の塗り分けの点', () => {
+  test('閉じない括弧や長い空白の並ぶ長い行でも、すぐ終わる', () => {
+    const text = ['!['.repeat(12000), 'a' + ' '.repeat(24000) + 'b', '<br' + ' '.repeat(24000)].join('\n');
+    const t = performance.now();
+    const lines = TextThumb.mdLines(text);
+    expect(performance.now() - t).toBeLessThan(300);
+    expect(lines.length).toBe(3);
+  });
+  test('点の丸は、画面に掛かるものだけを道筋に足す', () => {
+    const drawn: number[] = [];
+    const ctx = {
+      canvas: { width: 100, height: 100 },
+      getTransform: () => ({ inverse: () => ({ transformPoint: (p: { x: number; y: number }) => ({ x: p.x / 2, y: p.y / 2 }) }) }),
+      moveTo() {}, arc: (x: number) => { drawn.push(x); },
+    } as unknown as CanvasRenderingContext2D;
+    ShpColor.dots(ctx, [25, 25, 51, 25, 60, 25, -1, 25, -9, 25, 25, 900], 1);
+    expect(drawn).toEqual([25, 51, -1]);
   });
 });

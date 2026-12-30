@@ -133,10 +133,23 @@ export const ShpColor = {
       const p = sh.points[i];
       if (p.length) {
         ctx.beginPath();
-        for (let k = 0; k < p.length; k += 2) { ctx.moveTo(p[k] + 5 / s, p[k + 1]); ctx.arc(p[k], p[k + 1], 5 / s, 0, Math.PI * 2); }
+        ShpColor.dots(ctx, p, 5 / s);
         ctx.fill();
       }
     });
     ctx.restore();
-  }
+  },
+  /* 【追加 0.14011】点の丸を道筋に足す。画面の外の点は足さない (結果は同じ。拡大して見るときに、点が多くても描き直しが速い) */
+  dots(ctx: CanvasRenderingContext2D, p: number[], rad: number) {
+    const inv = ctx.getTransform().inverse(), { width, height } = ctx.canvas;
+    const cs = [inv.transformPoint({ x: 0, y: 0 }), inv.transformPoint({ x: width, y: height })];
+    const x0 = Math.min(cs[0]!.x, cs[1]!.x) - rad * 2, x1 = Math.max(cs[0]!.x, cs[1]!.x) + rad * 2;
+    const y0 = Math.min(cs[0]!.y, cs[1]!.y) - rad * 2, y1 = Math.max(cs[0]!.y, cs[1]!.y) + rad * 2;
+    for (let k = 0; k < p.length; k += 2) {
+      const x = p[k]!, y = p[k + 1]!;
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      ctx.moveTo(x + rad, y);
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+    }
+  },
 };
