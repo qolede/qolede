@@ -58,7 +58,7 @@ VLR は 54 バイトの見出し (予約 2・user ID 16・record ID u16 (18 バ�
 | 最小の長さ | 20 | 28 | 26 | 34 | 57 | 63 | 30 | 36 | 38 | 59 | 67 |
 | RGB (u16 × 3) の位置 | - | - | 20 | 28 | - | 28 | - | 30 | 30 | - | 30 |
 
-座標系は user ID "LASF_Projection" の record 34735 (GeoTIFF の GeoKeyDirectory。u16 の並びで、見出し 4 個の後に 4 個組 (キー番号・場所・個数・値)。キー 3072 (投影座標系) の場所が 0 なら値が EPSG 番号) を先に見て、無ければ record 2112 の WKT。WKT の UNIT がフィート (US survey foot・foot・ft など) なら、座標の単位をフィートとして表示する。
+座標系は user ID "LASF_Projection" の record 34735 (GeoTIFF の GeoKeyDirectory。u16 の並びで、見出し 4 個の後に 4 個組 (キー番号・場所・個数・値)。キー 3072 (投影座標系) の場所が 0 なら値が EPSG 番号) を先に見て、無ければ record 2112 の WKT。ただし LAS 1.4 で見出しの Global Encoding の bit 4 (WKT の印) があるときは、WKT を先に使う (決まり)。WKT の UNIT がフィート (US survey foot・foot・ft など) なら、座標の単位をフィートとして表示する。
 
 ### 1.1 癖と扱い
 

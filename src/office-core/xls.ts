@@ -87,7 +87,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   const fmts = new Map<number, string>();
   for (let n = v[5]; n > 0; n--) { const id = num(); fmts.set(id, str()); }
   const xfNums: number[][] = [];
-  for (let n = v[6]; n > 0; n--) { xfNums.push(Array.from(v.subarray(i, i + 19))); i += 19; }
+  for (let n = v[6]; n > 0; n--) { xfNums.push(Array.from(v.subarray(i, i + 22))); i += 22; }
   const palette = XL_INDEXED.slice();
   for (let n = v[7]; n > 0; n--) { const at = num(); palette[at] = toHex(num(), num(), num()); }
   const bounds: { pos: number; name: string; state: string; kind: string }[] = [];
@@ -107,7 +107,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;   // 番号の書体 (BIFF は 4 番が欠番)
   const fontObjs = fonts.map(f => ({ name: f.name, sz: f.sz, b: f.b, i: f.i, strike: f.strike, u: f.u, va: f.va, color: color(f.icv) }));
   const fontObjAt = (i: number): XlFont => fontObjs[i >= 4 ? i - 1 : i] || fontObjs[0] || null;   // 番号の書体の表示用の物 (BIFF は 4 番が欠番)
-  const xfs = xfNums.map(([font, ifmt, h, vv, wrap, indent, rot, shrink, ls, lc, rs, rc, ts, tc, bs, bc, fls, foreI, backI]): XlXf => {
+  const xfs = xfNums.map(([font, ifmt, h, vv, wrap, indent, rot, shrink, ls, lc, rs, rc, ts, tc, bs, bc, fls, foreI, backI, diag, ds, dc]): XlXf => {
     const side = (dg: number, icv: number): XlBorderSide | null => (dg && BIFF_BORDER[dg]) ? { style: BIFF_BORDER[dg], color: color(icv) || '#000000' } : null;   // 罫線の線種と色 (無ければ null)
     const fore = color(foreI), back = color(backI);
     let fill = null;
@@ -118,7 +118,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     return {
       font: fontObjAt(font),
       fill,
-      border: { l: side(ls, lc), r: side(rs, rc), t: side(ts, tc), b: side(bs, bc) },
+      border: { l: side(ls, lc), r: side(rs, rc), t: side(ts, tc), b: side(bs, bc), ...(diag! & 1 && side(ds!, dc!) ? { down: side(ds!, dc!) } : {}), ...(diag! & 2 && side(ds!, dc!) ? { up: side(ds!, dc!) } : {}) },
       align: { h: BIFF_H[h], v: BIFF_V[vv], wrap: wrap === 1, indent, rot, shrink: shrink === 1 },
       fmt: NumFmt.codeFor(ifmt, fmts)
     };
@@ -144,6 +144,8 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
       const c = m.get(place), s = x.border?.[side];
       if (c && s) x.border![side] = { style: s.style, color: c };
     }
+    const dg = m.get(11);
+    for (const side of ['up', 'down'] as const) { const s = x.border?.[side]; if (dg && s) x.border![side] = { style: s.style, color: dg }; }
     const c = m.get(13);
     if (c && x.font) x.font = { ...x.font, color: c };
   }
@@ -210,7 +212,7 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
         case 11: sh.cols.push({ min: a, max: Math.min(SHEET_COLS, b), width: c, hidden: !!d, s: e }); break;   // COLINFO
         case 12: sh.baseColW = a; break;   // DEFCOLWIDTH
         case 13: sh.defColW = a; break;    // STANDARDWIDTH
-        case 14: sh.defRowHt = a; break;   // DEFAULTROWHEIGHT
+        case 14: sh.defRowHt = a; sh.zeroHeight = !!b; break;   // DEFAULTROWHEIGHT
         case 15: sh.merges.push({ r1: a, r2: b, c1: c, c2: d }); break;   // MERGEDCELLS
         case 16: sh.showGrid = !!a; sh.showZeros = !!b; frozen = !!c; break;   // WINDOW2
         case 17: pane = { cols: a, rows: b }; break;   // PANE

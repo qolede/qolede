@@ -54,24 +54,26 @@ CoordinateSystem の name・desc・horizontalDatum・horizontalCoordinateSystemN
 ### 3.2 測点 (確か)
 
 - 線形の始まりの測点 (staStart) に、線形に沿った距離を足したものが内部の測点。距離は折れ線にした点の累積で、Alignment の length 属性との差が 20 % 以内なら length に合わせて伸縮する。
-- StaEquation は staInternal と staAhead が必須 (staBack は省けて、内部の値とする)。内部の測点順に並べ、表示の測点 = s + (staAhead − staInternal) (s 以下の最後の式を使う)。
+- StaEquation は staInternal と staAhead が必須。staBack を省いたときは、前の式までを当てた表示の測点とする。内部の測点順に並べ、表示の測点 = staAhead + (s − staInternal) (s 以下の最後の式を使う)。staIncrement="decreasing" の区間は staAhead − (s − staInternal)。
 - 測点の付け替え (StaEquation) があれば、表示の測点はそれを当てた値にする。値が変わる所では内部の測点も添える (0.3392)。
+
+CoordGeom の Start・End・Center・PI が座標を書かずに pntRef で CgPoint を指すときは、指された点の座標を使う。
 
 ## 4. 縦断と横断
 
-- ProfAlign の子は PVI・ParaCurve・CircCurve・UnsymParaCurve で、文字は「測点 高さ」。縦断曲線長は length (前後に半分ずつ) か lengthIn・lengthOut。曲線は前後の勾配線上の 2 点を端、変化点を制御点にした 2 次曲線 (16 分割)。端は前後の変化点を超えないように詰める。
+- ProfAlign の子は PVI・ParaCurve・CircCurve・UnsymParaCurve で、文字は「測点 高さ」。縦断曲線長は length (前後に半分ずつ) か lengthIn・lengthOut。ParaCurve は前後の勾配線上の 2 点を端、変化点を制御点にした 2 次曲線 (16 分割)。UnsymParaCurve は変化点で接する 2 つの放物線 (中央のずれ e = (g2 − g1)·l1·l2 ÷ 2(l1 + l2))。端は前後の変化点を超えないように詰める。
 - ProfSurf は PntList2D (「測点 高さ」の並び)。CrossSect は sta 属性を持ち、面は CrossSectSurf・DesignCrossSectSurf。点は CrossSectPnt があればそれ、無ければ PntList2D (「離れ 高さ」)。
 - fhOffset の面で足す計画高は、地盤でない最初の ProfAlign を曲線の標本点の間の直線で補って出す。縦断の範囲の外の測点の面は描かない。
 
 - 縦断の計画線形は PVI と縦断曲線 (ParaCurve・UnsymParaCurve・CircCurve)。UnsymParaCurve (前後で長さの違う放物線) を読み落とすと、その変化点が消えて折れ方が変わる (0.506)。
 - 地盤線 (ProfSurf) の点列 (PntList2D) が複数あれば別々の線にする。間は記録の無い区間なので結ばない (J-LandXML Ver.1.7、0.796)。
-- 横断の面 (CrossSectSurf・DesignCrossSectSurf) の点は「中心からの離れ 標高」。**heightType が fhOffset の面は、2 つ目の値が計画高からの鉛直の離れ** (Ver.1.7 の 4-3-42、省略は標高)。計画高は計画縦断から測点で引く (間は直線で補う)。計画高が分からない横断は描かない (標高と取り違えない。0.796)。
+- 横断の面 (CrossSectSurf・DesignCrossSectSurf) の点は「中心からの離れ 標高」。CrossSectPnt の dataFormat が "Slope Distance" の点は描かずに知らせる。**heightType が fhOffset の面は、2 つ目の値が計画高からの鉛直の離れ** (Ver.1.7 の 4-3-42、省略は標高)。計画高は計画縦断から測点で引く (間は直線で補う)。計画高が分からない横断は描かない (標高と取り違えない。0.796)。
 
 ## 5. 座標点と面
 
 - CgPoint の文字は「北 東 [高さ]」。
 - CgPoint は座標を書かずに pntRef で別の点を指すことがある。そのときは指された点 (name) の座標を使う (0.796)。
-- 面 (Surface の Definition) は Pnts の P (id と座標) と Faces の F (点の id 3 つ) の三角網。F の属性 i が "1" の三角形は描かない (見えない面)。P の id が無ければ出てきた順の番号、同じ id が 2 度あれば後の点を使う。知らない id を含む F は、大きなファイルの読み方では飛ばして数える。属性の値に文字参照 (`&#49;` など) があれば戻してから id として引く。注釈 (`<!-- -->`) の中の P・F は読まない。名前空間の接頭辞の付いた要素 (q:P など) も読む。
+- 面 (Surface の Definition) は Pnts の P (id と座標) と Faces の F (点の id 3 つ。surfType="grid" は 4 つで、2 つの三角形に分ける) の網。F の属性 i が "1" の三角形は描かない (見えない面)。P の id が無ければ出てきた順の番号、同じ id が 2 度あれば後の点を使う。知らない id を含む F は、大きなファイルの読み方では飛ばして数える。属性の値に文字参照 (`&#49;` など) があれば戻してから id として引く。注釈 (`<!-- -->`) の中の P・F は読まない。名前空間の接頭辞の付いた要素 (q:P など) も読む。
 - 辺の線は点が 30 万以下の面だけで、12 万本まで。
 - 約 20 MB (文字数) を超える LandXML はこの流し読みにする。面以外の部分 (DOM にする) は 128 M 文字まで、面の中で区切りが来ないまま 16 M 文字たまったらやめる。
 - 数百 MB の LandXML はブラウザーの DOMParser が読めないので、ファイルを少しずつ読み、Pnts・Faces の中身だけを数に直して取り出す (0.482)。
@@ -90,4 +92,4 @@ J-LandXML の追加の情報は Feature の Property (label と value) に入り
 
 ## 8. 確かめ方
 
-- 試験 tests/unit/wasm-landxml-9391.test.ts・tests/unit/landxml.test.ts・landxml-draw.test.ts・landxml-large.test.ts・landxml-scan-0897.test.ts・landxml-18-1113.test.ts・landxml-staeq-3392.test.ts。
+- 試験 tests/unit/wasm-landxml-9391.test.ts・tests/unit/landxml.test.ts・landxml-draw.test.ts・landxml-large.test.ts・landxml-scan-0897.test.ts・landxml-18-1113.test.ts・landxml-staeq-3392.test.ts・landxml-spec.test.ts。

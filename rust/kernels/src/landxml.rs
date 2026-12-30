@@ -90,7 +90,7 @@ fn ws_len(s: &[u8], i: usize) -> usize {
 fn index_of(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&x| x == c).map(|p| p + from) } }   // 位置 from 以降で c が最初に現れる位置
 
 /// words: from〜len の間を空白で分け、max 個までの語の始め・終わりを tok に入れて数を返す
-fn words(s: &[u8], max: usize, from: usize, len: usize, tok: &mut [usize; 6]) -> usize {
+fn words(s: &[u8], max: usize, from: usize, len: usize, tok: &mut [usize]) -> usize {
     let (mut n, mut i) = (0, from);
     while n < max {
         loop { if i >= len { break; } let w = ws_len(s, i); if w == 0 { break; } i += w; }
@@ -317,19 +317,25 @@ pub unsafe extern "C" fn lx_faces(len: usize) -> u32 { unsafe {
     let s = &BUF[..len];
     let t = tin();
     OUT_F.clear();
-    let (mut elm, mut tok) = ([0usize; 4], [0usize; 6]);
+    let (mut elm, mut tok) = ([0usize; 4], [0usize; 10]);   // 語は 5 つまで (4 点の面かを見分ける)
     let mut added = 0u32;
     let n = t.n as i64;
     let mut key: Vec<u16> = Vec::new();
     let mut p = next_elem(s, 0, b'F', &mut elm);
     while let Some(after) = p {
         t.f_seen += 1;
-        if !(elm[1] > elm[0] && hidden_face(&s[elm[0]..elm[1]])) && words(s, 3, elm[2], elm[3], &mut tok) >= 3 {   // i="1" は見えない三角形
+        let k = if elm[1] > elm[0] && hidden_face(&s[elm[0]..elm[1]]) { 0 } else { words(s, 5, elm[2], elm[3], &mut tok) };   // i="1" は見えない面
+        if k >= 3 {
             let mut ix = |a: usize, b: usize| -> i64 {
                 match t.ids.as_ref() { Some(m) => { unent_into(&mut key, &s[a..b]); m.get(&key[..]).map_or(-1, |&v| v as i64) }, None => word_index(s, a, b) }
             };
-            let (i0, i1, i2) = (ix(tok[0], tok[1]), ix(tok[2], tok[3]), ix(tok[4], tok[5]));
-            if i0 >= 0 && i0 < n && i1 >= 0 && i1 < n && i2 >= 0 && i2 < n { OUT_F.push(i0 as u32); OUT_F.push(i1 as u32); OUT_F.push(i2 as u32); added += 1; }
+            // 語が 4 つの面は、格子の面 (surfType="grid") の四角形。2 つの三角形に分ける
+            let m = if k == 4 { 4 } else { 3 };
+            let mut v = [0i64; 4];
+            for q in 0..m { v[q] = ix(tok[q * 2], tok[q * 2 + 1]); }
+            if v[..m].iter().all(|&i| i >= 0 && i < n) {
+                for q in 1..m - 1 { OUT_F.push(v[0] as u32); OUT_F.push(v[q] as u32); OUT_F.push(v[q + 1] as u32); added += 1; }
+            }
             else { t.skipped += 1; }
         }
         p = next_elem(s, after, b'F', &mut elm);

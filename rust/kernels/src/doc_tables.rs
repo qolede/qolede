@@ -63,7 +63,7 @@ fn lvl_font(b: &[u8], s: f64, e: f64, named: &[bool]) -> f64 {
             0 | 1 => 1, 2 | 4 | 5 => 2, 3 => 4, 7 => 3,
             _ => {
                 if sprm == 0xD608 || sprm == 0xD606 { if p + 2 > end { break; } let l = u16::from_le_bytes([b[p], b[p + 1]]) as i64 - 1; p += 2; l }
-                else { if p >= end { break; } let l = b[p] as i64; p += 1; l }
+                else { if p >= end { break; } let l = b[p] as i64; p += 1; if sprm == 0xC615 && l == 255 { crate::doc_sprm::chg_tabs_len(b, p) } else { l } }
             }
         };
         if len < 0 || p + len as usize > end { break; }

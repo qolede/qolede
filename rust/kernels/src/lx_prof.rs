@@ -61,6 +61,16 @@ fn profile(rd: &mut Rd, src: &mut f64, out: &mut Vec<Prof>) {
             let (x0, x2) = (jmax(prev.sta, v.sta - v.len_in), jmin(next.sta, v.sta + v.len_out));
             let z0 = prev.z + (v.z - prev.z) * (x0 - prev.sta) / or1(v.sta - prev.sta);
             let z2 = v.z + (next.z - v.z) * (x2 - v.sta) / or1(next.sta - v.sta);
+            // UnsymParaCurve (非対称の放物線) は、変化点で接する 2 つの放物線。2 次曲線 1 本で描くと、前後の長さが違うとき高さがずれる。
+            // 変化点でのずれ e = 勾配の差 × L1 × L2 / (2 (L1 + L2)) を、両端からの距離の 2 乗で配る
+            let (l1, l2) = (v.sta - x0, x2 - v.sta);
+            if v.kind == b'U' && l1 > 0.0 && l2 > 0.0 {
+                let (g1, g2) = ((v.z - z0) / l1, (z2 - v.z) / l2);
+                let e = (g2 - g1) * l1 * l2 / (2.0 * (l1 + l2));
+                for j in 0..=8 { let t = j as f64 / 8.0; pts.push([x0 + l1 * t, z0 + g1 * l1 * t + e * t * t]); }
+                for j in 1..=8 { let t = j as f64 / 8.0; let u = 1.0 - t; pts.push([v.sta + l2 * t, v.z + g2 * l2 * t + e * u * u]); }
+                continue;
+            }
             for j in 0..=16 {
                 let t = j as f64 / 16.0;
                 let u = 1.0 - t;

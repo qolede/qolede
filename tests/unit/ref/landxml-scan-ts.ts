@@ -164,7 +164,14 @@ export const LargeTs = {
       // 【変更 0.897】要素は nextElem で探し、語は配列にせず位置から読む (値は正規表現・split・parseInt のときと同じ)
       for (let at = nextElem(s, 0, 70); at >= 0; at = nextElem(s, at, 70)) {
         if (elm[1] > elm[0] && /\bi\s*=\s*["']1["']/.test(s.slice(elm[0], elm[1]))) continue;     // 見えない三角形
-        if (words(s, 3, elm[2], elm[3]) < 3) continue;
+        const nw = words(s, 5, elm[2], elm[3]);
+        if (nw < 3) continue;
+        if (nw === 4) {   // 【変更】格子の面の四角形は 2 つの三角形に (新しい版と同じ)
+          const q = [0, 1, 2, 3].map(k => (t.ids ? t.ids.get(unent(s.slice(tok[k * 2], tok[k * 2 + 1]))) ?? -1 : wordInt(s, tok[k * 2], tok[k * 2 + 1]) - 1));
+          if (!q.every(i => i >= 0 && i < t.n)) { t.skipped++; continue; }
+          for (const i of [q[0], q[1], q[2], q[0], q[2], q[3]]) t.faces.push(i);
+          continue;
+        }
         let i0: number, i1: number, i2: number;
         if (t.ids) { i0 = t.ids.get(unent(s.slice(tok[0], tok[1]))) ?? -1; i1 = t.ids.get(unent(s.slice(tok[2], tok[3]))) ?? -1; i2 = t.ids.get(unent(s.slice(tok[4], tok[5]))) ?? -1; }
         else { i0 = wordInt(s, tok[0], tok[1]) - 1; i1 = wordInt(s, tok[2], tok[3]) - 1; i2 = wordInt(s, tok[4], tok[5]) - 1; }

@@ -189,23 +189,25 @@ class Sampler implements Sink {
 }
 // ---- LAS / LAZ ----
 // 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字
-function lasCs(buf: ArrayBuffer, vlrs: { user: string; id: number; at: number; len: number }[]): string {
+// 【変更】見出し (VLR) を読むときは、WKT の印 (LAS 1.4 の Global Encoding の bit 4) があれば WKT を GeoKey より先に使う (header = true)
+function lasCs(buf: ArrayBuffer, vlrs: { user: string; id: number; at: number; len: number }[], header = false): string {
   const dv = new DataView(buf);
-  let wkt = '';
+  const wktFirst = header && (dv.getUint16(6, true) & 0x10) !== 0 && dv.getUint8(24) === 1 && dv.getUint8(25) >= 4;
+  let wkt = '', epsg = '';
   for (const v of vlrs) {
     if (v.at + v.len > buf.byteLength) continue;
     if (v.user === 'LASF_Projection' && v.id === 34735 && v.len >= 8) {
       const n = dv.getUint16(v.at + 6, true);
       for (let i = 0; i < n && 8 + i * 8 + 8 <= v.len; i++) {
         const o = v.at + 8 + i * 8;
-        if (dv.getUint16(o, true) === 3072 && dv.getUint16(o + 2, true) === 0) { const val = dv.getUint16(o + 6, true); if (val > 0 && val < 32767) return 'EPSG:' + val; }
+        if (dv.getUint16(o, true) === 3072 && dv.getUint16(o + 2, true) === 0) { const val = dv.getUint16(o + 6, true); if (val > 0 && val < 32767) { if (!wktFirst) return 'EPSG:' + val; epsg ||= 'EPSG:' + val; } }
       }
     }
     // 【修正 0.769】座標系の WKT は 2112 (OGC の座標系) だけ。2111 は座標の変換 (数式) の WKT なので使わない。0.766 までは先に来た方を採り、
     // 変換の記録が前にあると後ろの座標系を使わず、系を自動で選べなかった (0.680 のレビューの LAS 座標系レコード順)
     if (v.user === 'LASF_Projection' && v.id === 2112 && !wkt) wkt = ascii(dv, v.at, Math.min(v.len, 4000));
   }
-  return wkt;
+  return wkt || epsg;
 }
 // 【追加 0.769】LAS 1.4 の EVLR (点の後ろ) にある座標系 (GeoKey・WKT)。60 バイトの見出しだけを File.slice で読み、関係のない記録は
 // 中身を読まずに飛ばす。0.766 までは見ず、座標系が EVLR にある LAS 1.4 で系を自動で選べなかった (0.680 のレビューの LAS 座標系 EVLR)
@@ -404,7 +406,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   }
   const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes.concat(lasWithheldNote(h, h.count)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
-  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+  if (ps) ps.cs = lasCs(head, h.vlrs, true) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
 
@@ -534,7 +536,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString('ja-JP') + ' 点のうち ' + sum.toLocaleString('ja-JP') + ' 点)'] : [];
   const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
-  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+  if (ps) ps.cs = lasCs(head, h.vlrs, true) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
 const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
@@ -601,7 +603,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.useHeaderRange(dv);
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head).concat(lasWithheldNote(hh, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
     if (!ps) allWithheld(hh);
-    if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+    if (ps) ps.cs = lasCs(head, h.vlrs, true) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
   } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
   finally {

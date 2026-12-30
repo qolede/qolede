@@ -57,7 +57,14 @@ export function readStaEquations(al: Element): StaEq[] {
     const back = e.getAttribute('staBack') !== null ? Number(e.getAttribute('staBack')) : internal;
     if (Number.isFinite(internal) && Number.isFinite(ahead) && e.getAttribute('staInternal') !== null && e.getAttribute('staAhead') !== null) out.push({ internal, back: Number.isFinite(back) ? back : internal, ahead });
   }
-  return out.sort((a, b) => a.internal - b.internal);
+  out.sort((a, b) => a.internal - b.internal);
+  // 【変更】staBack が書かれていなければ、手前の付け替えを当てた表示の測点 (新しい版と同じ)
+  const els = Array.from(al.children).filter(e => e.localName === 'StaEquation');
+  out.forEach((q, i) => {
+    const el = els.find(e => Number(e.getAttribute('staInternal')) === q.internal && Number(e.getAttribute('staAhead')) === q.ahead);
+    if (el && el.getAttribute('staBack') === null) q.back = displaySta(out.slice(0, i), q.internal);
+  });
+  return out;
 }
 interface Cg { name: string; code: string; p: P2; z: number | null }
 interface Model {
@@ -266,6 +273,14 @@ const Read = {
         const x0 = Math.max(prev.sta, v.sta - v.lenIn), x2 = Math.min(next.sta, v.sta + v.lenOut);
         const z0 = prev.z + (v.z - prev.z) * (x0 - prev.sta) / ((v.sta - prev.sta) || 1);
         const z2 = v.z + (next.z - v.z) * (x2 - v.sta) / ((next.sta - v.sta) || 1);
+        // 【変更】UnsymParaCurve は 2 つの放物線 (LandXML の非対称の放物線。新しい版と同じ式)
+        const l1 = v.sta - x0, l2 = x2 - v.sta;
+        if (v.kind === 'UnsymParaCurve' && l1 > 0 && l2 > 0) {
+          const g1 = (v.z - z0) / l1, g2 = (z2 - v.z) / l2, e = (g2 - g1) * l1 * l2 / (2 * (l1 + l2));
+          for (let j = 0; j <= 8; j++) { const t = j / 8; pts.push([x0 + l1 * t, z0 + g1 * l1 * t + e * t * t]); }
+          for (let j = 1; j <= 8; j++) { const t = j / 8, u = 1 - t; pts.push([v.sta + l2 * t, v.z + g2 * l2 * t + e * u * u]); }
+          return;
+        }
         for (let j = 0; j <= 16; j++) {
           const t = j / 16, u = 1 - t;
           pts.push([u * u * x0 + 2 * u * t * v.sta + t * t * x2, u * u * z0 + 2 * u * t * v.z + t * t * z2]);

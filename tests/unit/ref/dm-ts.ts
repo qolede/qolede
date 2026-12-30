@@ -189,7 +189,7 @@ export const DmReader = {
     const perCode = new Map<number, number>();
     let sheet: DmSheet | null = null;
     let ox = 0, oy = 0, u = 0.01, level = 2500;   // 図郭の左下 (m)・座標の単位 (m)・地図情報レベル
-    let budget = CAD_EXPAND_DOC_ENTITIES;
+    let budget = CAD_EXPAND_DOC_ENTITIES, erased = 0;
     const stdOf = new Map<number, number>();       // 使用分類コード → 標準の分類コード (インデックス (c))
     const layerName = (code: number) => {
       let s = layerOf.get(code);
@@ -302,6 +302,9 @@ export const DmReader = {
       const line = i + 1;
       i = k;
       if (!sheet) { ParseWarn.skip(line + ' 行目', new Error('図郭 (M) の前にある要素')); continue; }
+      // 【変更】消去年月のある要素は描かない
+      const delAt = t === 'T ' ? 40 : 73, del = String.fromCharCode(...r.subarray(delAt, delAt + 4));
+      if (/^\d{4}$/.test(del) && del !== '0000') { erased++; continue; }
       if (--budget < 0) { ParseWarn.skip(line + ' 行目から後ろ', new Error('要素の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
       const code = ni(r, 2, 6);
       const layer = layerName(code);
@@ -396,6 +399,7 @@ export const DmReader = {
         ParseWarn.skip(line + ' 行目 (' + t + ' ' + String(code).padStart(4, '0') + ')', e);
       }
     }
+    if (erased) ParseWarn.skip('消去された要素', new Error('消去年月のある要素 ' + erased.toLocaleString('ja-JP') + ' 個は描いていません'));
     // 系・測地系
     if (meta.index && meta.index.zone >= 1 && meta.index.zone <= 19) { meta.zone = meta.index.zone; meta.zoneWhy = 'インデックスレコードの座標系'; }
     else if (meta.sheets.length) {

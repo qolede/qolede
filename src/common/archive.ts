@@ -213,10 +213,16 @@ export async function lzhHeads(blob: Blob, stale?: () => boolean): Promise<Archi
 //   (archive_toc.rs の tar_head・tar_pax)。0.9962 までの tarNum は tests/unit/ref/archive-toc-ts.ts
 /* 長い名前 (L) の中身のうち、0 の手前まで (C の文字列) */
 const cstr = (b: Uint8Array) => { const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
+/* pax の拡張見出しの size の値 (「長さ size=値\n」の記録)。無いか数でなければ null */
+function paxSizeOf(b: Uint8Array): number | null {
+  const m = /(?:^|\n)\d+ size=(\d+)\n/.exec(new TextDecoder('utf-8').decode(b));
+  const v = m ? Number(m[1]) : NaN;
+  return Number.isSafeInteger(v) ? v : null;
+}
 /* tar の目次。read(off, len) は書庫の off から len バイトを返す */
 async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>, sliceOf?: (off: number, len: number) => Blob): Promise<ArchiveList> {
   const out: ArchiveList = [];
-  let p = 0, longName: Uint8Array | null = null, paxPath: string | null = null, broken = 0;
+  let p = 0, longName: Uint8Array | null = null, paxPath: string | null = null, paxSize: number | null = null, broken = 0;
   const raws: Uint8Array[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】名前は書庫ごとに決めた文字コードで後で読む (P7)
   while (p + 512 <= total) {
     const h = await read(p, 512);
@@ -231,14 +237,21 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     });
     if (f === 0) break;   // 終わり (0 の区画)
     if (f === 1) { broken++; break; }   // 確かめの値・大きさが合わない
-    const [size, typeB, hasMt, mtMs, nameLen, prefixLen, next, data] = f as Float64Array;
+    const [headSize, typeB, hasMt, mtMs, nameLen, prefixLen, headNext, data] = f as Float64Array;
     const type = String.fromCharCode(typeB);
+    // pax の size があれば、次の中身の大きさは見出しの欄でなくそちら (POSIX。8 GiB 以上は欄に入らない)
+    let size = headSize, next = headNext;
+    if (paxSize !== null && !'xgLK'.includes(type)) {
+      size = paxSize; next = data + Math.ceil(size / 512) * 512; paxSize = null;
+      if (data + size > total) { broken++; break; }
+    }
     p = next;
     if (type === 'L') { longName = cstr((await read(data, Math.min(size, 65536))).subarray(0, size)); continue; }   // 【変更 0.2501】読むのは後で
     if (type === 'x') {
       const b = await read(data, Math.min(size, 1048576));
       const r = withKernels((k, put) => { const d = put(b); const v = k.tar_pax(d.ptr, d.len); if (v < 0) return null; const n = kernelsF64(k)[0]; k.f64_free(); return [v, n]; });
       if (r) paxPath = new TextDecoder('utf-8', { ignoreBOM: true }).decode(b.subarray(r[0], r[0] + r[1]));   // pax は UTF-8 (先頭の BOM は部品が飛ばした)
+      paxSize = paxSizeOf(b.subarray(0, size));
       continue;
     }
     if (type === 'g' || type === 'K') continue;
