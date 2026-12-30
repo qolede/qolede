@@ -26,7 +26,7 @@ const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 
 const pick = <T>(a: T[]): T => a[rnd(a.length)];
 function fp(v: unknown): string {
   // 【変更】テーマから足して読む物 (前の版に無い) は比べない
-  return JSON.stringify(v, (k, x) => ['connLines', 'lineEx', 'connLineEx', 'fontStyles', 'connFontStyles', 'fillPatterns', 'alpha', 'cap', 'font'].includes(k) ? undefined : typeof x === 'number' ? (Object.is(x, -0) ? '-0' : Number.isFinite(x) ? x : String(x)) : x);
+  return JSON.stringify(v, (k, x) => ['connLines', 'lineEx', 'connLineEx', 'fontStyles', 'connFontStyles', 'fillPatterns', 'fillGrads', 'alpha', 'cap', 'font'].includes(k) ? undefined : typeof x === 'number' ? (Object.is(x, -0) ? '-0' : Number.isFinite(x) ? x : String(x)) : x);
 }
 const run = (f: (d: Document | null) => unknown, d: Document | null) => { try { return fp(f(d)); } catch (e) { return 'E:' + (e as Error).message; } };
 const P = () => pick(['a:', '', 'x:']);
