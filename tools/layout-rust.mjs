@@ -118,7 +118,7 @@ function apply(root) {
   const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' || f === 'docs/layout.tsv' ||
     f === 'docs/layout.md' || f.startsWith('src/vendor/') || f === 'tools/layout-rust.mjs';
   for (const f of tracked) {
-    if (skip(f) || !/\.(rs|ts|mts|js|mjs|cjs|md|json|toml|py)$/.test(f)) continue;
+    if (skip(f) || !/(\.(rs|ts|mts|js|mjs|cjs|md|json|toml|py|html)|^\.gitattributes)$/.test(f)) continue;
     const before = fs.readFileSync(at(f), 'utf8');
     let s = f === `${SRC}/lib.rs` ? lib : before;
     if (f.startsWith(`${SRC}/`)) s = rewriteRust(s);
@@ -153,7 +153,8 @@ function port(branch, base) {
     try {
       apply(dir);
       const wt = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
-      wt('checkout', baseId, '--', PACK);   // 部品は載せた後に組み直すので、枝の部品は持って行かない
+      wt('checkout', baseId, '--', PACK, 'docs/wasm.txt');   // 部品は載せた後に組み直すので、枝の部品とその大きさ・ハッシュの表は持って行かない
+      wt('add', '-u');
       const tree = wt('write-tree');
       return git('commit-tree', tree, '-p', parent, '-m', git('log', '--format=%B', `${baseId}..${branch}`) || branch);
     } finally {
