@@ -1836,7 +1836,9 @@ export class BaseDwgParser {
   }
   _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg_ent.rs
     const R = this._kernOf(o.r).body(27, o.r, this.ver);
-    return new CadPoint(new Point2D(R[2], R[3]), entityP0());
+    const pt = new CadPoint(new Point2D(R[2], R[3]), entityP0());
+    if (R[4]) pt.ang = R[4] * 180 / Math.PI;   // 【追加 0.13891】
+    return pt;
   }
   // 【変更 0.9873】SOLID・TRACE・ELLIPSE の読みは dwg_ent.rs。押し出しで傾ける所 (applyOcs)・楕円のパラメーターの向き (ellipseParams) は JS のまま
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)

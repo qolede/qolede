@@ -385,7 +385,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"LINE" | b"XLINE" | b"RAY" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0)]),
         b"CIRCLE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0)]),
         b"ARC" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0), g(50, 0.0), g(51, 360.0)]),
-        b"POINT" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0)]),
+        b"POINT" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(50, 0.0)]),   // 【変更 0.13891】50 = 点の印の X 軸の角度 (度)
         b"SOLID" | b"TRACE" | b"3DFACE" => {
             let c4 = if first(d, idx, 13).is_some() { 13 } else { 12 };
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), g(12, 0.0), g(22, 0.0), g(c4, 0.0), g(c4 + 10, 0.0)]);

@@ -1751,7 +1751,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
-    if (type === "POINT") return new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p);
+    if (type === "POINT") { const pt = new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p); const a = this.getNum(codes, 50, 0); if (a) pt.ang = a; return pt; }   // 【変更 0.13891】
     if (type === "TEXT" || type === "ATTRIB") return this.textOf(type, codes, p);
     if (type === "MTEXT") return this.mtextOf(codes, p);
     if (type === "LWPOLYLINE") return this.lwpolylineOf(codes, p);
