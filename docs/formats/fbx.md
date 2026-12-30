@@ -60,7 +60,7 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 
 ## 4. 中身の組み立て (確か〜ほぼ確か)
 
-一番上の区分のうち `GlobalSettings`・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
+一番上の区分のうち `GlobalSettings` (6.x は `Objects` の直下にあるので、一番上に無ければそこを読み、物には数えない。確か)・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
 
 ### 4.1 物とつながり
 
