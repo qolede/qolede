@@ -105,6 +105,7 @@ export class BaseDwgParser {
   declare classMap: Map<number, number> | undefined;
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
   declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
+  declare rasterVarsHandle: bigint | undefined;   // 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES) のハンドル
   declare wipeoutVarsHandle: bigint | undefined;   // 【追加 0.1341】WIPEOUT の枠の表示 (WIPEOUTVARIABLES) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
@@ -164,6 +165,7 @@ export class BaseDwgParser {
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
+    this.applyRasterFrame(entities, blocks);   // 【追加 0.13901】画像の枠 (RASTERVARIABLES)
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。LAYOUT から読んだシート名・タブ順をここで渡す。
     return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
@@ -1479,6 +1481,17 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
     for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
   }
+  /* 【追加 0.13901】RASTERVARIABLES の画像の枠の表示 (ODA 20.4.91。DXF の 70 と同じ) */
+  applyRasterFrame(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): void {
+    const h = this.rasterVarsHandle;
+    if (!h || !this.objectMap.has(h)) return;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      const { R, st } = this._kernOf(info.reader).tbl(2012, info, this.ver);
+      if (st) throw DwgKernel.error(st);
+      if (R[8] !== 0) DwgHelpers.addImageFrames([modelEnts, ...Object.values(blocks).map(b => b.entities())]);
+    } catch (e) { ParseWarn.skip('BaseDwgParser.rasterVars', e); }
+  }
   /* 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
   applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
     let changed = false;
@@ -1557,6 +1570,7 @@ export class BaseDwgParser {
     this.sortHandles = [];
     this.xclipHandles = [];
     this.wipeoutVarsHandle = undefined;
+    this.rasterVarsHandle = undefined;
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
@@ -1571,6 +1585,7 @@ export class BaseDwgParser {
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
       else if (t >= 500 && !this.wipeoutVarsHandle && this.classNames && this.classNames.get(t) === 'WIPEOUTVARIABLES') this.wipeoutVarsHandle = h;   // 【追加 0.1341】
+      else if (t >= 500 && !this.rasterVarsHandle && this.classNames && this.classNames.get(t) === 'RASTERVARIABLES') this.rasterVarsHandle = h;   // 【追加 0.13901】
     }
   }
   // -------------------------------------------------------------------------------------------------

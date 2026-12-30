@@ -40,6 +40,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2001 => db_color(&mut r, ver, flags),                         // 【追加 0.10897】色見本 (DBCOLOR)
         2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10899】持ち主
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
+        2012 => raster_vars(&mut r, ver, flags),                     // 【追加 0.13901】RASTERVARIABLES
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.10902】ビューポートの表 (保存時の画面)
@@ -356,6 +357,14 @@ fn owner(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
 /// 【追加 0.10899】WIPEOUT の枠の表示 (WIPEOUTVARIABLES、仕様書 20.4.81。0.10898 までの applyWipeoutFrame)。見出しの後の BS。REC 8 = その値
 fn wipeout_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
     tbl_head(r, v, flags)?;
+    rec()[8] = r.bs()? as f64;
+    Ok(())
+}
+
+/// 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES、ODA 20.4.91)。見出しの後の 版 BL・表示 BS。REC 8 = 表示
+fn raster_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.bl()?;
     rec()[8] = r.bs()? as f64;
     Ok(())
 }
