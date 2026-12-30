@@ -523,7 +523,7 @@ pub(crate) fn parse_dtd_list(text: &[u16]) -> Vec<(S, DtdElem)> {
         if ns == ws0 || ns == j || j >= src.len() || !js_ws(src[j]) { p = a + 1; continue; }
         let name = src[ns..j].to_vec();
         while j < src.len() && js_ws(src[j]) { j += 1; }
-        let Some(gt) = src[j..].iter().position(|&c| c == 0x3E).map(|k| k + j) else { p = a + 1; continue };
+        let Some(gt) = src[j..].iter().position(|&c| c == 0x3E).map(|k| k + j) else { break };   // 【変更 0.14101】後ろに > が無ければ以後の宣言も読めない (何度も末尾まで探さない)
         let model = trim(&src[j..gt]).to_vec();
         p = gt + 1;
         out.push((name, dtd_model(&model)));
