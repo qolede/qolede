@@ -28,22 +28,6 @@ export interface TiffPaneSource {
   overview?: HTMLCanvasElement | null;
   ovShown?: boolean;   // 【追加 0.866】いま全体像 (概観) で見せているか (状態表示の経路に出す)
 }
-// -------------------------------------------------------------------------------------------------
-// 【新設 0.110】表示world の世代番号 (プレビュー版)
-//
-// 0.109 まで、CAD の表示は「解析が終わったら window.currentCadRenderer に
-// 描く」という書き方だった。await をまたぐと、その間に利用者が別の図面を
-// 選んで window.currentCadRenderer が別物に差し替わっている可能性がある。
-// 実測で再現した:
-//   重い図面 SLOW.SFC を開く → 解析中に軽い FAST.SFC へ切り替える
-//   → 選択は FAST.SFC なのに、描かれているのは SLOW.SFC (図形 52,698・
-//      レイヤ 51)。レイヤパネルも Renderer.fileData も SLOW のものだった。
-// 0.109 でサムネイル側に入れた世代番号と同じ考え方をプレビューにも入れる。
-//
-// 使い方は 2 つ:
-//   ・await をまたいだら isPreviewStale(token) で「まだ自分の番か」を見る
-//   ・window.currentCadRenderer ではなく、処理開始時に掴んだローカルの
-//     renderer に対して描く (グローバルを読み直さない)
 // 【追加 0.336】型。期限付きの処理 (PdfAsync.operation の結果)
 export interface PdfOperation {
   cancel(error?: any): void; check(): void; wait<T>(value: T | PromiseLike<T>): Promise<T>;
@@ -82,18 +66,25 @@ interface PdfView {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; cssW: number; cssH: number;
   dev: { w: number; h: number; cssW: number; cssH: number } | null; ro: ResizeObserver | null; ready: Promise<unknown> | null;
 }
+// -------------------------------------------------------------------------------------------------
+// 【新設 0.110】表示world の世代番号 (プレビュー版)
+//
+// 0.109 まで、CAD の表示は「解析が終わったら window.currentCadRenderer に
+// 描く」という書き方だった。await をまたぐと、その間に利用者が別の図面を
+// 選んで window.currentCadRenderer が別物に差し替わっている可能性がある。
+// 実測で再現した:
+//   重い図面 SLOW.SFC を開く → 解析中に軽い FAST.SFC へ切り替える
+//   → 選択は FAST.SFC なのに、描かれているのは SLOW.SFC (図形 52,698・
+//      レイヤ 51)。レイヤパネルも Renderer.fileData も SLOW のものだった。
+// 0.109 でサムネイル側に入れた世代番号と同じ考え方をプレビューにも入れる。
+//
+// 使い方は 2 つ (2 つ目は CAD の表示の話):
+//   ・await をまたいだら isPreviewStale(token) で「まだ自分の番か」を見る
+//   ・window.currentCadRenderer ではなく、処理開始時に掴んだローカルの
+//     renderer に対して描く (グローバルを読み直さない)
 export function isPreviewStale(token: number) {   // token を取った後に、表示が別のものに替わったか
   return token !== AppState.previewToken;
 }
-// ファイル種別ごとの「主表示の組み立て方」。
-//
-// showPreview() は共通の後片付け (前の表示を消す・履歴を積む・
-// 属性パネルを出す) だけを行い、中身の描き方はこの表に委ねる。
-// 種別が増えてもここに 1 項目足すだけで済むようにしてある。
-//
-// 第 3 引数 token は表示の世代番号。await をまたぐ種別 (image の
-// TIFF / text / cad) は、待っている間に利用者が別のファイルへ
-// 移っていないかを isPreviewStale(token) で確かめる必要がある。
 // 0.154: PDFを同じ文書内で描画し、クリック後も既存のkeydownに届ける。
 // 読み込み・描画・属性取得は、処理全体に期限を設ける。
 // destroy()だけでは未解決のPromiseが残るため、待機自体も明示的に解除する。
@@ -698,8 +689,6 @@ export const PdfPane = {
     const ins = FitInsets.of(PdfPane.stage);
     return (ins.top - ins.bottom) / 2;
   },
-  // 【追加 0.194】開いたときの合わせ方。縦長の表示領域 (縦置きのタブレットなど) では
-  // ページ全体に合わせると文字が小さくなるので、幅に合わせて縦に送って読む。
   // 【追加 0.921】開いたときの合わせ方。⚙ の「最初の倍率」(InitialFit) に従う。自動なら defaultFit (0.920 までと同じ)、100% なら null (scale 1 のまま)
   // 【変更 0.921】前のファイルを引き継ぐ (keep) ときは InitialFit.pick が決める。kind が 'image' のときは TIFF
   initialFit(kind: string): string | null {
@@ -734,6 +723,8 @@ export const PdfPane = {
     const p = InitialFit.pick(kind);
     return p.mode === 'scale' ? Math.max(0.05, Math.min(40, p.scale)) : 1;
   },
+  // 【追加 0.194】最初の倍率が自動のときの合わせ方。縦長の表示領域 (縦置きのタブレットなど) では
+  // ページ全体に合わせると文字が小さくなるので、幅に合わせて縦に送って読む。
   defaultFit(kindIn?: string): string {   // 【変更 0.687】kindIn: 'pdf' か 'image' (TIFF)。省くと表示中のもの
     const kind = kindIn || PdfPane.modeKey(PdfPane.session);
     const st = PdfPane.stage;

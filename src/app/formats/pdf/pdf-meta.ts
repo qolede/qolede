@@ -8,18 +8,11 @@ import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './pdf-view';
 import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from '../../base/file-rec';
 // =================================================================================================
-// 【新設 v0.89】ファイル属性 / EXIF の抽出
-//   管理XML由来の属性(従来から表示)に加えて、
-//     ・ファイルそのものの形式・バージョン
-//     ・DXF の ASCII / バイナリ の別、$ACADVER
-//     ・DWG のバージョン(AC1015=2000 …)
-//     ・SXF(SFC/P21)のレベル・схема・作成システム
-//     ・JWW のバージョン
-//     ・テキスト/XML の文字コード
-//     ・画像の画素数・ページ数
-//     ・JPEG/TIFF の EXIF(撮影日時・機種・GPS 等)
-//   を表示する。電子成果品のチェック(要領適合の確認)で実際に必要になる情報。
+// 【新設 v0.89】PDF の属性 (下の PdfMetadata)。ページ数・先頭ページの寸法と用紙の見当・題名や作成者などの文書の情報を、
+//   ファイルの情報の欄 (shell/file-info) に出す。0.89 の「ファイル属性 / EXIF の抽出」のうち、この
+//   ファイルにあるのは PDF の分だけ。
 // =================================================================================================
+// NativePdf はブラウザー内蔵の PDF 表示の見張り (出ないときに別の方式へ替える・案内を出す)。
 // 内蔵ビューワ内部は別オリジンの場合があり、loadを成功判定には使えない。
 export const NativePdf = {
   timer: null as ReturnType<typeof setTimeout> | null, WAIT_MS: 3000, CONFIRM_MS: 500, MAX_WAIT_MS: 30000,
