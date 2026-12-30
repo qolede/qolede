@@ -37,7 +37,7 @@ describe('Word 6.0 / 95 の自動の番号', () => {
   it('前後の字を付けて数え、始まりの番号が変わった所で数え直す', () => {
     const { wd, P } = anlds([{ nfc: 0, before: '4.', hang: 360 }, { nfc: 0, after: '.0' }, { nfc: 0, before: '4.', start: 5 }]);
     const f = label(wd);
-    expect(f(P(0, 1))).toEqual({ text: '4.1', hang: 360 });
+    expect(f(P(0, 1))).toEqual({ text: '4.1', hang: 360, width: 360, space: 0 });
     expect(f(P(1, 2))!.text).toBe('1.0');
     expect(f(P(0, 1))!.text).toBe('4.2');
     expect(f(P(1, 2))!.text).toBe('2.0');
@@ -62,6 +62,17 @@ describe('タブ位置', () => {
   it('スタイルからの追加と削除を重ね、ぶら下げの位置を足す', () => {
     const P = { indL: 720, indF: -720, tabs: [{ d: [], a: [[1440, 0], [8640, 2 | 1 << 3], [2000, 4]] }, { d: [1440], a: [[4320, 1]] }] } as never;
     expect(docTabStops(P)).toEqual([{ pos: 720, jc: 0, tlc: 0 }, { pos: 4320, jc: 1, tlc: 0 }, { pos: 8640, jc: 2, tlc: 1 }]);
+  });
+});
+
+describe('番号の箱', () => {
+  it('ANLD の字下げの幅の箱に番号を入れ、タブは付けない', async () => {
+    const m = { blocks: [{ para: { P: {}, items: [{ text: '4.2', lw: [360, 0] }, { text: '本文' }] } }], sects: [{ cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null }], notes: [], txbx: [], data: null, mainLen: 0, word6: true, comments: [] } as never;
+    const host = document.createElement('div');
+    await renderDoc(m, host, [] as OfficeUrls);
+    const box = [...host.querySelectorAll<HTMLElement>('.ofd-p span')].find(x => x.textContent === '4.2')!;
+    expect(box.style.display).toBe('inline-block');
+    expect(box.style.minWidth).toBe('24px');
   });
 });
 
