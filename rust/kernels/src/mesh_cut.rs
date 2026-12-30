@@ -180,14 +180,17 @@ fn fill(rings: &[Vec<P3>], n: &[f64], tris: &mut Vec<P3>) {
     let m = flat.len();
     let ar: Vec<f64> = flat.iter().map(|f| area(f).abs()).collect();
     // 深さ = ほかの輪の中にある数 (輪の最初の点で調べる)
-    let depth: Vec<usize> = (0..m).map(|i| (0..m).filter(|&j| j != i && ar[j] > ar[i] && inside(flat[i][0], &flat[j])).count()).collect();
+    // 【変更 0.14101】外枠の外の点は中に無い。先に外枠で除く (小さい輪が多い断面で、全部の組の辺をたどっていた)
+  let bx: Vec<[f64; 4]> = flat.iter().map(|f| f.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])).collect();
+  let within = |i: usize, j: usize| { let p = flat[i][0]; let b = bx[j]; !(p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) && inside(p, &flat[j]) };
+  let depth: Vec<usize> = (0..m).map(|i| (0..m).filter(|&j| j != i && ar[j] > ar[i] && within(i, j)).count()).collect();
     let mut holes: Vec<Vec<usize>> = vec![Vec::new(); m];
     for i in 0..m {
         if depth[i] % 2 == 1 {
             // 穴は、それを含む外の輪 (深さが 1 つ浅い) のうち一番小さいものに付ける
             let mut best: Option<usize> = None;
             for j in 0..m {
-                if depth[j] + 1 == depth[i] && ar[j] > ar[i] && inside(flat[i][0], &flat[j]) && best.is_none_or(|b| ar[j] < ar[b]) { best = Some(j); }
+                if depth[j] + 1 == depth[i] && ar[j] > ar[i] && within(i, j) && best.is_none_or(|b| ar[j] < ar[b]) { best = Some(j); }
             }
             if let Some(b) = best { holes[b].push(i); }
         }
