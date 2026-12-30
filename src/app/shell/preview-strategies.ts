@@ -19,8 +19,8 @@ import { showPreview } from './show-preview';
 import { NativePdf } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
-import { Svgz } from '../formats/image/svgz';
-import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { FormatError } from '../../common/errors';   // 【追加 0.736】
 import { ImageEntry, browserTiffInfo } from '../formats/image/image-entry';   // 【追加 0.802】
@@ -71,7 +71,7 @@ import { DmView } from '../formats/geo/dm-view';   // 【追加 0.957】
 import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../../tiff/tiff-pdf';
 import { isJbigName, isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
-import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】   // 【追加 0.687】
+import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】
 import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
