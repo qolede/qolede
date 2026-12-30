@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 0.3486 プロパティとグラフ (OOXML を OSS と比べた結果_20261212 の E9・E10・I10・I11)
 import { describe, expect, it } from 'vitest';
-import { readOoxmlProps } from '../../src/office-core/cfb';
-import { readDmlChart } from '../../src/office-core/dml-chart';
-import { chartSvg } from '../../src/office-core/odf-chart';
+import { readOoxmlProps } from '../../src/office-core/common/cfb';
+import { readDmlChart } from '../../src/office-core/dml/chart';
+import { chartSvg } from '../../src/office-core/odf/chart';
 
 // happy-dom は getElementsByTagNameNS('*', 名前) を返さないので、localName で探す代わりを入れる (属性は接頭辞なしで書く)
 const sample = new DOMParser().parseFromString('<a><b/></a>', 'application/xml');

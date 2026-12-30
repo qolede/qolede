@@ -2,8 +2,8 @@
 // 【追加 0.651】0.630 の広範囲詳細レビュー (reports/コードレビュー_Qolédé0630_広範囲詳細_20261107.md) の W01・W02・W03。表 (XLSX・CSV)。
 // 入力はレビューの台本 (reports/review-0630-wide-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { parseTheme } from '../../src/office-core/prelude';
-import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { parseTheme } from '../../src/office-core/common/prelude';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
 import { xsdBool } from './ref/xlsx-ts';   // 【変更 0.9915】読みは部品 (xlsx.rs の xsd_bool) に移した。0.9914 までのもので試す
 import { parseDelimited } from '../../src/office-core/office-open';
 

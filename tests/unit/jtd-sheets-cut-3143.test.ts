@@ -1,7 +1,7 @@
 // 【追加 0.3143】一太郎のシートの予備の読み方 (DOCS_ は 16 進、名前は格納庫の番号で当てる) と、途中で切れたファイルの知らせ (cfb の short)
 import { describe, expect, test } from 'vitest';
-import { readCfb, type Cfb } from '../../src/office-core/cfb';
-import { readJtdSheets } from '../../src/office-core/jtd-read';
+import { readCfb, type Cfb } from '../../src/office-core/common/cfb';
+import { readJtdSheets } from '../../src/office-core/jtd/read';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const utf16 = (s: string) => [...s].flatMap(c => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8]);

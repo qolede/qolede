@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12221】一太郎の英字・数字の書体 (/DocumentViewStyles の 1006 の印 8・10) と、欧文の書体の英数字の両側の 1/4 字のあき
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

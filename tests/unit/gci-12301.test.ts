@@ -1,7 +1,7 @@
 // 【追加 0.12301】一太郎に貼った花子の図の控え (JSSnapShot32) の、曲線・数式の線・線種・切り抜きの範囲
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import { readJtd } from '../../src/office-core/jtd-read';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { readJtd } from '../../src/office-core/jtd/read';
 
 const i32 = (...v: number[]) => v.flatMap(x => [x & 255, x >> 8 & 255, x >> 16 & 255, x >> 24 & 255]);
 const rec = (type: number, ...v: number[]) => [...i32(8 + v.length * 4, type), ...i32(...v)];

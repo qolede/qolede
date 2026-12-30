@@ -11,10 +11,10 @@
 // 0.1136 までは、ただの XML として木で出していた (内蔵の読み取りは「対応していません」と断った)。
 // =================================================================================================
 import { ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XMLSS_CELLS } from '../../../src/common/limits';
-import { OfficeError, cleanFont, hex6, ooxmlNum, parseXml, propDate, safeUrl } from '../../../src/office-core/prelude';
-import { maxDigitWidth } from '../../../src/office-core/sheet-view';
-import type { DocProps } from '../../../src/office-core/cfb';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from '../../../src/office-core/xlsx';
+import { OfficeError, cleanFont, hex6, ooxmlNum, parseXml, propDate, safeUrl } from '../../../src/office-core/common/prelude';
+import { maxDigitWidth } from '../../../src/office-core/common/sheet-view';
+import type { DocProps } from '../../../src/office-core/common/cfb';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from '../../../src/office-core/ooxml/xlsx';
 
 const SS = 'urn:schemas-microsoft-com:office:spreadsheet';
 

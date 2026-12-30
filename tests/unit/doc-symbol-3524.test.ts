@@ -1,13 +1,13 @@
 // 【追加 0.3524】.doc の記号 (sprmCSymbol) を出す (src/office-core/doc.ts の applyChp・buildPara) と、Symbol の私用領域の文字の
-// 直し方 (src/office-core/docx.ts の mapSymbol。docx の w:sym と共通)。見本は Apache POI (Apache-2.0) の 61586.doc
+// 直し方 (src/office-core/ooxml/docx.ts の mapSymbol。docx の w:sym と共通)。見本は Apache POI (Apache-2.0) の 61586.doc
 // (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければ飛ばす)。LibreOffice 24.2 の表示も μ
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc } from '../../src/office-core/doc';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc } from '../../src/office-core/word/reader';
 import { docSprmReader } from './doc-sprm-ops';   // 【変更 0.9835】
-import { mapSymbol } from '../../src/office-core/docx';
+import { mapSymbol } from '../../src/office-core/ooxml/docx';
 const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9828】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');

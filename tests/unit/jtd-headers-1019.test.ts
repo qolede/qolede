@@ -2,8 +2,8 @@
 // 【追加 0.1019】一太郎の柱 (ヘッダー・フッター)。/DocumentViewStyles の 3k06・3k07 と /Header のサブ (場所 k − 1 番) を
 // 小さく作って読み、用紙に描く。読み方は ezpzfile-jtd 0.5.11 (一太郎文書ファイル解析の 作業_ezpz0514 で sample と PDF を照合)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

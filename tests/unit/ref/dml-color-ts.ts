@@ -1,7 +1,7 @@
 // 【凍結 0.10402】0.10401 までの src/office-core/prelude.ts の DrawingML の色 (dmlColor と色相・彩度・明るさの計算)。
 // 凍結した TypeScript (dml-chart-ts・dml-sp-ts・dml-text-ts) が使う。直さない
-import { hex6, mixHex, ooxmlAttr, ooxmlChildren, ooxmlNum, toHex } from '../../../src/office-core/prelude';
-import type { OfficeTheme } from '../../../src/office-core/prelude';
+import { hex6, mixHex, ooxmlAttr, ooxmlChildren, ooxmlNum, toHex } from '../../../src/office-core/common/prelude';
+import type { OfficeTheme } from '../../../src/office-core/common/prelude';
 function rgbOf(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];

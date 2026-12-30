@@ -1,15 +1,15 @@
 // 【追加 0.10652】0.10651 までの TypeScript の src/office-core/jtd-read.ts を凍結したもの (wasm-kernels-10652.test.ts が rust/kernels (jtd_sheets.rs) に移した新しい版と比べる)。import の置き場だけ直した
 // 【変更 0.10731】readJtd も wasm-kernels-10731.test.ts が rust/kernels (jtd_read.rs) に移した新しい版と比べる。src から消した textOf・blank・linkAnchors は凍結 (jtd-ts.ts) のものを使う
-import { anchorJoined } from '../../../src/office-core/jtd-read';
-import { OfficeError } from '../../../src/office-core/prelude';
-import { Jtd as CurJtd } from '../../../src/office-core/jtd';
+import { anchorJoined } from '../../../src/office-core/jtd/read';
+import { OfficeError } from '../../../src/office-core/common/prelude';
+import { Jtd as CurJtd } from '../../../src/office-core/jtd/entry';
 import { Jtd as OldJtd } from './jtd-ts';
 const Jtd = { ...CurJtd, textOf: OldJtd.textOf, blank: OldJtd.blank, linkAnchors: OldJtd.linkAnchors };
-import type { JtdToken } from '../../../src/office-core/jtd';
-import { JtdX } from '../../../src/office-core/jtdx';
-import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from '../../../src/office-core/jtdx';
-import { JtdFig } from '../../../src/office-core/jtd-figure';
-import type { Cfb } from '../../../src/office-core/cfb';
+import type { JtdToken } from '../../../src/office-core/jtd/entry';
+import { JtdX } from '../../../src/office-core/jtd/jtdx';
+import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from '../../../src/office-core/jtd/jtdx';
+import { JtdFig } from '../../../src/office-core/jtd/figure';
+import type { Cfb } from '../../../src/office-core/common/cfb';
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */

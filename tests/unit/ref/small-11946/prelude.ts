@@ -8,7 +8,7 @@ import { decodeXmlBytes } from '../../../../src/common/text-encoding';   // 【�
 import type { ZipEntry } from '../../../../src/common/zip';
 import { htmlEl } from '../../../../src/common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
 import { xmlParserError } from '../../../../src/common/xml-error';   // 【追加 0.1931】
-import { metafileSvg } from '../../../../src/office-core/metafile';   // 【追加 0.3482】EMF・WMF を SVG で描く
+import { metafileSvg } from '../../../../src/office-core/common/metafile';   // 【追加 0.3482】EMF・WMF を SVG で描く
 import { TiffDecoder } from '../../../../src/tiff/tiff-decoder';   // 【追加 0.3482】TIFF を BMP で描く
 import { rgbaToBmp } from '../../../../src/tiff/bmp';
 import { fileExt } from '../../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)

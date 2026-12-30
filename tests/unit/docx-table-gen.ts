@@ -1,8 +1,8 @@
 // 【追加 0.10784】Word の表・行・セル・セクションの設定の要素 (w:tblPr・w:trPr・w:tcPr・w:sectPr) を乱数で作り、0.10783 の TypeScript
 // (tests/unit/ref/docx-table-ts.ts) と比べる (wasm-kernels-10784 と Chromium での突き合わせの道具が使う)
-import { DocxDoc, readTblPr, readTcPr, readTrPr, tblLookOf, tblPrInto, tcPrInto } from '../../src/office-core/docx';
-import type { TblState, TcState } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
+import { DocxDoc, readTblPr, readTcPr, readTrPr, tblLookOf, tblPrInto, tcPrInto } from '../../src/office-core/ooxml/docx';
+import type { TblState, TcState } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
 import * as Ref from './ref/docx-table-ts';
 import { canonProps } from './wasm-kernels-10781-help';
 import { W_NS } from './docx-props-gen';

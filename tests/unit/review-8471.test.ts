@@ -1,11 +1,11 @@
 // 【追加 0.8471】誤り・安定のレビュー 16 巡目の 7 回目の試験。
-//   S1 中身の部品が壊れた (CRC が合わない・圧縮が壊れた) Office の ZIP は、壊れた部品を除いて組み直す (office-core/cut-zip の repairBrokenZip)。
+//   S1 中身の部品が壊れた (CRC が合わない・圧縮が壊れた) Office の ZIP は、壊れた部品を除いて組み直す (office-core/common/cut-zip の repairBrokenZip)。
 //      画面 (formats/office/office-view) は、開けなかったときに 1 度だけ組み直して開き直し、除いた部品の名前を知らせる。0.8461 までは画像 1 つが
 //      壊れただけの docx・pptx・xlsx も「ZIP 書庫の中身の大きさが記録と合いません」などで全体が開けなかった (Chrome で 10〜30 バイトを壊して確かめた)
 import { describe, expect, it } from 'vitest';
 import { ZipReader } from '../../src/common/zip';
 import { zipStored } from '../../src/common/zip-write';
-import { brokenZipNote, repairBrokenZip } from '../../src/office-core/cut-zip';
+import { brokenZipNote, repairBrokenZip } from '../../src/office-core/common/cut-zip';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ab = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;

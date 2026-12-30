@@ -2,8 +2,8 @@
 // (wasm-kernels-10831 と Chromium での突き合わせの道具が使う)。browser = true なら CDATA も入れる (happy-dom は読めない)
 // 【変更 0.11032】run_items が書式・図・脚注・ルビも読むようになったので、0.11031 の renderRun (tests/unit/ref/docx-run2-ts.ts) と
 //   今の renderRun で描いたもの (描く側を記録に差し替えた順) を比べる。ランの書式・図・AlternateContent・脚注の参照・ルビも作る
-import { DocxDoc } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
+import { DocxDoc } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
 import { refNoteRef, refRenderRun, refRuby, refRunBase } from './ref/docx-run2-ts';
 import { W_NS } from './docx-props-gen';
 export function runGen(seed: number, browser = false): string {

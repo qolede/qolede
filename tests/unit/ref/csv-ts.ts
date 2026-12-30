@@ -4,7 +4,7 @@ import { CSV_BUILD_SLICE_MS, CSV_CELLS } from '../../../src/common/limits';
 import { yieldToMain } from '../../../src/common/yield-main';
 // sheetDoc は office-open の中だけの関数なので、試験で比べる所 (sheets・active) だけを持つ代わりを置いた
 function sheetDoc(format: string, wb: XlWorkbook, _p: object, _d: () => void) { return { kind: 'sheet', format, sheets: wb.sheets, active: wb.active, wb }; }
-import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/xlsx';
+import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/ooxml/xlsx';
 // RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
 // 【変更 0.651】セルの数の上限は、セルを足すたびに確かめる。上限を超える行は入れずに止め、cut を立てる (0.630 の広範囲詳細レビューの W02)。
 // 0.640 までは行の終わりでしか数えず、1 行の中・最後の行では上限が効かなかった (カンマ 300 万個の 1 行で 300 万 1 セル、cut は false)

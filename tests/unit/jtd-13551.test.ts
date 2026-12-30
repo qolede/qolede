@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.13591】行取りの文書の表は、行の大きさが標準の字より小さい行の送りが詰まる。入力はこの中で組み立てる
 import { expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
 const heights = async (lineGrid: boolean, rows: { runs: { text: string; style?: { sizePt: number } }[]; brPt?: number }[]) => {

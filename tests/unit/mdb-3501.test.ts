@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { isMdb, mdbDateText, mdbValueText, mdbVersionName, readMdb } from '../../src/office-core/mdb/mdb';
 import { decodeWindows1252 } from '../../src/office-core/mdb/iconv';
-import { OfficeError } from '../../src/office-core/prelude';
+import { OfficeError } from '../../src/office-core/common/prelude';
 
 function head(kind: string, ver: number): Uint8Array {
   const b = new Uint8Array(32);

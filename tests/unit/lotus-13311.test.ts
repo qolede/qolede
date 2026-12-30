@@ -1,6 +1,6 @@
 // 【追加 0.13311】.wk4 のグラフ (定義 0x11・文字 0x12・範囲 0x0A)。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { readLotus } from '../../src/office-core/old-docs';
+import { readLotus } from '../../src/office-core/old/old-docs';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const z = (s: string, n = s.length + 1) => { const b = [...s].map(c => c.charCodeAt(0)); while (b.length < n) b.push(0); return b; };

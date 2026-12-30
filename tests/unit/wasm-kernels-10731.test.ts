@@ -5,8 +5,8 @@
 // 書式付きの本文 (ブロック格納庫) は作者の見本 19,459 個で比べる (jtd-compare.ts の compareReadJtd)
 import { writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
-import { readJtd } from '../../src/office-core/jtd-read';
-import type { JtdLink, JtdPart } from '../../src/office-core/jtd-read';
+import { readJtd } from '../../src/office-core/jtd/read';
+import type { JtdLink, JtdPart } from '../../src/office-core/jtd/read';
 import * as RefRead from './ref/jtd-read-ts';
 import * as RefFig from './ref/jtd-figure-ts';
 import { canon, run } from './jtd-compare';

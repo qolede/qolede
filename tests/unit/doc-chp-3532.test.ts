@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 // 【追加 0.3532】.doc の文字の書式: 傍点 (sprmCKcd)・文字の幅の倍率 (sprmCCharScale)・文字間隔 (sprmCDxaSpace)・二重取り消し線
-// (sprmCFDStrike)・囲み線 (sprmCBrc・80)・網掛け (sprmCShd・80)・縦中横と割注 (sprmCFELayout) を読んで描く (src/office-core/doc.ts)。
+// (sprmCFDStrike)・囲み線 (sprmCBrc・80)・網掛け (sprmCShd・80)・縦中横と割注 (sprmCFELayout) を読んで描く (src/office-core/word/reader.ts)。
 // 0.3531 までは読まず、どれも消えた。見本は Apache POI (Apache-2.0) の FloatingPictures.doc (tests/fixtures/poi-old-fetch.mjs が取ってくる。
 // 無ければ飛ばす)。傍点・倍率は見本に無いので、見本の二重取り消し線・文字間隔の書式の番号を書き換えて試す (操作の長さが同じ)
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import type { DocModel } from '../../src/office-core/word-model';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import type { DocModel } from '../../src/office-core/word/model';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'FloatingPictures.doc'));

@@ -1,6 +1,6 @@
 // 【追加 0.12381】埋め込みの画像 (Contents) の始まり: 長さの欄は a + 21・a + 25・a + 69 のどれか (a = 17 + 場所の文字列の長さ)
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 
 const u32 = (n: number) => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], ascii = (t: string) => [...t].map(c => c.charCodeAt(0)), zero = (n: number) => Array<number>(n).fill(0);
 const crc = (b: number[]) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
@@ -33,7 +33,7 @@ describe('0.12381 埋め込みの画像の始まり', () => {
 });
 
 // ---- 置き方: 向き・切り抜き・行の中の絵の目印・文字枠の中の絵 ----
-import { readJtd } from '../../src/office-core/jtd-read';
+import { readJtd } from '../../src/office-core/jtd/read';
 const be16 = (n: number) => [n >> 8 & 255, n & 255], be32 = (n: number) => [...be16(n >>> 16), ...be16(n & 65535)];
 const mark = (ref: number, a = 0xffff, b = 0x507, c = 0x12) => [28, 0, 14, 0, 48, a, b, c, ref, 0, 14, 0, 0, 31, 28, 1, 7, 0, 0, 1, 29, 2, 30, 5, 0, 1, 31];
 const textV = (u: number[]) => [...ascii('TextV.01'), ...be32(u.length), ...u.flatMap(be16)];

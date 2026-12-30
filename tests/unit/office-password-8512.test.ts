@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc } from '../../src/office-core/doc';
-import { readXls } from '../../src/office-core/xls';
-import { docKey, rc4Blocks } from '../../src/office-core/doc-crypt';
-import { OfficePasswordError } from '../../src/office-core/prelude';
-import { rc4Key } from '../../src/office-core/xls-crypt';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc } from '../../src/office-core/word/reader';
+import { readXls } from '../../src/office-core/excel/reader';
+import { docKey, rc4Blocks } from '../../src/office-core/word/crypt';
+import { OfficePasswordError } from '../../src/office-core/common/prelude';
+import { rc4Key } from '../../src/office-core/excel/crypt';
 import { PptFallback } from '../../src/app/formats/office/ppt-fallback';
 import { OfficeView } from '../../src/app/formats/office/office-view';
 

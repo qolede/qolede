@@ -1,6 +1,6 @@
 // 【追加 0.3145】一太郎の /Frame の語 9 (2 = 右寄せ)。形は 第１～３種電気主任技術者免状 の割印の絵の枠と同じ
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

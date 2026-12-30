@@ -4,8 +4,8 @@
 // (名前空間と接頭辞・名前の直し・箇条書き・画像・リンク・脚注・ヘッダーとフッター・変更履歴・文書のプロパティ・入れ子) で比べる。
 // happy-dom の DOMParser は CDATA を読めないので入れない (CDATA 入りと壊したものは Chromium で比べた)。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { wordMlParts } from '../../src/office-core/wordml';
-import { OfficeError } from '../../src/office-core/prelude';
+import { wordMlParts } from '../../src/office-core/ooxml/wordml';
+import { OfficeError } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/wordml-ts';
 import { book } from './wordml-gen';
 

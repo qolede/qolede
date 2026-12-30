@@ -3,7 +3,7 @@
 // 結果 (OdfChart と、描けないときの種類の呼び名・題名) が 0.9981 の TypeScript (tests/unit/ref/dml-chart-ts.ts に凍結) と同じになるかを、
 // 作った部品 (tests/unit/dml-chart-gen.ts) で比べる。回数は KERNELS_FUZZ。壊れた XML・CDATA・名前空間の接頭辞は happy-dom で読めないので Chromium で比べた
 import { describe, expect, test } from 'vitest';
-import { chartRelId, dmlChartRead, readDmlChart } from '../../src/office-core/dml-chart';
+import { chartRelId, dmlChartRead, readDmlChart } from '../../src/office-core/dml/chart';
 import * as Ref from './ref/dml-chart-ts';
 import { canon, chartGen } from './dml-chart-gen';
 import { patchHappyDom } from './xlsx-gen';

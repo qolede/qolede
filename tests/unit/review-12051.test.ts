@@ -1,8 +1,8 @@
 // 速さと安定性のレビュー (1 セット目) で直した所の試験
 import { describe, expect, test } from 'vitest';
-import { readOldTaro, readSanshiro } from '../../src/office-core/old-docs';
-import { rowRunFinder } from '../../src/office-core/sheet-view';
-import type { Cfb } from '../../src/office-core/cfb';
+import { readOldTaro, readSanshiro } from '../../src/office-core/old/old-docs';
+import { rowRunFinder } from '../../src/office-core/common/sheet-view';
+import type { Cfb } from '../../src/office-core/common/cfb';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 

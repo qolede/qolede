@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // 0.3482 Office の簡易表示で EMF・WMF・TIFF の図を描く (OOXML を OSS と比べた結果_20261212 の I1)
 import { describe, expect, it } from 'vitest';
-import { metafileSvg } from '../../src/office-core/metafile';
+import { metafileSvg } from '../../src/office-core/common/metafile';
 import { splitWmfc } from '../../src/common/wmfc';
-import { mediaFromBytes, tiffMedia } from '../../src/office-core/prelude';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { mediaFromBytes, tiffMedia } from '../../src/office-core/common/prelude';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 /** 16 ビットの語の並びをバイトに */
 const words = (...w: number[]) => { const b = new Uint8Array(w.length * 2); const dv = new DataView(b.buffer); w.forEach((v, i) => dv.setInt16(i * 2, v, true)); return b; };

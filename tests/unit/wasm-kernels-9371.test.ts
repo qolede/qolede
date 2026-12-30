@@ -6,10 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import { JtdX } from '../../src/office-core/jtdx';
-import { jtdB64 } from '../../src/office-core/jtd-kernels';
-import { readCfb } from '../../src/office-core/cfb';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { jtdB64 } from '../../src/office-core/jtd/kernels';
+import { readCfb } from '../../src/office-core/common/cfb';
 import * as RefCfb from './ref/cfb-ts';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';

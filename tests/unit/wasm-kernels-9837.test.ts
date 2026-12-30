@@ -2,7 +2,7 @@
 // 0.9836 までの TypeScript (tests/unit/ref/doc-ts.ts の eqItems と PAGE の正規表現) と、乱数で作った命令で同じ結果になるかを比べる。
 // 回数は KERNELS_FUZZ (既定 20,000)。とても深い入れ子は、前は RangeError、今は読める
 import { describe, expect, test } from 'vitest';
-import { docField } from '../../src/office-core/doc';
+import { docField } from '../../src/office-core/word/reader';
 import * as Ref from './ref/doc-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 20000);

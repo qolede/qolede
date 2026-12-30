@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'DiffFirstPageHeadFoot.doc')) && fs.existsSync(path.join(FX, 'FancyFoot.doc'));

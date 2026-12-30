@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { Dml } from '../../src/office-core/dml';
+import { Dml } from '../../src/office-core/dml/render';
 import { p21DecodeStepString, p21Unquote } from '../../src/cad-engine/sxf/p21-text';
 import { P21Reader } from '../../src/cad-engine/sxf/p21';
 import { SxfFeatureParser } from '../../src/cad-engine/sxf/sfc';
@@ -27,11 +27,11 @@ describe('R1 Word の文字枠の中身を描き終えるまで待つ', () => {
     expect(el!.textContent).toContain('箱の文');
   });
   test('VML の文字枠 (page-flow) も待つ', () => {
-    const pf = read('src/office-core/page-flow.ts');
+    const pf = read('src/office-core/common/page-flow.ts');
     expect(pf).toMatch(/async renderTxbx\(/);
     expect(pf).toMatch(/await this\.renderTxbx\(t, content, ctx\)/);
     expect(pf).toMatch(/await this\.renderBlocks\(content, sub\)/);
-    expect(read('src/office-core/dml.ts')).toMatch(/await fillImage\(pic, fill\.blip/);
+    expect(read('src/office-core/dml/render.ts')).toMatch(/await fillImage\(pic, fill\.blip/);
   });
 });
 

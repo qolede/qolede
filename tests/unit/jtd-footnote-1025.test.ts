@@ -2,8 +2,8 @@
 // 【追加 0.1025】一太郎の脚注 (/Footnote)。読み方は jtdlib (Apache-2.0) の RFC 0010 と document.py。
 // Qolédé の見本 420 文書の /Footnote は雛形 (「Note」だけ) なので、RFC 0010 の例の形に小さく作って確かめる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

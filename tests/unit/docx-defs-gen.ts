@@ -1,5 +1,5 @@
 // 【追加 0.10783】Word のスタイル (styles.xml) と番号の定義 (numbering.xml) を乱数で作る (wasm-kernels-10783 と Chromium での突き合わせの道具が使う)
-import { applyProps, DocxDoc, tblPrInto, tcPrInto } from '../../src/office-core/docx';
+import { applyProps, DocxDoc, tblPrInto, tcPrInto } from '../../src/office-core/ooxml/docx';
 import { refTblPrInto, refTcPrInto } from './ref/docx-table-ts';
 import { RefDefs } from './ref/docx-defs-ts';
 import { readPPr, readRPr } from './ref/docx-props-ts';

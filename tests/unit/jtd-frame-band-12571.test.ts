@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12571】語 25 に 4 のある回り込みの枠 (/Frame)。0.12561 までは文字がよけないと読んでいた
 import { describe, expect, test } from 'vitest';
-import { readJtd } from '../../src/office-core/jtd-read';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { readJtd } from '../../src/office-core/jtd/read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

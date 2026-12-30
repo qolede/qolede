@@ -1,12 +1,12 @@
 // 【追加 0.9826】Word 97-2003・6.0 / 95 の本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/doc.rs にした。
-// src/office-core/doc.ts の docLayout が、0.9825 までの TypeScript (tests/unit/ref/doc-layout-ts.ts に凍結) と同じ結果
+// src/office-core/word/reader.ts の docLayout が、0.9825 までの TypeScript (tests/unit/ref/doc-layout-ts.ts に凍結) と同じ結果
 // (または同じ種類の例外) を返すかを比べる。乱数で組んだ表と、見本 (QD_DOC_SAMPLES = Apache POI の test-data/document など。
 // リポジトリには入れない) とその表・本文を壊したもの。回数は KERNELS_FUZZ (既定 1500)。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { docLayout } from '../../src/office-core/doc';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { docLayout } from '../../src/office-core/word/reader';
 import * as Ref from './ref/doc-layout-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

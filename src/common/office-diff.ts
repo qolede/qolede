@@ -70,7 +70,7 @@ export function docxParagraphs(xml: string): string[] {
   //   段落記号の削除の印 (w:pPr/w:rPr の中の <w:del …/>。変更履歴を残して段落をつなぐと Word が書く) があると、その段落から
   //   次の削除 (</w:del>) までの本文 (間の段落すべて) が、本文で探す・比べ合わせに入らなかった (35 回目のレビュー R1)
   // 【変更 0.3481】変更履歴の「移動元」(w:moveFrom。移動先の w:moveTo と同じ文字) も除く。0.2480 までは移動した文が 2 回入った。
-  //   簡易表示 (office-core/page-flow) と mammoth は移動元を描かない (OOXML を OSS と比べた結果_20261212 の E2)。
+  //   簡易表示 (office-core/common/page-flow) と mammoth は移動元を描かない (OOXML を OSS と比べた結果_20261212 の E2)。
   //   moveFromRangeStart などの印は名前が続くので \b で外れる
   const body = xml.replace(/<w:(del|moveFrom|instrText)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
     .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');

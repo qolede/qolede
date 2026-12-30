@@ -3,8 +3,8 @@
 // 漢数字・元号の略記・日本語の午前/午後は、変換の部品が落とすので、渡す前に内蔵の読み取りの書式記号の印にし、描き手の口で内蔵の計算で出す。
 // 期待の値は LibreOffice 24.2 が出したもの (0.3384 の突き合わせの numfmt.ods を CSV に書き出して確かめた)
 import { describe, expect, it } from 'vitest';
-import { storedZip } from '../../src/office-core/flat-opc';
-import { odfLibFormat, odfLibMark, odfLibUnmark, odfLibNumFmtZip, rewriteDataStyles } from '../../src/office-core/odf-lib-numfmt';
+import { storedZip } from '../../src/office-core/ooxml/flat-opc';
+import { odfLibFormat, odfLibMark, odfLibUnmark, odfLibNumFmtZip, rewriteDataStyles } from '../../src/office-core/odf/lib-numfmt';
 import { BUILD_PATCHES } from '../../src/common/lib-patches.mjs';
 
 const NS = ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"' +

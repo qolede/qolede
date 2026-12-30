@@ -9,12 +9,12 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { describe, expect, test, vi } from 'vitest';
-import { readCfb, type Cfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import { dibToBmp } from '../../src/office-core/dib';
+import { readCfb, type Cfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import { dibToBmp } from '../../src/office-core/common/dib';
 import { takeResult, withKernels } from '../../src/common/kernels';
 import { METAFILE_WMF_WRAP_BYTES } from '../../src/common/limits';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/doc-ts';
 import { dibToBmp as refDib } from './ref/dib-ts';
 

@@ -5,7 +5,7 @@ import { FormatId } from '../../src/app/delivery/format-id';
 import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
 import { OfficeCore } from '../../src/office-core/office-open';
-import { isJac, readJac } from '../../src/office-core/old-docs';
+import { isJac, readJac } from '../../src/office-core/old/old-docs';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const d = (...v: number[]) => v.flatMap(x => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]);

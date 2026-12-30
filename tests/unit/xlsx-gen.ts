@@ -1,8 +1,8 @@
 // 【追加 0.9914】Excel ブック (xlsx) の部品の文字を乱数で作る (wasm-kernels-9914 と、Chromium での突き合わせ tests/unit/zz の道具が使う)。
 // 返すのは 部品の名前 → 文字。browser = true なら、happy-dom で読めない形 (既定の名前空間・接頭辞の付いた要素・CDATA・改行の入った属性) も入れる
-import { OfficeError, parseXml } from '../../src/office-core/prelude';
-import type { OfficeZip } from '../../src/office-core/prelude';
-import type { readXlsx } from '../../src/office-core/xlsx';
+import { OfficeError, parseXml } from '../../src/office-core/common/prelude';
+import type { OfficeZip } from '../../src/office-core/common/prelude';
+import type { readXlsx } from '../../src/office-core/ooxml/xlsx';
 export function xlsxGen(seed: number, browser = false): Record<string, string> {
   let s = (seed * 2654435761 + 12345) >>> 0;
   const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };

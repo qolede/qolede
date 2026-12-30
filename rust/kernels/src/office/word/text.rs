@@ -1,5 +1,5 @@
 // 【追加 0.9826】Word 97-2003 (.doc) と Word 6.0 / 95 の本文の並び (ピース表) と書式の表 (FKP) を読む。
-// 0.9825 までは src/office-core/doc.ts の readDoc の中の TypeScript (tests/unit/ref/doc-layout-ts.ts に凍結) で、読み方は同じ。
+// 0.9825 までは src/office-core/word/reader.ts の readDoc の中の TypeScript (tests/unit/ref/doc-layout-ts.ts に凍結) で、読み方は同じ。
 // 本文の文字も作る: 1 バイトに縮めたピースは Windows-1252 (TextDecoder と同じ表)、そうでなければ UTF-16 (TextDecoder の utf-16le、
 // BOM を落とさない。対にならないサロゲートと半端な 1 バイトは U+FFFD)。Word 6.0 / 95 はバイトをそのまま 16 ビットの数に
 // (コードページで読むのは段落にしてから JS で)。日本語版などの Word 95 の 2 バイトの単位 (fExtChar) は単位をそのまま返し、JS が読む。

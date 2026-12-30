@@ -1,5 +1,5 @@
 // 【追加 0.9371】一太郎の読み取りのうち、バイトをなめる所 (作者の方針「速さが同等なら Rust/WebAssembly にする」)。
-// 文字・段落・表・SVG・画面の物を作るのはこれまでどおり TypeScript (src/office-core/jtd.ts・jtdx.ts)。
+// 文字・段落・表・SVG・画面の物を作るのはこれまでどおり TypeScript (src/office-core/jtd/entry.ts・jtdx.ts)。
 //   b64: バイト列を base64 の文字 (ASCII) にする。bmp が 1 なら前に BMP の頭 (BITMAPFILEHEADER、14 バイト) を付ける
 //        (図の WMF の DIB・図形のテクスチャを data: URL にする所。jtd.ts の wmfSvg の dibUrl・jtd-figure.ts の base64)
 

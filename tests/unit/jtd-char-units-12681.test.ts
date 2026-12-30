@@ -2,8 +2,8 @@
 // 【追加 0.12681】字間 (id 18) と上下の位置 (id 19) の単位。id 20 のビット 8〜9 が字間の単位 (1 = 字の大きさの 1/1024、2 = 1/100 mm)、
 // ビット 12〜13 が上下の位置の単位 (1 = 字の大きさの %、2 = 1/100 mm。正の値が下)。0 は指定なし
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

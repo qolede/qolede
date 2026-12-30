@@ -1,6 +1,6 @@
 // 【追加 0.12751】取り消し線 (文字の書式の id 13 のビット 8〜11、旗の 0x40) と、下線の線の種類 (id 13 の下の 4 ビット)。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

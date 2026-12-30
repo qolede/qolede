@@ -3,7 +3,7 @@
 // 比べ方は jtd-compare.ts の fp (鍵の順・配列に足した鍵・同じ物を指し合う所も比べる)。
 // 回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 import * as RefJtdx from './ref/jtdx-ts';
 import { canon, run } from './jtd-compare';
 

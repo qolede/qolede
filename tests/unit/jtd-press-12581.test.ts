@@ -5,9 +5,9 @@
 //   3 PatBlt (0x061D) は、今の塗りの四角 (PATCOPY)・黒・白。ほかの重ね方は読まない
 //   4 一太郎の図形 (FDMVector): 図形の中の字 (6014) を置く。色の変わる塗り (模様 256) の形に輪郭の線を引く。図形の絵を余白のぶん広げて置く
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import { JtdFig } from '../../src/office-core/jtd-figure';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { JtdFig } from '../../src/office-core/jtd/figure';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 function wmf(records: number[][]) {
   const body: number[] = [];
@@ -168,7 +168,7 @@ describe('一太郎の図形を置く大きさ', () => {
 });
 
 // ---- 枠と図形を結ぶ (FDMIndex) と、一番外側の楕円 ----
-import { readJtd } from '../../src/office-core/jtd-read';
+import { readJtd } from '../../src/office-core/jtd/read';
 const asc = (s: string) => [...s].map(c => c.charCodeAt(0)), zeros = (n: number) => Array<number>(n).fill(0);
 const mark = (ref: number) => [28, 0, 14, 0, 48, 0xffff, 0x507, 0x12, ref, 0, 14, 0, 0, 31, 28, 1, 7, 0, 0, 1, 29, 2, 30, 5, 0, 1, 31];
 const bodyOf = (u: number[]) => new Uint8Array([...asc('SsmgV.01'), ...zeros(12), ...asc('TextV.01'), ...be32b(u.length), ...u.flatMap(be16b)]);

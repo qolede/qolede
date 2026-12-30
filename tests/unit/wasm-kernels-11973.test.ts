@@ -18,7 +18,7 @@ import { pptxSlideText, xmlParagraphs } from '../../src/common/fulltext';
 import { parseCsvRows } from '../../src/common/inspect-marks';
 import { partRels, pptxSlides, xlsxBook } from '../../src/common/office-text';
 import { resolvePart } from '../../src/common/ooxml-escape';
-import { expandHdd6 } from '../../src/office-core/doc';
+import { expandHdd6 } from '../../src/office-core/word/reader';
 import { withKernels } from '../../src/common/kernels';
 import * as RC from './ref/text-11973/class-tree';
 import * as RE from './ref/text-11973/epub-read';

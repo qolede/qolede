@@ -1,6 +1,6 @@
 // 【追加 0.3541】0.418 の全体レビューの P4 の残り (reports/コードレビュー_全体_0418_P4の今_Claude.md) の直しの試験。
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 import { listPages } from '../../src/tiff/tiff-decoder';
 import { withHuffman } from '../../src/app/formats/media/avi';
 // @ts-ignore 組み立ての道具 (.mjs)

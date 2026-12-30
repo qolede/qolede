@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // 【追加 0.12002】一太郎の文書に貼った花子の図を、中に残っている元データから描く所の試験。見本は使わず、docs/formats/hanako-jhd.md の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { hanakoFigure } from '../../src/office-core/jhd';
-import { readJtd } from '../../src/office-core/jtd-read';
-import type { JtdLink } from '../../src/office-core/jtd-read';
-import type { JtdVector } from '../../src/office-core/jtd';
+import { hanakoFigure } from '../../src/office-core/old/jhd';
+import { readJtd } from '../../src/office-core/jtd/read';
+import type { JtdLink } from '../../src/office-core/jtd/read';
+import type { JtdVector } from '../../src/office-core/jtd/entry';
 
 const b16 = (...v: number[]) => v.flatMap(x => [(x >> 8) & 255, x & 255]);
 const b32 = (...v: number[]) => v.flatMap(x => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);

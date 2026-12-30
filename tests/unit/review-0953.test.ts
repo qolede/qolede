@@ -5,8 +5,8 @@ import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
 import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
-import { NumFmt } from '../../src/office-core/numfmt';
-import { alignGrid } from '../../src/office-core/doc';
+import { NumFmt } from '../../src/office-core/common/numfmt';
+import { alignGrid } from '../../src/office-core/word/reader';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 
 // DWG のビットの並びを書く小さな道具 (試験用)

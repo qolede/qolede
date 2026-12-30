@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { fileExt } from '../../src/common/file-ext';
 import { wavPeaks, mayBeGml } from '../../src/app/shell/thumb-extra';
 import { PointRead, sampleLas } from '../../src/app/formats/points/point-read';
-import { readOdfMeta } from '../../src/office-core/ods';
+import { readOdfMeta } from '../../src/office-core/odf/ods';
 import { ViewTurn } from '../../src/app/base/view-turn';
 import { PrintUi } from '../../src/app/shell/print';
 import { GML_SNIFF_BYTES, AUDIO_THUMB_RATE } from '../../src/common/limits';

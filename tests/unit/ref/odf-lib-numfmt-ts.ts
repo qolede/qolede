@@ -20,11 +20,11 @@
 import { ODS_LIB_NUMFMT_BYTES } from '../../../src/common/limits';
 import { base64ToBytes, bytesToBase64 } from '../../../src/common/base64';
 import { ZipReader } from '../../../src/common/zip';
-import { storedZip } from '../../../src/office-core/flat-opc';
+import { storedZip } from '../../../src/office-core/ooxml/flat-opc';
 import { odfFormatCode } from './ods-ts';
-import { odfAttr, odfChildren, odfLocalName } from '../../../src/office-core/odf-xml';
-import { NumFmt } from '../../../src/office-core/numfmt';
-import { openZip, parseXml } from '../../../src/office-core/prelude';
+import { odfAttr, odfChildren, odfLocalName } from '../../../src/office-core/odf/xml';
+import { NumFmt } from '../../../src/office-core/common/numfmt';
+import { openZip, parseXml } from '../../../src/office-core/common/prelude';
 
 const MARK = 'QDNF:', MARK_END = '';
 const DATA_STYLES = /^(number|currency|percentage|date|time|boolean|text)-style$/;

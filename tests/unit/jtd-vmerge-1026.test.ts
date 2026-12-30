@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 // 【変更 0.9861】セルの縦の結合は rust/kernels (jtdx.rs) の中だけになった。決まりは移す前の TypeScript (ref/jtdx-ts.ts) で確かめ、
 //   Rust が同じに結合するかは wasm-kernels-9861.test.ts の乱数の突き合わせが見る
 import { JtdX } from './ref/jtdx-ts';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const para = (t: string) => ({ type: 'paragraph' as const, runs: t ? [{ text: t, style: {}, ruby: null, inline: false }] : [] });
 const cell = (left: number, right: number, t = '') => ({ left, right, paragraphs: t ? [para(t)] : [] }) as any;

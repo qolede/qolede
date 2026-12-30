@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1120】Word の数式 (OMML) を MathML にする
 import { describe, expect, test } from 'vitest';
-import { ommlParaMaths, ommlToMath } from '../../src/office-core/omml';
-import { mathString } from '../../src/office-core/odf-math';
+import { ommlParaMaths, ommlToMath } from '../../src/office-core/dml/omml';
+import { mathString } from '../../src/office-core/odf/math';
 
 const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const parse = (x: string) => new DOMParser().parseFromString('<m:oMath ' + M + '>' + x + '</m:oMath>', 'application/xml').documentElement;

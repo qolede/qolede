@@ -1,7 +1,7 @@
 // 【凍結 0.10671】0.10631 までの src/office-core/dml-geom.ts の geomText と shapeParts (形の要素を部品 dml_geom の字にする)。直さない
-import { ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/prelude';
-import { geomParts } from '../../../src/office-core/dml-geom';
-import type { GeomPart } from '../../../src/office-core/dml-geom';
+import { ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/common/prelude';
+import { geomParts } from '../../../src/office-core/dml/geom';
+import type { GeomPart } from '../../../src/office-core/dml/geom';
 // 部品に渡す形の記述: 記録は U+0002、欄は U+0001 で区切り、U+0003 だけの欄は null (属性が無い)
 const F = '\u0001', R = '\u0002';
 const orNul = (s: string | null) => (s === null ? '\u0003' : s);

@@ -2,8 +2,8 @@
 // rust/kernels (jtd_blocks.rs) に移したものが、0.10610 までの TypeScript (tests/unit/ref/jtd-ts.ts に凍結) と同じ物を返すかを比べる。
 // 比べ方は jtd-compare.ts の fp (鍵の順・指し合う所まで)。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import type { JtdToken } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import type { JtdToken } from '../../src/office-core/jtd/entry';
 import * as RefJtd from './ref/jtd-ts';
 import { canon, run } from './jtd-compare';
 

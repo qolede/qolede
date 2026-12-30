@@ -2,7 +2,7 @@
 // R1: WMF の Arc・Pie・Chord で、始まりと終わりの向きが同じときは楕円の全周を描く (GDI と同じ)。0.1650 までは両端が同じ点の
 //     弧 1 本にし、SVG の決まりで何も描かれなかった。
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 
 /** 一太郎の図と同じ "METAFILE" の包装 (48 バイト) を付けた WMF。recs は [関数の番号, 引数 (16 ビットの並び)] */
 function wmf(recs: [number, number[]][]): Uint8Array {

@@ -1,7 +1,7 @@
 // [MS-XLS]: CellXF の斜めの罫線 (grbitDiag・dgDiag・icvDiag) と DefaultRowHeight の fDyZero
 import { describe, expect, test } from 'vitest';
-import { readXls } from '../../src/office-core/xls';
-import type { Cfb } from '../../src/office-core/cfb';
+import { readXls } from '../../src/office-core/excel/reader';
+import type { Cfb } from '../../src/office-core/common/cfb';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 

@@ -3,8 +3,8 @@
 // rust/kernels/src/office/odf/odt.rs にした。結果 (文書の模型・文書の情報) が 0.9911 の TypeScript (tests/unit/ref/odt-ts.ts に凍結) と同じになるかを、
 // 作った文書 (tests/unit/odt-gen.ts) の fodt と、同じ中身を content・styles・meta に分けた odt (ZIP、画像入り) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { readFlatOdt, readOdtZip } from '../../src/office-core/odt';
-import { OfficeError, openZip } from '../../src/office-core/prelude';
+import { readFlatOdt, readOdtZip } from '../../src/office-core/odf/odt';
+import { OfficeError, openZip } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/odt-ts';
 import { odtGen } from './odt-gen';
 import { buildZip } from '../fixtures/zip-make.mjs';

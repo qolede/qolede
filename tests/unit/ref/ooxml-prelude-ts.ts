@@ -1,6 +1,6 @@
 // 【凍結 0.9914】0.9913 の src/office-core/prelude.ts の部品の関係 (readRels)・テーマ (parseTheme)・Excel の色 (xlColor) の読み (rust/kernels/src/ooxml.rs に移した)。wasm-kernels-9914 の突き合わせに使う。直さない
-import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, hex6, mixHex, toHex, XL_INDEXED } from '../../../src/office-core/prelude';
-import type { OfficeRel, OfficeTheme, OfficeZip } from '../../../src/office-core/prelude';
+import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, hex6, mixHex, toHex, XL_INDEXED } from '../../../src/office-core/common/prelude';
+import type { OfficeRel, OfficeTheme, OfficeZip } from '../../../src/office-core/common/prelude';
 function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';

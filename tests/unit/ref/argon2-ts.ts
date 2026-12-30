@@ -2,7 +2,7 @@
 // 【追加 0.7551】Argon2id (RFC 9106) の鍵の導出の TypeScript の版 (試験で rust/kernels の argon2id と突き合わせるための控え)。
 // 本体は rust/kernels/src/codec/argon2.rs を使う (この版は 64 MB・3 回で約 7 秒かかった)。
 // 以下は書いたときの説明:合言葉つきの OpenDocument (LibreOffice 24.2 からの「丸ごとの暗号化」と ODF 1.5 の案) が
-// 鍵を作るのに使う (office-core/odf-crypt.ts)。WebCrypto に Argon2 は無いので、ここに書く。外の部品は使わない。
+// 鍵を作るのに使う (office-core/odf/crypt.ts)。WebCrypto に Argon2 は無いので、ここに書く。外の部品は使わない。
 //   ・中の 64 ビットの計算は、上と下の 32 ビットの組 (Uint32Array の 2 つ) で行う (BigInt は遅いため)。
 //   ・決まりは RFC 9106 の 3 章 (H0・H'・圧縮関数 G・索引の選び方)。版は 0x13 だけ。秘密の値 (K) と添え (X) は空。
 //   ・試験 tests/unit/odf-crypt-7551.test.ts が RFC 9106 の 5.3 の試験値 (秘密と添えのあるもの) と、LibreOffice が書いた文書で確かめる。

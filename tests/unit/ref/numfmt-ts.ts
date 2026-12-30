@@ -1,6 +1,6 @@
 // 【追加 0.10718】0.10717 までの Excel の表示形式 (src/office-core/numfmt.ts) を凍結した (rust/kernels/src/numfmt.rs に移した前の版)。
 // import の位置だけ直した。直さない。
-import { XL_INDEXED } from '../../../src/office-core/prelude';
+import { XL_INDEXED } from '../../../src/office-core/common/prelude';
 // 【追加 0.320】型。書式記号を切り分けた 1 つ (t が種類: lit 文字 / d 数字の置き場 / dt 日付 / el 経過時間 / fs 秒の小数 など)
 interface NfTok { t: string; s?: string; c?: string; n?: number; u?: string; f?: number; plus?: boolean; min?: boolean; }
 /** 書式の 1 区画 (; で区切った正・負・0・文字列のどれか) */

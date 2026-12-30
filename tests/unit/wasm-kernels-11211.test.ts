@@ -2,7 +2,7 @@
 // 【追加 0.11211】Word の数式 (OMML) を MathML の木にする所を rust/kernels/src/omml.rs の omml_math にした (omml.ts は渡して受けるだけ)。
 // 0.11132 の TypeScript (tests/unit/ref/omml-ts.ts に凍結) と、乱数の式 (全部の要素・書式・変な値・文字の種類・深い入れ子) で木を比べる
 import { beforeAll, describe, expect, test } from 'vitest';
-import { ommlParaMaths, ommlToMath } from '../../src/office-core/omml';
+import { ommlParaMaths, ommlToMath } from '../../src/office-core/dml/omml';
 import { ommlParaMaths as refPara, ommlToMath as refMath } from './ref/omml-ts';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 

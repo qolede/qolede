@@ -2,8 +2,8 @@
 // 埋め込みと枠の組 (linkAnchors) を rust/kernels (jtd_pic.rs) に移したものが、0.9861 までの TypeScript (tests/unit/ref/jtd-ts.ts に凍結) と
 // 同じ物を返すかを比べる。比べ方は jtd-compare.ts の fp (鍵の順・型付き配列の中身まで)。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import type { JtdToken } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import type { JtdToken } from '../../src/office-core/jtd/entry';
 import * as RefJtd from './ref/jtd-ts';
 import { canon, run } from './jtd-compare';
 import { crc32 } from '../../src/common/crc32';

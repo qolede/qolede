@@ -18,7 +18,7 @@
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
 import { OfficeCore } from '../../../office-core/index';
-import type { DocProps } from '../../../office-core/cfb';
+import type { DocProps } from '../../../office-core/common/cfb';
 import { pptDocument } from './ppt-wasm';   // 【追加 0.10757】自前の読み取り (rust/ppt)
 
 /* 【変更 0.10758】自前の読み取りが断った符号を文にする (0.10757 までは @file-viewer/ppt の例外の符号) */

@@ -3,9 +3,9 @@
 // 結果の数と文字から物を組むだけ。0.9824 までは mppwriter の readProject と extras.ts。
 // 【変更 0.12321】Project 2010 以降 (MPP14) に加えて、2007 (MPP12)・2000〜2003 (MPP9) も読む。
 // =================================================================================================
-import type { Cfb } from '../cfb';
+import type { Cfb } from '../common/cfb';
 import { takeResult, withKernels } from '../../common/kernels';
-import { OfficeError } from '../prelude';
+import { OfficeError } from '../common/prelude';
 import type { MppProject, TaskExtra } from './model';
 import { mppCalendar, rtfPlain } from './extra';
 

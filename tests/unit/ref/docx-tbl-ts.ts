@@ -1,7 +1,7 @@
 // 【追加 0.11035】0.11034 までの page-flow.ts の renderTable が表の行・セル・列の幅を読んでいた所を凍結したもの。
 // 0.11035 の rust/kernels/src/office/ooxml/docx.rs の tbl_json と同じ形 (TblRead: 要素は表の子孫の番号) にして返す (wasm-kernels-11035 が比べる)
-import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/prelude';
-import { readTblPr, readTcPr, readTrPr } from '../../../src/office-core/docx';
+import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/common/prelude';
+import { readTblPr, readTcPr, readTrPr } from '../../../src/office-core/ooxml/docx';
 
 export function refTbl(tbl: Element, idx: (e: Element) => number) {
   const grid = ooxmlChildren(ooxmlChild(tbl, 'tblGrid'), 'gridCol').map(g => ooxmlNum(ooxmlAttr(g, 'w'), 0));

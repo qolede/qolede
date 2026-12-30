@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.7551】Argon2id (RFC 9106、版 0x13) の鍵の導出。合言葉つきの OpenDocument (LibreOffice 24.2 からの丸ごとの暗号化、
-// ODF 1.5 の案) が鍵を作るのに使う (office-core/odf-crypt.ts)。WebCrypto に Argon2 は無い。
+// ODF 1.5 の案) が鍵を作るのに使う (office-core/odf/crypt.ts)。WebCrypto に Argon2 は無い。
 // 計算は rust/kernels の argon2id (【変更 0.9952】OSS の argon2 crate (RustCrypto) に換えた。0.7551〜0.9951 は BLAKE2b も自前で書いていた)。TypeScript の版 tests/unit/ref/argon2-ts.ts と同じ値を返す
 // (試験 tests/unit/odf-crypt-7551.test.ts。RFC 9106 の 5.3 の試験値も)。LibreOffice の既定 (64 MB・4 筋・3 回) で
 // TypeScript の版は約 7 秒、WebAssembly は 1 秒足らず。

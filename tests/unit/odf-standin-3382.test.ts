@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.3382】odg (図形描画)・odm (マスター文書) を odp・odt の形に組み直して表示用ライブラリへ渡す (src/office-core/flat-odf.ts)。
 import { describe, expect, it } from 'vitest';
-import { flatOdfToZip, odfStandInKind, odfStandInZip } from '../../src/office-core/flat-odf';
-import { storedZip } from '../../src/office-core/flat-opc';
+import { flatOdfToZip, odfStandInKind, odfStandInZip } from '../../src/office-core/odf/flat';
+import { storedZip } from '../../src/office-core/ooxml/flat-opc';
 import { sniffOfficeFile } from '../../src/office-core/office-open';
 
 const NS = ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"' +

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12791】下線の色 (id 16)
 import { describe, expect, test } from 'vitest';
-import type { JtdxPageSetup } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import type { JtdxPageSetup } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const setup: JtdxPageSetup = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, headers: [], pageStart: 1 };
 

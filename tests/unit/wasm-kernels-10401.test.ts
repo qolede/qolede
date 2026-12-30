@@ -3,8 +3,8 @@
 // 0.10400 の TypeScript (tests/unit/ref/dml-sp-ts.ts に凍結) と同じになるかを、作った spPr・style (tests/unit/dml-sp-gen.ts) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
 import { spPropsK, spWith } from './dml-node-help';   // 【変更 0.10671】図の読み dml_node で
-import { dmlNode } from '../../src/office-core/dml-sp';
-import { ooxmlChild, elTree } from '../../src/office-core/prelude';
+import { dmlNode } from '../../src/office-core/dml/sp';
+import { ooxmlChild, elTree } from '../../src/office-core/common/prelude';
 import { fillOf, lineOf, xfrmOf as refXfrm } from './ref/dml-sp-ts';
 import type { DmlFill } from './ref/dml-sp-ts';
 import { spGen } from './dml-sp-gen';
@@ -12,7 +12,7 @@ import { canon } from './dml-chart-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 const GRP: DmlFill = { color: '#GRPGRP', alpha: 0.5 };
-function compare(xml: string, theme: import('../../src/office-core/prelude').OfficeTheme) {
+function compare(xml: string, theme: import('../../src/office-core/common/prelude').OfficeTheme) {
   const w = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
   const spPr = ooxmlChild(w, 'spPr'), style = ooxmlChild(w, 'style');
   const ctx = { theme: theme!, grpFill: GRP };

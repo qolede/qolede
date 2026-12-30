@@ -1,6 +1,6 @@
 // 【追加 0.12121】古い一太郎の飾り (線種・下線・書体・上付き)、行の表、行の書式、柱の読み取りの試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const TEST = [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], NICHI = [0x93, 0xFA], END = [0xFE, 0x41];
 const asc = (s: string) => [...s].map(c => c.charCodeAt(0));

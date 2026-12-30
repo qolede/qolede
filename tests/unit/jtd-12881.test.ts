@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.12881】一太郎の枚数の直し。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

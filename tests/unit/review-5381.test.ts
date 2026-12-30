@@ -2,9 +2,9 @@
 // 【追加 0.5381】106 回目のコード全体レビュー (誤り・安定 2/2、12 巡目) で直した所の試験。採否は docs/changes/5381.md
 // 表の入れ子の上限 (WORD_NEST_DEPTH) の知らせは、Chrome で 300・1,000・5,000 段の docx を開いて確かめた (happy-dom は docx の名前空間を読めない)
 import { describe, expect, test } from 'vitest';
-import { DocxDoc, blocksOf, descendants, paraItems } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
-import { ooxmlChild, ooxmlChildren } from '../../src/office-core/prelude';
+import { DocxDoc, blocksOf, descendants, paraItems } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
+import { ooxmlChild, ooxmlChildren } from '../../src/office-core/common/prelude';
 
 const P: any = DocxDoc.prototype;
 const parse = (body: string) => new DOMParser().parseFromString('<body xmlns="urn:w">' + body + '</body>', 'application/xml').documentElement;

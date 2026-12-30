@@ -1,5 +1,5 @@
 //! 【追加 0.9840】Word 2003 の「XML 文書」(WordprocessingML 2003。<w:wordDocument>) を docx の部品に組み直す
-//! (src/office-core/wordml.ts の wordMlParts から移した。0.9839 までの TypeScript は tests/unit/ref/wordml-ts.ts)。
+//! (src/office-core/ooxml/wordml.ts の wordMlParts から移した。0.9839 までの TypeScript は tests/unit/ref/wordml-ts.ts)。
 //! XML は xml.rs で読む。違う所 (名前空間・要素と属性の名前・箇条書き・画像・リンク・脚注・ヘッダー・フッター・変更履歴・文書のプロパティ) を
 //! 直した docx の部品の文字を返す。画像 (w:binData) は base64 でない字を除いた文字を返し、バイトにするのは JS (ブラウザー内蔵の fromBase64 が速い)。
 

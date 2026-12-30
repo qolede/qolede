@@ -4,7 +4,7 @@
 //   2 図 (\x03EmbeddedPress): EMF を 2 つ以上の注釈に分けたもの、"ENHMETA" の包み、模様のブラシ、大きな座標の EMF
 //   3 本文の無い文書・中身の散らばった .jtd・所有者ファイル (~$)・中身が RTF の .jtd
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 import { OfficeCore } from '../../src/office-core/index';
 import { crc32 } from '../../src/common/crc32';
 

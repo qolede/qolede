@@ -2,8 +2,8 @@
 // 【追加 0.1022】一太郎の回り込み。/Frame の語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い枠は、目印の前に枠の大きさの浮き
 // (.jtd-wrap、CSS の float) を入れて文字をよけさせる。狭い文字枠はよけない。読み方は ezpzfile-jtd 0.5.14 の frames.rs
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
 const box = (id: number, x: number, y: number, w: number, hh: number) => ({ layout: id, blocks: [{ type: 'paragraph', runs: [{ text: '枠' + id, style: {} }] }],

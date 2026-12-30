@@ -1,6 +1,6 @@
 // 【追加 0.13721】簡易表示の散布図で、横軸の最小・最大の指定を使う
 import { describe, expect, it } from 'vitest';
-import { chartSvg, type OdfChart } from '../../src/office-core/odf-chart.ts';
+import { chartSvg, type OdfChart } from '../../src/office-core/odf/chart.ts';
 
 const base: OdfChart = {
   kind: 'scatter', horizontal: false, stacked: false, percent: false, lines: false, symbols: true,

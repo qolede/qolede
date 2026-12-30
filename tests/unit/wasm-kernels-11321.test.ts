@@ -3,7 +3,7 @@
 // (odf-chart.ts の readOdfChart は根の要素を渡して JSON を受けるだけ)。0.11213 の TypeScript (tests/unit/ref/odf-chart-11254-ts.ts に凍結) と、
 // 乱数のグラフの文書 (範囲の書き方・desc・繰り返し・変な値・data-point・styles.xml の書式・深い入れ子の表) で読んだ模型を比べる
 import { describe, expect, test } from 'vitest';
-import { readOdfChart } from '../../src/office-core/odf-chart';
+import { readOdfChart } from '../../src/office-core/odf/chart';
 import { chartRange as refRange, readOdfChart as refRead } from './ref/odf-chart-11254-ts';
 
 const NS = 'xmlns:office="o" xmlns:chart="c" xmlns:style="s" xmlns:table="t" xmlns:text="x" xmlns:svg="v" xmlns:draw="d" xmlns:fo="f"';

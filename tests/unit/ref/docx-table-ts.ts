@@ -1,7 +1,7 @@
 // 【追加 0.10784】0.10783 までの page-flow.ts の表・行・セル・セクションの設定の読み (renderTable の readTblPr・tblLook・trPr・tcPr と parseSect) を凍結したもの。
 // 0.10784 からは rust/kernels/src/office/ooxml/docx.rs (tblpr_json・tcpr_json・trpr_json・sect_json)。wasm-kernels-10784 が比べる
-import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlRelId } from '../../../src/office-core/prelude';
-import type { TblState, TcState, WBorder } from '../../../src/office-core/docx';
+import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlRelId } from '../../../src/office-core/common/prelude';
+import type { TblState, TcState, WBorder } from '../../../src/office-core/ooxml/docx';
 import { readBorder, shdFill } from './docx-props-ts';
 
 const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);

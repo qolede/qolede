@@ -1,6 +1,6 @@
 // 【追加 0.10402】DrawingML の図形の文字 (txBody・style・bodyPr) とテーマを乱数で作る (wasm-kernels-10402 と、Chromium での突き合わせ
 // tests/unit/zz の道具が使う)。Object.prototype の名前 (constructor など) は揃えの値に入れない (0.10401 までは物の性質として読んだ。違いを認めた所)
-import type { OfficeTheme } from '../../src/office-core/prelude';
+import type { OfficeTheme } from '../../src/office-core/common/prelude';
 import { DML_A } from './dml-sp-gen';
 
 export function textGen(seed: number): { xml: string; theme: OfficeTheme; defaultSz?: number; defaultFont?: string | null } {

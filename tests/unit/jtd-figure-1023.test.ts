@@ -2,10 +2,10 @@
 // 【追加 0.1023】一太郎の図形 (/FigureData の FDMVector) を小さく作って SVG にし、/Frame の種類 4 の枠に結び、用紙と文字枠の上に置く。
 // 読み方は ezpzfile-jtd 0.5.14 の figure.rs・frames.rs (見本 420 文書で、結んだ図形 174 個の SVG が ezpzfile-jtd と同じになるのを確かめた)
 import { describe, expect, test } from 'vitest';
-import { JtdFig } from '../../src/office-core/jtd-figure';
-import { renderJtd } from '../../src/office-core/jtd-layout';
-import type { JtdxFrame } from '../../src/office-core/jtdx';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdFig } from '../../src/office-core/jtd/figure';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+import type { JtdxFrame } from '../../src/office-core/jtd/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const le16 = (v: number) => [v & 255, v >> 8 & 255];

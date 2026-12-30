@@ -1,5 +1,5 @@
 //! 【追加 0.9992】DrawingML の形の計算 (ECMA-376 第 1 部 20.1.9 の調整値 avLst・計算式 gdLst・経路 pathLst)。既定図形 187 種 (preset_shapes.txt) と
-//! 自由曲線 (custGeom) を SVG の経路にする。src/office-core/dml-geom.ts の geomParts・presetParts と、dml.ts の custDef・avMap・customPath・
+//! 自由曲線 (custGeom) を SVG の経路にする。src/office-core/dml/geom.ts の geomParts・presetParts と、dml.ts の custDef・avMap・customPath・
 //! presetPath (定義に無い名前の予備) から移した。0.9991 までの TypeScript は tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts。
 //! 角度は 60000 分の 1 度。三角関数は JS の Math を部品に渡す (同じ値にする)。数の字は JS の String(数) と同じ (jsutil.rs)。
 

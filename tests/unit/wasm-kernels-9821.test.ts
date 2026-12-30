@@ -1,10 +1,10 @@
 // 【追加 0.9821】Office の暗号 (MD5・SHA-1・RC4・Excel の RC4 と XOR・Word の RC4・Blowfish) を rust/kernels/src/office_crypt.rs にした
-// src/office-core/xls-crypt.ts・doc-crypt.ts・src/common/blowfish.ts が、0.9811 までの TypeScript の版
+// src/office-core/excel/crypt.ts・doc-crypt.ts・src/common/blowfish.ts が、0.9811 までの TypeScript の版
 // (tests/unit/ref/office-crypt-ts.ts・blowfish-ts.ts に凍結) と同じ結果を返すかを比べる。回数は KERNELS_FUZZ (既定 1500)。
 import crypto from 'node:crypto';
 import { describe, expect, test } from 'vitest';
-import * as New from '../../src/office-core/xls-crypt';
-import { rc4Blocks } from '../../src/office-core/doc-crypt';
+import * as New from '../../src/office-core/excel/crypt';
+import { rc4Blocks } from '../../src/office-core/word/crypt';
 import * as NewBf from '../../src/common/blowfish';
 import * as Ref from './ref/office-crypt-ts';
 import * as RefBf from './ref/blowfish-ts';

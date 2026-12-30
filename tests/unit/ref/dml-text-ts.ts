@@ -1,9 +1,9 @@
 // 【凍結 0.10402】0.10401 までの src/office-core/dml.ts の図形の文字 (renderShape の文字の枠・hasText・dmlText・runStyle)。
 // 試験で rust/kernels/src/office/common/dml_sp.rs の dml_text と比べる (直さない)。Word の文字枠 (txbx) は描かない
-import { EMU_PER_PX, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath } from '../../../src/office-core/prelude';
+import { EMU_PER_PX, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath } from '../../../src/office-core/common/prelude';
 import { dmlColor } from './dml-color-ts';
 import { htmlEl } from '../../../src/common/html';
-import type { OfficeTheme } from '../../../src/office-core/prelude';
+import type { OfficeTheme } from '../../../src/office-core/common/prelude';
 type DmlColor = { color: string; alpha: number };
 interface DmlCtx { theme: OfficeTheme; defaultSz?: number; defaultFont?: string | null; }
 const f = (n: number) => Math.round(n * 100) / 100;

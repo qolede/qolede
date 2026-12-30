@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { zipStored } from '../../src/common/zip-write';
 import { ZipReader } from '../../src/common/zip';
-import { lostSlideNote, repairSlideRefs } from '../../src/office-core/cut-zip';
+import { lostSlideNote, repairSlideRefs } from '../../src/office-core/common/cut-zip';
 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const te = new TextEncoder();

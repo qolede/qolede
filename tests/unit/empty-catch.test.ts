@@ -36,8 +36,8 @@ const LEFT: Record<string, number> = {
   'cad-engine/common/model.ts': 1,
   // 【削除 0.9401】common/zip.ts (3 つ): 内蔵の展開 (DecompressionStream) の道を消した
   // 【削除 0.9914】office-core/prelude.ts (1 つ): 関係の行き先の decodeURIComponent は部品 (ooxml.rs) に移した
-  'office-core/cfb.ts': 2,
-  'office-core/dml.ts': 1,   // 【変更 0.961】グラフの枠の catch を ignored にした
+  'office-core/common/cfb.ts': 2,
+  'office-core/dml/render.ts': 1,   // 【変更 0.961】グラフの枠の catch を ignored にした
   'pdfium/loader.ts': 7,
   'pdfium/worker-glue.ts': 2,   // 【変更 0.1242】TypeScript に (0.1241 までは worker-glue.js)。【追加 0.1061】埋め込みから出した Worker の Qolédé の部分 (0.1060 までも埋め込みの中にあった 2 つ)
   'scripts/landing.ts': 2,   // 0.896 で背景のアニメーションを取り除き、6 から 1 に。【変更 0.5921】getAsFileSystemHandle の .catch(function () { return null; }) をアロー関数にし、見張りの形に入って 2 (空の catch の数は前と同じ)

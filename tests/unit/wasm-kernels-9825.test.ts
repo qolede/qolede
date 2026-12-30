@@ -9,10 +9,10 @@ import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { PRJ, Storage, readCfb as mwReadCfb, readProject, writeCfb, writeProject } from 'mppwriter';
 import type { Project } from 'mppwriter';
-import { readCfb } from '../../src/office-core/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
 import { fromMpp } from '../../src/office-core/mpp/model';
 import { readMpp } from '../../src/office-core/mpp/mpp-read';
-import { OfficeError } from '../../src/office-core/prelude';
+import { OfficeError } from '../../src/office-core/common/prelude';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = 9825;

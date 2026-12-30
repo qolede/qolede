@@ -1,7 +1,7 @@
 // 【追加】.doc の区切らないハイフン (0x1E) を置き換えた写しを作る。入力はこの中で組み立てる
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { withDocHyphen } from '../../src/office-core/doc-hyphen';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { withDocHyphen } from '../../src/office-core/word/hyphen';
 
 /** 流れ 2 つ (1Table と WordDocument) の入れ物 */
 function doc(text: string, one: boolean): ArrayBuffer {

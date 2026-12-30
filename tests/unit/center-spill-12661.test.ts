@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12661】Lotus 1-2-3 の中央寄せの長い文字は、片側がふさがっていても、空いた側へはみ出す (src/office-core/sheet-view.ts)
 import { describe, expect, it } from 'vitest';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { SheetView } from '../../src/office-core/sheet-view';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { SheetView } from '../../src/office-core/common/sheet-view';
 
 const BOOK = `<?xml version="1.0"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">

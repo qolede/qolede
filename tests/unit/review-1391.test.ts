@@ -1,7 +1,7 @@
 // 【追加 0.1391】21 回目のコード全体レビュー: Excel の表示形式を、作者の PC の Excel 16 (日本語) と 13,416 通り突き合わせた結果の直し。
 // 期待値はすべて Excel 16 のセルの見え方 (.Text) をそのまま写したもの (書式は xlsx に書いて開いた。tools は枝 review-1391-excel)
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const f = (v: unknown, code: string, width?: number) => NumFmt.format(v, code, width ? { width } : {}).text;
 

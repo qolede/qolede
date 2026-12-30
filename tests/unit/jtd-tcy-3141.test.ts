@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.3141】一太郎の縦中横。レコードの形は見本の文書 (背表紙.jtd) と同じものを小さく作って確かめる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

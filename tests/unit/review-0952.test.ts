@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { ParseWarn, ShpReader, CadText, DxfReader } from '../../src/cad-engine/index';
 import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
-import { readRtf } from '../../src/office-core/rtf';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { readRtf } from '../../src/office-core/word/rtf';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 import { Point2D } from '../../src/cad-engine/common/model';
 
 const enc = (s: string) => new TextEncoder().encode(s);

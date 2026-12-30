@@ -2,7 +2,7 @@
 // 【追加 0.6901】字送り: (本文の幅 ÷ 1 行の字数) を 0.1% だけ詰める (0.6550 までは 1%)。
 // 一太郎が折り返した行 (LineMark の行で、段落の最後の行でないもの) は両端揃えにする
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 20, 20], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1,
   colGapMm: 0, colGapRawMm: 0, vertical: false, pageStart: 1, headers: [] };

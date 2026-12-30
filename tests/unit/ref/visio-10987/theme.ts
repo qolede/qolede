@@ -6,7 +6,7 @@
 // ・塗り・線の型: 1〜 はテーマの fillStyleLst・lnStyleLst の順番。100〜103 は変化の型 (vt:varStyle の fillIdx・lineIdx)。
 //   型の色が phClr (置き場所) なら、図形の色の番号で決めた色を使う。グラデーションは最初の色だけ。tint・shade だけを掛ける。
 // =================================================================================================
-import { ooxmlAttr } from '../../../../src/office-core/prelude';
+import { ooxmlAttr } from '../../../../src/office-core/common/prelude';
 
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }
 export interface VTheme {

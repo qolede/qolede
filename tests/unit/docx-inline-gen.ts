@@ -1,7 +1,7 @@
 // 【追加 0.11031】Word の段落 (w:p) を乱数で作り、0.10962 の TypeScript (tests/unit/ref/docx-inline-ts.ts) と para_items で描いた順を比べる
 // (wasm-kernels-11031 と Chromium での突き合わせの道具が使う)
-import { DocxDoc } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
+import { DocxDoc } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
 import { refRenderInline } from './ref/docx-inline-ts';
 import { refRunBase } from './ref/docx-run2-ts';
 import { W_NS } from './docx-props-gen';

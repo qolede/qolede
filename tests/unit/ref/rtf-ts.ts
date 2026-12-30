@@ -1,16 +1,16 @@
 // 【追加 0.9838】0.9837 の src/office-core/rtf.ts を凍結したもの (RTF の読みを rust/kernels/src/rtf.rs に移した版と突き合わせる)
 import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
 import { cp437 } from '../../../src/common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
-import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from '../../../src/office-core/prelude';
-import { dibToBmp } from '../../../src/office-core/dib';
-import { alignGrid } from '../../../src/office-core/doc';   // 【変更 0.953】.doc でも使うので doc へ移した
-import { Jtd } from '../../../src/office-core/jtd';
-import { wmfWrap } from '../../../src/office-core/metafile';   // 【追加 0.3482】
-import { shapesOf } from '../../../src/office-core/rtf-shape';
-import type { OfficeUrls } from '../../../src/office-core/prelude';
-import type { RtfShapeCtx } from '../../../src/office-core/rtf-shape';
-import type { DocProps } from '../../../src/office-core/cfb';
-import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from '../../../src/office-core/word-model';   // 【変更 0.442】0.441 までは 09-doc から
+import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from '../../../src/office-core/common/prelude';
+import { dibToBmp } from '../../../src/office-core/common/dib';
+import { alignGrid } from '../../../src/office-core/word/reader';   // 【変更 0.953】.doc でも使うので doc へ移した
+import { Jtd } from '../../../src/office-core/jtd/entry';
+import { wmfWrap } from '../../../src/office-core/common/metafile';   // 【追加 0.3482】
+import { shapesOf } from '../../../src/office-core/word/rtf-shape';
+import type { OfficeUrls } from '../../../src/office-core/common/prelude';
+import type { RtfShapeCtx } from '../../../src/office-core/word/rtf-shape';
+import type { DocProps } from '../../../src/office-core/common/cfb';
+import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from '../../../src/office-core/word/model';   // 【変更 0.442】0.441 までは 09-doc から
 import { splitWmfc } from '../../../src/common/wmfc';   // 【変更 0.3351】DynaCAD の貼り付けた表も使うので common へ移した
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.405】RTF (リッチテキスト形式。.rtf) を読む

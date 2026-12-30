@@ -1,7 +1,7 @@
 // 【追加 0.12431】段落スタイル (/TextLayoutStyle) の字下げ (種類 9 の記録) と、段階つきの段落 (行の書式の 0x50) の読み。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { applyStyles } from '../../src/office-core/jtd-read';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { applyStyles } from '../../src/office-core/jtd/read';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

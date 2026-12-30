@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { openZip } from '../../src/office-core/prelude';
+import { openZip } from '../../src/office-core/common/prelude';
 import { readTheme } from '../../src/office-core/visio/theme';
 import * as Ref from './ref/visio-10987/theme';
 

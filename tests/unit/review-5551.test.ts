@@ -4,8 +4,8 @@
 //   S2 XML スプレッドシート 2003・ODS の大きすぎる結合を 10 万行・2,000 列に縮めて残し、表が広がった
 //   S3 AVI の見出しの strl の入れ子をたどり、深いと Maximum call stack size exceeded
 import { describe, expect, test } from 'vitest';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { SheetView } from '../../src/office-core/sheet-view';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { SheetView } from '../../src/office-core/common/sheet-view';
 import { parseAvi } from '../../src/app/formats/media/avi';
 import { FormatError } from '../../src/common/errors';
 

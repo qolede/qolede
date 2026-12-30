@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.3526】.doc の表全体の罫線 (sprmTTableBorders・80)・セルの範囲の罫線 (sprmTSetBrc)・表の揃え (sprmTJc) を読む
-// (src/office-core/doc.ts の applyPap・readTap・renderTable)。0.3525 までは読まず、セルが罫線を持たない表は罫線が消えた。
+// (src/office-core/word/reader.ts の applyPap・readTap・renderTable)。0.3525 までは読まず、セルが罫線を持たない表は罫線が消えた。
 // 見本は Apache POI (Apache-2.0) の試験ファイル (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければ飛ばす)。
 // 罫線・揃えは LibreOffice 24.2 で docx に書き出した tcBorders・jc と同じ
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'Bug44603.doc')) && fs.existsSync(path.join(FX, 'Bug51890.doc'));

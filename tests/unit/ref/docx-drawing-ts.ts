@@ -1,9 +1,9 @@
 // 【追加 0.11034】0.11033 までの page-flow.ts の drawing の頭 (どの要素か・図の中身・関係 Id を読んでいた所) を凍結したもの。
 // 描く側 (Dml.chartBox・diagramBox・render と placeFloat) は self・Dml を差し替えて記録する (wasm-kernels-11034 が今の drawing と比べる)
-import { ooxmlChild, ooxmlChildren, ooxmlPath, ooxmlRelId } from '../../../src/office-core/prelude';
+import { ooxmlChild, ooxmlChildren, ooxmlPath, ooxmlRelId } from '../../../src/office-core/common/prelude';
 import { htmlEl } from '../../../src/common/html';
-import { readAnchor } from '../../../src/office-core/docx';
-import { Dml } from '../../../src/office-core/dml';
+import { readAnchor } from '../../../src/office-core/ooxml/docx';
+import { Dml } from '../../../src/office-core/dml/render';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export async function refDrawing(self: any, dr: Element, pb: any, ctx: any) {
   const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');

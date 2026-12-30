@@ -1,7 +1,7 @@
 // 【追加】.xls の既定の列の幅 (MS-XLS の DefColWidth・StandardWidth) と ColInfo の幅。入力はこの中で組み立てる
 import { describe, expect, it } from 'vitest';
 import { XLS_SMOOTH } from '../../src/common/lib-patches.mjs';
-import { xlsAxesFromStream, type XlsColSpec } from '../../src/office-core/xls-axes';
+import { xlsAxesFromStream, type XlsColSpec } from '../../src/office-core/excel/axes';
 
 const rec = (id: number, data: number[] = []) => [id & 255, id >> 8, data.length & 255, data.length >> 8, ...data];
 const u16 = (v: number) => [v & 255, v >> 8];

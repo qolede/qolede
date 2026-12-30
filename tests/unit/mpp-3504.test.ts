@@ -7,9 +7,9 @@ import { describe, expect, test } from 'vitest';
 import { durationText, fromMspdi } from '../../src/office-core/mpp/model';
 import { openMpp, openMspdi, oldProjectVersion } from '../../src/office-core/mpp/index';
 import { renderProject } from '../../src/office-core/mpp/render';
-import { isMspdi, officeXmlKindOf } from '../../src/office-core/flat-opc';
-import { readCfb } from '../../src/office-core/cfb';
-import { OfficeError } from '../../src/office-core/prelude';
+import { isMspdi, officeXmlKindOf } from '../../src/office-core/ooxml/flat-opc';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { OfficeError } from '../../src/office-core/common/prelude';
 
 const task = (uid: number, id: number, name: string, o: { level?: number; start: string; finish: string; dur?: string; fmt?: number; ms?: boolean; sum?: boolean; pred?: number }) =>
   '<Task><UID>' + uid + '</UID><ID>' + id + '</ID><Name>' + name + '</Name><OutlineLevel>' + (o.level ?? 1) + '</OutlineLevel>' +

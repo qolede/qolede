@@ -1,9 +1,9 @@
 // 【追加 0.12951】.xls の本当の色 (XFExt)。入力はこの中で組み立てる
 import { describe, expect, it } from 'vitest';
-import type { Cfb } from '../../src/office-core/cfb';
-import { readXls } from '../../src/office-core/xls';
-import { xlsGeneralWidth } from '../../src/office-core/sheet-view';
-import { safeFormat } from '../../src/office-core/xlsx';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { readXls } from '../../src/office-core/excel/reader';
+import { xlsGeneralWidth } from '../../src/office-core/common/sheet-view';
+import { safeFormat } from '../../src/office-core/ooxml/xlsx';
 
 const rec = (type: number, data: number[]) => [type & 255, type >> 8, data.length & 255, data.length >> 8, ...data];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];

@@ -1,6 +1,6 @@
 // 【追加 0.10401】DrawingML の図形の spPr・style とテーマを乱数で作る (wasm-kernels-10401 と、Chromium での突き合わせ tests/unit/zz の道具が使う)。
 // Object.prototype の名前 (constructor など) は色の名前・線の端の値に入れない (0.10400 までの TypeScript は物の性質として読む。違いを認めた所)
-import type { OfficeTheme } from '../../src/office-core/prelude';
+import type { OfficeTheme } from '../../src/office-core/common/prelude';
 
 export const DML_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 export function spGen(seed: number): { xml: string; theme: OfficeTheme } {

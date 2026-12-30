@@ -4,8 +4,8 @@
 // 作ったブック (tests/unit/xlsx-gen.ts) で比べる。回数は KERNELS_FUZZ。happy-dom は名前空間の付いた要素を getElementsByTagNameNS('*', …) で拾わず、
 // 属性の名前空間も付けないので、ここでは名前空間を付けない形だけを作り、接頭辞の付いた属性は名前空間を付け直す (名前空間のある形は Chromium で比べた)
 import { describe, expect, test } from 'vitest';
-import { readXlsx, readXlsxStyles } from '../../src/office-core/xlsx';
-import { parseTheme, parseXml, readRels } from '../../src/office-core/prelude';
+import { readXlsx, readXlsxStyles } from '../../src/office-core/ooxml/xlsx';
+import { parseTheme, parseXml, readRels } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/xlsx-ts';
 import * as RefP from './ref/ooxml-prelude-ts';
 import { bookOf, patchHappyDom, plain, xlsxGen, zipOf } from './xlsx-gen';

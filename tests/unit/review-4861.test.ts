@@ -4,8 +4,8 @@
 // 作る行が減っても、見ている所の行と上下の余白 (見える高さの半分ずつ) は必ず作ることを確かめる
 import { describe, expect, test } from 'vitest';
 import { SHEET_WINDOW_CELLS } from '../../src/common/limits';
-import { SheetView } from '../../src/office-core/sheet-view';
-import { defaultXf } from '../../src/office-core/xlsx';
+import { SheetView } from '../../src/office-core/common/sheet-view';
+import { defaultXf } from '../../src/office-core/ooxml/xlsx';
 
 const wb: any = { format: 'csv', date1904: false, sheets: [], active: 0, xfs: [defaultXf()], defaultFont: { name: 'x', sz: 11 } };
 function sheet(rows: number, cols: number) {

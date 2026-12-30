@@ -2,7 +2,7 @@
 //   ・paper_size_of    図形の広がりに近い A 判 (DWG の LAYOUT が無いとき。dwg-helpers.ts の finishDocument)
 //   ・viewport_is_sheet  用紙全体をそのまま映すビューポートか (同じく isOverallPageViewport・用紙の中心が 0,0 の壊れたもの)
 //   ・title_block      図枠のブロックを名前で選ぶ (post-process.ts の detectPaperLayout。DXF も使う)
-// と、旧 Word・RTF の表の列そろえ (src/office-core/doc.ts の alignGrid)
+// と、旧 Word・RTF の表の列そろえ (src/office-core/word/reader.ts の alignGrid)
 use crate::cad::common::acis::js_max;
 use crate::base::jsutil::js_sort_by;
 use crate::office::common::office_diff::Rd;

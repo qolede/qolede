@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { SplineEvaluator as OldSpline } from './ref/cad-11944/transform';   // 【変更 0.11944】1 点ずつの式は凍結した控えのもの
 import { CadSpline, DxfReader, Point2D, SplineEvaluator } from '../../src/cad-engine/index';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const FIT = [[0, 0], [2, 5], [5, -1], [8, 4], [10, 0]].map(([x, y]) => new Point2D(x, y));
 // 接線なし (両端の 2 階微分 0) の参照の制御点とノット

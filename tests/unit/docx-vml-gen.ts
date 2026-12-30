@@ -1,7 +1,7 @@
 // 【追加 0.10881】Word の VML の図形 (w:pict・w:object) を乱数で作り、0.10832 の TypeScript (tests/unit/ref/docx-vml-ts.ts) と、
 // 0.10881 の vml_json から作る要素を比べる (wasm-kernels-10881 と Chromium での突き合わせの道具が使う)
-import { DocxDoc } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
+import { DocxDoc } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
 import { RefVml } from './ref/docx-vml-ts';
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 export function vmlGen(seed: number, browser = false): string {

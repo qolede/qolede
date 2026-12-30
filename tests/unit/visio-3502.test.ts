@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { openZip } from '../../src/office-core/prelude';
+import { openZip } from '../../src/office-core/common/prelude';
 import { readVsdx } from '../../src/office-core/visio/vsdx';
 import { layoutPage } from '../../src/office-core/visio/model';
 import type { DrawPath, DrawText } from '../../src/office-core/visio/model';

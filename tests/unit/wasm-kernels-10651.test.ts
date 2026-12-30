@@ -3,8 +3,8 @@
 // 比べ方は jtd-compare.ts の fp (鍵の順・指し合う所まで)。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import { writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
-import { JtdFig } from '../../src/office-core/jtd-figure';
-import type { JtdxFrame } from '../../src/office-core/jtdx';
+import { JtdFig } from '../../src/office-core/jtd/figure';
+import type { JtdxFrame } from '../../src/office-core/jtd/jtdx';
 import * as RefFig from './ref/jtd-figure-ts';
 import { canon, run } from './jtd-compare';
 

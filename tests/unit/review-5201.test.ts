@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { OOXML_LIB_SHEET_CELLS } from '../../src/common/limits';
 import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
-import { countValueCells } from '../../src/office-core/xlsx';
+import { countValueCells } from '../../src/office-core/ooxml/xlsx';
 import { scanSheetRows } from './ref/xlsx-ts';   // 【変更 0.9915】0.9914 までのもの (部品 [xlsx.rs] は XML の読み手で読む)
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';

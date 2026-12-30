@@ -10,7 +10,7 @@ import { ArchiveOff } from '../../src/app/delivery/archive-off';
 import { DjvuOff } from '../../src/app/formats/djvu/djvu-off';
 import { openAozora } from '../../src/app/formats/ebook/aozora-read';
 import { latexToHtml } from '../../src/app/formats/tex/tex-wasm';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import * as g from './metafile-gen';
 

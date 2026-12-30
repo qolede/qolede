@@ -109,7 +109,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
 | delivery/tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
 | shell/file-info | 属性の表示 (FileInfo) |
-| formats/image/metafile-view | 単体の EMF・WMF (.emf・.wmf・.emz・.wmz)。0.12401 から。命令を SVG に直すのは rust/kernels の metafile_play.rs (EMF・WMF)・metafile_plus.rs (EMF+)・metafile_canvas.rs (SVG の紙)。文書に貼った図は office-core/metafile (metafile.rs) の別の描き方 |
+| formats/image/metafile-view | 単体の EMF・WMF (.emf・.wmf・.emz・.wmz)。0.12401 から。命令を SVG に直すのは rust/kernels の metafile_play.rs (EMF・WMF)・metafile_plus.rs (EMF+)・metafile_canvas.rs (SVG の紙)。文書に貼った図は office-core/common/metafile (metafile.rs) の別の描き方 |
 | formats/image/exif・svgz・svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info)。【0.9471 から】EXIF の読み・名前・表示の文字は rust/kernels の exif.rs (common/exif-kernels)。ここはファイルから読む所だけ |
 | shell/layer-page-bars | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | shell/gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
@@ -240,13 +240,13 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 |---|---|
 | cad-engine/common/measure・cad-engine/sxf-attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
 | cad-engine/sxf-geodetic | SXF の測地座標系の部分図。0.1098 から |
-| office-core/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
-| office-core/xls-crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |
-| office-core/flat-opc・office-core/wordml・office-core/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
-| office-core/flat-odf | 1 つの XML の OpenDocument (.fodt・.fods・.fodp) を ZIP の OpenDocument に組み直して表示用ライブラリへ渡す。0.3381 から。odg・odm を odp・odt の形にするのは 0.3382 から |
-| office-core/odf-lib-numfmt | 表示用ライブラリで開く ODS の表示形式 (漢数字・元号の略記・日本語の午前/午後) を内蔵の読み取りの書式記号の印にして渡し、描き手の書式の計算の口 (lib-patches の ooxml-numfmt-hook) で内蔵の計算で出す。0.3491 から |
-| office-core/omml | Word の数式 (OMML) を MathML にする。0.1120 から |
-| office-core/jtd-figure | 一太郎の図形を SVG にする。0.1023 から |
+| office-core/common/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
+| office-core/excel/crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |
+| office-core/ooxml/flat-opc・office-core/wordml・office-core/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
+| office-core/odf/flat | 1 つの XML の OpenDocument (.fodt・.fods・.fodp) を ZIP の OpenDocument に組み直して表示用ライブラリへ渡す。0.3381 から。odg・odm を odp・odt の形にするのは 0.3382 から |
+| office-core/odf/lib-numfmt | 表示用ライブラリで開く ODS の表示形式 (漢数字・元号の略記・日本語の午前/午後) を内蔵の読み取りの書式記号の印にして渡し、描き手の書式の計算の口 (lib-patches の ooxml-numfmt-hook) で内蔵の計算で出す。0.3491 から |
+| office-core/dml/omml | Word の数式 (OMML) を MathML にする。0.1120 から |
+| office-core/jtd/figure | 一太郎の図形を SVG にする。0.1023 から |
 | common/zip-crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から (0.1591・0.1593 から計算は rust/kernels) |
 | common/fulltext・common/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
 | common/jxl-core | JPEG XL の部品 (rust/jxl) で 1 枚を復号する所 (本体の jxl-jxr・JPEG XL の Worker・TIFF の Worker が分け合う。DOM を使わない)。0.2161 から (0.8521 で src/app/formats/image から移した) |

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { Dbf, ShpView } from '../../src/app/formats/geo/shapefile-view';
 import { mpegVideoKind } from '../../src/app/formats/media/mpeg-kind';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 
 type F = { name: string; type: string; len: number; dec?: number; flags?: number };
 /** 決まりどおりの .dbf を作る (cells は項目ごとの生のバイト。tests/unit/dbf-vfp-1711 と同じ作り) */

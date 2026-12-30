@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.11043】表の直前の、目印だけの段落 (字が無く、目印の物が見つからない) は組まない。物が見つかる目印の段落は今までどおり組む
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
-import { anchorJoined } from '../../src/office-core/jtd-read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+import { anchorJoined } from '../../src/office-core/jtd/read';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageNumber: null };
 const para = (text: string) => ({ type: 'paragraph', runs: [{ text }] });

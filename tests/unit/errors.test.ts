@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
 import { ZipReader } from '../../src/common/zip';
 import { PointRead } from '../../src/app/formats/points/point-read';
-import { OfficeError } from '../../src/office-core/prelude';
+import { OfficeError } from '../../src/office-core/common/prelude';
 import { DwgReader, JwwReader } from '../../src/cad-engine/index';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { checkTiffMemory } from '../../src/tiff/check-memory';

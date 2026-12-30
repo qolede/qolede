@@ -1,7 +1,7 @@
 // 【追加 0.11033】Word の段落の w:pPr を乱数で作り、0.11032 の TypeScript (tests/unit/ref/docx-para-ts.ts) と para_items の頭から求めた
 // 段落の書式・番号・段落記号の書式・セクションを比べる (wasm-kernels-11033 と Chromium での突き合わせの道具が使う)
-import { DocxDoc, applyProps, paraItems } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
+import { DocxDoc, applyProps, paraItems } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
 import { refParaHead } from './ref/docx-para-ts';
 import { W_NS } from './docx-props-gen';
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

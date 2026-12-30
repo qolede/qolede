@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from 'vitest';
 import { TIME_FORMAT, applyDateFormat, applyTimeFormat } from '../../src/common/lib-patches.mjs';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';
 
 // 【追加 0.13191】時刻の書式の m は、前の日時の記号が h か後の記号が s なら分 (間の字は数えない)

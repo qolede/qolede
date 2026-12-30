@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 // 【追加 0.3522】Word 6.0 / 95 の段落の書式 (スタイルの番号は 2 バイト)・表の行の書式 (sprm 190、TC 10 バイト・罫線 2 バイト)・
-// WMF の図 (PICF 58 バイトの後に WMF) を読む (src/office-core/doc.ts の readDoc・readDocTap・docPicture)。
+// WMF の図 (PICF 58 バイトの後に WMF) を読む (src/office-core/word/reader.ts の readDoc・readDocTap・docPicture)。
 // 見本は Apache POI (Apache-2.0) の試験ファイル (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければその試験は飛ばす)。
 // 列の幅・罫線は LibreOffice 24.2 で docx に書き出した tblGrid・tcBorders と同じ値
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, readDocTap, renderDoc } from '../../src/office-core/doc';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, readDocTap, renderDoc } from '../../src/office-core/word/reader';
 import { docSprmReader } from './doc-sprm-ops';   // 【変更 0.9835】
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9828】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');

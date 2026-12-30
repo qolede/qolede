@@ -4,8 +4,8 @@
 // (tests/unit/xlsx-gen.ts の sheetGen) で、小さなシートの読み方と大きなシートの読み方 (塊に分ける) の両方で比べる。回数は KERNELS_FUZZ。
 // 名前空間の付いた形・壊したものは Chromium で比べた (wasm-kernels-9914 の書き出しを参照)
 import { describe, expect, test } from 'vitest';
-import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
-import { parseTheme } from '../../src/office-core/prelude';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
+import { parseTheme } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/xlsx-ts';
 import { patchHappyDom, plain, sheetGen, zipOf } from './xlsx-gen';
 import { XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';

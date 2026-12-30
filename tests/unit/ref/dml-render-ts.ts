@@ -1,12 +1,12 @@
 // 【凍結 0.10671】0.10631 までの src/office-core/dml.ts (図 1 つを描く render と、その中の読み)。試験で rust/kernels/src/dml_sp.rs の dml_node から
 // 描いたものと比べる。読みは凍結した dml-sp-ts・dml-text-ts・dml-blip-ts・dml-geom-text-ts を使う。直さない
-import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from '../../../src/office-core/prelude';
+import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from '../../../src/office-core/common/prelude';
 import { shapeParts } from './dml-geom-text-ts';   // 【追加 0.3484】【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
 import { htmlEl } from '../../../src/common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
-import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from '../../../src/office-core/prelude';
+import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from '../../../src/office-core/common/prelude';
 import { ignored } from '../../../src/common/ignore';
-import { chartSvg } from '../../../src/office-core/odf-chart';
-import { dmlChartRead } from '../../../src/office-core/dml-chart';
+import { chartSvg } from '../../../src/office-core/odf/chart';
+import { dmlChartRead } from '../../../src/office-core/dml/chart';
 import { fillOf, lineOf, xfrmOf } from './dml-sp-ts';
 import type { DmlXfrm } from './dml-sp-ts';
 import { refShapeText } from './dml-text-ts';

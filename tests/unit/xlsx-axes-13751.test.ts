@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fixChartAxes } from '../../src/office-core/xlsx-axes';
+import { fixChartAxes } from '../../src/office-core/ooxml/xlsx-axes';
 
 const val = (pos: string, crosses: string) => `<c:valAx><c:axPos val="${pos}"/><c:crosses val="${crosses}"/></c:valAx>`;
 const chart = (a: string, b: string) => `<c:barChart/><c:lineChart/>${a}${b}`;

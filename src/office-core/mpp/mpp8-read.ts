@@ -2,8 +2,8 @@
 // Project 98 の形式 (.mpp、MPP8) を読む。新しい版と並びがまるで違うので、rust/kernels/src/office/mpp.rs とは別にここで読み、
 // 同じ形 (MppProject) にして返す。並びは非公開で、読み方は MPXJ (LGPL-2.1 以降) を参考にした (docs/formats/ms-project.md の 10 章)。
 // =================================================================================================
-import type { Cfb } from '../cfb';
-import { OfficeError } from '../prelude';
+import type { Cfb } from '../common/cfb';
+import { OfficeError } from '../common/prelude';
 import type { MppProject, TaskExtra } from './model';
 import { rtfPlain } from './extra';
 import type { PCalendar, Times, Week } from './extra';

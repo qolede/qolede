@@ -5,8 +5,8 @@
 // ・.xml: Project の XML (MSPDI) は model.ts で読む。
 // 文書と同じ kind 'word' (ページを縦に並べる) にして、ガントチャートを描く (render.ts)。
 // =================================================================================================
-import { OfficeError, parseXml } from '../prelude';
-import type { Cfb, DocProps } from '../cfb';
+import { OfficeError, parseXml } from '../common/prelude';
+import type { Cfb, DocProps } from '../common/cfb';
 import { readMpp } from './mpp-read';
 import { readMpp8 } from './mpp8-read';
 import { fromMpp, fromMspdi } from './model';

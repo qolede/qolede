@@ -1,6 +1,6 @@
 // 【追加 0.10832】Word の図の置き方 (wp:inline・wp:anchor) を乱数で作り、0.10831 の TypeScript (tests/unit/ref/docx-anchor-ts.ts) と anchor_json を比べる
 // (wasm-kernels-10832 と Chromium での突き合わせの道具が使う)。browser = true なら CDATA も入れる
-import { readAnchor } from '../../src/office-core/docx';
+import { readAnchor } from '../../src/office-core/ooxml/docx';
 import { refAnchor } from './ref/docx-anchor-ts';
 import { canonProps } from './wasm-kernels-10781-help';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';

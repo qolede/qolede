@@ -5,7 +5,7 @@
 // 読み直す)。部品は WHATWG のとおりに作ったので、比べるときだけ前の TypeScript の側の Shift_JIS を WHATWG のとおりにする
 // (2 バイトの字の表は Node のものを使う。Node と Chrome の表は同じ)。Chrome そのものとの比べは tests/regress/metafile-wasm-compare.mjs
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 import { splitWmfc } from '../../src/common/wmfc';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefWmfc from './ref/wmfc-ts';

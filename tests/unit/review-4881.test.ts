@@ -93,8 +93,8 @@ describe('findAllSteps', () => {
 
 // ---------------------------------------------------------------------------------------------------------------
 // 仮想化した表で、重なる行を残して足りない行だけを作る (sheet-view の _shiftRange)。何度動かしても、その位置で作り直したときと同じ行になる
-import { SheetView } from '../../src/office-core/sheet-view';
-import { defaultXf } from '../../src/office-core/xlsx';
+import { SheetView } from '../../src/office-core/common/sheet-view';
+import { defaultXf } from '../../src/office-core/ooxml/xlsx';
 const wb: any = { format: 'csv', date1904: false, sheets: [], active: 0, xfs: [defaultXf()], defaultFont: { name: 'x', sz: 11 } };
 function sheet(rows: number, cols: number, freeze: any = null, merges: any[] = []) {
   const m = new Map();

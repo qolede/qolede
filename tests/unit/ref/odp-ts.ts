@@ -16,15 +16,15 @@
 import { ODP_SHAPES, ODT_DEPTH } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
 import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
-import { OfficeError, fontStack, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from '../../../src/office-core/prelude';
+import { OfficeError, fontStack, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from '../../../src/office-core/common/prelude';
 import { htmlEl } from '../../../src/common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/ods';
-import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
+import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/odf/ods';
+import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf/xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { addProps, applyText, baseOdtRun, collectOdtStyles, listLevel, newProps, odfNumber, papOf } from './odt-ts';
-import { embeddedImage } from '../../../src/office-core/odf-math';   // 【変更 0.855】グラフと数式
-import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/prelude';
-import type { DocProps } from '../../../src/office-core/cfb';
-import type { DocChp } from '../../../src/office-core/word-model';
+import { embeddedImage } from '../../../src/office-core/odf/math';   // 【変更 0.855】グラフと数式
+import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/common/prelude';
+import type { DocProps } from '../../../src/office-core/common/cfb';
+import type { DocChp } from '../../../src/office-core/word/model';
 import type { ListLevel, OdtProps, OdtStyles } from './odt-ts';
 import { yieldToMain } from '../../../src/common/yield-main';   // 【追加 0.3756】K9
 

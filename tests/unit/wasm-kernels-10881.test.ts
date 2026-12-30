@@ -3,7 +3,7 @@
 // (tests/unit/ref/docx-vml-ts.ts に凍結) と、作った VML の図形 (tests/unit/docx-vml-gen.ts) で、作った要素と浮動の置き方を比べる。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compareVml } from './docx-vml-gen';
-import { docxPropsOf, readVml } from '../../src/office-core/docx';
+import { docxPropsOf, readVml } from '../../src/office-core/ooxml/docx';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

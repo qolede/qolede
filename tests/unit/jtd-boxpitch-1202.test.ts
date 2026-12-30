@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1202】6009 (行間) の無い文字枠の行送り
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 describe('jtd 文字枠の行送り (0.1202)', () => {
   // 本文の行送り = (297 − 60) ÷ 40 = 5.925 mm

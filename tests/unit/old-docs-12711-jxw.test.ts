@@ -1,6 +1,6 @@
 // 【追加 0.12711】Ver.2・3 (.jxw) の 0E〜0F (横倍) の試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const NICHI = [0x93, 0xFA], CRLF = [0x0D, 0x0A];
 const runs = (body: number[]) => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const f = (v: number, code: string) => NumFmt.format(v, code).text;
 // 2025/12/25 13:05

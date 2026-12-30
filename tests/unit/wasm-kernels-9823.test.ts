@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
 import * as New from '../../src/office-core/visio/vsd-stream';
 import * as Ref from './ref/vsd-stream-ts';
 // 【変更 0.10985】ストリームの木 (vsdTree) は部品の vsd_doc.rs に移した。木は 0.10984 の版 (ref/visio-10985、ほどく所とチャンクは今の部品を呼ぶ) で比べる

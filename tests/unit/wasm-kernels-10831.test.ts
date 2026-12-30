@@ -4,7 +4,7 @@
 // (tests/unit/ref/docx-run-ts.ts に凍結) と、作ったラン (tests/unit/docx-run-gen.ts) で比べる。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compareRuns } from './docx-run-gen';
-import { docxPropsOf } from '../../src/office-core/docx';
+import { docxPropsOf } from '../../src/office-core/ooxml/docx';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 2000);

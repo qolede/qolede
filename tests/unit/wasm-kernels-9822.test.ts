@@ -6,9 +6,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import type { Cfb } from '../../src/office-core/cfb';
-import { readCfb } from '../../src/office-core/cfb';
-import { readXls } from '../../src/office-core/xls';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readXls } from '../../src/office-core/excel/reader';
 import * as Ref from './ref/xls-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

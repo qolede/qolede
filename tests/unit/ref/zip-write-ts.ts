@@ -5,7 +5,7 @@
 //   ・大きなファイルは中身を写さず、Blob の部品としてつなぐ (検査用の書類の抜き出し、delivery/extract-files)。
 //     CRC は先に少しずつ読んで計算する (zipCrcOf)。
 //   ・ZIP64 は書かない。全体が 4 GB 近く・65,535 件を超えるときは zipFits が false を返し、使う側が絞ってもらう。
-//   ・0.3470 までは office-core/flat-opc の partsToZip が同じ見出しを自分で組んでいた (バイトは同じ)。
+//   ・0.3470 までは office-core/ooxml/flat-opc の partsToZip が同じ見出しを自分で組んでいた (バイトは同じ)。
 import { crc32, crc32Next } from '../../../src/common/crc32';
 import { streamBytes } from '../../../src/common/reader-context';
 

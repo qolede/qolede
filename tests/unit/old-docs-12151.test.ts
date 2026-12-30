@@ -1,6 +1,6 @@
 // 【追加 0.12151】古い一太郎の残りの飾り (太字・色・網掛けなど)、罫線の色、Ver.4 の均等割付・貼った図・段組の読み取りの試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const NICHI = [0x93, 0xFA], HON = [0x96, 0x7B], END = [0xFE, 0x41];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [...u16(v & 0xffff), ...u16(v >>> 16)];

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.12141】一太郎文書の行の右端: 右の余白の標準、右端をそろえない文書の印、次の行へ続くセルの行を広げる条件
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import type { JtdxPara, JtdxTable } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import type { JtdxPara, JtdxTable } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255], be32 = (v: number) => [...be16(v >>> 16), ...be16(v & 65535)];
 const rec = (t: number, d: number[]) => [...be16(t), ...be16(d.length), ...d];

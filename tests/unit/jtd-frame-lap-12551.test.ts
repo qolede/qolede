@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12551】字がよけない枠 (/Frame の語 21 = 4)。【追加 0.12541】罫線の箱 (セルが 1 つの行) の字を、セルの左のぶん右へ寄せる
 import { describe, expect, test } from 'vitest';
-import { readJtd } from '../../src/office-core/jtd-read';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { readJtd } from '../../src/office-core/jtd/read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readDocTap } from '../../src/office-core/doc';
+import { readDocTap } from '../../src/office-core/word/reader';
 
 // 【追加 0.13191】表のセルの割合の模様の網掛けは、地の色に模様の色を割合で混ぜる
 function tap(fore: number[], back: number[], ipat: number) {

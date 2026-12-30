@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.13851】速さの直し: 三四郎の同じ画像は 1 度だけ写す・地質データの確かめは区切って進められる・.dbf の 1 項目読み
 import { expect, test } from 'vitest';
-import type { Cfb } from '../../src/office-core/cfb';
-import { readSanshiro } from '../../src/office-core/old-docs';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { readSanshiro } from '../../src/office-core/old/old-docs';
 import { geoFindings, geoFindingSteps } from '../../src/common/geo-data-check';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);

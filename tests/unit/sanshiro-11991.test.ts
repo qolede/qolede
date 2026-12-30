@@ -4,9 +4,9 @@ import { describe, expect, test } from 'vitest';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
-import type { Cfb } from '../../src/office-core/cfb';
-import { fitNumber, NumFmt } from '../../src/office-core/numfmt';
-import { isSanshiro, readSanshiro } from '../../src/office-core/old-docs';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { fitNumber, NumFmt } from '../../src/office-core/common/numfmt';
+import { isSanshiro, readSanshiro } from '../../src/office-core/old/old-docs';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const d = (...v: number[]) => v.flatMap(x => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]);

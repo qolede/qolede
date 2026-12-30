@@ -3,7 +3,7 @@
 // this は DocxDoc の代わり (media・placeFloat・renderTxbx を持つ物)
 /* eslint-disable */
 import { htmlEl } from '../../../src/common/html';
-import { imagePlaceholder, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlRelId, ptToPx, svgEl } from '../../../src/office-core/prelude';
+import { imagePlaceholder, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlRelId, ptToPx, svgEl } from '../../../src/office-core/common/prelude';
 type WParaBuilder = any; type WRenderCtx = any; type WFloatSpec = any;
 // VML の長さ (pt・in・cm・mm・px・em・pc。単位が無ければ px) を px にする。読めなければ null
 export function vmlLen(v: string | null | undefined) {

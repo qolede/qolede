@@ -63,7 +63,7 @@ export function docxParagraphs(xml: string): string[] {
   //   段落記号の削除の印 (w:pPr/w:rPr の中の <w:del …/>。変更履歴を残して段落をつなぐと Word が書く) があると、その段落から
   //   次の削除 (</w:del>) までの本文 (間の段落すべて) が、本文で探す・比べ合わせに入らなかった (35 回目のレビュー R1)
   // 【変更 0.3481】変更履歴の「移動元」(w:moveFrom。移動先の w:moveTo と同じ文字) も除く。0.2480 までは移動した文が 2 回入った。
-  //   簡易表示 (office-core/page-flow) と mammoth は移動元を描かない (OOXML を OSS と比べた結果_20261212 の E2)。
+  //   簡易表示 (office-core/common/page-flow) と mammoth は移動元を描かない (OOXML を OSS と比べた結果_20261212 の E2)。
   //   moveFromRangeStart などの印は名前が続くので \b で外れる
   const body = xml.replace(/<w:(del|moveFrom|instrText)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
     .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');
@@ -77,14 +77,14 @@ export function seqDiff(a: string[], b: string[], what: string): string[] {
 // ---- Excel (xlsx) -------------------------------------------------------------------------------------
 // 【変更 0.1871】要素の名前の接頭辞 (x:worksheet・x:row など) があっても読む。Open XML SDK で作った xlsx は既定で x: を付ける。
 //   0.1870 までは接頭辞の無い名前だけを探し、そのような Excel は本文で探すで文字が見つからず、比べ合わせでは中身が違っても
-//   「シートとセルの値は同じです」と出た (33 回目のレビュー R2。表示 (office-core/xlsx) は名前空間で読むので見えていた)
+//   「シートとセルの値は同じです」と出た (33 回目のレビュー R2。表示 (office-core/ooxml/xlsx) は名前空間で読むので見えていた)
 const PX = '(?:[\\w.-]+:)?';
 /** 開く名前 (接頭辞を 1 番目に取る) と、同じ接頭辞で閉じる名前の組の正規表現 */
 const tagRe = (name: string, body: string) => new RegExp('<(' + PX + ')' + name + body + '</\\1' + name + '>', 'g');
 /** xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ) */
 export function xlsxSharedStrings(xml: string): string[] {
   // 【変更 0.1911】空の文字列 (<si/>。決まりでは中身を省いてよい) も 1 つに数える。0.1910 までは数えず、その後ろの文字列の番号が
-  //   1 つずつずれて、本文で探す・比べ合わせで別のセルの文字になった (35 回目のレビュー R2。表示 (office-core/xlsx) は DOM で読むので正しい)
+  //   1 つずつずれて、本文で探す・比べ合わせで別のセルの文字になった (35 回目のレビュー R2。表示 (office-core/ooxml/xlsx) は DOM で読むので正しい)
   const rph = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');
   const siRe = new RegExp('<(' + PX + ')si(?:\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</\\1si>)', 'g');
   // 【変更 0.3481】_x000D_ のような逃がし表記を戻す (表示の office-core/xlsx と同じ。E3)

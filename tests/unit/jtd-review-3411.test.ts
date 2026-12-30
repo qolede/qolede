@@ -4,9 +4,9 @@
 //   M-1: 図形の組 (0x600b) の子を何度も次の組へ向けても、呼び出しが描画の数の上限で止まる
 //   N-4: 圧縮した一太郎文書の展開後の大きさが 0 なら、そう伝える
 import { describe, expect, test } from 'vitest';
-import { JtdFig } from '../../src/office-core/jtd-figure';
-import { renderJtd } from '../../src/office-core/jtd-layout';
-import { unwrapJtdc } from '../../src/office-core/jtd-lh5';
+import { JtdFig } from '../../src/office-core/jtd/figure';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+import { unwrapJtdc } from '../../src/office-core/jtd/lh5';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const le16 = (v: number) => [v & 255, v >> 8 & 255];

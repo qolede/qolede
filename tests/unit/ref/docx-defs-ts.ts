@@ -1,7 +1,7 @@
 // 【凍結 0.10783】0.10782 までの src/office-core/docx.ts の DocxDoc のスタイルと番号の定義の読み (parseStyles・chain・styleP・styleR・styleT・
 // parseNumbering・lvlOf・nextNumber)。試験で rust/kernels/src/office/ooxml/docx.rs の docx_defs を通した DocxDoc と比べる。直さない
-import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath } from '../../../src/office-core/prelude';
-import type { WPPr, WRPr, WTableStyle } from '../../../src/office-core/docx';
+import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath } from '../../../src/office-core/common/prelude';
+import type { WPPr, WRPr, WTableStyle } from '../../../src/office-core/ooxml/docx';
 import { readPPr, readRPr, ilvlOf } from './docx-props-ts';
 import { fmtListNum, mapSymbol } from './docx-numfmt-ts';
 interface WStyle {

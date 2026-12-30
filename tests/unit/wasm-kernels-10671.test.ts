@@ -3,14 +3,14 @@
 // dml_node にした。描いた要素 (HTML) が 0.10631 の TypeScript (tests/unit/ref/dml-render-ts.ts に凍結) と同じになるかを、作った図
 // (tests/unit/dml-draw-gen.ts) で比べる。SVG の id (ocg・ocm の番号) は出た順に付け直して比べる。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
-import { Dml } from '../../src/office-core/dml';
+import { Dml } from '../../src/office-core/dml/render';
 import { RefDml } from './ref/dml-render-ts';
-import { presetNames } from '../../src/office-core/dml-geom';
+import { presetNames } from '../../src/office-core/dml/geom';
 import { drawGen } from './dml-draw-gen';
 import { spGen } from './dml-sp-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 import { canonIds } from './dml-node-help';
-import type { OfficeMedia, OfficeRel } from '../../src/office-core/prelude';
+import type { OfficeMedia, OfficeRel } from '../../src/office-core/common/prelude';
 
 const N = Number(process.env.KERNELS_FUZZ || 600);
 const rels = new Map<string, OfficeRel>([['rId1', { type: 'image', target: 'a.png', external: false } as OfficeRel], ['rId2', { type: 'image', target: 'b.svg', external: false } as OfficeRel]]);

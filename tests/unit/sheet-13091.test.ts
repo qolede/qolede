@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.13091】内蔵の表の表示で、列の幅を超えて桁が切れる数は ### にする
 import { expect, test } from 'vitest';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { SheetView } from '../../src/office-core/sheet-view';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { SheetView } from '../../src/office-core/common/sheet-view';
 
 const BOOK = `<?xml version="1.0"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">

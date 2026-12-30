@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 【追加 0.12111】段落スタイル (/TextLayoutStyle) を番号ごとに読んで当てることと、標準の字間・字の大きさ・1 行の長さ・字の幅の丸めの埋め戻し
 import { describe, expect, test, vi } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import type { JtdxPara, JtdxTable } from '../../src/office-core/jtdx';
-import { applyStyles } from '../../src/office-core/jtd-read';
-import { renderJtd } from '../../src/office-core/jtd-layout';
-import { JtdAdvance } from '../../src/office-core/jtd-advance';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import type { JtdxPara, JtdxTable } from '../../src/office-core/jtd/jtdx';
+import { applyStyles } from '../../src/office-core/jtd/read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+import { JtdAdvance } from '../../src/office-core/jtd/advance';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255], be32 = (v: number) => [...be16(v >>> 16), ...be16(v & 65535)];
 const name = (s: string) => { const u = [...s, '\0'].flatMap(c => be16(c.charCodeAt(0))); return [...be16(u.length / 2), ...u]; };

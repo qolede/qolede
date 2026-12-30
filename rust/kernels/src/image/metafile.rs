@@ -1,5 +1,5 @@
 // 【追加 0.9771】EMF・WMF の図を SVG の文字にする所 (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。
-//   直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9371 までは src/office-core/jtd.ts の emfSvg・wmfSvg・parseEmbeddedPress と
+//   直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9371 までは src/office-core/jtd/entry.ts の emfSvg・wmfSvg・parseEmbeddedPress と
 //   src/common/wmfc.ts の splitWmfc (TypeScript) で、一太郎の図形・RTF・Word・Excel・PowerPoint・.doc・DynaCAD の貼った表・SXF の図が使う。
 //   読み方・SVG の文字は前の TypeScript と 1 文字も変えていない (数の文字は JS の Number の toString と同じ形にし、三角関数は JS の Math を呼ぶ)。
 //   呼ぶ所は src/common/metafile-kernels.ts。前の TypeScript は tests/unit/ref/jtd-ts.ts・wmfc-ts.ts に凍結した。

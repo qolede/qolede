@@ -3,10 +3,10 @@
 // 頭の BOM・壊れた UTF-8・UTF-16 のシートも。大きなシートを塊に分ける所の探し方を変えたので、分けられない形 (行の並びの中の <!・<?、
 // 2 つ目の <sheetData) も前の TypeScript (tests/unit/ref/xlsx-ts.ts) と比べる
 import { describe, expect, test } from 'vitest';
-import { countValueCells, defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { countValueCells, defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
 import { decodeXmlBytes } from '../../src/common/text-encoding';
-import { parseTheme } from '../../src/office-core/prelude';
-import type { OfficeZip } from '../../src/office-core/prelude';
+import { parseTheme } from '../../src/office-core/common/prelude';
+import type { OfficeZip } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/xlsx-ts';
 import { patchHappyDom, plain, sheetGen, zipOf } from './xlsx-gen';
 import { XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';

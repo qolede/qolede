@@ -1,5 +1,5 @@
 // 【追加 0.9822】Excel 97-2003 (.xls、BIFF8) と 5.0/95 (BIFF5) のシート 1 枚のレコードをなめて、セルの値を並べる所
-// (src/office-core/xls.ts の readXlsSheet の、数・空・共有文字列の番号・真偽・エラー・数式の値のセルを読む所を写した。
+// (src/office-core/excel/reader.ts の readXlsSheet の、数・空・共有文字列の番号・真偽・エラー・数式の値のセルを読む所を写した。
 // 0.9821 までの TypeScript は tests/unit/ref/xls-ts.ts)。
 // 【変更 0.9833】文字を作るレコード (LABEL・RSTRING・STRING・NOTE・OBJ・TXO・HLINK) と、行・列の幅・既定の大きさ・結合・枠の固定の
 // レコードもここで読む (0.9832 までは位置だけ返して JS が読んでいた。0.9821 までの TypeScript は tests/unit/ref/xls-ts.ts)。

@@ -14,9 +14,9 @@ import { OfficeView } from '../../src/app/formats/office/office-view';
 import { AuthList } from '../../src/app/delivery/auth-list';
 import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { ReadLogView } from '../../src/app/shell/read-log-view';
-import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
 import { splitSheetData } from './ref/xlsx-ts';   // 【変更 0.9915】塊に分ける所は部品 (xlsx.rs) に移した。0.9914 までのもので試す
-import { parseTheme } from '../../src/office-core/prelude';
+import { parseTheme } from '../../src/office-core/common/prelude';
 import * as R from './ref/folder-scan-ts/pass1';   // 【変更 0.11071】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む

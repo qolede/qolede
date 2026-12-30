@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.9891】一太郎の埋め込みの画像と図のバイトを読む所 (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく
-//   Rust/WebAssembly で。直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9861 までは src/office-core/jtd.ts の
+//   Rust/WebAssembly で。直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9861 までは src/office-core/jtd/entry.ts の
 //   embeddedJpeg・embeddedImage・embeddedDib・snapshot32・gciSvg と linkAnchors のバイトを読む所 (TypeScript)。読み方・結果は前と同じ。
 //   前の TypeScript は tests/unit/ref/jtd-ts.ts に凍結し、tests/unit/wasm-kernels-9891.test.ts が同じ結果かを比べる。呼ぶ所は
 //   src/office-core/jtd-kernels.ts (jtdPic・jtdGci。【変更 0.10731】jtdLinks は jtd_read.rs の jtd_link_match に替えた)。

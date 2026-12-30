@@ -1,7 +1,7 @@
 // 【追加 0.12001】古い一太郎 (Ver.5・6) に貼った花子の図の試験。見本は使わず、taro_fig.rs に書いた決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
-import { Jtd } from '../../src/office-core/jtd';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
+import { Jtd } from '../../src/office-core/jtd/entry';
 
 const u16 = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1138】Word 2003 の XML 文書を docx に組み直す (src/office-core/wordml.ts)。見本はここで組み立てる。
 import { describe, expect, it } from 'vitest';
-import { wordMlParts, wordMlToZip } from '../../src/office-core/wordml';
-import { isWordMl2003, officeXmlKindOf } from '../../src/office-core/flat-opc';
+import { wordMlParts, wordMlToZip } from '../../src/office-core/ooxml/wordml';
+import { isWordMl2003, officeXmlKindOf } from '../../src/office-core/ooxml/flat-opc';
 import { openOfficeFile } from '../../src/office-core/office-open';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

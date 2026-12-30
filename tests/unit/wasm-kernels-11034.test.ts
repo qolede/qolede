@@ -3,7 +3,7 @@
 // 0.11033 の TypeScript (tests/unit/ref/docx-drawing-ts.ts に凍結) と、作った図 (tests/unit/docx-drawing-gen.ts) で、描く側を記録に差し替えて比べる
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compareDrawings } from './docx-drawing-gen';
-import { docxPropsOf } from '../../src/office-core/docx';
+import { docxPropsOf } from '../../src/office-core/ooxml/docx';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

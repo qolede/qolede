@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// 0.14181 表示用ライブラリへ渡す前の docx の手直し (office-core/docx-lib-fix)
+// 0.14181 表示用ライブラリへ渡す前の docx の手直し (office-core/ooxml/docx-lib-fix)
 import { describe, expect, it } from 'vitest';
 import { buildZip } from '../fixtures/zip-make.mjs';
-import { docxLibFixZip } from '../../src/office-core/docx-lib-fix';
-import { openZip } from '../../src/office-core/prelude';
+import { docxLibFixZip } from '../../src/office-core/ooxml/docx-lib-fix';
+import { openZip } from '../../src/office-core/common/prelude';
 
 // happy-dom は接頭辞の付いた属性の localName が「w:val」になるので、既定の名前空間 (接頭辞なし) で書く
 const W = 'xmlns="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';

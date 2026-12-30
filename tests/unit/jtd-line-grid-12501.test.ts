@@ -1,7 +1,7 @@
 // 【追加 0.12501】行の書式の TLV 01 (行の字の大きさ) と TLV 02 (1 行の字数) の読み。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { applyStyles } from '../../src/office-core/jtd-read';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { applyStyles } from '../../src/office-core/jtd/read';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

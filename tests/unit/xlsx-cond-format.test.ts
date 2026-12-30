@@ -2,10 +2,10 @@
 // 0.14011 Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18) を簡易表示に当てる
 import { describe, expect, it } from 'vitest';
 import { buildZip } from '../fixtures/zip-make.mjs';
-import { openZip } from '../../src/office-core/prelude';
-import { SheetView } from '../../src/office-core/sheet-view';
-import { readXlsx } from '../../src/office-core/xlsx';
-import { makeCondFormat } from '../../src/office-core/xlsx-cf';
+import { openZip } from '../../src/office-core/common/prelude';
+import { SheetView } from '../../src/office-core/common/sheet-view';
+import { readXlsx } from '../../src/office-core/ooxml/xlsx';
+import { makeCondFormat } from '../../src/office-core/ooxml/xlsx-cf';
 
 const sample = new DOMParser().parseFromString('<a><b/></a>', 'application/xml');
 for (const proto of [Object.getPrototypeOf(sample), Object.getPrototypeOf(sample.documentElement), Document.prototype, Element.prototype] as any[]) {

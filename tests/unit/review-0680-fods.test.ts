@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
 import { odfDateSerial, odfFormulaText } from './ref/ods-ts';   // 【変更 0.9911】ods.ts から rust/kernels に移した (凍結した TS と突き合わせる: wasm-kernels-9911)
 import { odfFormatCode } from './ods-fmt-live';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +
   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

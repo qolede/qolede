@@ -1,7 +1,7 @@
 // 【追加 0.11946】ファイルの中身から形式を見分ける所 (0.11945 までは TypeScript。控えは tests/unit/ref/small-11946/)。
 //   ・sniff_format  形式の判定 (src/app/delivery/format-id.ts の sniff・stepKind・zipFirst)
 //   ・sniff_native  ブラウザに任せられるかを確かめる画像の形式 (src/app/formats/image/native-img.ts の sniffNativeFmt)
-//   ・sniff_image   Office 文書の中の画像の種類 (src/office-core/prelude.ts の sniffImage)
+//   ・sniff_image   Office 文書の中の画像の種類 (src/office-core/common/prelude.ts の sniffImage)
 // 名前・規格の文言と、拡張子の表は JS (format-id.ts の KINDS) に 1 つだけ置く
 use crate::base::jsutil::{js_ws, latin1};
 use crate::{bytes, set_result};

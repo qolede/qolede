@@ -10,7 +10,7 @@
 //   XML は DOMParser が読んだ木を elTree の字にして渡す。0.10986 までの TypeScript は tests/unit/ref/visio-10987/theme.ts。
 //   【直し】色の名前が Object の名前 (constructor など) のとき、前は Object.prototype の値を色にしていた。今は無い名前と同じ。
 // =================================================================================================
-import { elTree } from '../../../../src/office-core/prelude';
+import { elTree } from '../../../../src/office-core/common/prelude';
 import { takeResult, withKernels } from '../../../../src/common/kernels';
 
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }

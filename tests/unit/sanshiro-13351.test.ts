@@ -1,8 +1,8 @@
 // 【追加 0.13351】三四郎の縦書きと縦の寄せ (Book の 0x13 の +4・+6)。入力はこの中で組み立てる
 import { expect, test } from 'vitest';
-import type { Cfb } from '../../src/office-core/cfb';
-import { readSanshiro } from '../../src/office-core/old-docs';
-import { NumFmt } from '../../src/office-core/numfmt';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { readSanshiro } from '../../src/office-core/old/old-docs';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const u = (s: string, n = 0) => { const b = [...s].flatMap(c => w(c.charCodeAt(0))); while (b.length < n) b.push(0); return b; };

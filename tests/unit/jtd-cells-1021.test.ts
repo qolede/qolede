@@ -2,8 +2,8 @@
 // 【追加 0.1021】一太郎のセルの網掛け・文字揃え、罫線の色、均等割付。読み方は ezpzfile-jtd 0.5.12 の doc.rs (cell_shade・Cell::align・
 // rule_kinds の色・0000 のレコードの fit)。見本 415 文書で網掛けのセルの数が ezpzfile-jtd と同じ (58) になるのを確かめた
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12921】一太郎の表の罫線 (字の書式の id 7・id 4)、段落の中の改行 (0x0010)、重なる枠の置き方。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

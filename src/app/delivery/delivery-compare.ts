@@ -19,7 +19,7 @@ import { initModal, modalHide, modalShow, pageEl, showToast, trapTab } from '../
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
-import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481】
+import { cellNumberText } from '../../office-core/ooxml/xlsx';   // 【追加 0.3481】
 import { SpecCheck } from './spec-check-view';
 import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 

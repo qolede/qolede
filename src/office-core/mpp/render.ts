@@ -6,7 +6,7 @@
 // =================================================================================================
 import { htmlEl } from '../../common/html';
 import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
-import { svgEl } from '../prelude';
+import { svgEl } from '../common/prelude';
 import type { PDoc, PTask } from './model';
 import { dayOff } from './extra';
 import type { PCalendar, PException } from './extra';

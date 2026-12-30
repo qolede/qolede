@@ -3,12 +3,12 @@
 // できる要素 (HTML) が 0.10622 の TypeScript (tests/unit/ref/dml-blip-ts.ts に凍結) と同じになるかを、作った blipFill (tests/unit/dml-blip-gen.ts) で比べる。
 // happy-dom は属性の名前空間を持たないので fixNs で付け直す。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
-import { Dml } from '../../src/office-core/dml';
+import { Dml } from '../../src/office-core/dml/render';
 import { fillImage as refFillImage } from './ref/dml-blip-ts';
 import { blipGen } from './dml-blip-gen';
 import { DML_A } from './dml-sp-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';
-import type { OfficeMedia, OfficeRel, OfficeTheme } from '../../src/office-core/prelude';
+import type { OfficeMedia, OfficeRel, OfficeTheme } from '../../src/office-core/common/prelude';
 
 const N = Number(process.env.KERNELS_FUZZ || 2000);
 const rels = new Map<string, OfficeRel>([['rId1', { type: 'image', target: 'a.png', external: false } as OfficeRel], ['rId2', { type: 'image', target: 'b.svg', external: false } as OfficeRel], ['rId3', { type: 'image', target: 'http://x', external: true } as OfficeRel]]);

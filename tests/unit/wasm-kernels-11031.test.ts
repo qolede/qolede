@@ -3,8 +3,8 @@
 // 0.10962 の TypeScript (tests/unit/ref/docx-inline-ts.ts に凍結) と、作った段落 (tests/unit/docx-inline-gen.ts) で描いた順を比べる。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compareInline, inlineGen } from './docx-inline-gen';
-import { descendants, docxPropsOf } from '../../src/office-core/docx';
-import { elTree } from '../../src/office-core/prelude';
+import { descendants, docxPropsOf } from '../../src/office-core/ooxml/docx';
+import { elTree } from '../../src/office-core/common/prelude';
 import { refElTree } from './ref/docx-inline-ts';
 import { runGen } from './docx-run-gen';
 import { vmlGen } from './docx-vml-gen';

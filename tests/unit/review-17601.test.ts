@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 速さと安定のレビュー (8 巡目) の直しの確かめ
 import { describe, expect, test } from 'vitest';
-import { xlsAxesFromStream } from '../../src/office-core/xls-axes';
+import { xlsAxesFromStream } from '../../src/office-core/excel/axes';
 import { strokeBox } from '../../src/office-core/visio/render';
 import { TextThumb } from '../../src/app/shell/thumbnails';
 import { ShpColor } from '../../src/app/formats/geo/shp-color';

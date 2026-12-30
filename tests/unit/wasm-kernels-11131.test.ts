@@ -1,7 +1,7 @@
 // 【追加 0.11131】表のセルの条件付き書式の当たりを rust/kernels/src/docx.rs の docx_tbl_conds にした。
 // 0.11101 の TypeScript (tests/unit/ref/docx-conds-ts.ts に凍結) と、乱数の行・列・結合・縞の大きさ (0・負・小数・NaN も) で比べる
 import { describe, expect, test } from 'vitest';
-import { tblConds } from '../../src/office-core/docx';
+import { tblConds } from '../../src/office-core/ooxml/docx';
 import { refConds } from './ref/docx-conds-ts';
 
 let seed = 12345;

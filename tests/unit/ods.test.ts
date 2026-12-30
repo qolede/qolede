@@ -6,11 +6,11 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ODS_CELLS } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOds, odfCellAddress } from '../../src/office-core/ods';
+import { readOds, odfCellAddress } from '../../src/office-core/odf/ods';
 import { odfBorder, odfDateSerial, odfFormulaText, odfTimeFraction } from './ref/ods-ts';   // 【変更 0.9911】rust/kernels に移した (突き合わせは wasm-kernels-9911)
 import { odfFormatCode } from './ods-fmt-live';
-import { odfLenPx } from '../../src/office-core/odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
-import { NumFmt } from '../../src/office-core/numfmt';
+import { odfLenPx } from '../../src/office-core/odf/xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
+import { NumFmt } from '../../src/office-core/common/numfmt';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

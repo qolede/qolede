@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { openMspdi } from '../../src/office-core/mpp/index';
 import { ganttScale } from '../../src/office-core/mpp/render';
 import { fromMspdi } from '../../src/office-core/mpp/model';
-import { parseXml } from '../../src/office-core/prelude';
+import { parseXml } from '../../src/office-core/common/prelude';
 import { MPP_GANTT_PX } from '../../src/common/limits';
 
 const task = (uid: number, s: string, f: string) => '<Task><UID>' + uid + '</UID><ID>' + uid + '</ID><Name>作業' + uid + '</Name><OutlineLevel>1</OutlineLevel><Start>' + s +

@@ -12,8 +12,8 @@ import zlib from 'node:zlib';
 import { argon2id } from '../../src/common/argon2';
 import { argon2id as argon2idTs } from './ref/argon2-ts';
 import { blowfishCfbDecrypt, blowfishCfbEncrypt } from '../../src/common/blowfish';
-import { odfDecryptZip, odfEncryptionOf, parseOdfManifest } from '../../src/office-core/odf-crypt';
-import { storedZip } from '../../src/office-core/flat-opc';
+import { odfDecryptZip, odfEncryptionOf, parseOdfManifest } from '../../src/office-core/odf/crypt';
+import { storedZip } from '../../src/office-core/ooxml/flat-opc';
 import { ODF_LOCKED_MSG, openOfficeFile } from '../../src/office-core/office-open';
 import { ZipReader } from '../../src/common/zip';
 

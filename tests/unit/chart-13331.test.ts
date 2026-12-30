@@ -1,6 +1,6 @@
 // 【追加 0.13331】値の軸の最小を指定した棒グラフの棒は、枠の下へはみ出さない
 import { expect, test } from 'vitest';
-import { chartSvg } from '../../src/office-core/odf-chart';
+import { chartSvg } from '../../src/office-core/odf/chart';
 
 test('最小が 0 より大きい棒グラフ', () => {
   const svg = chartSvg({ kind: 'bar', horizontal: false, stacked: false, percent: false, lines: false, symbols: false, title: '', subtitle: '', xTitle: '', yTitle: '',

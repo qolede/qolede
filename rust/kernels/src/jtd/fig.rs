@@ -1,6 +1,6 @@
 // 【追加 0.10651】一太郎の図形 (/Frame の種類 4 の枠) を SVG にする所と、枠に図形を結ぶ所
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 0.10650 までの src/office-core/jtd-figure.ts (0.1023。ezpzfile-jtd 0.5.14 (MIT) の figure.rs の figures_with・figure_rec・outline・
+// 0.10650 までの src/office-core/jtd/figure.ts (0.1023。ezpzfile-jtd 0.5.14 (MIT) の figure.rs の figures_with・figure_rec・outline・
 // figure_box・texture_png と、frames.rs の read_pictures_with・match_figures を移したもの) をそのまま写した。
 // 前の TypeScript は tests/unit/ref/jtd-figure-ts.ts に凍結し、tests/unit/wasm-kernels-10651.test.ts が同じ結果かを比べる。
 //   図形は /FigureData/main_data/FDMVector と /FigureData/layout_data n/FDMVector に入る。一番外側のレコード 1 つが図形 1 つ。

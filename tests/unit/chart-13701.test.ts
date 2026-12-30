@@ -1,6 +1,6 @@
 // 【追加 0.13701】値が枠の外の点の値の札は出さない (簡易表示のグラフ)
 import { describe, expect, test } from 'vitest';
-import { chartSvg, type OdfChart } from '../../src/office-core/odf-chart';
+import { chartSvg, type OdfChart } from '../../src/office-core/odf/chart';
 
 describe('枠の外の点の値の札', () => {
   test('折れ線: 枠の外の値は札も出さず、枠の中の値の札は出す', () => {

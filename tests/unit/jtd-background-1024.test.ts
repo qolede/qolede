@@ -2,8 +2,8 @@
 // 【追加 0.1024】一太郎のページの背景 (/HtmlAdditionalData)。読み方は ezpzfile-jtd 0.5.14 の frames.rs の background。
 // Qolédé の見本 420 文書には背景のある文書が無いので、形式資料どおりに小さく作って確かめる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

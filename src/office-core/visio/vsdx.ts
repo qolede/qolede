@@ -9,8 +9,8 @@
 //   ここは ZIP から部品と関係を読み、部品の結果 (JSON) から模型の物を作り、貼った画像のバイトを ZIP から読むだけ。
 //   0.10985 までの TypeScript は tests/unit/ref/visio-10986/vsdx.ts。
 // =================================================================================================
-import { elTree, readRels, sniffImage } from '../prelude';
-import type { OfficeZip } from '../prelude';
+import { elTree, readRels, sniffImage } from '../common/prelude';
+import type { OfficeZip } from '../common/prelude';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES } from '../../common/limits';
 import { takeResult, withKernels } from '../../common/kernels';
 import { readTheme } from './theme';

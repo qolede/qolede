@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildZip } from '../fixtures/zip-make.mjs';
 import { OfficeCore } from '../../src/office-core/index';
-import { readRPr, readSectPr } from '../../src/office-core/docx';
-import { fieldNumFmt } from '../../src/office-core/page-flow';
+import { readRPr, readSectPr } from '../../src/office-core/ooxml/docx';
+import { fieldNumFmt } from '../../src/office-core/common/page-flow';
 
 // happy-dom は getElementsByTagNameNS('*', 名前) を返さず、接頭辞の付いた属性の localName が「w:val」になる。
 // 文書は既定の名前空間 (接頭辞なし) で書き、'*' は localName で探す代わりを入れる

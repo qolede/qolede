@@ -19,10 +19,10 @@ import type { Table } from 'mdb-reader';
 import { MDB_TABLE_CELLS, MDB_TABLES } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
 import { FormatError } from '../../../src/common/errors';
-import { OfficeError } from '../../../src/office-core/prelude';
+import { OfficeError } from '../../../src/office-core/common/prelude';
 import { MdbEncryptedError } from '../../../src/office-core/mdb/environment';
-import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/xlsx';
-import type { DocProps } from '../../../src/office-core/cfb';
+import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/ooxml/xlsx';
+import type { DocProps } from '../../../src/office-core/common/cfb';
 
 /** 先頭が Access のデータベースか (4 バイト目からの "Standard Jet DB" / "Standard ACE DB")。MSISAM (Works) も同じ形 */
 export function isMdb(head: Uint8Array): boolean {

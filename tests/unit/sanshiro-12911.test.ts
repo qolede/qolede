@@ -1,8 +1,8 @@
 // 【追加 0.12911】三四郎のブックの塗り・文字の色・8 と 9 バイトの罫線・表示形式の !・折り返しと列をまたぐ中央。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import type { Cfb } from '../../src/office-core/cfb';
-import { NumFmt } from '../../src/office-core/numfmt';
-import { readSanshiro } from '../../src/office-core/old-docs';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { NumFmt } from '../../src/office-core/common/numfmt';
+import { readSanshiro } from '../../src/office-core/old/old-docs';
 
 const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const d = (...v: number[]) => v.flatMap(x => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]);

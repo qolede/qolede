@@ -2,7 +2,7 @@
 // 【変更 0.1391】0.1262 の前提 (Excel は -0.00 と出す) が誤りだった。作者の PC の Excel 16 で 31 の書式 × 5 つの値を確かめると、
 // 数の書式ではどれも符号が無い (21 回目のレビューの R2)。整数部のある分数 (# ?/?) だけは「-0」と符号を付ける
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const f = (v: number, code: string) => NumFmt.format(v, code).text;
 

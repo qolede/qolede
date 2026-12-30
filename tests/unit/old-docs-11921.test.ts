@@ -1,6 +1,6 @@
 // 【追加 0.11921】古い一太郎 (Ver.4〜6) と Lotus 1-2-3 の読み取りの試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { isLotus, readLotus, readOldTaro } from '../../src/office-core/old-docs';
+import { isLotus, readLotus, readOldTaro } from '../../src/office-core/old/old-docs';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
 

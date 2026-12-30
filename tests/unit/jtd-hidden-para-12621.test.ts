@@ -1,6 +1,6 @@
 // 【追加 0.12621】非表示の段落: 行ヘッダ (001C 0010) の TLV 2D が 1 の段落は、字も行も出さない。効くのはその 1 段落だけ。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

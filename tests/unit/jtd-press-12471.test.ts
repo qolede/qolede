@@ -9,10 +9,10 @@
 //   7 古い一太郎: Ver.6 の空白の欄 (1E 00、長さ 12) の後ろの字が欠けない。Ver.2・3 の .atr の上付き
 //   6 重なった枠は /Frame の語 4 の順に重ねる。新しい読みで描いた図には白い地を敷かない
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import { readJtd } from '../../src/office-core/jtd-read';
-import { renderJtd } from '../../src/office-core/jtd-layout';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { readJtd } from '../../src/office-core/jtd/read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const ascii = (s: string) => [...s].map(c => c.charCodeAt(0));

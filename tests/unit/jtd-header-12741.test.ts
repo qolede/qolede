@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12741】柱を出す条件、下の柱の本文からの距離、ページ番号の欄 (%P)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import type { JtdxPara } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import type { JtdxPara } from '../../src/office-core/jtd/jtdx';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

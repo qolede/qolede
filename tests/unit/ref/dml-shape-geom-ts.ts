@@ -1,6 +1,6 @@
 // 【凍結 0.9992】0.9991 の src/office-core/dml.ts の形の計算 (adjOf・rr・ell・poly・star・presetPath・avMap・custDef・customPath と、
 // renderShape の中の形の選び方)。rust/kernels/src/office/common/dml_geom.rs に移した。wasm-kernels-9992 の突き合わせに使う。直さない
-import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/prelude';
+import { ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/common/prelude';
 import { geomParts, presetParts } from './dml-geom-ts';
 import type { PresetDef } from './dml-geom-ts';
 interface DmlPath { d: string; open?: boolean; evenodd?: boolean; }

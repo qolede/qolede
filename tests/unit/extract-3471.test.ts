@@ -4,7 +4,7 @@ import { dosDateTime, zipCrcOf, zipFits, zipParts, zipStored, ZIP_WRITE_MAX_BYTE
 import { crc32, crc32Next } from '../../src/common/crc32';
 import { ZipReader } from '../../src/common/zip';
 import { extractEntryName, extractReadme, extractZipName, searchResultCsv, uniqueEntryNames } from '../../src/common/extract-pack';
-import { partsToZip } from '../../src/office-core/flat-opc';
+import { partsToZip } from '../../src/office-core/ooxml/flat-opc';
 import { zipStored3470 } from './ref/parts-to-zip-3470';
 
 const enc = new TextEncoder();

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.12201】一太郎文書のページ割り (/PageMark)、途中までの行の記録 (/LineMark)、行の高さ、段落の前後のあき、段組の印だけの段落
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import type { JtdxPara } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import type { JtdxPara } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

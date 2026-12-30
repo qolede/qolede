@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1203】約物の連続の前の字を半角の幅に (.jtd-yk)
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 describe('jtd 約物の連続 (0.1203)', () => {
   const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };

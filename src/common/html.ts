@@ -22,7 +22,7 @@ export function escapeHtml(str: unknown) {   // HTML の特殊文字を書き換
   return HTML_SPECIAL.test(str) ? str.replace(HTML_SPECIAL_ALL, c => HTML_ENTITY[c]) : str;
 }
 // 【追加 0.1674】要素を作り、class と文字を入れる (cls・txt は空なら入れない)。0.1673 までは office-core/prelude にあり、画面の側には
-//   同じ働きの小道具 (el・mk) が 15 か所に写してあった (うち 7 つは引数の順が文字・class)。中身は office-core/prelude のものと同じ
+//   同じ働きの小道具 (el・mk) が 15 か所に写してあった (うち 7 つは引数の順が文字・class)。中身は office-core/common/prelude のものと同じ
 export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

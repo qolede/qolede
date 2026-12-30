@@ -2,8 +2,8 @@
 // 0.11253 の TypeScript (tests/unit/ref/odf-chart-11254-ts.ts に凍結) と、乱数のグラフ (棒・折れ線・面・円・散布図、横・積み上げ・割合、凡例・題名・第 2 軸・
 // データラベル・空のセル・値の軸の固定・点の間引き) で、出てきた文字列が 1 文字も違わないかを比べる
 import { describe, expect, test } from 'vitest';
-import { chartSvg } from '../../src/office-core/odf-chart';
-import type { OdfChart, ChartSeries } from '../../src/office-core/odf-chart';
+import { chartSvg } from '../../src/office-core/odf/chart';
+import type { OdfChart, ChartSeries } from '../../src/office-core/odf/chart';
 import { chartSvg as refSvg } from './ref/odf-chart-11254-ts';
 
 let seed = Number(process.env.KERNELS_SEED || 20261223);

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
-import { hanakoBitmap, readHanako, textEl } from '../../src/office-core/jhd';
+import { hanakoBitmap, readHanako, textEl } from '../../src/office-core/old/jhd';
 
 const b16 = (...v: number[]) => v.flatMap(x => [(x >> 8) & 255, x & 255]);
 const b32 = (...v: number[]) => v.flatMap(x => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);

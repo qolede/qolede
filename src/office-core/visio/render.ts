@@ -6,9 +6,9 @@
 // =================================================================================================
 import { htmlEl } from '../../common/html';
 import { EMF_RECORDS_RTF } from '../../common/limits';
-import { IMG_MIME, svgEl } from '../prelude';
-import type { OfficeUrls } from '../prelude';
-import { Jtd } from '../jtd';
+import { IMG_MIME, svgEl } from '../common/prelude';
+import type { OfficeUrls } from '../common/prelude';
+import { Jtd } from '../jtd/entry';
 import type { DrawItem, DrawPage, DrawPara, DrawPath, DrawRun, DrawText } from './model';
 import { arrowShape } from './arrows';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9

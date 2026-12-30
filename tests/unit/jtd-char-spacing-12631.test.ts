@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12631】字ごとの字間: 文字の書式の id 18 (符号付き 16 ビット、1/100 mm)。有効の印 (id 20 の最上位ビット) があるときだけ。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

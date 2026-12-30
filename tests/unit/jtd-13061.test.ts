@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.13061】表の欄の中央寄せ・右寄せの位置と、組み終えた所より後ろの用紙のスタイルの切り替え。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

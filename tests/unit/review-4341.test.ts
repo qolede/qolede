@@ -2,7 +2,7 @@
 // 【追加 0.4341】64 回目のコード全体レビュー (速さ 2/2)。R1 大きな RTF の縮小画像は頭だけを読む
 import { describe, expect, test } from 'vitest';
 import { OfficeThumb } from '../../src/app/shell/thumbnails';
-import { readRtf } from '../../src/office-core/rtf';
+import { readRtf } from '../../src/office-core/word/rtf';
 import { RTF_THUMB_BYTES } from '../../src/common/limits';
 
 const bytes = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

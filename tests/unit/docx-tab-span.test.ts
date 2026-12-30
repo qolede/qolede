@@ -1,6 +1,6 @@
 // 0.14171 Word の簡易表示: 中央・右のタブで、後ろの字の幅を 2 倍に数えない
 import { describe, expect, it } from 'vitest';
-import { lineSpan } from '../../src/office-core/page-flow';
+import { lineSpan } from '../../src/office-core/common/page-flow';
 
 describe('タブの後ろの字の幅', () => {
   it('span の箱と中の字の箱が重なって返っても、左端から右端まで', () => {

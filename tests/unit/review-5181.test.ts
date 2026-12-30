@@ -7,9 +7,9 @@ import { describe, expect, test } from 'vitest';
 import { Dbf } from '../../src/app/formats/geo/shapefile-view';
 import { SvgLayers } from '../../src/app/formats/image/svg-layers';
 import { XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';
-import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
 import { XlsxScan, scanSheetRows, readXlsxSheet as refReadXlsxSheet } from './ref/xlsx-ts';   // 【変更 0.9915】0.9914 までのもの (部品 [xlsx.rs] と比べる)
-import { parseTheme } from '../../src/office-core/prelude';
+import { parseTheme } from '../../src/office-core/common/prelude';
 
 // 決まった種の乱数 (毎回同じ)
 function rng(seed: number) { return () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }; }

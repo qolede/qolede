@@ -2,7 +2,7 @@
 // 56 回目のコード全体レビュー 0.3821 (速さ 7/10: 一太郎・Word・PowerPoint) の試験
 // (happy-dom の DOMParser は接頭辞つきの属性の局所名を「w:val」と返すので、要素は setAttributeNS で組み立てる)
 import { describe, it, expect } from 'vitest';
-import { ooxmlAttr, ooxmlRelId } from '../../src/office-core/prelude';
+import { ooxmlAttr, ooxmlRelId } from '../../src/office-core/common/prelude';
 
 const W = 'urn:w', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const doc = document.implementation.createDocument(W, 'w:document', null);

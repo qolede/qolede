@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, readDocTap } from '../../src/office-core/doc';
-import type { DocPap } from '../../src/office-core/word-model';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, readDocTap } from '../../src/office-core/word/reader';
+import type { DocPap } from '../../src/office-core/word/model';
 import * as Ref from './ref/doc-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

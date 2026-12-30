@@ -1,16 +1,16 @@
 // =================================================================================================
 // 【凍結 0.9822】0.9821 までの TypeScript の Excel 97-2003 (.xls) の読み取り。tests/unit/wasm-kernels-9822.test.ts が、シートの
-// セルの値を読む所を rust/kernels/src/office/excel/cells.rs にした src/office-core/xls.ts と比べる答え。
+// セルの値を読む所を rust/kernels/src/office/excel/cells.rs にした src/office-core/excel/reader.ts と比べる答え。
 // =================================================================================================
 import { FormatError } from '../../../src/common/errors';   // 【追加 0.1301】途中で切れた記録の知らせ
 import { SHEET_COLS, SHEET_LINKS } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, OfficePasswordError, XL_INDEXED, mixHex, safeUrl, toHex } from '../../../src/office-core/prelude';
-import { NumFmt } from '../../../src/office-core/numfmt';
-import { defaultXf } from '../../../src/office-core/xlsx';
-import type { Cfb } from '../../../src/office-core/cfb';
+import { OfficeError, OfficePasswordError, XL_INDEXED, mixHex, safeUrl, toHex } from '../../../src/office-core/common/prelude';
+import { NumFmt } from '../../../src/office-core/common/numfmt';
+import { defaultXf } from '../../../src/office-core/ooxml/xlsx';
+import type { Cfb } from '../../../src/office-core/common/cfb';
 import { decryptXlsWorkbook, findFilePass } from './office-crypt-ts';
-import { codepageDecoder } from '../../../src/office-core/ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
-import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/xlsx';
+import { codepageDecoder } from '../../../src/office-core/common/ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
+import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from '../../../src/office-core/ooxml/xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
 interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
 /** FONT レコード (icv は色の番号) */

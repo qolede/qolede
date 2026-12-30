@@ -1,7 +1,7 @@
 // 【追加 0.10782】番号の書式 (fmtListNum)・ローマ数字 (roman)・記号の書体の文字 (mapSymbol) を rust/kernels/src/docx.rs の docx_numfmt にした。
 // 0.10781 の TypeScript (tests/unit/ref/docx-numfmt-ts.ts に凍結) と、すべての書式・壊れた数 (負・小数・大きな数・NaN)・すべての文字の番号で比べる
 import { describe, expect, test } from 'vitest';
-import { fmtListNum, mapSymbol, roman } from '../../src/office-core/docx';
+import { fmtListNum, mapSymbol, roman } from '../../src/office-core/ooxml/docx';
 import * as Ref from './ref/docx-numfmt-ts';
 
 const FMTS = ['decimal', 'decimalZero', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimalFullWidth', 'decimalFullWidth2',

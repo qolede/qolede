@@ -2,8 +2,8 @@
 // 【追加 0.1119】ODF 1.4 の下から上へ読む縦書き (style:writing-mode="bt-lr") と、ODS の数の書式の [DBNum]
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOds } from '../../src/office-core/ods';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { readOds } from '../../src/office-core/odf/ods';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +
   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

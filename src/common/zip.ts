@@ -103,7 +103,7 @@ export class ZipReader {   // ZIP の読み手
   // ちょうど中身の長さに合う所で区切る。中身が最後まで無いもの・ZIP64 の大きさのもの・印の無い記述子は追わず、そこで止める。
   // 拾えた一覧には cut を付ける (使う側が「後ろが欠けている」と知らせる)
   // 終端レコードのある書庫・頭がローカルヘッダーでないものは空の一覧を返す。拾うのは、使う側が頼んだときだけ (Office の文書の組み直し、
-  // office-core/cut-zip)。listEntries は今までどおり断る (成果品の書庫・SFZ などを、欠けたまま黙って開かないため)
+  // office-core/common/cut-zip)。listEntries は今までどおり断る (成果品の書庫・SFZ などを、欠けたまま黙って開かないため)
   // 【追加 0.9591】withPartial のときは、中身が書庫の終わりで切れた最後の 1 件も partial を付けて入れる (読めた所までを extractPrefix で取る。DWF の W2D)
   // 【変更 0.9962】たどるのは rust/kernels の zip_salvage
   static salvageEntries(buffer: ArrayBuffer, withPartial = false): ZipEntryList {

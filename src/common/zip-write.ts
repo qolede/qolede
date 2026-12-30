@@ -5,7 +5,7 @@
 //   ・ZIP64 は書かない。全体が 4 GB 近く・65,535 件を超えるときは zipFits が false を返し、使う側が絞ってもらう。
 //   ・【変更 0.10711】見出し・中央の一覧・終わりの記録を組むのと DOS の日時を詰めるのは rust/kernels/src/zip_write.rs。0.10601 までの
 //     TypeScript は tests/unit/ref/zip-write-ts.ts (試験 wasm-kernels-10711 が比べる)。
-//   ・0.3470 までは office-core/flat-opc の partsToZip が同じ見出しを自分で組んでいた (バイトは同じ)。
+//   ・0.3470 までは office-core/ooxml/flat-opc の partsToZip が同じ見出しを自分で組んでいた (バイトは同じ)。
 import { crc32, crc32Next } from './crc32';
 import { streamBytes } from './reader-context';
 import { takeResult, withKernels } from './kernels';

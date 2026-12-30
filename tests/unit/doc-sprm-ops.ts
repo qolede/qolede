@@ -1,5 +1,5 @@
 // 【追加 0.9835】試験用: Word の書式の指定 (sprm) の並び (buf の s〜e) を rust/kernels の doc_sprm_ops で指図 (4 個ずつ: 種類, a, b, c) にする。
-// 0.9834 まで src/office-core/doc.ts にあった docSprmReader と同じ (本体は書式を当てる所ごと rust/kernels/src/office/word/fmt.rs に移った)
+// 0.9834 まで src/office-core/word/reader.ts にあった docSprmReader と同じ (本体は書式を当てる所ごと rust/kernels/src/office/word/fmt.rs に移った)
 import { withKernels } from '../../src/common/kernels';
 
 export function docSprmReader(mode: 0 | 1 | 3) {

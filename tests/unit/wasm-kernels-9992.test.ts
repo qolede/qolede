@@ -3,7 +3,7 @@
 // 経路 (d・塗り・線) が 0.9991 の TypeScript (tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts に凍結) と同じになるかを、
 // 既定図形すべてと作った形 (tests/unit/dml-geom-gen.ts) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { presetNames } from '../../src/office-core/dml-geom';
+import { presetNames } from '../../src/office-core/dml/geom';
 import { shapePartsK as shapeParts } from './dml-node-help';   // 【変更 0.10671】図の読み dml_node で
 import { PRESET_SHAPES } from './ref/preset-shapes-ts';
 import { refShapeParts } from './ref/dml-shape-geom-ts';

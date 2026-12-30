@@ -3,7 +3,7 @@
 // 0.10672 の TypeScript (tests/unit/ref/docx-props-ts.ts に凍結) と、乱数で作った要素 (tests/unit/docx-props-gen.ts) を、乱数で作った受け継ぎの書式に
 // 重ねた結果 (欄の順・-0・タブ位置の表の順も) が同じかを比べる (半分は部品をまとめて読む docxPropsOf を通す)。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
-import { docxPropsOf, readBorder, readPPr, readRPr, shdFill } from '../../src/office-core/docx';
+import { docxPropsOf, readBorder, readPPr, readRPr, shdFill } from '../../src/office-core/ooxml/docx';
 import * as Ref from './ref/docx-props-ts';
 import { propsGen } from './docx-props-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';

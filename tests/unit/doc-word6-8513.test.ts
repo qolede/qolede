@@ -6,9 +6,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { expandHdd6, readDoc } from '../../src/office-core/doc';
-import type { DocPara } from '../../src/office-core/word-model';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { expandHdd6, readDoc } from '../../src/office-core/word/reader';
+import type { DocPara } from '../../src/office-core/word/model';
 
 const FX = path.resolve(__dirname, '../fixtures');
 const has = (f: string) => fs.existsSync(path.join(FX, f));

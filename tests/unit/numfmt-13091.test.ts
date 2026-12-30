@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { odfLibFormat } from '../../src/office-core/odf-lib-numfmt';
+import { odfLibFormat } from '../../src/office-core/odf/lib-numfmt';
 // 【追加 0.13091】描き手が出せない書式記号は本体の計算で出す
 test('和暦と分数', () => {
   const t = (c: string, v = 45000.5) => odfLibFormat(v, c)?.text;

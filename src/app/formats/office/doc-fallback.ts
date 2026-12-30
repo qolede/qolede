@@ -14,7 +14,7 @@
 // =================================================================================================
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { OfficeCore } from '../../../office-core/index';
-import type { DocProps } from '../../../office-core/cfb';
+import type { DocProps } from '../../../office-core/common/cfb';
 import docGz from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 

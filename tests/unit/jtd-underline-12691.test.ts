@@ -1,6 +1,6 @@
 // 【追加 0.12691】下線 (文字の書式の id 13) は、下の 1 バイトが 0 の値 (0x100・0x700・0x1000) には線が無い。
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const be32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

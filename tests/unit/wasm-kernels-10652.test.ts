@@ -2,8 +2,8 @@
 // 0.10651 までの TypeScript (tests/unit/ref/jtd-read-ts.ts に凍結) と同じ物を返すかを比べる。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
 import { writeFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { readJtdSheets } from '../../src/office-core/jtd-read';
-import type { Cfb } from '../../src/office-core/cfb';
+import { readJtdSheets } from '../../src/office-core/jtd/read';
+import type { Cfb } from '../../src/office-core/common/cfb';
 import * as RefRead from './ref/jtd-read-ts';
 import { canon, run } from './jtd-compare';
 

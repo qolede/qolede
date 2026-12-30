@@ -2,8 +2,8 @@
 import { expect, test } from 'vitest';
 import { buildCfb } from '../fixtures/msg-make.mjs';
 import { pptRepair } from '../../src/app/formats/office/ppt-wasm';
-import { readCfb } from '../../src/office-core/cfb';
-import { metafileSvg } from '../../src/office-core/metafile';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { metafileSvg } from '../../src/office-core/common/metafile';
 
 const u16 = (v: number) => [v & 255, v >> 8 & 255];
 const u32 = (v: number) => [...u16(v & 0xFFFF), ...u16(v >>> 16)];

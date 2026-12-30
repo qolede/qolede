@@ -1,6 +1,6 @@
 // 【追加 0.10831】0.10784 までの page-flow.ts の renderRun が子 (w:r の中身) を読んでいた所を凍結したもの。描く所は省き、
 // 0.10831 の rust/kernels/src/office/ooxml/docx.rs の run_items と同じ形の並びにする (wasm-kernels-10831 が比べる)
-import { ooxmlAttr, ooxmlChildren } from '../../../src/office-core/prelude';
+import { ooxmlAttr, ooxmlChildren } from '../../../src/office-core/common/prelude';
 import { mapSymbol } from './docx-numfmt-ts';
 
 export function refRunItems(r: Element): unknown[] {

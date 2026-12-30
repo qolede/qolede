@@ -345,7 +345,7 @@
   "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
  },
  {
-  "file": "office-core/prelude.ts",
+  "file": "office-core/common/prelude.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
@@ -606,7 +606,7 @@
   "why": "【追加 0.3391】HTML のページ。解析するだけで、解析した文書は DOM に入れない。本文は epub-view の build で inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから影の木に入れる (DOMParser の文書ではスクリプトは動かない)"
  },
  {
-  "file": "office-core/jhd.ts",
+  "file": "office-core/old/jhd.ts",
   "match": "new DOMParser().parseFromString('<g xmlns=\"' + SVG_NS",
   "method": "parse-only",
   "why": "【追加 0.11981】花子の図面の図形。部品 (jhd.rs・jtd_fig.rs) が作った、数と決まった名前だけの SVG の小片で、ファイルの文字は入らない (文字は textContent で別に置く)。解析して画面の部品にするだけで HTML としては入れない"

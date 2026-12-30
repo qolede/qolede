@@ -5,7 +5,7 @@
 // 複合文書 (OLE) の中の「Book」(書式・書体・シートの名前) と「WorkSheet1」… (シート 1 枚ずつ) を読む。どちらも
 //   [種類 u16][長さ u16 (この 4 バイトを含む)][中身] の並びで、数はリトルエンディアン、文字は UTF-16LE。
 // 値は、三四郎が最後に計算した結果をそのまま出す (計算し直さない)。
-// 結果の形は Lotus 1-2-3 (lotus.rs) とそろえ、src/office-core/old-docs.ts が表の模型にする。
+// 結果の形は Lotus 1-2-3 (lotus.rs) とそろえ、src/office-core/old/old-docs.ts が表の模型にする。
 // =================================================================================================
 use std::collections::{HashMap, HashSet};
 use crate::base::jsutil::Json;

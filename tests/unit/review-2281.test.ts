@@ -2,10 +2,10 @@
 // 【追加 0.2281】48 回目のコード全体レビューの試験
 import { describe, expect, test } from 'vitest';
 import { drawFeatures } from '../../src/app/shell/thumb-extra';
-import { propDate } from '../../src/office-core/prelude';
-import { readOoxmlProps } from '../../src/office-core/cfb';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { readOdfMeta } from '../../src/office-core/ods';
+import { propDate } from '../../src/office-core/common/prelude';
+import { readOoxmlProps } from '../../src/office-core/common/cfb';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { readOdfMeta } from '../../src/office-core/odf/ods';
 import { loadMeshTextures, tgaPixels, textureNotes } from '../../src/app/formats/step/mesh-texture';
 import { MESH_TEXTURE_PIXELS } from '../../src/common/limits';
 import { keepOwnKeys } from '../../src/common/html';

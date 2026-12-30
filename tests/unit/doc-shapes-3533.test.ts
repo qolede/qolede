@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.3533】.doc の浮動する図・図形 (FSPA と OfficeArt の図形・BStore の図) を、錨の段落の位置に重ねて描く
-// (src/office-core/doc-art.ts・doc.ts)。0.3532 までは読まず、消えていた。見本は Apache POI (Apache-2.0) の試験ファイル
+// (src/office-core/word/art.ts・doc.ts)。0.3532 までは読まず、消えていた。見本は Apache POI (Apache-2.0) の試験ファイル
 // (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければ飛ばす)。位置・色は LibreOffice 24.2 で PDF にしたものと同じ見え方
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import type { DocModel } from '../../src/office-core/word-model';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import type { DocModel } from '../../src/office-core/word/model';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'WithArtShapes.doc')) && fs.existsSync(path.join(FX, 'FloatingPictures.doc'));

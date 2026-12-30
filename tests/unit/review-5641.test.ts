@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { OfficeThumb } from '../../src/app/shell/thumbnails';
 import { OfficeCore } from '../../src/office-core/office-open';
-import { storedZip } from '../../src/office-core/flat-opc';
+import { storedZip } from '../../src/office-core/ooxml/flat-opc';
 import { DOCX_THUMB_LIB_MAIN_BYTES, OFFICE_THUMB_XML_BYTES } from '../../src/common/limits';
 
 const enc = (s: string) => new TextEncoder().encode(s);

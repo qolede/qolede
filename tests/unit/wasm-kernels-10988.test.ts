@@ -16,8 +16,8 @@ import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from '../..
 import type { VTheme } from '../../src/office-core/visio/theme';
 import { readVsd } from '../../src/office-core/visio/vsd';
 import { readVsdx } from '../../src/office-core/visio/vsdx';
-import { readCfb } from '../../src/office-core/cfb';
-import { openZip } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { openZip } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/visio-10988/model';
 
 // happy-dom の XML の読みの補い (visio-3502.test.ts と同じ)

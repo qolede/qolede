@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { expect, test } from 'vitest';
 import { buildCfb } from '../fixtures/msg-make.mjs';
 import { pptRepair } from '../../src/app/formats/office/ppt-wasm';
-import { readCfb } from '../../src/office-core/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
 import { PPT_SCRIPT, applyPptScript } from '../../src/common/lib-patches.mjs';
 import { decodePack } from '../../tools/pack-codec.mjs';
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.13561】下線のある末尾の空白は落とさず、幅を持たない箱に入れる。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
 const draw = async (align: string | undefined, underline: boolean) => {

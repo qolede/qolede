@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildZip } from '../fixtures/zip-make.mjs';
 import { OfficeCore } from '../../src/office-core/index';
-import { ommlToMath } from '../../src/office-core/omml';
-import { mathString } from '../../src/office-core/odf-math';
-import { readRPr } from '../../src/office-core/docx';
+import { ommlToMath } from '../../src/office-core/dml/omml';
+import { mathString } from '../../src/office-core/odf/math';
+import { readRPr } from '../../src/office-core/ooxml/docx';
 
 // happy-dom は getElementsByTagNameNS('*', 名前) を返さず、接頭辞の付いた属性の localName が「w:val」になる。
 // 文書は既定の名前空間 (接頭辞なし) で書き、'*' は localName で探す代わりを入れる

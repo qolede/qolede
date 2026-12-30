@@ -1,6 +1,6 @@
 // 【追加 0.9834】Word 97-2003・6.0/95 の図と浮動する図形 (OfficeArt) を読む。
-// 0.9833 までの TypeScript (src/office-core/doc.ts の docPicture・artWalk・inflateZlibBytes と doc-art.ts の readDocShapes、
-// office-core/dib.ts の dibToBmp) は tests/unit/ref/doc-ts.ts・doc-art-ts.ts に凍結し、試験 wasm-kernels-9834 で突き合わせる。
+// 0.9833 までの TypeScript (src/office-core/word/reader.ts の docPicture・artWalk・inflateZlibBytes と doc-art.ts の readDocShapes、
+// office-core/common/dib.ts の dibToBmp) は tests/unit/ref/doc-ts.ts・doc-art-ts.ts に凍結し、試験 wasm-kernels-9834 で突き合わせる。
 // JS は返った数と文字から物 (画像の URL・図形) を組むだけ。EMF・WMF を SVG にする所 (一太郎の部品) は JS のまま
 use crate::{bytes, set_result};
 

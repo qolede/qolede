@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 // 【追加 0.3534】コメント: .doc の注釈 (PlcfandRef・PlcfandTxt・GrpXstAtnOwners) を参照の印と末尾の「コメント」に出し、.xls のメモ
-// (NOTE・OBJ・TXO) をセルの右上の赤い三角と上に置くと出る文字にする (src/office-core/doc.ts・xls.ts・sheet-view.ts)。0.3533 までは
+// (NOTE・OBJ・TXO) をセルの右上の赤い三角と上に置くと出る文字にする (src/office-core/word/reader.ts・xls.ts・sheet-view.ts)。0.3533 までは
 // どちらも読まず、出なかった。見本は Apache POI (Apache-2.0) の試験ファイル (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければ
 // 飛ばす)。メモの位置・作者・本文は xlrd と同じ
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import { readXls } from '../../src/office-core/xls';
-import { SheetView } from '../../src/office-core/sheet-view';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import { readXls } from '../../src/office-core/excel/reader';
+import { SheetView } from '../../src/office-core/common/sheet-view';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const ok = (...f: string[]) => f.every(x => fs.existsSync(path.join(FX, x)));

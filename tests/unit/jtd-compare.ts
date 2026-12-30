@@ -3,18 +3,18 @@
 // wasm-kernels-9371.test.ts が使う。見本 (作者の一太郎の文書) はリポジトリに入れないので、ここには形の作りも中身も置かない。
 // compareJtdFile(bytes) は食い違った所の説明の並びを返す (空なら同じ)。
 import crypto from 'node:crypto';
-import { readCfb } from '../../src/office-core/cfb';
-import type { Cfb } from '../../src/office-core/cfb';
-import { Jtd } from '../../src/office-core/jtd';
-import { JtdX } from '../../src/office-core/jtdx';
-import { unwrapJtdc } from '../../src/office-core/jtd-lh5';
+import { readCfb } from '../../src/office-core/common/cfb';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { unwrapJtdc } from '../../src/office-core/jtd/lh5';
 import * as RefCfb from './ref/cfb-ts';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';
 import * as RefFig from './ref/jtd-figure-ts';   // 【追加 0.10651】
-import { JtdFig } from '../../src/office-core/jtd-figure';   // 【追加 0.10651】
-import type { JtdxFrame } from '../../src/office-core/jtdx';
-import { readJtd, readJtdSheets } from '../../src/office-core/jtd-read';   // 【追加 0.10652】(0.10731 readJtd)
+import { JtdFig } from '../../src/office-core/jtd/figure';   // 【追加 0.10651】
+import type { JtdxFrame } from '../../src/office-core/jtd/jtdx';
+import { readJtd, readJtdSheets } from '../../src/office-core/jtd/read';   // 【追加 0.10652】(0.10731 readJtd)
 import { JTD_FRAMES, OFFICE_MEDIA_TOTAL_BYTES } from '../../src/common/limits';   // 【追加 0.10731】
 import * as RefRead from './ref/jtd-read-ts';   // 【追加 0.10652】
 

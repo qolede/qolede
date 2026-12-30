@@ -3,8 +3,8 @@
 // できる要素 (HTML) が 0.10401 の TypeScript (tests/unit/ref/dml-text-ts.ts に凍結) と同じになるかを、作った文字 (tests/unit/dml-text-gen.ts) で比べる。
 // 回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
-import { Dml } from '../../src/office-core/dml';   // 【変更 0.10671】図を描いて文字の枠を比べる
-import { ooxmlChild } from '../../src/office-core/prelude';
+import { Dml } from '../../src/office-core/dml/render';   // 【変更 0.10671】図を描いて文字の枠を比べる
+import { ooxmlChild } from '../../src/office-core/common/prelude';
 import { refShapeText } from './ref/dml-text-ts';
 import { textGen } from './dml-text-gen';
 import { patchHappyDom } from './xlsx-gen';

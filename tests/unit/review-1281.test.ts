@@ -9,7 +9,7 @@ import { MeshError } from '../../src/mesh/common';
 import { readFbx } from '../../src/mesh/fbx';
 import { fbxBinary, I, L, S, type FV } from './fbx-make';   // 【変更 0.10980】配列の読みは部品 (fbx_read.rs)。2 進の FBX を作って読ませる
 import { SimaReader, simaCountMismatch } from '../../src/cad-engine/index';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 import { lasNotes } from '../../src/app/formats/points/point-read';
 import { gpsLeapSeconds } from './ref/points-10975/point-read';   // 【変更 0.10975】閏秒の表は部品 (pts_head.rs)。前の TS の確かめ
 

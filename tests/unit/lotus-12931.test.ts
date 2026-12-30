@@ -1,6 +1,6 @@
 // 【追加 0.12931】.123 の範囲の書式 (罫線・列の幅・行の高さ・塗り・字の色と大きさ・寄せ・番号の使い回し)。形式の決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { readLotus } from '../../src/office-core/old-docs';
+import { readLotus } from '../../src/office-core/old/old-docs';
 
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];
 const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];

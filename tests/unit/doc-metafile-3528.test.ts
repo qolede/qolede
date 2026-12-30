@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.3528】.doc の EMF・WMF の図 (OfficeArt、Deflate で圧縮) と、.ppt の予備の読み取りが「対応しない」とした WMF を、
-// Qolédé の描き手 (src/office-core/metafile.ts の metafileSvg。RTF と同じ) で SVG にして出す。0.3527 までは「表示できない形式」の札か、図が抜けた。
+// Qolédé の描き手 (src/office-core/common/metafile.ts の metafileSvg。RTF と同じ) で SVG にして出す。0.3527 までは「表示できない形式」の札か、図が抜けた。
 // 見本は Apache POI (Apache-2.0) の試験ファイル (tests/fixtures/poi-old-fetch.mjs が取ってくる。無ければ飛ばす)
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc, renderDoc } from '../../src/office-core/doc';
-import { wmfExtent } from '../../src/office-core/metafile';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc, renderDoc } from '../../src/office-core/word/reader';
+import { wmfExtent } from '../../src/office-core/common/metafile';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'word_with_embeded.doc')) && fs.existsSync(path.join(FX, 'Bug50936_1.doc'));

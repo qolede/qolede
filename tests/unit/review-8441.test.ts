@@ -1,14 +1,14 @@
 // 【追加 0.8441】誤り・安定のレビュー 16 巡目の 4 回目の試験。
 //   S1 後ろが欠けた (終端レコードの無い) ZIP を、頭からローカルヘッダーをたどって、中身が最後まである分だけ拾う (ZipReader.salvageEntries)。
 //      データ記述子 (フラグのビット 3) のものは、記述子の印の後の大きさが中身の長さに合う所で区切る。listEntries は今までどおり断る
-//   S2 Office の文書は、拾えた部品だけで圧縮しない ZIP に組み直す (office-core/cut-zip の repairCutZip)。0.8431 までは
+//   S2 Office の文書は、拾えた部品だけで圧縮しない ZIP に組み直す (office-core/common/cut-zip の repairCutZip)。0.8431 までは
 //      「ZIP 書庫として読めませんでした (終端レコードがありません)」で、pptx は表示用ライブラリの英語の断りだった。画面は Chrome で確かめた
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
 import { ZipReader } from '../../src/common/zip';
 import { zipStored } from '../../src/common/zip-write';
 import { crc32 } from '../../src/common/crc32';
-import { repairCutZip } from '../../src/office-core/cut-zip';
+import { repairCutZip } from '../../src/office-core/common/cut-zip';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ab = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;

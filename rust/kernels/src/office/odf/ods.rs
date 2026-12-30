@@ -1286,7 +1286,7 @@ pub(crate) fn append_doc(c: &mut Doc, sd: Doc) -> Option<usize> {
     sd.root.map(|r| r + off)
 }
 
-// ---- 表示用ライブラリへ渡す前の表示形式の直し (src/office-core/odf-lib-numfmt.ts の collectDataStyles・odfLibNumFmtFixes から移した) ----
+// ---- 表示用ライブラリへ渡す前の表示形式の直し (src/office-core/odf/lib-numfmt.ts の collectDataStyles・odfLibNumFmtFixes から移した) ----
 /// その表示形式そのものに、変換の部品が落とすものがあるか (漢数字・元号の略記・日本語の午前/午後)
 fn needs_own(d: &Doc, sty: usize) -> bool {
     if oa(d, Some(sty), "transliteration-format").is_some_and(|v| !v.is_empty()) { return true; }

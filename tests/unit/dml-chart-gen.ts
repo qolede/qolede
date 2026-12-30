@@ -1,7 +1,7 @@
 // 【追加 0.9991】Office のグラフの部品 (DrawingML の c:chartSpace) の文字とテーマを乱数で作る (wasm-kernels-9991 と、Chromium での突き合わせ tests/unit/zz の道具が使う)。
 // browser = true なら、happy-dom で読めない形 (壊れた XML・CDATA) も入れる。Object.prototype の名前 (constructor など) は入れない
 // (0.9981 の TypeScript はそれを関数として読み、色などに関数が入る。部品ではただの知らない名前として扱う。違いを認めた所)
-import type { OfficeTheme } from '../../src/office-core/prelude';
+import type { OfficeTheme } from '../../src/office-core/common/prelude';
 
 export function chartGen(seed: number, browser = false): { xml: string; theme: OfficeTheme | null } {
   let s = (seed * 2654435761 + 98765) >>> 0;

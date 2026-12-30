@@ -1,6 +1,6 @@
 // 【追加 0.10832】0.10831 までの page-flow.ts の drawing が図の大きさと浮動の置き方 (wp:inline・wp:anchor) を読んでいた所を凍結したもの。
 // 0.10832 からは rust/kernels/src/office/ooxml/docx.rs の anchor_json (wasm-kernels-10832 が比べる)
-import { EMU_PER_PX, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlText } from '../../../src/office-core/prelude';
+import { EMU_PER_PX, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlText } from '../../../src/office-core/common/prelude';
 
 export function refAnchor(el: Element): unknown {
   const ext = ooxmlChild(el, 'extent');

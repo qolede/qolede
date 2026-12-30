@@ -5,7 +5,7 @@
 // 回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 // 認めた違い: 色の欄の名前が Object.prototype の名前 ([constructor] など) のとき、前は色に関数が入り、今は色なし (null)。
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
+import { NumFmt } from '../../src/office-core/common/numfmt';
 import { NumFmt as Ref } from './ref/numfmt-ts';
 
 const FUZZ = Number(process.env.KERNELS_FUZZ || 3000);

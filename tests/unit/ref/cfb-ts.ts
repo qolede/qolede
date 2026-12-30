@@ -1,6 +1,6 @@
 // 【追加 0.9371】0.8970 までの TypeScript の src/office-core/cfb.ts を凍結したもの (wasm-kernels-9371.test.ts が rust/kernels に移した新しい版と比べる)。import の置き場以外そのまま。
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, ooxmlAll, propDate } from '../../../src/office-core/prelude';
+import { OfficeError, ooxmlAll, propDate } from '../../../src/office-core/common/prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }

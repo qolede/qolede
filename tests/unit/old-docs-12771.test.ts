@@ -1,6 +1,6 @@
 // 【追加 0.12771】Lotus 1-2-3 (リリース 3 以降) の標準の列の幅 (記録 0x06) の試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { expect, test } from 'vitest';
-import { readLotus } from '../../src/office-core/old-docs';
+import { readLotus } from '../../src/office-core/old/old-docs';
 
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];
 const rec = (id: number, body: number[]) => [...u16(id), ...u16(body.length), ...body];

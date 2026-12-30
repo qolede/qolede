@@ -1,7 +1,7 @@
 // 【凍結 0.9992】0.9991 の src/office-core/preset-shapes.ts (定義は rust/kernels/src/preset_shapes.txt に移した)。直さない
 // 【追加 0.3484】DrawingML の既定図形 187 種の定義 (ECMA-376 第 1 部 附属書 D の presetShapeDefinitions.xml を、調整値 a・計算式 g・経路 p に
 //   縮めたもの。経路のコマンドは M x y・L x y・A wR hR stAng swAng・Q x1 y1 x y・C x1 y1 x2 y2 x y・Z を ; でつなぐ)。
-//   描くのは office-core/dml-geom。元の XML は LibreOffice (oox/source/drawingml/customshapes) と Apache POI が同じものを持つ
+//   描くのは office-core/dml/geom。元の XML は LibreOffice (oox/source/drawingml/customshapes) と Apache POI が同じものを持つ
 //   (OOXML を OSS と比べた結果_20261212 の I7)。手で直さない (作り直すときは定義の XML から生成する)
 import type { PresetDef } from './dml-geom-ts';
 

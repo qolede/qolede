@@ -1,6 +1,6 @@
 //! 【追加 0.14011】Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18 conditionalFormatting・18.8.14 dxfs) の読み。
 //! doc = シートの根の開きの札 + conditionalFormatting の要素 + 根の閉じの札 (JS がシートから抜き出す)、styles = styles.xml の字、
-//! ctx = xlsx_sheet と同じ (テーマの色 12 個 + "\n" + 色番号の表か "-")。判定と描画は src/office-core/xlsx-cf.ts
+//! ctx = xlsx_sheet と同じ (テーマの色 12 個 + "\n" + 色番号の表か "-")。判定と描画は src/office-core/ooxml/xlsx-cf.ts
 
 use crate::office::ooxml::package::{all, kid, kids, oa, onum, root_ok, slice, xl_color, Theme, S};
 use crate::set_result;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.12851】一太郎の右寄せの行の、末尾の全角の空白
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const draw = async (align: string, text: string) => {
   const page = { paperMm: [210, 297], marginsMm: [20, 20, 20, 20], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false };

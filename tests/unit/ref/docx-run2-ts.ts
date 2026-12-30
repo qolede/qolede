@@ -1,9 +1,9 @@
 // 【追加 0.11032】0.11031 までの page-flow.ts の renderRun・ruby・noteRef・runBase (ランの書式と図・脚注・ルビの要素を読んでいた所) を凍結したもの。
 // self に描く側 (text・tab・fieldStart・inHiddenField・drawing・vml・runCss・szOf・styleR など) を渡す。renderRun は self.ruby・self.noteRef・
 // self.runBase を呼ぶので、比べるときはここの refRuby・refNoteRef・refRunBase を self に入れる。0.11032 からは rust/kernels/src/office/ooxml/docx.rs の run_items が読む
-import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/prelude';
+import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/common/prelude';
 import { htmlEl } from '../../../src/common/html';
-import { readRPr, roman } from '../../../src/office-core/docx';
+import { readRPr, roman } from '../../../src/office-core/ooxml/docx';
 import { refRunItems } from './docx-run-ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const fldHidden = (fld: any, d: number) => { fld.hidden = (fld.hidden || 0) + d; };

@@ -2,7 +2,7 @@
 // 【追加 0.6902】表のある縦書きの文書も縦に組む。表は縦書きの本文 (.jtd-vbody) の中に置き、格子の大きさ・位置・行の大きさ・
 // 均等割付の幅を行の向き (縦) で決める。罫線は x と y を入れ替えて引く (格子の位置 = 本文の上端から)
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = (vertical: boolean) => ({ paperMm: [210, 297], marginsMm: [30, 30, 20, 20], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1,
   colGapMm: 0, colGapRawMm: 0, vertical, pageStart: 1, headers: [] });

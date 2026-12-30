@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 0.3483 Excel・表の様式 (OOXML を OSS と比べた結果_20261212 の E7・E8・I4・I5)
 import { describe, expect, it } from 'vitest';
-import { diagonalLinesCss, parseTheme } from '../../src/office-core/prelude';
-import { defaultXf, readXlsxSheet, readXlsxStyles, sheetLinkTarget } from '../../src/office-core/xlsx';
-import { diagonalCss } from '../../src/office-core/sheet-view';
+import { diagonalLinesCss, parseTheme } from '../../src/office-core/common/prelude';
+import { defaultXf, readXlsxSheet, readXlsxStyles, sheetLinkTarget } from '../../src/office-core/ooxml/xlsx';
+import { diagonalCss } from '../../src/office-core/common/sheet-view';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

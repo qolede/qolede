@@ -1,7 +1,7 @@
 // 【凍結 0.9834】0.9833 の src/office-core/doc-art.ts (試験 wasm-kernels-9834 で rust/kernels/src/doc_art.rs と突き合わせる)
-import { shapesOf } from '../../../src/office-core/rtf-shape';
-import type { DocShape, RtfShapeCtx } from '../../../src/office-core/rtf-shape';
-import type { DocImg } from '../../../src/office-core/word-model';
+import { shapesOf } from '../../../src/office-core/word/rtf-shape';
+import type { DocShape, RtfShapeCtx } from '../../../src/office-core/word/rtf-shape';
+import type { DocImg } from '../../../src/office-core/word/model';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.3533】.doc の浮動する図・図形 (I5)
 //

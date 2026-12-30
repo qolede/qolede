@@ -1,8 +1,8 @@
 // 【追加 0.11212】0.11133 までの src/office-core/odf-math.ts の cleanMath (MathML を許した要素・属性だけで作り直す所) を凍結したもの。
 // rust/kernels/src/office/odf/math.rs の odf_math_clean と同じ木になるかを wasm-kernels-11212 が比べる
 import { MFENCED_CHARS, ODT_DEPTH } from '../../../src/common/limits';
-import { odfLocalName } from '../../../src/office-core/odf-xml';
-import type { MNode } from '../../../src/office-core/odf-math';
+import { odfLocalName } from '../../../src/office-core/odf/xml';
+import type { MNode } from '../../../src/office-core/odf/math';
 
 const TAGS = new Set(['math', 'mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace', 'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'munder', 'mover', 'munderover',
   'mtable', 'mtr', 'mtd', 'mstyle', 'mpadded', 'mphantom', 'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr']);

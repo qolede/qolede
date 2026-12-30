@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.7372】一太郎の文書の既定の書体 (/DocumentViewStyles の 1006 のビット 1・2 の書体の番号)。小さく作って読み、用紙に付くことを確かめる
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

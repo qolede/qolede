@@ -2,7 +2,7 @@
 // 【追加 0.3761】50 回目のコード全体レビュー (速さ。RTF の読みと Office の縮小画像) で直した所の試験。
 // RTF は 0.3541 の読み方と同じ結果になることを、組・書式・図・制御語の組み合わせで確かめる (PC の RTF 88 件でも同じことを確かめた)
 import { describe, expect, test } from 'vitest';
-import { readRtf } from '../../src/office-core/rtf';
+import { readRtf } from '../../src/office-core/word/rtf';
 import { OfficeThumb } from '../../src/app/shell/thumbnails';
 
 const enc = (s: string) => new TextEncoder().encode(s);

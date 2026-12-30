@@ -11,9 +11,9 @@ import { JetReader, MdbEncryptedError, type JetTable } from './jet';   // 【変
 import { MDB_TABLE_CELLS, MDB_TABLES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
 import { FormatError } from '../../common/errors';
-import { OfficeError } from '../prelude';
-import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../xlsx';
-import type { DocProps } from '../cfb';
+import { OfficeError } from '../common/prelude';
+import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../ooxml/xlsx';
+import type { DocProps } from '../common/cfb';
 
 /* 先頭が Access のデータベースか (4 バイト目からの "Standard Jet DB" / "Standard ACE DB")。MSISAM (Works) も同じ形 */
 export function isMdb(head: Uint8Array): boolean {

@@ -1,6 +1,6 @@
 // 【追加 0.14091】古い一太郎の改ページの直前の罫線の行に付いた行送りは、次の頁の行に使わない。見本は使わず、読み取りの決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const u16 = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];

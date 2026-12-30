@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import type { Cfb } from '../../src/office-core/cfb';
-import { readXls } from '../../src/office-core/xls';
-import { XL_INDEXED } from '../../src/office-core/prelude';
-import { codepageLabel } from '../../src/office-core/ansi-codepage';
-import { decryptXlsWorkbook, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { readCfb } from '../../src/office-core/common/cfb';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { readXls } from '../../src/office-core/excel/reader';
+import { XL_INDEXED } from '../../src/office-core/common/prelude';
+import { codepageLabel } from '../../src/office-core/common/ansi-codepage';
+import { decryptXlsWorkbook, XLS_DEFAULT_PASSWORD } from '../../src/office-core/excel/crypt';
 import { xorVerifier } from './ref/small-11946/xls-crypt';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');

@@ -20,15 +20,15 @@
 import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
 import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
-import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, propDate, safeUrl } from '../../../src/office-core/prelude';
-import { maxDigitWidth } from '../../../src/office-core/sheet-view';
-import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/prelude';
-import type { DocProps } from '../../../src/office-core/cfb';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlDrawing, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from '../../../src/office-core/xlsx';
+import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, propDate, safeUrl } from '../../../src/office-core/common/prelude';
+import { maxDigitWidth } from '../../../src/office-core/common/sheet-view';
+import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/common/prelude';
+import type { DocProps } from '../../../src/office-core/common/cfb';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlDrawing, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from '../../../src/office-core/ooxml/xlsx';
 
 // ---- XML の小道具と長さ (【変更 0.854】odf-xml.ts に移した。同じ名前で出し直す) ------------------------
-import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath, pxToPt } from '../../../src/office-core/odf-xml';
-import { embeddedImage } from '../../../src/office-core/odf-math';   // 【変更 0.855】グラフと数式
+import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath, pxToPt } from '../../../src/office-core/odf/xml';
+import { embeddedImage } from '../../../src/office-core/odf/math';   // 【変更 0.855】グラフと数式
 // 【削除 0.1012】odf-xml の小道具の中継の export (odt・odp は odf-xml から読む。0.1012 のレビュー R2)
 
 // ---- 日付・時刻の値 ------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // 【追加 0.9835】Word 97-2003・6.0/95 の書式を当てる所 (スタイルの継承・文字スタイル・段落と文字の直接の書式・セクション)。
-// 0.9834 までの TypeScript (src/office-core/doc.ts の applyChp・applyPap・rOfStyle・pOfStyle・chain・セクションの読み・fcOf・runAt) は
+// 0.9834 までの TypeScript (src/office-core/word/reader.ts の applyChp・applyPap・rOfStyle・pOfStyle・chain・セクションの読み・fcOf・runAt) は
 // tests/unit/ref/doc-ts.ts に凍結し、試験 wasm-kernels-9835 で readDoc の結果を突き合わせる。
 // 書式は JSON の文字 (書体は書体の表の番号。JS が名前に置き換える) で返し、JS は JSON.parse して物にするだけ。
 // 書式の指定 (sprm) の読みは doc_sprm.rs の ops_into

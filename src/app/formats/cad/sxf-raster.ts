@@ -19,7 +19,7 @@ import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 import { withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { jwwTrimPixelRect } from '../../../cad-engine/jww/image';   // 【追加 0.3404】
-import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
+import { Jtd } from '../../../office-core/jtd/entry';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string; fitAspect?: boolean }   // 図面に貼るラスタ (mono は白黒、tint は線の色に塗り替えたもの)
 export interface RasterFail { file: string; reason: string }   // 貼れなかったラスタと理由

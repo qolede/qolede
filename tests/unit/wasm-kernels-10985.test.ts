@@ -9,7 +9,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readVsd } from '../../src/office-core/visio/vsd';
 import * as Ref from './ref/visio-10985/vsd';
-import { readCfb } from '../../src/office-core/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
 
 const N = Number(process.env.KERNELS_FUZZ || 300);
 let seed = Number(process.env.KERNELS_SEED || 10985) >>> 0;

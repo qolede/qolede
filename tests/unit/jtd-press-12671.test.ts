@@ -3,7 +3,7 @@
 //   2 形の輪郭の線種。「線なし」の印の線で、終わりの 6 バイトに線の並びがあるものは破線
 //   3 図形の中の字の古い形 (2101・6904): 1B04 で挟まれた制御は字にしない
 import { describe, expect, test } from 'vitest';
-import { JtdFig } from '../../src/office-core/jtd-figure';
+import { JtdFig } from '../../src/office-core/jtd/figure';
 
 const hex = (s: string) => new Uint8Array((s.replace(/\s+/g, '').match(/../g) || []).map(x => parseInt(x, 16)));
 // 作り物の字の記録 (280 バイト)。外形 (1000,2000)〜(1640,2400)、「あいう」「ABC」の 2 行、赤、字の大きさ 160 (4 mm)、回転 0。字は Shift_JIS の番号 (あ = 82A0)

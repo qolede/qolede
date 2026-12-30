@@ -2,8 +2,8 @@
 // (odf-math.ts は木を字に並べて渡し、返った文字を受けるだけ)。0.11134 の TypeScript (tests/unit/ref/odf-math-svg-ts.ts に凍結) と、
 // 乱数の木 (全部の要素・空の文字・空白だけの文字・< & " を含む文字と値・深い入れ子・変な大きさ) で文字をそのまま比べる
 import { describe, expect, test } from 'vitest';
-import { mathString, mathSvg } from '../../src/office-core/odf-math';
-import type { MNode } from '../../src/office-core/odf-math';
+import { mathString, mathSvg } from '../../src/office-core/odf/math';
+import type { MNode } from '../../src/office-core/odf/math';
 import { refMathString, refMathSvg } from './ref/odf-math-svg-ts';
 
 let seed = 21;

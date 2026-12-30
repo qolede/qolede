@@ -1,6 +1,6 @@
 // 【追加 0.13711】.xls の散布図の横軸の指定を記録から読み、控えにして読みの部品へ渡す
 import { describe, expect, test } from 'vitest';
-import { xlsAxesFromStream } from '../../src/office-core/xls-axes';
+import { xlsAxesFromStream } from '../../src/office-core/excel/axes';
 import { XLS_SMOOTH } from '../../src/common/lib-patches.mjs';
 
 const rec = (id: number, data: number[] = []) => [id & 255, id >> 8, data.length & 255, data.length >> 8, ...data];

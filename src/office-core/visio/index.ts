@@ -6,9 +6,9 @@
 // =================================================================================================
 import { VISIO_ITEMS, VISIO_THUMB_SIDE_PX } from '../../common/limits';
 import { ignored } from '../../common/ignore';
-import { OfficeError, sniffImage } from '../prelude';
-import type { OfficeUrls, OfficeZip } from '../prelude';
-import type { DocProps } from '../cfb';
+import { OfficeError, sniffImage } from '../common/prelude';
+import type { OfficeUrls, OfficeZip } from '../common/prelude';
+import type { DocProps } from '../common/cfb';
 import { layoutPage } from './model';
 import type { DrawPage, VDoc } from './model';
 import { readVsdx } from './vsdx';

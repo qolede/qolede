@@ -2,10 +2,10 @@
 // 【追加 0.3384】OpenDocument を読むオープンソースとの突き合わせ E1・E4〜E8 の直し。
 // 表示形式の XML は LibreOffice 24.2 が書いたもの、期待の値は LibreOffice 24.2 が出したもの (CSV に書き出して確かめた)
 import { describe, expect, it } from 'vitest';
-import { NumFmt } from '../../src/office-core/numfmt';
-import { readFlatOds } from '../../src/office-core/ods';
+import { NumFmt } from '../../src/office-core/common/numfmt';
+import { readFlatOds } from '../../src/office-core/odf/ods';
 import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9911】書式記号は rust/kernels で作る
-import { readFlatOdt } from '../../src/office-core/odt';
+import { readFlatOdt } from '../../src/office-core/odf/odt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +
   'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';

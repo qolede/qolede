@@ -3,8 +3,8 @@
 // 試験用の DOM には画面の大きさが無いので、スクロールする箱と表の位置 (getBoundingClientRect) を差し替えて、見ている所を決める
 import { describe, expect, test } from 'vitest';
 import { SHEET_MERGE_PULL_ROWS, SHEET_PRINT_CELLS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../../src/common/limits';
-import { SheetView } from '../../src/office-core/sheet-view';
-import { defaultXf } from '../../src/office-core/xlsx';
+import { SheetView } from '../../src/office-core/common/sheet-view';
+import { defaultXf } from '../../src/office-core/ooxml/xlsx';
 
 const wb: any = { format: 'xlsx', date1904: false, sheets: [], active: 0, xfs: [defaultXf()], defaultFont: { name: 'x', sz: 11 } };
 function sheet(rows: number, cols: number, merges: any[] = [], freeze: any = null) {

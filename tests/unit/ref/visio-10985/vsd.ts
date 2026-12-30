@@ -16,7 +16,7 @@ import { DEFAULT_COLORS } from '../visio-10988/model';   // 【変更 0.10988】
 import { VsdReader, vsdTree } from './vsd-stream';
 import type { VsdChunk, VsdStream } from './vsd-stream';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES, VISIO_VSD_BYTES, VISIO_VSD_CHUNKS, VISIO_VSD_POINTS, VISIO_VSD_STREAMS } from '../../../../src/common/limits';
-import { sniffImage } from '../../../../src/office-core/prelude';
+import { sniffImage } from '../../../../src/office-core/common/prelude';
 
 export interface VsdResult { doc: VDoc; notes: string[]; cut: boolean; version: number; }
 

@@ -1,6 +1,6 @@
 // 【追加 0.7373】一太郎の入れ物の枠 (0 番の文字枠の中にほかの枠がすべて収まる)。中の枠の位置を 0 番の左上から測ったものとして読む
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

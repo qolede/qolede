@@ -3,9 +3,9 @@
 // 0.3524 までは欄の命令を読み飛ばしたので、ルビを振った語・囲い文字が消えていた。
 // 命令の形は Word・LibreOffice が書くもの (LibreOffice 24.2 で書いた .doc のルビは「 EQ \* jc0 \* "Font:…" \* hps10 \o\ad(\s\up 9(かんじ),漢字)」)
 import { describe, expect, it } from 'vitest';
-import { eqItems, renderDoc } from '../../src/office-core/doc';
-import type { DocChp, DocModel } from '../../src/office-core/word-model';
-import type { OfficeUrls } from '../../src/office-core/prelude';
+import { eqItems, renderDoc } from '../../src/office-core/word/reader';
+import type { DocChp, DocModel } from '../../src/office-core/word/model';
+import type { OfficeUrls } from '../../src/office-core/common/prelude';
 
 const R = { b: false, i: false, u: 0, strike: false, sz: 21, color: null, hl: null, va: 0, vanish: false, fA: null, fE: null, spec: false, pic: null, istdC: 0 } as DocChp;
 const view = (instr: string) => eqItems(instr, R)?.map(i => [i.text, i.ruby, i.encl].filter(x => x !== undefined));

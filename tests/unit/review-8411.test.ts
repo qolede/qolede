@@ -3,9 +3,9 @@
 //   S1 合言葉つきの OpenDocument で、manifest の鍵の長さ・初期化ベクトルの長さ・Argon2 の値が方式に合わないものを OfficeError にする
 //      (0.8401 までは DOMException・RangeError がそのまま出て「ビューワの不具合」と知らせ、大きな鍵の長さでは何分も止まった)
 import { describe, expect, it } from 'vitest';
-import { odfDecryptZip, type OdfCryptEntry } from '../../src/office-core/odf-crypt';
-import { storedZip } from '../../src/office-core/flat-opc';
-import { OfficeError } from '../../src/office-core/prelude';
+import { odfDecryptZip, type OdfCryptEntry } from '../../src/office-core/odf/crypt';
+import { storedZip } from '../../src/office-core/ooxml/flat-opc';
+import { OfficeError } from '../../src/office-core/common/prelude';
 
 const AES_CBC = 'http://www.w3.org/2001/04/xmlenc#aes256-cbc', AES_GCM = 'http://www.w3.org/2009/xmlenc11#aes256-gcm';
 const enc = new TextEncoder();

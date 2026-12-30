@@ -6,7 +6,7 @@
 //   4 WMF の 8×8・2 色の模様の塗りは、2 色を点の割合で混ぜた色で塗る (前は薄い灰色の半透明で、読めない記録に数えた)。
 //     黒と白の模様を重ね方 9 (SetROP2 の R2_MASKPEN) で塗る所は、型抜きなので塗らない
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
+import { Jtd } from '../../src/office-core/jtd/entry';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const ascii = (s: string) => [...s].map(c => c.charCodeAt(0));

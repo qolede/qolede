@@ -19,13 +19,13 @@
 import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../../../src/common/limits';
 import { ignored } from '../../../src/common/ignore';
 import { base64ToBytes } from '../../../src/common/base64';   // 【追加 0.1821】
-import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from '../../../src/office-core/prelude';
-import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/ods';
-import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
-import { embeddedImage } from '../../../src/office-core/odf-math';   // 【変更 0.855】グラフと数式
-import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/prelude';
-import type { DocProps } from '../../../src/office-core/cfb';
-import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from '../../../src/office-core/word-model';
+import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from '../../../src/office-core/common/prelude';
+import { odfKindOfMime, odfUnsupported, readOdfMeta } from '../../../src/office-core/odf/ods';
+import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from '../../../src/office-core/odf/xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
+import { embeddedImage } from '../../../src/office-core/odf/math';   // 【変更 0.855】グラフと数式
+import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from '../../../src/office-core/common/prelude';
+import type { DocProps } from '../../../src/office-core/common/cfb';
+import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from '../../../src/office-core/word/model';
 
 const pxTw = (px: number) => Math.round(px * 15);
 const lenTw = (s: string | null | undefined) => { const px = odfLenPx(s); return px === null ? null : pxTw(px); };

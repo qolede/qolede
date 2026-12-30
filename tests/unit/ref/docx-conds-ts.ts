@@ -1,6 +1,6 @@
 // 【追加 0.11131】0.11101 までの page-flow.ts の renderTable が、セルの条件付き書式の当たり (見出し行・縞模様・先頭列・四隅) と
 // 罫線の外側か内側かの判断を行・列の番号から調べていた所を凍結したもの。docx_tbl_conds (rust/kernels/src/office/ooxml/docx.rs) と同じ印にして返す
-import type { TblLook } from '../../../src/office-core/docx';
+import type { TblLook } from '../../../src/office-core/ooxml/docx';
 
 export function refConds(cells: number[][], look: TblLook, rowBand: number, colBand: number, gEnd: number, nRows: number): number[] {
   const names = ['band1Vert', 'band2Vert', 'band1Horz', 'band2Horz', 'firstCol', 'lastCol', 'firstRow', 'lastRow', 'nwCell', 'neCell', 'swCell', 'seCell'];

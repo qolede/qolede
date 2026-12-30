@@ -1,5 +1,5 @@
 // 【追加 0.7551】Argon2id (RFC 9106、版 0x13) の鍵の導出。
-// 合言葉つきの OpenDocument (LibreOffice 24.2 からの丸ごとの暗号化、ODF 1.5 の案) の鍵を作る (src/office-core/odf-crypt.ts)。
+// 合言葉つきの OpenDocument (LibreOffice 24.2 からの丸ごとの暗号化、ODF 1.5 の案) の鍵を作る (src/office-core/odf/crypt.ts)。
 // WebCrypto に Argon2 は無い。TypeScript の版 (tests/unit/ref/argon2-ts.ts) は 64 MB・3 回で約 7 秒かかったので、ここに書いた。
 // 秘密の値 (K) と添え (X) も受け取る (RFC の試験値を確かめるため)。呼ぶ所は src/common/argon2.ts。
 // 状態の値: 0 = できた (結果は result_ptr・result_len)、2 = 値が範囲の外か、メモリーが上限を超えた。

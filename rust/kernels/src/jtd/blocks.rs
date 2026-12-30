@@ -1,6 +1,6 @@
 // 【追加 0.10611】一太郎の本文の字句を段落・表・改ページ・画像の参照の組の並び (blocks) にする所と、枠 (LayoutBoxText) の文字
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 0.10610 までの src/office-core/jtd.ts の paragraphs (0.247・0.249 表・0.251 文字の無い表・0.254 画像の参照) と layoutBoxes (0.249) をそのまま写した。
+// 0.10610 までの src/office-core/jtd/entry.ts の paragraphs (0.247・0.249 表・0.251 文字の無い表・0.254 画像の参照) と layoutBoxes (0.249) をそのまま写した。
 // 前の TypeScript は tests/unit/ref/jtd-ts.ts に凍結し、tests/unit/wasm-kernels-10611.test.ts が同じ結果かを比べる。
 //   jtd_paragraphs: 字句 (jtd_parse の結果と同じ形を JS が作って渡す) → blocks を u32 の並びで (文字は字句の番号と位置。JS が字句の文字から切り出し、画像の参照は字句の物に戻す)
 //   jtd_layout_boxes: LayoutBoxText → [{ index, truncated, blocks }] の JSON。画像の参照は字句の物 ({ kind, frameRef, byteStart }) のまま

@@ -1,5 +1,5 @@
 // 【追加 0.9913】OpenDocument のプレゼンテーション・図形描画・画像文書 (.odp・.otp・.fodp・.odg・.fodg・.odi) の読み
-// (src/office-core/odp.ts の readOdp から移した。0.9912 までの TypeScript は tests/unit/ref/odp-ts.ts)。
+// (src/office-core/odf/odp.ts の readOdp から移した。0.9912 までの TypeScript は tests/unit/ref/odp-ts.ts)。
 // content.xml・styles.xml・meta.xml を xml.rs で読み、スタイルの継承 (図形・プレゼンテーション・段落・文字)・グラデーション・
 // 用紙の大きさ・スライドの背景・マスターページの飾り・図形 (枠・四角・楕円・線・折れ線・パス・まとまり・表) と、その中の段落と
 // 箇条書きを JSON にする。書式の読みは odt.rs と分け合う。画像・グラフ・数式の枠は、JS が取り出すための手がかり

@@ -1,7 +1,7 @@
 // 【追加 0.13011】.doc の内蔵の読み取り: 図の切り取り・明るさ・コントラスト・白黒、字の効果、文字の種類の付いた書体名。中身は作りもの
 import { expect, test } from 'vitest';
 import { withKernels } from '../../src/common/kernels';
-import { fontStack } from '../../src/office-core/prelude';
+import { fontStack } from '../../src/office-core/common/prelude';
 
 const u16 = (v: number) => [v & 255, v >> 8 & 255];
 const u32 = (v: number) => [...u16(v & 0xFFFF), ...u16(v >>> 16)];

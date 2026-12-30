@@ -4,8 +4,8 @@
 // (tests/unit/ref/odp-ts.ts に凍結) と同じになるかを、作った資料 (tests/unit/odp-gen.ts) の fodp と、同じ中身を content・styles・meta に分けた
 // odp (ZIP、画像入り) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { readFlatOdp, readOdpZip } from '../../src/office-core/odp';
-import { OfficeError, openZip } from '../../src/office-core/prelude';
+import { readFlatOdp, readOdpZip } from '../../src/office-core/odf/odp';
+import { OfficeError, openZip } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/odp-ts';
 import { odpGen } from './odp-gen';
 import { buildZip } from '../fixtures/zip-make.mjs';

@@ -11,7 +11,7 @@ import { JTD_PLAY_SVG_BYTES, EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, E
   METAFILE_SVG_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from './limits';
 import { takeResult, withKernels, type KernelsExports } from './kernels';
 
-/* 図を SVG にしたもの (office-core/jtd の MetaVector と同じ形。EMF は byteStart・byteEnd・frame も、WMF は truncated も持つ) */
+/* 図を SVG にしたもの (office-core/jtd/entry の MetaVector と同じ形。EMF は byteStart・byteEnd・frame も、WMF は truncated も持つ) */
 export interface MetaVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
 

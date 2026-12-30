@@ -8,8 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test, vi } from 'vitest';
-import { openZip, parseXml } from '../../src/office-core/prelude';
-import type { OfficeZip } from '../../src/office-core/prelude';
+import { openZip, parseXml } from '../../src/office-core/common/prelude';
+import type { OfficeZip } from '../../src/office-core/common/prelude';
 
 vi.mock('../../src/common/limits', async (orig) => ({ ...(await orig<object>()), VISIO_SHAPES: 60, VISIO_MASTERS: 3, VISIO_PAGES: 3 }));
 const { readVsdx } = await import('../../src/office-core/visio/vsdx');

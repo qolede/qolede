@@ -1,5 +1,5 @@
 // 【追加 0.9827】Excel 97-2003 (BIFF8) と 5.0/95 (BIFF5) のブックの全体部 (シートより前のレコード) を読む。
-// 0.9826 までは src/office-core/xls.ts の readXls の中の TypeScript (tests/unit/ref/xls-book-ts.ts に凍結) で、読み方は同じ:
+// 0.9826 までは src/office-core/excel/reader.ts の readXls の中の TypeScript (tests/unit/ref/xls-book-ts.ts に凍結) で、読み方は同じ:
 // 頭の BOF と版、日付の 1904 年式 (DATEMODE)、選ばれたシート (WINDOW1)、BIFF5 の文字のコードページ (CODEPAGE)、書体 (FONT)、
 // 表示形式 (FORMAT)、セルの書式 (XF。BIFF5 の 16 バイトは BIFF8 の並びに写してから)、色の表 (PALETTE)、シートの一覧 (BOUNDSHEET8)、
 // 共有文字列 (SST。CONTINUE をまたぐ文字は、次の塊の頭の印で 1 バイトか 2 バイトかを読み直す)。

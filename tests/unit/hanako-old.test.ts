@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOldHanako } from '../../src/office-core/jhd';
+import { readOldHanako } from '../../src/office-core/old/jhd';
 
 const w16 = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const w32 = (...v: number[]) => v.flatMap(x => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 速さのレビュー 13 巡目 10 回目 (0.5511): Excel の縮小画像では、上から thumbPx までにかかる行 (と、その行にかかる結合の終わりまで) だけを作る
 import { describe, expect, test } from 'vitest';
-import { SheetView } from '../../src/office-core/sheet-view';
+import { SheetView } from '../../src/office-core/common/sheet-view';
 
 const fake = (heights: number[], merges: { r1: number; r2: number }[], thumbPx: number) => {
   const rowTop = [0]; const vr: number[] = [];

@@ -1,9 +1,9 @@
 // 【追加 0.10671】試験から図の読み (rust/kernels/src/dml_sp.rs の dml_node) を呼ぶ道具。0.10631 までの dml-geom.ts の shapeParts・
 // dml-sp.ts の dmlSp に当たるものを、要素を図形 (a:sp) に入れて読むことで作る
-import { dmlNode } from '../../src/office-core/dml-sp';
-import type { DmlNode } from '../../src/office-core/dml-sp';
-import type { GeomPart } from '../../src/office-core/dml-geom';
-import type { OfficeTheme } from '../../src/office-core/prelude';
+import { dmlNode } from '../../src/office-core/dml/sp';
+import type { DmlNode } from '../../src/office-core/dml/sp';
+import type { GeomPart } from '../../src/office-core/dml/geom';
+import type { OfficeTheme } from '../../src/office-core/common/prelude';
 
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 /** 要素 (無ければ入れない) を写した図形を作る。spPr の中に入れるもの (inSp) と図形の直下に入れるもの (top) */

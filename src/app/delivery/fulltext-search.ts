@@ -29,7 +29,7 @@ import { DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { djvuInfo, djvuText } from '../formats/djvu/djvu-read';   // 【追加 0.12341】
 import { showPreview } from '../shell/show-preview';
 import { decodeMetaXmlBytes, detectEncodingAndReadText } from './file-kinds';
-import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481】数値を表示形式どおりの文字で探す
+import { cellNumberText } from '../../office-core/ooxml/xlsx';   // 【追加 0.3481】数値を表示形式どおりの文字で探す
 import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.12371】
 import { SpecCheck } from './spec-check-view';
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】

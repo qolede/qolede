@@ -3,45 +3,45 @@ import { ignored } from '../common/ignore';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.9561】
 import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.9973】CSV の区切り・セルの見分け (csv.rs)
 import { FormatError, errMessage } from '../common/errors';   // 【追加 0.874】
-import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
+import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './common/prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
-import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
-import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './flat-opc';
-import { odfLibFormat, odfLibNumFmtZip } from './odf-lib-numfmt';   // 【追加 0.3491】
-import { odfLibHiddenZip } from './odf-lib-hidden';
-import { docxLibFixZip } from './docx-lib-fix';   // 【追加 0.14181】
-import { odfDecryptZip, odfEncryptionOf } from './odf-crypt';
-import { brokenZipNote, cutZipNote, lostSlideNote, repairBrokenZip, repairCutZip, repairSlideRefs } from './cut-zip';   // 【追加 0.8441】後ろが欠けた ZIP   // 【追加 0.7551】合言葉つきの OpenDocument
-import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './flat-odf';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
-import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
-import { wordMlToZip } from './wordml';   // 【追加 0.1138】
-import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
-import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
-import type { OdpModel } from './odp';
-import { chartDoc, chartSvg, readOdfChart } from './odf-chart';   // 【追加 0.854】【変更 0.961】chartSvg
-import type { OdfChart } from './odf-chart';
-import { cleanMath, findMath, mathDoc } from './odf-math';   // 【追加 0.855】
-import type { OdtDoc } from './odt';
-import { readCfb, readOoxmlProps, readSummaryInfo } from './cfb';
-import { NumFmt } from './numfmt';
-import { readXlsx, xlsxFirstSheetValues } from './xlsx';
-import { readXls } from './xls';
-import { SheetView } from './sheet-view';
-import { DocxDoc } from './docx';
-import { readDoc, renderDoc } from './doc';
-import { readJtd, readJtdSheets } from './jtd-read';
-import { jtdDoc } from './jtd-layout';
-import { unwrapJtdc } from './jtd-lh5';
-import { hanakoFigure, isHanako, isOldHanako, openHanako, openOldHanako } from './jhd';   // 【追加 0.11981】花子の図面
-import type { JtdVector } from './jtd';
-import { isJac, isLotus, isSanshiro, readJac, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
-import { readRtf } from './rtf';
-import type { OfficeUrls } from './prelude';
-import type { DocProps } from './cfb';
-import type { DocModel } from './word-model';   // 【追加 0.1693】
-import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
-import type { JtdModel, JtdUrls } from './jtd-layout';
+import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './odf/ods';   // 【追加 0.614】
+import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './ooxml/flat-opc';
+import { odfLibFormat, odfLibNumFmtZip } from './odf/lib-numfmt';   // 【追加 0.3491】
+import { odfLibHiddenZip } from './odf/lib-hidden';
+import { docxLibFixZip } from './ooxml/docx-lib-fix';   // 【追加 0.14181】
+import { odfDecryptZip, odfEncryptionOf } from './odf/crypt';
+import { brokenZipNote, cutZipNote, lostSlideNote, repairBrokenZip, repairCutZip, repairSlideRefs } from './common/cut-zip';   // 【追加 0.8441】後ろが欠けた ZIP   // 【追加 0.7551】合言葉つきの OpenDocument
+import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './odf/flat';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
+import { isSpreadsheetMl, readSpreadsheetMl } from './ooxml/xmlss';   // 【追加 0.1137】
+import { wordMlToZip } from './ooxml/wordml';   // 【追加 0.1138】
+import { flatOdfKind, readFlatOdt, readOdtZip } from './odf/odt';   // 【追加 0.684】
+import { readFlatOdp, readOdpZip, renderOdp } from './odf/odp';   // 【追加 0.824】
+import type { OdpModel } from './odf/odp';
+import { chartDoc, chartSvg, readOdfChart } from './odf/chart';   // 【追加 0.854】【変更 0.961】chartSvg
+import type { OdfChart } from './odf/chart';
+import { cleanMath, findMath, mathDoc } from './odf/math';   // 【追加 0.855】
+import type { OdtDoc } from './odf/odt';
+import { readCfb, readOoxmlProps, readSummaryInfo } from './common/cfb';
+import { NumFmt } from './common/numfmt';
+import { readXlsx, xlsxFirstSheetValues } from './ooxml/xlsx';
+import { readXls } from './excel/reader';
+import { SheetView } from './common/sheet-view';
+import { DocxDoc } from './ooxml/docx';
+import { readDoc, renderDoc } from './word/reader';
+import { readJtd, readJtdSheets } from './jtd/read';
+import { jtdDoc } from './jtd/layout';
+import { unwrapJtdc } from './jtd/lh5';
+import { hanakoFigure, isHanako, isOldHanako, openHanako, openOldHanako } from './old/jhd';   // 【追加 0.11981】花子の図面
+import type { JtdVector } from './jtd/entry';
+import { isJac, isLotus, isSanshiro, readJac, readLotus, readOldTaro, readSanshiro } from './old/old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
+import { readRtf } from './word/rtf';
+import type { OfficeUrls } from './common/prelude';
+import type { DocProps } from './common/cfb';
+import type { DocModel } from './word/model';   // 【追加 0.1693】
+import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './ooxml/xlsx';
+import type { JtdModel, JtdUrls } from './jtd/layout';
 import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wj4|123)$/i;   // 【追加 0.11921】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている

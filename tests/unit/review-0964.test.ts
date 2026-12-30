@@ -10,9 +10,9 @@ import { dmYm } from '../../src/app/formats/geo/dm-view';
 import { GridRead } from '../../src/app/formats/geo/grid-read';
 import { readGridFile } from '../../src/app/formats/geo/grid-view';
 import { listArchive } from '../../src/common/archive';
-import { readDmlChart } from '../../src/office-core/dml-chart';
-import { chartSvg } from '../../src/office-core/odf-chart';
-import { Jtd } from '../../src/office-core/jtd';
+import { readDmlChart } from '../../src/office-core/dml/chart';
+import { chartSvg } from '../../src/office-core/odf/chart';
+import { Jtd } from '../../src/office-core/jtd/entry';
 // @ts-ignore
 import { SAMPLE_BAR, chartSpaceXml } from '../fixtures/dml-chart-make.mjs';
 

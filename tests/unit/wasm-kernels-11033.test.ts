@@ -3,7 +3,7 @@
 // 0.11032 の TypeScript (tests/unit/ref/docx-para-ts.ts に凍結) と、作った段落 (tests/unit/docx-para-gen.ts) で、段落の書式・番号・段落記号の書式・セクションを比べる
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compareParas } from './docx-para-gen';
-import { docxPropsOf } from '../../src/office-core/docx';
+import { docxPropsOf } from '../../src/office-core/ooxml/docx';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

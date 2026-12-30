@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1139】内蔵の表の表示で「選択範囲内で中央」を、右に続く同じ揃えの空のセルまでの幅の真ん中に置く (src/office-core/sheet-view.ts)
 import { describe, expect, it } from 'vitest';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { SheetView } from '../../src/office-core/sheet-view';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { SheetView } from '../../src/office-core/common/sheet-view';
 
 const BOOK = (row: string) => `<?xml version="1.0"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">

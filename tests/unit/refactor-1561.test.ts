@@ -11,7 +11,7 @@ import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
 import { unpackGzipBase64 } from '../../src/common/base64';
 import { decodeXmlBytes } from '../../src/common/text-encoding';
-import * as OfficePrelude from '../../src/office-core/prelude';
+import * as OfficePrelude from '../../src/office-core/common/prelude';
 
 const SRC = path.resolve(__dirname, '../../src');
 function walk(dir: string, out: string[] = []): string[] {
@@ -75,7 +75,7 @@ describe('0.1563 export する名前はプロジェクト全体で 1 つの意�
     }
     expect(bad).toEqual([]);
   });
-  test('Office の読み取りも XML の宣言の encoding を見る (0.1562 までは office-core/prelude の別の decodeXmlBytes が BOM だけを見た)', () => {
+  test('Office の読み取りも XML の宣言の encoding を見る (0.1562 までは office-core/common/prelude の別の decodeXmlBytes が BOM だけを見た)', () => {
     expect('decodeXmlBytes' in OfficePrelude).toBe(false);
     const sjis = new Uint8Array([...Buffer.from('<?xml version="1.0" encoding="Shift_JIS"?><a>'), 0x93, 0xfa, ...Buffer.from('</a>')]);   // 「日」
     expect(decodeXmlBytes(sjis)).toContain('<a>日</a>');

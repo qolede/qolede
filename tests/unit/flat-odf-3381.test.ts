@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.3381】1 つの XML の OpenDocument (.fodt など) を ZIP の OpenDocument に組み直す (src/office-core/flat-odf.ts)。
 import { describe, expect, it } from 'vitest';
-import { flatOdfToZip, looksFlatOdfBytes } from '../../src/office-core/flat-odf';
+import { flatOdfToZip, looksFlatOdfBytes } from '../../src/office-core/odf/flat';
 import { openOfficeFile } from '../../src/office-core/office-open';
 
 const NS = ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"' +

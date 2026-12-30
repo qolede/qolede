@@ -1,24 +1,24 @@
 // 【凍結 0.9828】0.9827 までの src/office-core/doc.ts をそのまま写したもの (import の場所と docSprms・readTap の export だけ直した)。0.9828 から書式の指定 (sprm) の
 // 読みは rust/kernels/src/office/word/sprm.rs。tests/unit/wasm-kernels-9828.test.ts が readDoc の結果が同じになるかを比べるために残す。
 import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../../../src/common/limits';
-import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../../../src/office-core/prelude';
+import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../../../src/office-core/common/prelude';
 import { htmlEl } from '../../../src/common/html';
 import { ignored } from '../../../src/common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs
-import { UTF16 } from '../../../src/office-core/xls';
-import { TWIPS_PER_PT, twPx } from '../../../src/office-core/units';
+import { UTF16 } from '../../../src/office-core/excel/reader';
+import { TWIPS_PER_PT, twPx } from '../../../src/office-core/common/units';
 import { dibToBmp } from './dib-ts';
-import { drawShape } from '../../../src/office-core/rtf-shape';
-import { metafileSvgSized as metafileSvg } from '../../../src/office-core/metafile';
+import { drawShape } from '../../../src/office-core/word/rtf-shape';
+import { metafileSvgSized as metafileSvg } from '../../../src/office-core/common/metafile';
 import { docArtBlips, readDocShapes } from './doc-art-ts';   // 【追加 0.3533】浮動する図・図形
-import { fmtListNum, mapSymbol } from '../../../src/office-core/docx';   // 【追加 0.3524】記号の文字 (0.3529 番号の書式)   // 【追加 0.3522】Word 6.0 / 95 の WMF の図
-import type { Cfb } from '../../../src/office-core/cfb';
-import { decryptDocCfb } from '../../../src/office-core/doc-crypt';   // 【追加 0.8512】暗号化された .doc
-import { charsetCodepage, codepageDecoder } from '../../../src/office-core/ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
-import type { DocShape } from '../../../src/office-core/rtf-shape';
-import type { OfficeUrls } from '../../../src/office-core/prelude';
+import { fmtListNum, mapSymbol } from '../../../src/office-core/ooxml/docx';   // 【追加 0.3524】記号の文字 (0.3529 番号の書式)   // 【追加 0.3522】Word 6.0 / 95 の WMF の図
+import type { Cfb } from '../../../src/office-core/common/cfb';
+import { decryptDocCfb } from '../../../src/office-core/word/crypt';   // 【追加 0.8512】暗号化された .doc
+import { charsetCodepage, codepageDecoder } from '../../../src/office-core/common/ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
+import type { DocShape } from '../../../src/office-core/word/rtf-shape';
+import type { OfficeUrls } from '../../../src/office-core/common/prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
-import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from '../../../src/office-core/word-model';
+import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from '../../../src/office-core/word/model';
 import { yieldToMain } from '../../../src/common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }

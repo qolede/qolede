@@ -11,7 +11,7 @@
 //   【変更 0.10988】テーマの色の引き方 (themeColor・themeStyle・adjust) も vsd_layout.rs に移した (前は tests/unit/ref/visio-10988/theme.ts)。
 //   【直し】色の名前が Object の名前 (constructor など) のとき、前は Object.prototype の値を色にしていた。今は無い名前と同じ。
 // =================================================================================================
-import { elTree } from '../prelude';
+import { elTree } from '../common/prelude';
 import { takeResult, withKernels } from '../../common/kernels';
 
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; alpha?: number; }   // テーマの塗り 1 つ

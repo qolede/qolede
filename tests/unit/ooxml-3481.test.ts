@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxDiff, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from '../../src/common/office-diff';
 import { docxExtras, docxText, pptxSlides, xlsxBook } from '../../src/common/office-text';
 import { resolvePart, unescapeX } from '../../src/common/ooxml-escape';
-import { cellNumberText } from '../../src/office-core/xlsx';
+import { cellNumberText } from '../../src/office-core/ooxml/xlsx';
 
 const reader = (parts: Record<string, string>) => async (n: string) => (n in parts ? parts[n] : null);
 const rel = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;

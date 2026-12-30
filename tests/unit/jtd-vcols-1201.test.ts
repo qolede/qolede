@@ -2,8 +2,8 @@
 // 【追加 0.1201】一太郎の縦書きの段組。段の間 (1002 の 3 つ目のマスクのビット 6) を読み、縦書きの用紙に段を上から下へ積む。
 // 段数が 1002 に無い文書は、本文の先頭の 0020 レコードの段数を使う (jtdx の parseBlocks の colsMark)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

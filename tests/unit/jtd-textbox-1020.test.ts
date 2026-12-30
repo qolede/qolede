@@ -2,8 +2,8 @@
 // 【追加 0.1020】一太郎の文字枠。/Frame の種類 2 の枠、/LayoutBox の見た目 (余白・書き方向・線・塗り・影)、/LayoutBoxText の文字を
 // 小さく作って読み、用紙に置く。読み方は ezpzfile-jtd 0.5.14 の frames.rs・layout.rs (一太郎文書ファイル解析の 作業_ezpz0514 で見本と照合)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

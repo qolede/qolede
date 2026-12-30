@@ -3,17 +3,17 @@
 // 0.10671 の TypeScript (tests/unit/ref/xlsx-drawing-ts.ts に凍結) と、図の位置 (from・to・ext・pos) と、描いた要素 (HTML) が同じになるかを、
 // 作った部品 (tests/unit/xlsx-drawing-gen.ts) で比べる。要素の木の字そのもの (xmlns の属性も入る) は Chromium で比べる。回数は KERNELS_FUZZ
 import { beforeAll, describe, expect, test } from 'vitest';
-import { Dml } from '../../src/office-core/dml';
-import { readXlsxSheet } from '../../src/office-core/xlsx';
-import { parseTheme } from '../../src/office-core/prelude';
+import { Dml } from '../../src/office-core/dml/render';
+import { readXlsxSheet } from '../../src/office-core/ooxml/xlsx';
+import { parseTheme } from '../../src/office-core/common/prelude';
 import { RefDml } from './ref/dml-render-ts';
 import { refSheetDrawing } from './ref/xlsx-drawing-ts';
-import { presetNames } from '../../src/office-core/dml-geom';
+import { presetNames } from '../../src/office-core/dml/geom';
 import { drawingGen } from './xlsx-drawing-gen';
 import { spGen } from './dml-sp-gen';
 import { fixNs, patchHappyDom, zipOf } from './xlsx-gen';
 import { canonIds } from './dml-node-help';
-import type { OfficeMedia, OfficeRel } from '../../src/office-core/prelude';
+import type { OfficeMedia, OfficeRel } from '../../src/office-core/common/prelude';
 
 const N = Number(process.env.KERNELS_FUZZ || 300);
 const rels = new Map<string, OfficeRel>([['rId1', { type: 'image', target: 'a.png', external: false } as OfficeRel]]);

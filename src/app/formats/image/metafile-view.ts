@@ -2,7 +2,7 @@
 // 【追加 0.12401】EMF・WMF (Windows のメタファイル) を 1 つのファイルとして開く (MetaImg。作者の依頼 2026-12-26)。
 //   図を描く命令の並びなので、Rust の部品 (rust/kernels/src/image/metafile_play.rs) で SVG に直し、写真と同じ <img> に出す。拡大しても線が荒れない。
 //   gzip で圧縮した .emz・.wmz は展開してから読む (拡張子が .emf・.wmf のままの gzip も中身で見分ける)。
-//   一太郎・Office・Visio・DynaCAD に貼った図は、これまでどおり office-core/metafile・common/metafile-kernels の別の描き方。
+//   一太郎・Office・Visio・DynaCAD に貼った図は、これまでどおり office-core/common/metafile・common/metafile-kernels の別の描き方。
 //   読めないときは、利用者に見せる理由を message に入れた Error を投げる (Svgz と同じ作り)。
 // =================================================================================================
 import { gunzip } from '../../../common/archive';

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.12421】一太郎の枠の置き方 (/Frame の語 6・7・9・21)、表のセルの中の改ページ、文字枠の行間 (6009 の最後が 8)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { readJtd } from '../../src/office-core/jtd-read';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { readJtd } from '../../src/office-core/jtd/read';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const u16 = (v: number) => [v >> 8 & 255, v & 255];
 const u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];

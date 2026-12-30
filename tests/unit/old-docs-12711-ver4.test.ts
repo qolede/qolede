@@ -1,6 +1,6 @@
 // 【追加 0.12711】Ver.4 の 1 字の飾り (1D xx) の縦倍 (ビット 3) と 2/3 の大きさ (ビット 5) の試験。見本は使わず、形式の決まりどおりに作ったバイト列で確かめる
 import { expect, test } from 'vitest';
-import { readOldTaro } from '../../src/office-core/old-docs';
+import { readOldTaro } from '../../src/office-core/old/old-docs';
 
 const NICHI = [0x93, 0xFA], END = [0xFE, 0x41];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];

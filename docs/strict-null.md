@@ -24,9 +24,9 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 | 場所 | 何が起きえたか | 0.374 の直し |
 | --- | --- | --- |
 | office-core/office-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイル | readJtd が前から null を確かめて「本文が見つかりません」と出していた (動きは同じ)。readJtd が null を受ける型にし、! を外した |
-| office-core/xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
-| office-core/prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
-| office-core/dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
+| office-core/ooxml/xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
+| office-core/common/prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
+| office-core/dml/render.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
 | app/formats/cad/cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |
 
 ## `!` の置き換え (0.381〜0.388)

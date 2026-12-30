@@ -3,7 +3,7 @@
 // rust/kernels/src/office/ooxml/docx.rs の blocks_json にした (docx.ts の blocksOf)。0.11131 の TypeScript (tests/unit/ref/docx-blocks-ts.ts に凍結) と、
 // 乱数の入れ子で比べる (部品ごとにまとめて読ませた場合 docxPropsOf と、1 つずつ読ませた場合の両方)
 import { beforeAll, describe, expect, test } from 'vitest';
-import { blocksOf, docxPropsOf } from '../../src/office-core/docx';
+import { blocksOf, docxPropsOf } from '../../src/office-core/ooxml/docx';
 import { refBlocks, refFlatten } from './ref/docx-blocks-ts';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 

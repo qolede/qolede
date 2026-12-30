@@ -3,7 +3,7 @@
 // (odf-math.ts の cleanMath は math 要素を渡して木を受けるだけ)。0.11133 の TypeScript (tests/unit/ref/odf-math-ts.ts に凍結) と、
 // 乱数の MathML (許す・許さない要素と属性、mfenced の open・close・separators、semantics、深い入れ子、変な文字) で木を比べる
 import { describe, expect, test } from 'vitest';
-import { cleanMath } from '../../src/office-core/odf-math';
+import { cleanMath } from '../../src/office-core/odf/math';
 import { refCleanMath } from './ref/odf-math-ts';
 
 const NS = 'http://www.w3.org/1998/Math/MathML';

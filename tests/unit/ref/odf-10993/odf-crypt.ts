@@ -24,8 +24,8 @@ import { inflate64 } from '../../../../src/common/inflate64';
 import { ODF_ARGON2_WORK_KIB, ODF_KEY_ITERATIONS, OFFICE_PART_BYTES } from '../../../../src/common/limits';
 import { ZipReader } from '../../../../src/common/zip';
 import { decodeXmlBytes } from '../../../../src/common/text-encoding';
-import { storedZip } from '../../../../src/office-core/flat-opc';
-import { OfficeError, openZip, parseXml } from '../../../../src/office-core/prelude';
+import { storedZip } from '../../../../src/office-core/ooxml/flat-opc';
+import { OfficeError, openZip, parseXml } from '../../../../src/office-core/common/prelude';
 
 export interface OdfCryptEntry {
   path: string;                 // ZIP の中の名前 (manifest:full-path)

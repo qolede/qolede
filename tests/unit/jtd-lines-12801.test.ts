@@ -1,6 +1,6 @@
 // 【追加 0.12801】2 点を結ぶ線 (/DocumentTextPositionTables) と、傍点 3 の位置
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
 
 const enc = (s: string) => [...s].flatMap(c => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 255]);
 const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];

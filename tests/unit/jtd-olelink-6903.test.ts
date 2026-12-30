@@ -1,8 +1,8 @@
 // 【追加 0.6903】本文の目印と枠の番号で 1 対 1 に決まる埋め込みは、ほかのアプリケーションの埋め込み (Excel.Sheet.8 など) でも、
 // 枠の寸法が中身と少し違っても (15% まで) 文書の位置に結ぶ。0.6902 までは本文の後ろの「文書の中の文字枠・図形」へ回していた
 import { describe, expect, test } from 'vitest';
-import { Jtd } from '../../src/office-core/jtd';
-import { readJtd } from '../../src/office-core/jtd-read';
+import { Jtd } from '../../src/office-core/jtd/entry';
+import { readJtd } from '../../src/office-core/jtd/read';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const be16 = (v: number) => [v >> 8 & 255, v & 255];

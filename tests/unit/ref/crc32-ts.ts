@@ -1,5 +1,5 @@
 // 【追加 0.1514】CRC-32 (ZIP・gzip・PNG と同じ多項式 0xEDB88320)。ほかの分野を import しない。
-// 0.1513 までは common/zip (crc32)・common/zip-crypto (ZipCrypto の鍵の更新) が同じ表をそれぞれ作り、office-core/jtd は PNG の
+// 0.1513 までは common/zip (crc32)・common/zip-crypto (ZipCrypto の鍵の更新) が同じ表をそれぞれ作り、office-core/jtd/entry は PNG の
 // チャンクの確かめで表を使わずに 1 ビットずつ計算していた。
 
 let table: Uint32Array | null = null;

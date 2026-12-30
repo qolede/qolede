@@ -1,8 +1,8 @@
 // 【追加 0.11034】Word の図 (w:drawing) を乱数で作り、0.11033 の TypeScript (tests/unit/ref/docx-drawing-ts.ts) と今の drawing を、
 // 描く側 (Dml・placeFloat) を記録に差し替えて比べる (wasm-kernels-11034 と Chromium での突き合わせの道具が使う)
-import { DocxDoc } from '../../src/office-core/docx';
-import '../../src/office-core/page-flow';
-import { Dml } from '../../src/office-core/dml';
+import { DocxDoc } from '../../src/office-core/ooxml/docx';
+import '../../src/office-core/common/page-flow';
+import { Dml } from '../../src/office-core/dml/render';
 import { refDrawing } from './ref/docx-drawing-ts';
 import { W_NS } from './docx-props-gen';
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

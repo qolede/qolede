@@ -4,12 +4,12 @@
 // 作った表 (tests/unit/ods-gen.ts) の fods と、同じ中身を content・styles・settings・meta に分けた ods (ZIP) で比べる。
 // 表示用ライブラリへ渡す前の表示形式の直し (odf-lib-numfmt の odfLibNumFmtFixes) も 0.9840 の TypeScript と比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { readFlatOds, readOdsZip } from '../../src/office-core/ods';
-import { OfficeError, openZip, parseXml } from '../../src/office-core/prelude';
-import { odfLibNumFmtFixes } from '../../src/office-core/odf-lib-numfmt';
+import { readFlatOds, readOdsZip } from '../../src/office-core/odf/ods';
+import { OfficeError, openZip, parseXml } from '../../src/office-core/common/prelude';
+import { odfLibNumFmtFixes } from '../../src/office-core/odf/lib-numfmt';
 import * as Ref from './ref/ods-ts';
 import { odfLibNumFmtFixes as refFixes } from './ref/odf-lib-numfmt-ts';
-import { odfAttr, odfChildren, odfLocalName } from '../../src/office-core/odf-xml';
+import { odfAttr, odfChildren, odfLocalName } from '../../src/office-core/odf/xml';
 import { odsGen } from './ods-gen';
 import { buildZip } from '../fixtures/zip-make.mjs';
 

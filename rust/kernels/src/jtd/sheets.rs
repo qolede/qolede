@@ -1,5 +1,5 @@
 // 【追加 0.10652】一太郎の「シート」(複数の文書) の並び (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。
-// 直すときに両方を触らずに済むように」)。0.10651 までの src/office-core/jtd-read.ts の sheetsByInfo (0.460・0.477) と readJtdSheets (0.253・0.3143) を
+// 直すときに両方を触らずに済むように」)。0.10651 までの src/office-core/jtd/read.ts の sheetsByInfo (0.460・0.477) と readJtdSheets (0.253・0.3143) を
 // そのまま写した。前の TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結し、tests/unit/wasm-kernels-10652.test.ts が同じ結果かを比べる。
 // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
 //   SheetInfo: +0 LE32 シート数 N、+4 から 16 バイト × N (LE16 種類、LE16 参照の番号、12 バイトの 0)、A = 4 + 16N に LE32 開くシート

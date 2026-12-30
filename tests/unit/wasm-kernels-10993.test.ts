@@ -3,7 +3,7 @@
 // odf_manifest.rs) に移した道が、0.10992 の道 (tests/unit/ref/odf-10993/odf-crypt.ts、DOMParser と正規表現) と同じ記録・文字になるかを比べる。
 // 乱数の manifest (接頭辞・loext・属性の順・base64 の書き方・欠けた要素・数の書き方) で両方を呼ぶ。回数は KERNELS_FUZZ (既定 3000)
 import { describe, expect, test } from 'vitest';
-import { parseOdfManifest } from '../../src/office-core/odf-crypt';
+import { parseOdfManifest } from '../../src/office-core/odf/crypt';
 import { withKernels, takeResult, u16String, utf16Bytes } from '../../src/common/kernels';
 import { parseOdfManifest as refParse, stripEncryption as refStrip } from './ref/odf-10993/odf-crypt';
 

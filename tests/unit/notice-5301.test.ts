@@ -3,7 +3,7 @@
 // シートの案内と、読み取れなかった物の知らせは今までどおり出す
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
 const render = async (warnings: string[], sheetNote = '', formatted = true) => {

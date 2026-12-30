@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { vsdChunks, vsdInflate } from '../../src/office-core/visio/vsd-stream';
 import { readVsd } from '../../src/office-core/visio/vsd';
 import { layoutPage } from '../../src/office-core/visio/model';
-import { readCfb } from '../../src/office-core/cfb';
+import { readCfb } from '../../src/office-core/common/cfb';
 
 describe('Visio の .vsd', () => {
   test('縮めたストリームをほどく (そのまま 3 バイト + 窓の先頭から 6 バイトの写し)', () => {

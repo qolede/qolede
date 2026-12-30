@@ -14,7 +14,7 @@ import { DgnReader } from '../../src/cad-engine/dgn/v8';
 import { FormatError } from '../../src/common/errors';
 import { ganttScale } from '../../src/office-core/mpp/render';
 import { fromMspdi } from '../../src/office-core/mpp/model';
-import { parseXml } from '../../src/office-core/prelude';
+import { parseXml } from '../../src/office-core/common/prelude';
 
 const fx = (p: string) => new Uint8Array(fs.readFileSync(path.resolve(__dirname, '../fixtures', p)));
 const ab = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;

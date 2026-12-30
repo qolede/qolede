@@ -11,8 +11,8 @@
 // 知らない要素は中身をそのまま並べる (文字は消さない)。
 // =================================================================================================
 import { ODT_DEPTH } from '../../../src/common/limits';
-import { ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/prelude';
-import type { MNode } from '../../../src/office-core/odf-math';
+import { ooxmlAttr, ooxmlChild, ooxmlChildren } from '../../../src/office-core/common/prelude';
+import type { MNode } from '../../../src/office-core/odf/math';
 
 const node = (tag: string, kids: (MNode | string)[] = [], attrs: [string, string][] = []): MNode => ({ tag, attrs, kids });
 const mo = (s: string, attrs: [string, string][] = []) => node('mo', [s], attrs);

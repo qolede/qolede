@@ -16,7 +16,7 @@ beforeAll(async () => {
   browser = await chromium.launch(fs.existsSync(exe) ? { executablePath: exe } : { channel: 'msedge' }).catch(() => null);
   if (!browser) return;
   const entry = path.join(dir, 'entry.ts');
-  fs.writeFileSync(entry, `import { renderJtd } from ${JSON.stringify(path.resolve('src/office-core/jtd-layout'))};\n(globalThis as any).renderJtd = renderJtd;\n`);
+  fs.writeFileSync(entry, `import { renderJtd } from ${JSON.stringify(path.resolve('src/office-core/jtd/layout'))};\n(globalThis as any).renderJtd = renderJtd;\n`);
   await build({ configFile: false, logLevel: 'error', root: dir, build: { outDir: path.join(dir, 'out'), minify: false, lib: { entry, formats: ['iife'], name: 'q', fileName: () => 'q.js' } } });
   script = path.join(dir, 'out', 'q.js');
 }, 120000);

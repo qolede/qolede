@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { resolveObjectURL } from 'node:buffer';
 import { describe, expect, test } from 'vitest';
-import { readRtf } from '../../src/office-core/rtf';
+import { readRtf } from '../../src/office-core/word/rtf';
 import * as Ref from './ref/rtf-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

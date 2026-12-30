@@ -516,7 +516,7 @@ XOR・RC4・RC4 CryptoAPI を [MS-OFFCRYPTO]・[MS-XLS] のとおりに解きま
 
 ### 5.7 グラフの軸・凡例・値の札 (BIFF5・BIFF8)
 
-記録の並びは公開の仕様書 [MS-XLS](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) にあります。ここには、Qolédé が自分で読んでいる所だけを書きます。表示ライブラリの .xls の読みは、縦の値の軸の値のほかをほとんど返さないので、`src/office-core/xls-axes.ts` が記録を読んで足しています (0.13711〜0.13801)。位置は記録の中身の先頭からです。
+記録の並びは公開の仕様書 [MS-XLS](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) にあります。ここには、Qolédé が自分で読んでいる所だけを書きます。表示ライブラリの .xls の読みは、縦の値の軸の値のほかをほとんど返さないので、`src/office-core/excel/axes.ts` が記録を読んで足しています (0.13711〜0.13801)。位置は記録の中身の先頭からです。
 
 シートの BOF の後ろに、種類 (+2) が 0x0020 の BOF があれば、そこから対の EOF までが 1 つのグラフです。軸の記録は、直前の AxisParent (0x1041。+0 が 0 なら第 1、ほかは第 2) と Axis (0x101D。+0 が 0 なら横の軸、1 なら縦の軸) に属します。
 

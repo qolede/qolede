@@ -1,5 +1,5 @@
 // 【追加 0.9828】Word 97-2003 と Word 6.0 / 95 の書式の指定 (sprm) の並びを読み、値を取り出した「指図」の並びにする。
-// 0.9827 までは src/office-core/doc.ts の docSprms・docSprms6 (番号と長さ) と applyChp・applyPap・セクションの switch (値の読み) の
+// 0.9827 までは src/office-core/word/reader.ts の docSprms・docSprms6 (番号と長さ) と applyChp・applyPap・セクションの switch (値の読み) の
 // TypeScript (tests/unit/ref/doc-sprm-ts.ts に凍結) で、読み方は同じ。どの番号がどの書式か・値が何バイトのどの形かはここだけが知り、
 // JS は指図の種類ごとに書式の入れ物へ入れるだけ (書体の名前・色の表を引く・網かけの色を混ぜるのは JS)。
 //

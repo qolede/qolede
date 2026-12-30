@@ -4,8 +4,8 @@
 // 色の表 (Colors)・貼った画像 (ForeignData の r:id → visio/media) を読み、model.ts の形 (VDoc) にする。
 // セルの値は V (Visio が計算して保存した結果) を使う。式 (F) は計算しない (THEMEVAL などは V に結果がある)。
 // =================================================================================================
-import { ooxmlAttr, ooxmlChild, ooxmlRelId, readRels, sniffImage } from '../../../../src/office-core/prelude';
-import type { OfficeZip } from '../../../../src/office-core/prelude';
+import { ooxmlAttr, ooxmlChild, ooxmlRelId, readRels, sniffImage } from '../../../../src/office-core/common/prelude';
+import type { OfficeZip } from '../../../../src/office-core/common/prelude';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES } from '../../../../src/common/limits';
 import { readTheme } from '../../../../src/office-core/visio/theme';
 import type { VDoc, VMaster, VPage, VSection, VShape, VStyle, VTextRun, VRow } from '../../../../src/office-core/visio/model';

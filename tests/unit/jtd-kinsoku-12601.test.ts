@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.12601】一太郎文書の禁則文字: 1008 (行頭)・1009 (行末) の一覧を読み、折り返しの計算で使う
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
-import { renderJtd } from '../../src/office-core/jtd-layout';
+import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { renderJtd } from '../../src/office-core/jtd/layout';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255], be32 = (v: number) => [...be16(v >>> 16), ...be16(v & 65535)];
 const rec = (t: number, d: number[]) => [...be16(t), ...be16(d.length), ...d];

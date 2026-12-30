@@ -2,10 +2,10 @@
 // 【追加 0.374】null の検査 (strictNullChecks) で見つかった「値が欠けた入力」の扱いの試験 (docs/strict-null.md の直す候補)。
 // 壊れた・欠けたファイルの一部を小さく作って渡し、例外にならず決めたとおりに扱うことを見る。
 import { describe, expect, test, vi } from 'vitest';
-import { readRels, parseTheme } from '../../src/office-core/prelude';
-import { readXlsxSheet, defaultXf } from '../../src/office-core/xlsx';
-import { Dml } from '../../src/office-core/dml';
-import { readJtd } from '../../src/office-core/jtd-read';
+import { readRels, parseTheme } from '../../src/office-core/common/prelude';
+import { readXlsxSheet, defaultXf } from '../../src/office-core/ooxml/xlsx';
+import { Dml } from '../../src/office-core/dml/render';
+import { readJtd } from '../../src/office-core/jtd/read';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { Point2D } from '../../src/cad-engine/common/model';
 

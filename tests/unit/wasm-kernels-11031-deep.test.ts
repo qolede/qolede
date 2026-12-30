@@ -2,7 +2,7 @@
 // 【追加 0.11031】段落の中の並び (para_items) と elTree・descendants が深い入れ物でも呼び出しを重ねないこと
 // (wasm-kernels-11031 は happy-dom の補い [呼び出しを重ねる] を当てるので別にした)
 import { describe, expect, test } from 'vitest';
-import { descendants, docxPropsOf, paraItems } from '../../src/office-core/docx';
+import { descendants, docxPropsOf, paraItems } from '../../src/office-core/ooxml/docx';
 
 const plain = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
 describe('Word の段落の深い入れ物 (0.11031)', () => {

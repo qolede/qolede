@@ -4,7 +4,7 @@
 //   1. 先頭が「DOC\0」で、128 バイト目に「SNS.JEX」。入れ物は一太郎 Ver.4〜6 と同じ (taro_old.rs)、中身は .jsd の祖先の記録の並び。
 //   2. 先頭が 0C EF 4D 50。DOS の表計算ソフト Multiplan の新しい版の形 (セルの 4 バイトの見出しは libwps の Multiplan.cpp の読み方と同じ)。
 // どちらもシートは 1 枚。値は最後に計算した結果をそのまま出す (計算し直さない)。文字は Shift_JIS。
-// 結果の形は Lotus 1-2-3 (lotus.rs) と同じで、src/office-core/old-docs.ts が表の模型にする。
+// 結果の形は Lotus 1-2-3 (lotus.rs) と同じで、src/office-core/old/old-docs.ts が表の模型にする。
 // =================================================================================================
 use std::collections::HashMap;
 use crate::base::jsutil::{sjis_decode, Json};

@@ -3,12 +3,12 @@
 // 凍結した TypeScript (tests/unit/ref/*-ts.ts) との比べは、ここにある点を作らない (tests/unit/*-gen.ts の【変更】)。
 // 節の番号は Part 3 (スキーマ)。
 import { describe, expect, test } from 'vitest';
-import { readFlatOdt } from '../../src/office-core/odt';
-import { readFlatOds, readOdfMeta } from '../../src/office-core/ods';
-import { readFlatOdp } from '../../src/office-core/odp';
-import { odfLibHiddenZip } from '../../src/office-core/odf-lib-hidden';
-import { openZip } from '../../src/office-core/prelude';
-import { cleanMath, mathString } from '../../src/office-core/odf-math';
+import { readFlatOdt } from '../../src/office-core/odf/odt';
+import { readFlatOds, readOdfMeta } from '../../src/office-core/odf/ods';
+import { readFlatOdp } from '../../src/office-core/odf/odp';
+import { odfLibHiddenZip } from '../../src/office-core/odf/lib-hidden';
+import { openZip } from '../../src/office-core/common/prelude';
+import { cleanMath, mathString } from '../../src/office-core/odf/math';
 import { buildZip } from '../fixtures/zip-make.mjs';
 
 const NS = ['office', 'style', 'text', 'table', 'drawing:draw', 'presentation', 'xsl-fo-compatible:fo', 'svg-compatible:svg', 'datastyle:number']

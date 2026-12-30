@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 18 章 (古い一太郎は 20 章の中にも) にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-一太郎の文書形式は作り手から公開されておらず、仕様書はありません。この文書は、Qolédé の読み取り (`src/office-core/jtd*.ts`) を事実上の仕様として、そこに書いた出どころと、作者の手元の見本での確かめをまとめたものです (0.6171 時点。その後に分かったことは、版の番号を添えて足している)。対象は一太郎 8 以降の複合文書の形です (それより古い形は 20 章)。
+一太郎の文書形式は作り手から公開されておらず、仕様書はありません。この文書は、Qolédé の読み取り (`src/office-core/jtd/entry*.ts`) を事実上の仕様として、そこに書いた出どころと、作者の手元の見本での確かめをまとめたものです (0.6171 時点。その後に分かったことは、版の番号を添えて足している)。対象は一太郎 8 以降の複合文書の形です (それより古い形は 20 章)。
 
 ほかの OSS の資料 (ezpzfile-jtd の `docs/spec/JTD-FORMAT.md`、OpenJTD の RFC、jtdlib の RFC) と重なる所は要点だけにし、Qolédé が見本で確かめた所・資料と違う所・まだ分からない所を中心に書きます。
 
@@ -16,7 +16,7 @@
 
 | 略号 | 出典 |
 |---|---|
-| ソース | Qolédé の src/office-core/jtd*.ts (と common/lh5.ts)、rust/kernels/src/ の jtd*.rs・taro_*.rs・lzh.rs・metafile.rs |
+| ソース | Qolédé の src/office-core/jtd/entry*.ts (と common/lh5.ts)、rust/kernels/src/ の jtd*.rs・taro_*.rs・lzh.rs・metafile.rs |
 | ezpz | ezpzfile-jtd v0.5.14 (MIT) の形式資料 docs/spec/JTD-FORMAT.md と Rust のソース (ssmg・text・style・doc・page・frames・figure・layout.rs)。0.260・0.1019〜0.1026・0.1201〜0.1205 で移した |
 | rjtd | OpenJTD rjtd とその RFC (Apache-2.0)。本文の制御コード・枠の文字 (RFC 0003)・セル (RFC 0009) |
 | jtdlib | jtdlib (Apache-2.0) の RFC 0010。脚注・セルの縦の結合 |

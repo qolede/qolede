@@ -4,8 +4,8 @@
 // 同じになるかを、作ったブック (書式の親の鎖・回る親・名前の表示形式・罫線・模様・行と列の繰り返し・結合・数式・書式付きの文字・日付・
 // 実体と文字参照・CDATA・コメント) で比べる。壊れた XML は読めた所の範囲がブラウザーと違いうるので、例外が OfficeError であることだけ見る。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { readSpreadsheetMl } from '../../src/office-core/xmlss';
-import { OfficeError } from '../../src/office-core/prelude';
+import { readSpreadsheetMl } from '../../src/office-core/ooxml/xmlss';
+import { OfficeError } from '../../src/office-core/common/prelude';
 import * as Ref from './ref/xmlss-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

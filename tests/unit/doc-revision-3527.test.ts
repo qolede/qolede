@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readDoc } from '../../src/office-core/doc';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readDoc } from '../../src/office-core/word/reader';
 import { docSprmReader } from './doc-sprm-ops';   // 【変更 0.9835】
 const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9828】指図 (種類, a, b, c)
 

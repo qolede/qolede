@@ -4,10 +4,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCfb } from '../../src/office-core/cfb';
-import { readXls } from '../../src/office-core/xls';
-import type { Cfb } from '../../src/office-core/cfb';
-import { Rc4Cipher, cryptoApiKey, decryptXlsWorkbook, findFilePass, md5Digest, sha1Digest, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { readCfb } from '../../src/office-core/common/cfb';
+import { readXls } from '../../src/office-core/excel/reader';
+import type { Cfb } from '../../src/office-core/common/cfb';
+import { Rc4Cipher, cryptoApiKey, decryptXlsWorkbook, findFilePass, md5Digest, sha1Digest, XLS_DEFAULT_PASSWORD } from '../../src/office-core/excel/crypt';
 import { xorVerifier } from './ref/small-11946/xls-crypt';
 
 const FX = path.resolve(__dirname, '../fixtures/offcrypto');

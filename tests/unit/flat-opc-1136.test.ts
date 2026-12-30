@@ -2,7 +2,7 @@
 // 【追加 0.1136】Word・PowerPoint・Excel のフラット XML (<pkg:package>) を ZIP に入れ直して開く (src/office-core/flat-opc.ts)。
 // 見本はここで組み立てる (Word の「XML 文書」と同じ形)。
 import { describe, expect, it } from 'vitest';
-import { flatOpcKind, flatOpcKindOf, flatOpcParts, flatOpcToZip } from '../../src/office-core/flat-opc';
+import { flatOpcKind, flatOpcKindOf, flatOpcParts, flatOpcToZip } from '../../src/office-core/ooxml/flat-opc';
 import { openOfficeFile, sniffOfficeFile } from '../../src/office-core/office-open';
 
 const PKG = 'http://schemas.microsoft.com/office/2006/xmlPackage';
