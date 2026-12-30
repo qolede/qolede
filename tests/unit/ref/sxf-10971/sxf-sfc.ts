@@ -266,7 +266,7 @@ export class SxfFeatureParser {
               let name, layerIdx;
               let shown = true;
               const parsedIdx = parseInt(p0, 10);
-              if (!Number.isNaN(parsedIdx) && String(parsedIdx) === p0.trim()) {
+              if (p1.trim() !== '0' && p1.trim() !== '1' && !Number.isNaN(parsedIdx) && String(parsedIdx) === p0.trim()) {   // 【変更 0.13861】(名前, 表示 0/1) が仕様の形
                 layerIdx = parsedIdx;
                 name = p1;
               } else {

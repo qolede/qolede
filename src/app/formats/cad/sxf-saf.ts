@@ -4,7 +4,7 @@
 //   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
-import { CadInsert, DocumentPostProcessor, markRasterBlue, SxfCheck } from '../../../cad-engine/index';
+import { CadInsert, CadText, DocumentPostProcessor, markRasterBlue, SxfCheck } from '../../../cad-engine/index';
 import type { SxfAttrGroup } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { SAF_FILE_BYTES, SXF_CHECK_ENTITIES } from '../../../common/limits';   // 【追加 0.705】
@@ -119,7 +119,8 @@ export const SxfSaf = {
   rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[]) {   // SXF の属性ファイルの行の HTML
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
-    if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
+    // 【変更 0.13861】複数行の値は「1 行目$$2 行目」で入るので、そのままは出さない (共通属性セット編 2-5)
+    if (title) for (const [k, v] of title) h += row('表題 ' + k, v.split('$$').filter(Boolean).join(' '));
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString('ja-JP') + ' 件' +
       (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString('ja-JP') + ' 件)' : '')).join('、') : '') +
       (safFrom ? ' (' + safFrom + ')' : ''));   // 【追加 0.1097】書庫の中の SAF なら、どれを読んだか
@@ -184,8 +185,10 @@ export const SxfSaf = {
     for (let c = g; c; c = c.parent) {
       const a = c.attr;
       const head = '図形識別番号 ' + a.figId;
+      // 【追加 0.13861】属性値 "$$$" は、その図形の文字の中身が値
+      const val = (v: string) => v === '$$$' ? c.ents.map(e => e instanceof CadText ? e.txt : '').filter(Boolean).join(' ') || v : v;
       if (a.kind === 'ATRU') {
-        add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (a.value || '(空)') + (a.unit ? ' ' + a.unit : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
+        add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (val(a.value) || '(空)') + (a.unit ? ' ' + a.unit : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
         continue;
       }
       const fig = saf?.attrs ? saf.attrs.get(a.figId) : undefined;
@@ -195,7 +198,7 @@ export const SxfSaf = {
       let set = '';
       for (const r of fig.rows) {
         if (r.set && r.set !== set) { set = r.set; add('［' + set + '］'); }
-        add('  ' + (r.group ? r.group + ' / ' : '') + r.name + ': ' + (r.value || '(空)') + (r.unit ? ' ' + r.unit : ''));
+        add('  ' + (r.group ? r.group + ' / ' : '') + r.name + ': ' + (val(r.value) || '(空)') + (r.unit ? ' ' + r.unit : ''));
       }
     }
     return out;

@@ -250,7 +250,7 @@ describe('SXF', () => {
     const sq = [new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 10), new Point2D(0, 10)];
     const holed = [[new Point2D(0, 0), new Point2D(30, 0), new Point2D(30, 20), new Point2D(0, 20)], [new Point2D(5, 5), new Point2D(15, 5), new Point2D(10, 15)]];
     const n = (sym: string, L: Point2D[][]) => SxfHatchParser.tileSegments(sym, 1, 2, 5, 0, 5, 90, 0.025, 0.025, 17, L)!.length;
-    expect([n('sxf_hatch_style_7_symbol', [sq]), n('sxf_hatch_style_7_symbol', holed), n('sxf_hatch_style_8_symbol', [sq]), n('sxf_hatch_style_8_symbol', holed)]).toEqual([24, 115, 34, 165]);
+    expect([n('sxf_hatch_style_7_symbol', [sq]), n('sxf_hatch_style_7_symbol', holed), n('sxf_hatch_style_8_symbol', [sq]), n('sxf_hatch_style_8_symbol', holed)]).toEqual([24, 115, 42, 199]);   // 【変更 0.13861】あじろ (_8) は図の寸法どおりの 7 本にした (前は近似の 6 本で 34・165)
   });
   test('SXF-2 A に比べて長いクロソイドもすぐ描き、形は今までどおり', async () => {
     const t0 = Date.now();
