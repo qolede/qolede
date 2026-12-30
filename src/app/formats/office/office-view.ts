@@ -305,7 +305,10 @@ const OfficeView_ = {
           void OfficeView.openCore(fileData, flatOdf || buf, OfficeView.LIMIT_NOTE, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま
           console.warn('ooxml library:', e);
         };
-        const lib = OfficeView.loadLib(libKind, buf, libStale, legacy, onLimit, odf);
+        // 【追加 0.14181】docx の、ライブラリが仕様どおりに扱わない形は直して渡す (office-core/docx-lib-fix)。内蔵の読み取りには元のまま
+        const fixed = libKind === 'docx' && !legacy && !odf ? await OfficeCore.docxLibFixZip(buf) : null;
+        if (libStale()) return;
+        const lib = OfficeView.loadLib(libKind, fixed ? fixed.buffer as ArrayBuffer : buf, libStale, legacy, onLimit, odf);
         const wait = OfficeView.LIB_WAIT_MS[libKind];
         if (wait) {
           lib.catch(() => {});   // 待つのをやめた後の失敗は使わない
