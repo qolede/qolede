@@ -22,6 +22,7 @@ export interface PTask {   // 作業 1 つ
   start: Date | null; finish: Date | null; duration: string; pct: number; preds: string; resources: string; manual: boolean;
 }
 export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }   // 作業のつながり 1 つ
+type PLinkLag = PLink & { lag?: number; lagUnit?: string };   // lag は日数 (lagUnit があればその単位の数)
 export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; }   // 資源 1 つ
 export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[]; }   // 工程表の全体
 
@@ -35,8 +36,12 @@ export function durationText(days: number, unit: string | undefined, estimated: 
   const v = Math.round(days / k * 100) / 100;
   return v + ' ' + name + (estimated ? '?' : '');
 }
-// ずらしの日数を「+2日」のような字に (0 なら空)
-const lagText = (days: number) => (days ? (days > 0 ? '+' : '') + durationText(days, 'd', false).replace(' ', '') : '');
+// ずらしを「+2日」「+1経過日」「+50%」のような字に (0 なら空)。unit が無ければ lag は日数、あれば unit の数そのもの
+function lagText(lag: number, unit?: string) {
+  if (!lag) return '';
+  const name = unit === '%' ? '%' : (UNIT_JA[unit || 'd'] || UNIT_JA.d)[1];
+  return (lag > 0 ? '+' : '') + Math.round(lag * 100) / 100 + name;
+}
 
 /* 子の数でサマリーを決め、表の順 (ID の順) に並べる */
 function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, pStart: Date | null, resources: PResource[]): PDoc {
@@ -49,7 +54,7 @@ function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, 
   for (const l of links) {
     const ti = ix.get(l.to), fi = ix.get(l.from);
     if (ti === undefined || fi === undefined) continue;
-    const s = tasks[fi].id + (l.type !== 'FS' || (l as { lag?: number }).lag ? l.type : '') + lagText((l as { lag?: number }).lag || 0);
+    const s = tasks[fi].id + (l.type !== 'FS' || (l as { lag?: number }).lag ? l.type : '') + lagText((l as PLinkLag).lag || 0, (l as PLinkLag).lagUnit);
     (byTo.get(ti) || byTo.set(ti, []).get(ti)!).push(s);
   }
   byTo.forEach((v, i) => { tasks[i].preds = v.join(','); });
@@ -112,6 +117,8 @@ function isoHours(s: string): number {
   return (n(1) * 365 + n(2) * 30 + n(3)) * 24 + n(4) + n(5) / 60 + n(6) / 3600;
 }
 const DUR_FMT: Record<number, string> = { 3: 'm', 4: 'em', 5: 'h', 6: 'eh', 7: 'd', 8: 'ed', 9: 'w', 10: 'ew', 11: 'mo', 12: 'emo' };
+/* 経過の単位の 1 は何分か (暦の時間。1 日 = 1440 分、1 か月 = 30 日) */
+const ELAPSED_MIN: Record<string, number> = { em: 1, eh: 60, ed: 1440, ew: 10080, emo: 43200 };
 const LINK_T: Record<number, PLink['type']> = { 0: 'FF', 1: 'FS', 2: 'SF', 3: 'SS' };
 
 /* MSPDI の XML 文書から */
@@ -119,8 +126,12 @@ export function fromMspdi(doc: Document): PDoc {
   const root = doc.documentElement;
   const notes: string[] = [];
   const minPerDay = int(root, 'MinutesPerDay', 480) || 480;
+  const minPerWeek = int(root, 'MinutesPerWeek', 2400) || 2400;
+  const daysPerMonth = int(root, 'DaysPerMonth', 20) || 20;
+  // 表示の単位 1 つ分の分。経過でない日・週・月は計画の設定による
+  const unitMin: Record<string, number> = { ...ELAPSED_MIN, m: 1, h: 60, d: minPerDay, w: minPerWeek, mo: minPerDay * daysPerMonth };
   const tasks: PTask[] = [];
-  const links: (PLink & { lag: number })[] = [];
+  const links: PLinkLag[] = [];
   let n = 0;
   for (const t of kids(kid(root, 'Tasks'), 'Task')) {
     const uid = int(t, 'UID', -1);
@@ -131,19 +142,23 @@ export function fromMspdi(doc: Document): PDoc {
     const dfEst = df >= 35;   // 35〜44 は「見積もり」(?) の付いた 3〜12
     if (dfEst) df -= 32;
     const fmt = DUR_FMT[df] || 'd';
-    const hours = isoHours(txt(t, 'Duration'));
-    const days = hours * 60 / minPerDay;
+    const minutes = isoHours(txt(t, 'Duration')) * 60;
     tasks.push({
       id: int(t, 'ID', n), uid, name: txt(t, 'Name'), level: int(t, 'OutlineLevel', 1) || 1,
       summary: txt(t, 'Summary') === '1', milestone: txt(t, 'Milestone') === '1',
       start: xmlDate(txt(t, 'Start')), finish: xmlDate(txt(t, 'Finish')),
-      duration: durationText(days, fmt, dfEst || txt(t, 'Estimated') === '1'), pct: int(t, 'PercentComplete', 0),
+      duration: Math.round(minutes / unitMin[fmt] * 100) / 100 + ' ' + UNIT_JA[fmt][1] + (dfEst || txt(t, 'Estimated') === '1' ? '?' : ''), pct: int(t, 'PercentComplete', 0),
       preds: '', resources: '', manual: txt(t, 'Manual') === '1',
     });
     for (const p of kids(t, 'PredecessorLink')) {
-      const lagFmt = int(p, 'LagFormat', 7);
-      const lag = int(p, 'LinkLag', 0) / 10 / minPerDay;   // 0.1 分単位
-      links.push({ from: int(p, 'PredecessorUID', -1), to: uid, type: LINK_T[int(p, 'Type', 1)] || 'FS', lag: lagFmt === 19 || lagFmt === 20 ? 0 : lag });
+      let lagFmt = int(p, 'LagFormat', 7);
+      if (lagFmt >= 35) lagFmt -= 32;   // 見積もりの印
+      const raw = int(p, 'LinkLag', 0);   // 0.1 分単位。割合 (19・20。見積もりは 51・52) のときは百分率の数とみる
+      const u = DUR_FMT[lagFmt];
+      const lag = lagFmt === 19 || lagFmt === 20 ? { lag: raw, lagUnit: '%' }
+        : u && ELAPSED_MIN[u] ? { lag: raw / 10 / ELAPSED_MIN[u], lagUnit: u }
+        : { lag: raw / 10 / minPerDay };
+      links.push({ from: int(p, 'PredecessorUID', -1), to: uid, type: LINK_T[int(p, 'Type', 1)] || 'FS', ...lag });
     }
   }
   const resources: PResource[] = [];
