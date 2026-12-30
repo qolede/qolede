@@ -228,7 +228,8 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
     // 記録
     let f32 = |at: usize| f32::from_le_bytes([u8[at], u8[at + 1], u8[at + 2], u8[at + 3]]) as f64;
     let u16at = |at: usize| u16::from_le_bytes([u8[at], u8[at + 1]]) as u32;
-    let stroke = |at: usize| Stroke { style: u8[at] as u32, color: u8[at + 1] as u32, g: (u8[at + 2] >> 4) as u32, l: (u8[at + 2] & 15) as u32 };
+    // 【変更 0.13871】線と円弧のペン番号 0・7 以上は 9 (補助線色)。前は 90 以上を描かなかった (仕様書版 3)
+    let stroke = |at: usize| Stroke { style: u8[at] as u32, color: if (1..=6).contains(&u8[at + 1]) { u8[at + 1] as u32 } else { 9 }, g: (u8[at + 2] >> 4) as u32, l: (u8[at + 2] & 15) as u32 };
     let fin = |v: &[f64]| v.iter().all(|x| x.is_finite());
     let mut out: Vec<Rec> = Vec::new();
     for i in 0..lines {
@@ -236,7 +237,6 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let (x1, y1, x2, y2) = (f32(at), f32(at + 4), f32(at + 8), f32(at + 12));
         if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の線 ({at} バイト目)"), "座標が数でない".into())); continue; }
         let st = stroke(at + 16);
-        if st.color >= 90 { continue; }   // 【追加 0.12861】描かない番号
         out.push(Rec::Line { x1, y1, x2, y2, st });
     }
     let angle = |at: usize| i32::from_le_bytes([u8[at], u8[at + 1], u8[at + 2], u8[at + 3]]) as f64 / 65536.0;
@@ -254,7 +254,6 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let start = wrap(s0);
         let end = if closed { start } else { wrap(e0) };
         let st = stroke(at + 26);
-        if st.color >= 90 { continue; }   // 【追加 0.12861】
         out.push(Rec::Arc { cx, cy, r, fl: fl as f64 / 10000.0, start, end, tilt: wrap(t0), full: start == end, st });
     }
     for i in 0..points {
@@ -264,14 +263,13 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         if u8[at + 9] >= 90 { continue; }   // 【追加 0.12861】
         out.push(Rec::Point { x, y, g: (u8[at + 8] >> 4) as u32, l: (u8[at + 8] & 15) as u32, color: u8[at + 9] as u32 });
     }
-    // 文字の番地は DOS の far ポインタ。1 つ目の文字が置き場の先頭。番地が合わないときは置き場の頭から NUL で区切って順に
-    let refs: Vec<u32> = (0..texts).map(|i| { let a = texts_at + i * 24 + 16; u16at(a + 2) * 16 + u16at(a) }).collect();   // 【変更 0.12861】段 × 16 + 位置
-    let base = refs.first().copied().unwrap_or(0);
+    // 【変更 0.13871】文字の番地は下位 (str_offset) をそのまま置き場の中の位置にする (上位は使わない。仕様書版 3)。
+    //   置き場の外なら置き場の頭から NUL で区切って順に
     let mut seq: usize = 0;
     for i in 0..texts {
         let at = texts_at + i * 24;
         let (x1, y1, x2, y2) = (f32(at), f32(at + 4), f32(at + 8), f32(at + 12));
-        let mut rel = refs[i].wrapping_sub(base) as usize;
+        let mut rel = u16at(texts_at + i * 24 + 16) as usize;
         if rel >= pool_len { rel = seq; }
         let s_at = pool_at + rel;
         let lim = (pool_at + pool_len).min(s_at + text_bytes as usize + 1);
@@ -280,7 +278,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の文字 ({at} バイト目)"), "座標が数でない".into())); continue; }
         let lay = u8[at + 21];
         let content = if n > 0 { u16s(&crate::textdec::jw_sjis(&u8[s_at..s_at + n])) } else { Vec::new() };
-        out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n, vert: false });
+        out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n, vert: u8[at + 22] & 0x20 != 0 });   // 【追加 0.13871】0x20 = 縦字 (JWC と同じ)
     }
     Ok((info, out))
 }
@@ -296,7 +294,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
             Rec::Line { x1, y1, x2, y2, st } => out.push(Shape::Line { g: st.g, l: st.l, color: st.color, style: jwc_style(st.style), x1: px(*x1), y1: py(*y1), x2: px(*x2), y2: py(*y2) }),
             Rec::Arc { cx, cy, r, fl, start, end, tilt, full, st } => out.push(arc_shape(*cx, *cy, *r, *fl, *start, *end, *tilt, *full, st, &px, &py, k)),
             Rec::Point { x, y, g, l, color } => out.push(Shape::Point { g: *g, l: *l, color: *color, x: px(*x), y: py(*y) }),
-            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes, .. } => {
+            Rec::Text { x1, y1, x2, y2, g, l, preset, content, bytes, vert } => {
                 if *bytes == 0 { continue; }
                 let (sx1, sy1, sx2, sy2) = (px(*x1), py(*y1), px(*x2), py(*y2));
                 let p = JWK_PRESETS.get(*preset).copied().unwrap_or(JWK_PRESETS[0]);
@@ -308,7 +306,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
                     size_x = w; size_y = w; spacing = 0.0;
                 }
                 let angle = crate::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
-                out.push(Shape::Text { g: *g, l: *l, color: if p[0] != 0.0 { p[0] as u32 } else { 1 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: false, center: false });
+                out.push(Shape::Text { g: *g, l: *l, color: if (1.0..=6.0).contains(&p[0]) { p[0] as u32 } else { 9 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle), center: false });
             }
             _ => {}
         }
@@ -342,8 +340,9 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
                     // 【追加 0.12871】縦字は字を立てて上から下へ。送りは横書きと同じ (全角 1・半角 0.5) なので終点には合わせない
                     let vert = *vert && single;
                     // 【追加 0.12991】DOS 版の図面 (JWC) の文字は、本来の大きさのまま、その長さの中央を始点と終点の中央に合わせる (Jw_cad の画面で確かめた)
-                    if *center && let Some(len) = crate::jww_text::drawn_length(line, *size_x, *size_y, *spacing, vert, single) && len > 0.0 {
-                        let shift = (crate::acis::hypot2(x2 - x1, y2 - y1) - len) / 2.0;
+                    // 【変更 0.13871】図形 (JWK) は始点をそのまま使い、始点→終点は向きだけ (長さは文字の数と大きさから。仕様書版 3)
+                    if let Some(len) = crate::jww_text::drawn_length(line, *size_x, *size_y, *spacing, vert, single) && len > 0.0 {
+                        let shift = if *center { (crate::acis::hypot2(x2 - x1, y2 - y1) - len) / 2.0 } else { 0.0 };
                         x += crate::acis::cos(rad) * shift;
                         y += crate::acis::sin(rad) * shift;
                         end = len;
