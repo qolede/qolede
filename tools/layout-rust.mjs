@@ -94,7 +94,7 @@ function apply(root) {
       const next = items.map((item) => item.replace(/^(\s*)([a-z0-9_]+)/, (all, sp, name) => {
         if (!mods.has(name)) return all;
         const rest = item.slice(all.length);
-        if (!rest.startsWith('::') && pathOf(name).split('::').at(-1) !== name) bare.push(name);
+        if ((!rest.startsWith('::') || /^::\{[^}]*\bself\b/.test(rest)) && pathOf(name).split('::').at(-1) !== name) bare.push(name);
         return sp + pathOf(name);
       }));
       out += s.slice(i, j) + 'crate::{' + next.join(',') + '}';
