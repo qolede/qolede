@@ -12,11 +12,22 @@ use crate::ooxml::{kid, kids, oa, rel_id, S};
 use crate::xml::{eq, js_number, js_ws, json_str, trim, Child, Doc};
 
 /// 入れた順を保つ表 (JS の Map の set: 同じ鍵は値だけ替えて場所はそのまま)
-struct OMap<V> { keys: Vec<S>, vals: Vec<V> }
+struct OMap<V> { keys: Vec<S>, vals: Vec<V>, at: std::collections::HashMap<S, usize> }
 impl<V> OMap<V> {
-    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new() } }   // 空の順序つき表を作る
+    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new(), at: Default::default() } }   // 空の順序つき表を作る
     fn set(&mut self, k: &[u16], v: V) {   // キー k に値を入れる (あれば替える)
-        match self.keys.iter().position(|x| x.as_slice() == k) { Some(i) => self.vals[i] = v, None => { self.keys.push(k.to_vec()); self.vals.push(v); } }
+        // 少ないうちは順に探し、多ければ表で引く (行の多い形で 2 乗になった)
+        let found = if self.keys.len() < 32 { self.keys.iter().position(|x| x.as_slice() == k) } else {
+            if self.at.is_empty() { self.at = self.keys.iter().enumerate().map(|(i, x)| (x.clone(), i)).collect(); }
+            self.at.get(k).copied()
+        };
+        match found {
+            Some(i) => self.vals[i] = v,
+            None => {
+                if !self.at.is_empty() { self.at.insert(k.to_vec(), self.keys.len()); }
+                self.keys.push(k.to_vec()); self.vals.push(v);
+            }
+        }
     }
     fn len(&self) -> usize { self.keys.len() }   // 項目の数
 }
