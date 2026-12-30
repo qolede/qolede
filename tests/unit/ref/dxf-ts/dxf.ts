@@ -1309,7 +1309,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             appendEdge(loop, arcEdgePoints(c.x, c.y, r, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
           } else if (ty === 3) {
             const c = pt(10), m = pt(11), ra = is(40) ? num() : 1, sa = is(50) ? num() : 0, ea = is(51) ? num() : 360, ccw = is(73) ? num() !== 0 : true;
-            appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
+            // 【変更 0.13861】辺の角度は媒介変数ではないので直してから使う (部品の dxf_doc.rs の hatch_ellipse_params と同じ直し)
+            const d = (ea - sa) * Math.PI / 180 % (2 * Math.PI), whole = Math.abs(d) <= 1e-9 || Math.abs(Math.abs(d) - 2 * Math.PI) <= 1e-9;
+            const param = (a: number) => !whole && ra > 0 && Number.isFinite(ra) ? Math.atan2(Math.sin(a) / ra, Math.cos(a)) : a;
+            appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, param(sa * Math.PI / 180), param(ea * Math.PI / 180), ccw));
           } else if (ty === 4) {
             const deg = is(94) ? num() : 3;
             while (i < codes.length && ![40, 10].includes(codes[i].code) && codes[i].code !== 97) i++;
@@ -1693,7 +1696,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
     if (type === "ATTRIB") {
       const am = this._attMode ?? 1;
-      if (am === 0 || (am !== 2 && (this.getNum(codes, 70, 0) & 1))) return null;
+      const i101 = codes.findIndex(c => c.code === 101);   // 【変更 0.13861】70 も 101 より前から (部品の text_vals と同じ)
+      if (am === 0 || (am !== 2 && (this.getNum(i101 < 0 ? codes : codes.slice(0, i101), 70, 0) & 1))) return null;
       // 【追加 0.1221】複数行の属性 (R2018 から) は、101 の後の埋め込みの MTEXT で描く。1 の値は 1 行目しか持たない
       const mt = this.embeddedMtextOf(codes);
       if (mt) return mt;
@@ -1929,16 +1933,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】1 行の文字 (TEXT・ATTRIB)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static textOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const px = this.getNum(codes, 10, 0),
-      py = this.getNum(codes, 20, 0);
-    const ax = this.getNum(codes, 11, px),
-      ay = this.getNum(codes, 21, py);
-    const t = new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
+    // 【変更 0.13861】値は 101 より前から読む (部品の dxf_doc.rs と同じ直し)
+    const i101 = codes.findIndex(c => c.code === 101), head = i101 < 0 ? codes : codes.slice(0, i101);
+    const px = this.getNum(head, 10, 0),
+      py = this.getNum(head, 20, 0);
+    const ax = this.getNum(head, 11, px),
+      ay = this.getNum(head, 21, py);
+    const t = new CadText(new Point2D(px, py), this.getNum(head, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(head, 50, 0), this.getNum(head, 41, 1), this.getStr(codes, 7, ""), this.getNum(head, 72, 0), this.getNum(head, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
     // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
-    const mir = this.getNum(codes, 71, 0) & 6;
+    const mir = this.getNum(head, 71, 0) & 6;
     if (mir) t.mirror = mir;
     // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
-    const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
+    const obl = obliqueDeg(this.getNum(head, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
     if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
     // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
     if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
@@ -1946,6 +1952,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mtextOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【変更 0.13861】値は 101 より前から読む (部品の dxf_doc.rs と同じ直し)
+    const i101 = codes.findIndex(c => c.code === 101), head = i101 < 0 ? codes : codes.slice(0, i101);
     let txt = "";
     for (const gc of codes) {
       if (gc.code === 3) txt += gc.value;
@@ -1967,23 +1975,23 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (c === 11) mx = parseFloat(gc.value);
       else if (c === 21) { const dy = parseFloat(gc.value); if (Number.isFinite(mx) && Number.isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
     }
-    const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
-    const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
+    const mt = new CadMtext(new Point2D(this.getNum(head, 10, 0), this.getNum(head, 20, 0)), this.getNum(head, 40, 2.5), txt, mrot, this.getNum(head, 41, 0), this.getNum(head, 71, 1), this.getStr(codes, 7, ""), p);
+    const ls = this.getNum(head, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
     this.mtextColumnsOf(codes, mt);   // 【追加 0.3434】
     // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
     //   上下に返した写しが元の文字に重なった
-    if (Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 && this.getNum(codes, 230, 1) < 0) mt.back = true;
+    if (Math.abs(this.getNum(head, 210, 0)) < 1e-6 && Math.abs(this.getNum(head, 220, 0)) < 1e-6 && this.getNum(head, 230, 1) < 0) mt.back = true;
     // 【追加 0.3434】文字スタイルの幅係数・斜体 (MTEXT は自分の欄を持たないので、スタイルの値で描く。ezdxf 1.4.4 の #1351 と同じ)
     const ts = this._textStyles?.get((this.getStr(codes, 7, '') || 'STANDARD').toUpperCase());
     if (ts) { if (ts.wf > 0 && ts.wf !== 1) mt.styleWf = ts.wf; if (ts.obl) mt.styleObl = ts.obl; }
     // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
     // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
-    const bf = this.getNum(codes, 90, 0);
+    const bf = this.getNum(head, 90, 0);
     if (bf & 19) {
-      const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
+      const tc = this.getNum(head, 421, NaN), ci = this.getNum(head, 63, NaN);
       const fill = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : (Number.isFinite(ci) && ci > 0 && ci < 257 ? CadColor.byIndex(ci) : null);
-      const bg = mtextBackground(mt, bf, this.getNum(codes, 45, 1.5), fill, p);
+      const bg = mtextBackground(mt, bf, this.getNum(head, 45, 1.5), fill, p);
       if (bg) return bg;
     }
     return mt;

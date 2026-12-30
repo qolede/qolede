@@ -486,7 +486,10 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
 /// 【追加 0.10853】複数行の文字 (dxf.ts の mtextOf)。[10, 20, 40, 向き (度), 41, 71, 7 の位置, 44, 裏から見るか, 90, 421, 63, 45,
 ///   3 の数, 3 の位置…, 1 の数, 1 の位置…, 段組み (cad_annot.rs の mtext_cols)]。向きは 101・75 より前の 50 と 11・21 の後に書かれた方 (11・21 は atan2 で度に)
 fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
-    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    // 【変更 0.13861】値は 101 (R2018 からの埋め込みの物) より前から読む。0.13851 までは、本体に無い 45 (背景の塗りの枠の倍率) などを
+    //   埋め込みの物 (段の間 45) から拾い、背景で隠す MTEXT の隠す範囲が何倍にも広がった
+    let head = &idx[..idx.iter().position(|&x| d.toks[x as usize].code == 101).unwrap_or(idx.len())];
+    let g = |c: i32, def: f64| get_num(d, head, c, def);
     let (mut mrot, mut mx) = (0f64, f64::NAN);
     for &k in idx {
         let k = k as usize;
@@ -775,6 +778,17 @@ pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usiz
 /// 1 線 [x1, y1, x2, y2]・2 円弧 [cx, cy, r, 始め, 終わり (度), 左回りか]・3 楕円弧 [cx, cy, mx, my, 比, 始め, 終わり, 左回りか]・
 /// 4 スプライン [次数, 節点の数, 節点…, 制御点の数, (x, y)…, 重みの数, 重み…, 通過点の数, (x, y)…]) を点の列にして out に
 /// [止まったか, 輪の数, (印, 点の数, (x, y)…)…] で足す。0.11001 までの dxf.ts の hatchPathsOf と同じ (点の無い輪は数えない)
+/// 【追加 0.13861】DXF のハッチの楕円弧の辺の 50・51 は、中心から見た長軸からの角度で、楕円の媒介変数ではない (ELLIPSE の図形の 41・42 は
+/// 媒介変数。DWG の辺の値も媒介変数なので、この直しは DXF だけ)。媒介変数に直して返す (一周は一周のまま)。0.13851 までは角度を媒介変数として
+/// 使い、比が 1 でない楕円の一部の弧が隣の辺とつながらなかった
+fn hatch_ellipse_params(ratio: f64, sa: f64, ea: f64) -> (f64, f64) {
+    use std::f64::consts::TAU;
+    if !(ratio > 0.0 && ratio.is_finite()) { return (sa, ea); }
+    let d = (ea - sa) % TAU;
+    if d.abs() <= 1e-9 || (d - TAU).abs() <= 1e-9 || (d + TAU).abs() <= 1e-9 { return (sa, ea); }
+    let param = |a: f64| atan2(unsafe { js_sin(a) } / ratio, unsafe { js_cos(a) });
+    (param(sa), param(ea))
+}
 fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {
     use crate::cad_geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};
     let mut o = 0usize;
@@ -804,7 +818,8 @@ fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {
             } else if ty == 2.0 {
                 arc_points(g[o], g[o + 1], g[o + 2], rad(g[o + 3]), rad(g[o + 4]), g[o + 5] == 1.0, &mut e); o += 6;
             } else if ty == 3.0 {
-                ellipse_points(g[o], g[o + 1], g[o + 2], g[o + 3], g[o + 4], rad(g[o + 5]), rad(g[o + 6]), g[o + 7] == 1.0, &mut e); o += 8;
+                let (sa, ea) = hatch_ellipse_params(g[o + 4], rad(g[o + 5]), rad(g[o + 6]));
+                ellipse_points(g[o], g[o + 1], g[o + 2], g[o + 3], g[o + 4], sa, ea, g[o + 7] == 1.0, &mut e); o += 8;
             } else {
                 let deg = g[o]; o += 1;
                 let nk = g[o] as usize; let knots = &g[o + 1..o + 1 + nk]; o += 1 + nk;
@@ -1202,7 +1217,9 @@ fn mline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
 /// 【追加 0.10634】1 行の文字 (dxf.ts の textOf と ATTRIB の 70)。[10, 20, 40, 50, 41, 72, 73 (属性は 74), 11 (無ければ 10), 21 (無ければ 20),
 ///   鏡像 (71 の 2・4), 斜体 (51 を -180〜180 にし、0 に近いか 85 度以上なら NaN), 70, 1 の位置, 7 の位置]
 fn text_vals(d: &Doc, idx: &[u32], attrib: bool, out: &mut Vec<f64>) {
-    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    // 【変更 0.13861】101 (複数行の属性の埋め込みの物) の後ろの値は、本体に無い群コードの代わりにしない
+    let head = &idx[..idx.iter().position(|&x| d.toks[x as usize].code == 101).unwrap_or(idx.len())];
+    let g = |c: i32, def: f64| get_num(d, head, c, def);
     let pos = |c: i32| first(d, idx, c).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
     let (px, py) = (g(10, 0.0), g(20, 0.0));
     let mir = (crate::dxf_tables::to_i32(g(71, 0.0)) & 6) as f64;
