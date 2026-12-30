@@ -60,6 +60,28 @@ fn gradient_angle(raw: Option<&str>, legacy: bool) -> f64 {
 }
 /// draw:transform (19.228) の並びを、書いた順に掛けた行列 [a, b, c, d, e, f] (x' = a x + c y + e、y' = b x + d y + f。長さは px)。
 /// rotate の角はラジアンで、画面の上で反時計回り。skewX・skewY は形を傾けないので、掛けない
+/// 角度の値 (単位は deg・grad・rad。無ければ度)
+fn angle_deg(v: Option<&str>) -> f64 {
+    let Some(v) = v else { return 0.0 };
+    let v = v.trim();
+    let (n, k) = if let Some(n) = v.strip_suffix("grad") { (n, 0.9) } else if let Some(n) = v.strip_suffix("rad") { (n, 180.0 / std::f64::consts::PI) } else { (v.strip_suffix("deg").unwrap_or(v), 1.0) };
+    n.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map_or(0.0, |x| x * k)
+}
+/// 楕円の一部の道筋 (角度は右が 0 度で反時計回り。始めと終わりが同じなら一周)
+fn arc_path(part: &str, w: f64, h: f64, start: f64, end: f64) -> String {
+    let (rx, ry) = (w / 2.0, h / 2.0);
+    let mut sweep = (end - start).rem_euclid(360.0);
+    if sweep == 0.0 { sweep = 360.0; }
+    let at = |deg: f64| { let a = deg.to_radians(); let r = |v: f64| (v * 1000.0).round() / 1000.0; format!("{} {}", r(rx + rx * a.cos()), r(ry - ry * a.sin())) };
+    // 一周は 1 本の弧で書けないので、半分ずつにする
+    let arc = if sweep >= 360.0 { format!("A{rx} {ry} 0 0 0 {} A{rx} {ry} 0 0 0 {}", at(start + 180.0), at(start)) }
+        else { format!("A{rx} {ry} 0 {} 0 {}", u8::from(sweep > 180.0), at(start + sweep)) };
+    match part {
+        "section" => format!("M{rx} {ry} L{} {arc} Z", at(start)),
+        "cut" => format!("M{} {arc} Z", at(start)),
+        _ => format!("M{} {arc}", at(start)),
+    }
+}
 fn transform_matrix(s: &str) -> [f64; 6] {
     let mut m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut rest = s;
@@ -172,12 +194,16 @@ impl<'a> Cx<'a> {
     }
     fn fill_of(&self, g: &Rec) -> String {   // 図形の書式 g から塗りの色を決める
         let f = rget(g, "fill");
-        let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def))); s };
+        // draw:opacity (百分率) は、色の後ろに不透明度の 2 桁を足す (#RRGGBBAA)
+        let alpha = rget(g, "opacity").and_then(|v| v.strip_suffix('%')).and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v < 100.0).map(|v| format!("{:02X}", (v.max(0.0) * 255.0 / 100.0).round() as u8));
+        let with_alpha = |mut c: Vec<u16>| -> Vec<u16> { if let Some(a) = &alpha { if c.len() == 7 { c.extend(a.encode_utf16()); } } c };
+        let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &with_alpha(hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def)))); s };
         if f == Some("none") { return "{\"kind\":\"none\"}".into(); }
         if f == Some("gradient")
             && let Some(&gr) = self.gradients.get(rget(g, "fill-gradient-name").unwrap_or("")) {
                 let d = self.d;
-                let c = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &hex6(oas(d, Some(gr), k).map(|v| us(&v)).as_deref()).unwrap_or_else(|| us(def))); s };
+                let c = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &with_alpha(hex6(oas(d, Some(gr), k).map(|v| us(&v)).as_deref()).unwrap_or_else(|| us(def)))); s };
                 let mut s = format!("{{\"kind\":\"gradient\",\"from\":{},\"to\":{},\"angle\":", c("start-color", "#FFFFFF"), c("end-color", "#000000"));
                 jn(&mut s, gradient_angle(oas(d, Some(gr), "angle").as_deref(), self.legacy(gr)));
                 s.push('}');
@@ -488,7 +514,17 @@ impl<'a> Cx<'a> {
                 if k == "rect" && tr(&oas(d, Some(el), "corner-radius")).is_some() { kind = "roundrect".into(); }
                 if k == "custom-shape" { let eg = kid(d, Some(el), "enhanced-geometry"); kind = geom(&oas(d, eg, "type").unwrap_or_default()); }
                 let paras = self.read_paras(el, &gp, tsn.as_deref())?;
-                let mut s = head(&kind, pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras); s.push('}'); s
+                // 円・楕円の draw:kind (section = 扇形、cut = 弓形、arc = 弧) は、始めと終わりの角度の道筋にする
+                let part = if kind == "ellipse" { oas(d, Some(el), "kind").filter(|k| matches!(k.as_str(), "section" | "cut" | "arc")) } else { None };
+                if let Some(part) = part {
+                    let dstr = arc_path(&part, pl.w, pl.h, angle_deg(oas(d, Some(el), "start-angle").as_deref()), angle_deg(oas(d, Some(el), "end-angle").as_deref()));
+                    let mut s = head("path", pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras);
+                    if part == "arc" { s = s.replacen(&format!("\"fill\":{fill}"), "\"fill\":{\"kind\":\"none\"}", 1); }
+                    s.push_str(",\"d\":"); jstr(&mut s, &dstr);
+                    s.push_str(",\"vb\":"); jstr(&mut s, &format!("0 0 {} {}", js_num_str(pl.w), js_num_str(pl.h))); s.push('}'); s
+                } else {
+                    let mut s = head(&kind, pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras); s.push('}'); s
+                }
             }
             "regular-polygon" => {
                 self.shape_count += 1.0;

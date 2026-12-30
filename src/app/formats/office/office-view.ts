@@ -259,9 +259,9 @@ const OfficeView_ = {
         const nf = await OfficeCore.odfLibNumFmtZip(buf);
         if (nf) { flatOdf ??= buf; buf = nf.buffer as ArrayBuffer; }
       }
-      // 【追加】odp (odg を組み直したものも) の隠した層の図形は、ライブラリが描くので渡す前に除く (office-core/odf-lib-layers)
-      if (sn.zip && OoxmlLib.odfLibKind(sn.odf) === 'pptx') {
-        const nl = await OfficeCore.odfLibLayerZip(buf);
+      // 【追加】隠した文字・層などライブラリが描いてしまうものは、渡す前に除く (office-core/odf-lib-hidden)
+      if (sn.zip && OoxmlLib.odfLibKind(sn.odf)) {
+        const nl = await OfficeCore.odfLibHiddenZip(buf, sn.odf as 'odt' | 'ods' | 'odp');
         if (nl) { flatOdf ??= buf; buf = nl.buffer as ArrayBuffer; }
       }
     } catch (e) {
