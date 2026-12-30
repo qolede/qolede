@@ -4,7 +4,7 @@
 
      ・DVI を PDF に組み直す所と LaTeX の文書を HTML にする所は自前 (rust/tex)。数式を MathML にする所は math-core 0.9.1
        (MIT。Hiromu Sugiura、Thomas MK、https://github.com/tmke8/math-core)。Rust で WebAssembly にしたもの
-       (tex.wasm、666,964 バイト、SHA-256 1bdfbe68384f6382df2191b915a2faf2d835adeffd70e52cc06060fbf4fef2ed。使う crate の版は rust/Cargo.lock)。
+       (tex.wasm、666,841 バイト、SHA-256 d784a7ad29d4156f25633dd418a0a17071ef325daa448d8e5082c6178c4fa45b。使う crate の版は rust/Cargo.lock)。
      ・DVI の欧文と数式の字体は AMSFonts 3.04 の Computer Modern など 62 書体 (Type 1。SIL Open Font License 1.1。American Mathematical Society、
        https://ctan.org/pkg/amsfonts)。DVI を開いたときだけ展開する。字の形は変えていない (tools/tex-fonts.mjs がまとめた)。
 
