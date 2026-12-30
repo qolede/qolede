@@ -213,7 +213,9 @@ impl Tree<'_> {
         let mut done: std::collections::HashSet<i64> = Default::default();
         for &(i, p) in &ptrs { if first(p.typ) { done.insert(i); let st = self.open(p, i as usize, depth + 1)?; out.push(st); } }
         for &j in &order {
-            if let Some(&(_, p)) = ptrs.iter().find(|(i, _)| *i == j as i64)
+            // 【変更 0.14011】ptrs は番号の昇順なので二分で探す (図形が数万あるページで、順の表の 1 件ごとに全部を見ていた)
+            if let Ok(at) = ptrs.binary_search_by_key(&(j as i64), |x| x.0)
+                && let (_, p) = ptrs[at]
                 && !done.contains(&(j as i64)) { done.insert(j as i64); let st = self.open(p, j as usize, depth + 1)?; out.push(st); }
         }
         for &(i, p) in &ptrs { if !done.contains(&i) { done.insert(i); let st = self.open(p, i as usize, depth + 1)?; out.push(st); } }
@@ -1152,7 +1154,8 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
             let kids_of = |fi: usize, n: usize| forests[fi].nodes[n].kids.iter().map(|&k| (fi, k)).collect::<Vec<_>>();
             let (shapes, all) = shapes_of(&nodes, &forests, &mut ctx, &list, &kids_of);
             let mut by_id: Vec<(f64, usize)> = Vec::new();
-            for s in all { let id = ctx.shapes[s].id; if !by_id.iter().any(|x| x.0 == id) { by_id.push((id, s)); } }
+            let mut seen: std::collections::HashSet<u64> = Default::default();   // 【変更 0.14011】同じ番号は初めの 1 つ (並びを毎回見ない)
+            for s in all { let id = ctx.shapes[s].id; if seen.insert(id.to_bits()) { by_id.push((id, s)); } }
             let vm = Master { id: sp.idx, name: mnames.get(&(sp.idx as u32)).cloned().unwrap_or_default(), shapes, by_id };
             match master_at.get(&vm.id) { Some(&i) => masters[i] = vm, None => { master_at.insert(vm.id, masters.len()); masters.push(vm); } }
         }
