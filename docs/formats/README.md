@@ -36,6 +36,8 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5)、Word 97 以降と BIFF8 で仕様だけでは表示が合わない所 | 一部のみ |
 | [ppt.md](ppt.md) | PowerPoint 97〜2003 の .ppt で仕様だけでは表示が合わない所 | 有り |
+| [ooxml.md](ooxml.md) | Office Open XML (.docx・.xlsx・.pptx) と Office の XML 文書で仕様だけでは足りない所 | 有り |
+| [odf.md](odf.md) | OpenDocument (.odt・.ods・.odp・.odg など) で仕様だけでは足りない所 | 有り |
 | [ms-project.md](ms-project.md) | MS Project の計画 (.mpp・.mpt) | 無し (XML は有り) |
 | [visio.md](visio.md) | Visio の図面 (.vsd・.vss・.vst・.vsdx・.vsdm) | XML の形式は有り、バイナリは無し |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |

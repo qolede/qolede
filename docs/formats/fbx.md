@@ -2,7 +2,7 @@
 
 **まだ分かっていないこと・実装していないこと**は 5 章 にまとめています。手がかりや見本をお持ちの方の参考になれば幸いです。
 
-FBX の作り手はファイルの並びの仕様を公開していません (公開されているのは SDK の API の説明だけ)。Qolédé の読み取り (0.1168 から。0.10980 で `rust/kernels/src/mesh/fbx_read.rs`・`fbx.rs` に移し、`src/mesh/fbx.ts` は形を作るだけ) は、ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/fbx.ts を写したもので、その作者は**見本のファイルを 1 バイトずつ解析して並びを決めた**と書いています (ezpzfile-cad の NOTEBOOK.md)。Qolédé 自身は並びを解析していません。2026-12-12 (0.2681) に assimp の試験の見本で確かめた結果を 6 節に足しました。
+FBX の作り手はファイルの並びの仕様を公開していません (公開されているのは SDK の API の説明だけ)。Qolédé の読み取り (0.1168 から。0.10980 で `rust/kernels/src/mesh/fbx_read.rs`・`fbx.rs` に移し、`src/mesh/fbx.ts` は形を作るだけ) は、ezpzfile-cad 0.1.0 (MIT) の src/mesh/fbx.ts を写したもので、その作者は**見本のファイルを 1 バイトずつ解析して並びを決めた**と書いています (ezpzfile-cad の NOTEBOOK.md)。Qolédé 自身は並びを解析していません。2026-12-12 (0.2681) に assimp の試験の見本で確かめた結果を 6 節に足しました。
 
 ## 確かさと出典
 
@@ -15,7 +15,7 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 | 略号 | 出典 |
 |---|---|
 | ソース | rust/kernels/src/mesh/fbx_read.rs・fbx.rs、src/mesh/fbx.ts (0.1168 で写し、0.1281 で上限、0.2062 で画像、0.10980 で Rust へ) |
-| ezpzfile-cad | ezpzfile-cad 0.1.0 (MIT) の src/cad/mesh/fbx.ts と NOTEBOOK.md |
+| ezpzfile-cad | ezpzfile-cad 0.1.0 (MIT) の src/mesh/fbx.ts と NOTEBOOK.md |
 | SDK | Autodesk の FBX SDK の API の説明 (FbxNode・FbxAxisSystem・FbxSystemUnit など)。値の意味だけに使われている |
 
 数値はリトルエンディアン。2 進の節の並びは、Blender の開発者の記事 (https://code.blender.org/2013/08/fbx-binary-file-format-specification/) も公開の参考になる (Qolédé はこれと照合していない)。
@@ -61,6 +61,8 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 ## 4. 中身の組み立て (確か〜ほぼ確か)
 
 一番上の区分のうち `GlobalSettings` (6.x は `Objects` の直下にあるので、一番上に無ければそこを読み、物には数えない。確か)・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
+
+**6.x (版 6000〜6999) では、`GlobalSettings` の節が一番上でなく `Objects` の直下にあります** (確か。公開の ufbx とその見本で確かめた)。中の値は `Properties60` の `Property` です。一番上に無ければ `Objects` の直下を読み、この節は物 (形など) に数えません。Qolédé は 0.14381 から `Objects` の直下も読みます (前は単位 1・上の軸 Y とみなし、3ds Max の 6.1 の書き出しは大きさと向きが違いました)。
 
 ### 4.1 物とつながり
 
@@ -142,7 +144,7 @@ Qolédé は Z が上・メートルに直す。出力の X = 右の軸の成分
 ## 5. まだ分からないこと・実装していないこと
 
 1. アニメーション・骨 (スキン)・形の変化は読んでいない (元の姿勢で描く)。線・NURBS の形、照明・カメラ、2 層目以降の層は**実装していない**。
-2. FBX 6.x のバイナリの細部 (OSS の側も確かめきれていない)。
+2. FBX 6.x のバイナリの細部 (OSS の側も確かめきれていない)。版 3000・5000 の 2 進、版 5800、ビッグエンディアンの 2 進 (Maya の一部) は読みません (ufbx は版 3000・5000・5800 を読みます)。
 3. FBX 6.1 の 2 進の見本は無い (assimp の試験の見本にも無い)。
 
 ## 6. 見本での確かめ (2026-12-12、0.2681)
