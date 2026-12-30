@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { DASH_ROW, MAX_DASH } from '../../src/app/formats/cad/cad-gpu';
+import { JwwReader } from '../../src/cad-engine/jww';
+import { base, buf, count, d, dw, fullHeader, newClass } from './jww-make';
 
 const circle = (r: number) => (t: number) => [r * Math.cos(t), -r * Math.sin(t)];
 const cut = (r: number, pattern: number[]) => CadRenderer.jwwCurveDashes(circle(r), 0, 2 * Math.PI, pattern, r * 2 * Math.PI)!;
@@ -57,5 +59,22 @@ describe('GPU の模様の表', () => {
     const rows = gpu.match(/dash\[row \* [^ \]]+/g)!;
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const r of rows) expect(r).toBe('dash[row * ${DASH_ROW}');
+  });
+});
+
+describe('円周だけのソリッド (111) の色', () => {
+  // 中心・半径・扁平率・傾き・開始角・円弧角・形の指定。任意色 (10) は後ろに RGB が付く
+  const solid = async (color: number) => {
+    const body = [...base({ style: 111, color, width: 50 }), ...[0, 0, 10, 1, 0, 0, 2 * Math.PI, 100].flatMap(d), ...(color === 10 ? dw(0x123456) : [])];
+    const doc: any = await JwwReader.parse(buf([...fullHeader({ pens: [0, 3, 7] }), ...count(1), ...newClass('CDataSolid'), ...body, ...count(0)]));
+    return (doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities)[0]._props;
+  };
+  test('線色が 10 以上 (任意色を含む) なら、線色 1 の色と幅', async () => {
+    const [one, any, ext] = [await solid(1), await solid(10), await solid(120)];
+    for (const p of [any, ext]) {
+      expect(p.color).toEqual(one.color);
+      expect(p.penNumber).toBe(1);
+    }
+    expect(any.lineweight).toBe(ext.lineweight);
   });
 });

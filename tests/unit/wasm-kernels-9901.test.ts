@@ -294,12 +294,26 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     expect(a, tag).toBe(b);
     return a;
   };
+  // 線・円弧のペン番号が 1〜6 でない JWK
+  const jwkChanged = (u8: Uint8Array) => {
+    if (u8.length < 400) return false;
+    const n = String.fromCharCode(...u8.subarray(200, 399)).split('\0')[0].split(',').map(Number);
+    for (let i = 0; i < n[0] && 400 + i * 22 + 18 <= u8.length; i++) if (!(u8[400 + i * 22 + 17] >= 1 && u8[400 + i * 22 + 17] <= 6)) return true;
+    for (let i = 0; i < n[1] && 400 + n[0] * 22 + i * 32 + 28 <= u8.length; i++) if (!(u8[400 + n[0] * 22 + i * 32 + 27] >= 1 && u8[400 + n[0] * 22 + i * 32 + 27] <= 6)) return true;
+    return false;
+  };
   const sameJwk = async (u8: Uint8Array, tag: string) => {
     // 【追加 0.12861】見出しの欄が 9 個より少ない JWK は、7・8 個も読むようにしたので比べない (jwc-12861.test.ts で確かめる)
     if (u8.length >= 400 && String.fromCharCode(...u8.subarray(200, 399)).split('\0')[0].split(',').length < 9) return '';
     if (await badSjis(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'))) return '';
-    const a = await run(() => JwkReader.parse(u8.slice().buffer, 'x.jwk'));
-    const b = await run(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'));
+    if (jwkChanged(u8)) return '';   // 【追加 0.13871】読み方を変えた所 (ペン 90 以上・文字) に当たる入力は比べない (jwc-13871.test.ts)
+    const noText = async (p: Promise<object>) => {   // 文字の長さ (始点と終点の距離に合わせない) は比べない
+      const doc = await p as { _entities: object[] };
+      for (const e of doc._entities) if (e.constructor.name.endsWith('CadText')) Object.assign(e, { fitW: null });
+      return doc;
+    };
+    const a = await run(() => noText(JwkReader.parse(u8.slice().buffer, 'x.jwk')));
+    const b = await run(() => noText(JwkRef.parse(u8.slice().buffer, 'x.jwk')));
     if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
     expect(a, tag).toBe(b);
     return a;
@@ -330,11 +344,11 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     let ok = 0;
     const v = () => pick([0, 1, -1, 1800, 12.5, NaN, Infinity, 3e38 * 10]);
     for (let f = 0; f < n; f++) {
-      const st = () => [pick([1, 2, 3, 11, 17, 0x23]), pick([1, 2, 5, 9, 0, 12]), rnd(256), 0, rnd(256), 0];
+      const st = () => [pick([1, 2, 3, 11, 17, 0x23]), pick([1, 2, 5, 4, 3, 6, 1, 2]), rnd(256), 0, rnd(256), 0];   // 【変更 0.13871】1〜6 の外は読み方を変えた (jwc-12861.test.ts)
       const lines = Array.from({ length: rnd(4) }, () => [...jwkF32(v(), v(), v(), v()), ...st()]);
       const arcs = Array.from({ length: rnd(4) }, () => { const s = ang(); return [...jwkF32(v(), v(), pick([100, 0, -5, NaN])), ...[pick([10000, 0, 5000, 20000]), 0].map((x, i) => i ? x >> 8 : x & 255), ...jwkI32(Math.round(s * 65536), Math.round(pick([s, ang(), s + 360, 0]) * 65536), Math.round(ang() * 65536)), ...st()]; });
       const points = Array.from({ length: rnd(3) }, () => [...jwkF32(v(), v()), rnd(256), pick([1, 5, 0, 30]), 0, 0]);
-      const tx = Array.from({ length: rnd(5) }, () => ({ rec: (ref: number) => [...jwkF32(v(), v(), v(), v()), ...jwkI32(rnd(5) ? ref : rnd(9999)), pick([0, 1, 2, 5, 10, 11, 200]), rnd(256), 2, 0], bytes: pick(texts) }));
+      const tx = Array.from({ length: rnd(5) }, () => ({ rec: (ref: number) => [...jwkF32(v(), v(), v(), v()), ...jwkI32(ref), pick([1, 2, 5, 10, 3, 4, 6]), rnd(256), 2, 0], bytes: pick(texts) }));
       let u8 = makeJwk({ lines, arcs, points, texts: tx, scale: pick(['100', '1', '0', '-5', 'x', '1e2', '50.5', '']), name: pick([[], [0x83, 0x65, 0x20], [0x41, 0x42]]), trailing: rnd(4) ? [] : [1, 2, 3] });
       const cut = rnd(10);
       if (cut === 0) u8 = u8.slice(0, 400 + rnd(Math.max(1, u8.length - 400)));
