@@ -48,3 +48,18 @@ describe('DGN V7 の寸法', () => {
     expect(kinds(read(dim({ kind: 53, pts })))).toEqual(['CadHatch', 'CadPolyline']);
   });
 });
+
+describe('DGN V7 の寸法の文字', () => {
+  test('NUL で終わらない末尾は文字にしない', () => {
+    const u = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['AB'] });
+    u[u.length - 1] = 0xB8;   // 語にそろえる詰め物
+    expect(texts(read(u))).toEqual(['AB']);
+  });
+  test('戻る区間の文字は、その区間の側に置く', () => {
+    const e = read(dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0], [6000, 0, 500, 0]] }));
+    const x = e.filter((t): t is CadText => t instanceof CadText).map(t => t.pos.x);
+    const base = read(dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]] })).filter((t): t is CadText => t instanceof CadText)[0]!.pos.x;
+    expect(x).toHaveLength(2);
+    expect(x[1]!).toBeLessThan(base * 2);   // 2 つ目の区間は 10000 → 6000 (中央の 2 倍より手前)
+  });
+});

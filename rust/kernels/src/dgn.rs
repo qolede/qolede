@@ -420,7 +420,10 @@ impl<'a> V7<'a> {
         // 文字列: 点の表の後の塊 ([語数][種類 0x20 以下]…) を飛ばした後の、NUL 終わりの並び
         let mut p = 136 + 20 * n;
         while p + 2 <= end && b[p] > 0 && b[p + 1] <= 0x20 && p + 2 * b[p] as usize <= end { p += 2 * b[p] as usize; }
-        let strings: Vec<&[u8]> = b[p..end].split(|&c| c == 0).filter(|s| !s.is_empty()).collect();
+        // NUL で終わらない末尾 (詰め物) は捨てる
+        let tail = &b[p..end];
+        let tail = &tail[..tail.iter().rposition(|&c| c == 0).unwrap_or(0)];
+        let strings: Vec<&[u8]> = tail.split(|&c| c == 0).filter(|s| !s.is_empty()).collect();
         let th = int(60) * self.scale;
         if !(th > 0.0) { return Ok(true); }
         let mut ang = atan2(xv.1, xv.0);
@@ -437,7 +440,8 @@ impl<'a> V7<'a> {
             // 値が 0 なら区間の中央。0 でなければ、前の補助線から文字の始まりまでの距離 (字の幅は見積もり)
             let (cx, cy) = if values[k] == 0.0 { ((a.0 + c.0) / 2.0, (a.1 + c.1) / 2.0) } else {
                 let chars = own.first().map_or(6, |s| s.len());
-                let t = values[k] + th * 0.3 * chars as f64;
+                let back = dot((c.0 - a.0, c.1 - a.1), xv) < 0.0;   // 寸法線の向きと逆へ戻る区間は、前の点から今の点への向きに測る
+                let t = (values[k] + th * 0.3 * chars as f64) * if back { -1.0 } else { 1.0 };
                 (a.0 + xv.0 * t, a.1 + xv.1 * t)
             };
             let meas = dot((c.0 - a.0, c.1 - a.1), xv).abs() * scale;
@@ -1591,6 +1595,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
     let mut defs: HashMap<i64, Def> = HashMap::new();
     let mut colors: Option<Vec<f64>> = None;
     let mut tables = LineTables::default();
+    let mut model_lt = 1.0;   // 図面全体の線種の尺度 (ファイルの設定の要素)。要素ごとの尺度に掛ける
     for n in sorted_pages(&cf.names, &units("/Dgn^Nm/")) {
         t.begin(5.0, 0.0, 0.0); t.bytes(&units_bytes(&n));
         let res = (|| -> R<()> {
@@ -1606,6 +1611,11 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
                     while j < objs.len() && objs[j].role == 0x40000000 { parts.push(objs[j]); j += 1; }
                     let id = names.id(raw);
                     if id >= 0.0 { defs.insert(id as i64, (buf.clone(), parts)); }
+                    continue;
+                }
+                if o.typ == 9 && b.len() >= 0x138 {   // ファイルの設定 (型 9) の +0x130。0・負・数でないときは 1 のまま
+                    let v = f64le(b, 0x130)?;
+                    if v.is_finite() && v > 0.0 { model_lt = v; }
                     continue;
                 }
                 if o.typ == 5 && b.len() == 868 && u32le(b, 0x0c) == 1 { colors = Some(color_table(b)); continue; }
@@ -1684,9 +1694,6 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
             let uor = if off + 0xe8 <= hl { f64le(&h, off + 0xe0)? } else { 1.0 };
             let origin = if off + 0xe0 <= hl { (f64le(&h, off + 0xc8)?, f64le(&h, off + 0xd0)?) } else { (0.0, 0.0) };
             let scale = if uor > 0.0 && uor.is_finite() { 1.0 / uor } else { 1.0 };
-            // 図面 (モデル) 全体の線種の尺度 (+0x130)。要素ごとの尺度に掛ける。無い・0・負・数でないときは 1
-            let model_lt = if off + 0x138 <= hl { f64le(&h, off + 0x130)? } else { 1.0 };
-            let model_lt = if model_lt.is_finite() && model_lt > 0.0 { model_lt } else { 1.0 };
             let is2d = u32le(&h, off) & 0x00800000 != 0;
             if dim == 0.0 || !is2d { dim = if is2d { 1.0 } else { 2.0 }; }
             t.n(MODEL);
