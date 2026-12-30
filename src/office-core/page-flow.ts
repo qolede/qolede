@@ -51,6 +51,11 @@ interface WFloatSpec {
 }
 /* タブ位置を後で合わせる段落 1 つ分 */
 interface WTabGroup { P: WPPr; tabs: HTMLElement[]; stops?: { pos: number; val: string | null; leader: string | null }[]; }
+// 【追加 0.17741】同じ行の矩形を合わせた幅 (左端から右端まで)。範囲の矩形は、span の箱と中の字の箱が重なって返るので、
+// 幅を足すと 2 倍になり、中央・右のタブで後ろの字がずれた
+export function lineSpan(rects: { left: number; right: number }[]) {
+  return rects.length ? Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left)) : 0;
+}
 // 用紙の並び。改ページ・セクション区切りで次の用紙を作る。
 class PageFlow {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -965,11 +970,11 @@ const docxFlow = {
         const next = a.tabs[round + 1];
         if (next && p.contains(next)) rg.setEndBefore(next); else rg.setEnd(p, p.childNodes.length);
         const rects = Array.from(rg.getClientRects()).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height));
-        const segW = rects.reduce((s, r) => s + r.width, 0);
-        return { x: tr.left - pr.left, segW };
+        const segW = lineSpan(rects);
+        return { x: tr.left - pr.left, segW, pw: pr.width };
       });
       work.forEach(([, a, t], i) => {
-        const { x, segW } = reads[i];
+        const { x, segW, pw } = reads[i];
         const indL = ptToPx((a.P.indL || 0) / TWIPS_PER_PT);
         if (!a.stops) a.stops = [...(a.P.tabs || new Map()).values()].filter(s => s.val !== 'clear' && s.val !== 'bar').map(s => ({ pos: twPx(s.pos) - indL, val: s.val, leader: s.leader })).sort((u, v) => u.pos - v.pos);
         const st = a.stops.find(s => s.pos > x + 1);
@@ -979,6 +984,8 @@ const docxFlow = {
         let w = target - x;
         if (kind === 'right' || kind === 'end' || kind === 'decimal') w -= segW;
         else if (kind === 'center') w -= segW / 2;
+        // 【追加 0.17741】右端の位置のタブで、丸めや右の字下げより外の位置のために、後ろの字だけが次の行へ折り返さないように、行の幅に収める
+        if (kind !== 'left' && segW > 0 && pw > 0) w = Math.min(w, pw - x - segW - 0.5);
         if (w < 2) w = 4;
         t.style.width = w.toFixed(1) + 'px';
         if (leader && leader !== 'none') t.classList.add(leader === 'hyphen' ? 'ofd-ld-dash' : (leader === 'underscore' || leader === 'heavy' ? 'ofd-ld-line' : 'ofd-ld-dot'));
