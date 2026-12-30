@@ -26,8 +26,8 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     //   extractFeatures (切り分け) → SxfFeatureParser.convert (JS の組み立て)。SFC 編の別の名前 (composite_curve_feature など) を本文の名前に直すのも部品
     const dataStart = text.indexOf('DATA;');
     const doc = sxfFeatDoc(dataStart < 0 ? '' : text.substring(dataStart), 0, undefined, SxfFeatureParser.headerVersion(text));
-    const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
-    if (bg && doc._sxfCheck) doc._sxfCheck.push(bg);
+    const bg = SxfCheck.background(text);   // 【追加 0.2544】
+    if (bg && doc._sxfCheck) { doc._sxfCheck.push(bg.note); doc._sxfBg = bg.color; }
     return doc;
   }
   // -------------------------------------------------------------------------------------------------

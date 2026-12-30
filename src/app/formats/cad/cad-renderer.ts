@@ -73,8 +73,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare lastY: number;
   declare _theme: string;
   static printing = false;   // 【追加 0.13051】用紙への印刷の間 (図面の用紙の色と表のままの色を使わない)
-  /* 【追加 0.13051】図面に用紙の色があるとき (DynaCAD) はその色。印刷は白い紙なので使わない */
-  _paper(): string | null { const d = this.doc as { _dcz?: { background?: string } } | null | undefined; return d?._dcz?.background && !(this as unknown as { _printing?: boolean })._printing ? d._dcz.background : null; }
+  /* 【追加 0.13051】図面に用紙の色があるとき (DynaCAD、SXF の背景色) はその色。印刷は白い紙なので使わない */
+  _paper(): string | null { const d = this.doc as { _dcz?: { background?: string }; _sxfBg?: string } | null | undefined; const bg = d?._dcz?.background || d?._sxfBg; return bg && !(this as unknown as { _printing?: boolean })._printing ? bg : null; }
   /* 図面の地の明るさに合う背景の名前。用紙の色の無い図面は利用者の選んだ背景 */
   get theme(): string {
     const p = this._paper();

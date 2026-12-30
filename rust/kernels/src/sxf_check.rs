@@ -184,7 +184,7 @@ fn atru(s: &[u16]) -> Option<(&[u16], [f64; 3])> {
     Some((name, rgb))
 }
 /// 【追加 0.2544】属性付加機構の背景色を知らせる。p は $$ATRU$$ で始まる所を \0 でつないだもの、seen はここまでに形の合った数 (64 まで)。
-/// 返すのは合った数 (知らせを置いたら -1)
+/// 返すのは合った数。背景色があれば知らせを置き、-(色 0xRRGGBB + 1) を返す (各成分は 255 まで)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> i32 { unsafe {
     clear();
@@ -195,8 +195,9 @@ pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> 
         n += 1;
         if String::from_utf16_lossy(&decode16(name, false, false)) != "背景色" { continue; }
         let nm = if c == [0.0; 3] { "黒" } else if c == [255.0; 3] { "白" } else { "RGB" };
-        note(INFO, "背景色", t("作図した CAD の画面の背景色は ").s(nm).s(" (").n(c[0]).s(", ").n(c[1]).s(", ").n(c[2]).s(") です (属性付加機構の「背景色」)。表示の背景は設定の白・黒で、図形の色は背景に合わせて見やすくしています"));
-        return -1;
+        note(INFO, "背景色", t("作図した CAD の画面の背景色は ").s(nm).s(" (").n(c[0]).s(", ").n(c[1]).s(", ").n(c[2]).s(") です (属性付加機構の「背景色」)。画面ではこの色を地にして表示し、印刷は白い紙にします"));
+        let v = c.map(|x| x.min(255.0) as i32);
+        return -((v[0] << 16 | v[1] << 8 | v[2]) + 1);
     }
     n
 }}

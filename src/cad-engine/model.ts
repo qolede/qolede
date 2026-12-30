@@ -1526,6 +1526,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
+  declare _sxfBg?: string;          // SXF の属性付加機構の背景色 (#rrggbb)。画面の地にする
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
   declare _sxfGroupNames?: Record<string, string>;   // 【追加 0.1100】P21: ブロック名 ('*SXF_MAP n') → 属性付加機構の作図グループの名前
   declare _sxfAtrf?: string[];     // 【追加 0.1099】属性付加機構 $$ATRF$$ の図形識別番号 (SAF の Figure と照らす)

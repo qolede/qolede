@@ -48,8 +48,8 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       const dataStart = text.indexOf("DATA;");
       if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
       const doc = sxfFeatDoc(text.substring(dataStart + 5), 1, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
-      const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
-      if (bg && doc._sxfCheck) doc._sxfCheck.push(bg);
+      const bg = SxfCheck.background(text);   // 【追加 0.2544】
+      if (bg && doc._sxfCheck) { doc._sxfCheck.push(bg.note); doc._sxfBg = bg.color; }
       return doc;
     }
   }
@@ -250,8 +250,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 【追加 0.1096】図面確認 (要件書 表 2)。ユーザ定義色は名前が $$SXF_ で始まらない COLOUR_RGB、ユーザ定義線種は CURVE_STYLE_FONT
     p21Doc._sxfCheck = SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
       layers: Object.keys(layers).filter(nm => nm !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
-    const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
-    if (bg) p21Doc._sxfCheck.push(bg);
+    const bg = SxfCheck.background(text);   // 【追加 0.2544】
+    if (bg) { p21Doc._sxfCheck.push(bg.note); p21Doc._sxfBg = bg.color; }
     return p21Doc;
   }
 }

@@ -71,7 +71,7 @@ export const SxfCheck = {
       if (p21DecodeStepString(m[1]) !== '背景色') continue;
       const [r, g, b] = [m[2], m[3], m[4]].map(Number);
       const nm = r === 0 && g === 0 && b === 0 ? '黒' : r === 255 && g === 255 && b === 255 ? '白' : 'RGB';
-      return { level: 'info', item: '背景色', text: '作図した CAD の画面の背景色は ' + nm + ' (' + r + ', ' + g + ', ' + b + ') です (属性付加機構の「背景色」)。表示の背景は設定の白・黒で、図形の色は背景に合わせて見やすくしています' };
+      return { level: 'info', item: '背景色', text: '作図した CAD の画面の背景色は ' + nm + ' (' + r + ', ' + g + ', ' + b + ') です (属性付加機構の「背景色」)。画面ではこの色を地にして表示し、印刷は白い紙にします' };
     }
     return null;
   },
