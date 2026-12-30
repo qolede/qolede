@@ -63,7 +63,7 @@ describe('Worker をまたぐ所 (0.567)', () => {
     expect(d.message).toBe('DWG ファイルとしては小さすぎます (6 バイト未満)');
   });
   test('当てた後も、文言で比べている所は無い', () => {
-    const files = ['sxf-p21', 'dwg', 'dwg-2004', 'dwg-2007', 'dwg-2010', 'dwg-bits', 'sxf-zip', 'jww'].map(n => 'src/cad-engine/' + n + '.ts');
+    const files = ['sxf/p21', 'dwg/reader', 'dwg/r2004', 'dwg/r2007', 'dwg/r2010', 'dwg/bits', 'sxf/zip', 'jww/reader'].map(n => 'src/cad-engine/' + n + '.ts');
     for (const f of files) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/\.message\s*(===|!==|==)|instanceof Error\b/);
   });
 });

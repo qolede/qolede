@@ -42,7 +42,7 @@ describe('書庫の Worker: 結果を渡せないときは本体に戻す', () =
 });
 
 describe('一太郎: 欧文の 1 字の幅を覚える', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'office-core', 'jtd-layout.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'office-core', 'jtd', 'layout.ts'), 'utf8');
   test('覚えるのは 1 字だけ (2 字以上の並びは字の組で詰まることがあるので、その都度測る)', () => {
     const at = src.indexOf('const westEm = ');
     const body = src.slice(at, src.indexOf('\n  };', at));

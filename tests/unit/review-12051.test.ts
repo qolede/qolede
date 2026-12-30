@@ -70,7 +70,7 @@ describe('Worker に計算の部品を渡す', () => {
   const imports = (f: string): string[] => [...readFileSync(f, 'utf8').matchAll(/^(?:import|export)(?! type)[^;'"]*?from '(\.[^'?]+)'/gm)]
     .map(m => join(dirname(f), m[1]!)).map(p => [p, p + '.ts', join(p, 'index.ts')].find(c => c.endsWith('.ts') && existsSync(c))).filter((p): p is string => !!p);
   const usesKernels = (f: string, seen = new Set<string>()): boolean => {
-    if (f.endsWith(join('common', 'kernels.ts'))) return true;
+    if (f.endsWith(join('common', 'wasm', 'kernels.ts'))) return true;
     if (seen.has(f)) return false;
     seen.add(f);
     return imports(f).some(x => usesKernels(x, seen));

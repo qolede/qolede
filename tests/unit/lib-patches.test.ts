@@ -191,13 +191,13 @@ describe('台帳の外で書き換えない', () => {
   test('ライブラリの本文の文字列 (?raw・?pack) は、決まった所からだけ読む', () => {
     const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?(raw|pack)'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
     expect(raw).toEqual([
-      "brotli.ts from '../vendor/brotli/brotli.wasm.gz.b64.txt?pack'",   // 【追加 0.9711】rust/brotli (brotli-decompressor) の wasm。ほかの部品を Brotli から広げる (自分は gzip)
+      "brotli.ts from '../../vendor/brotli/brotli.wasm.gz.b64.txt?pack'",   // 【追加 0.9711】rust/brotli (brotli-decompressor) の wasm。ほかの部品を Brotli から広げる (自分は gzip)
       "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
       "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",   // 【追加 0.1423】Draco 【変更 0.10012】rust/draco (draco-core) の wasm だけ (書き換えない)
       "ffmpeg.ts from '../../../vendor/ffmpeg/ffmpeg.wasm.br.b64.txt?pack'",   // 【追加 0.10771】rust/ffmpeg (FFmpeg 9.1 の一部、自前で組んだ wasm、書き換えない)。【削除 0.10771】ts-remux.ts の @mediabunny/ac3
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack'",
+      "ifc-geom-offload.ts from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
+      "ifc-geom-offload.ts from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
+      "ifc-geom-offload.ts from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.api.br.b64.txt?pack'",   // 【追加 0.1128】IfcOpenShell (書き換えない。接続部の new Function だけ読み込むときに iosGlueSource で置き換える)
       "ifc-reserve.ts from '../../../vendor/ios/ios.glue.br.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.kernel-manifold.br.b64.txt?pack'",
@@ -212,13 +212,13 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",
-      "laszip.ts from '../vendor/laszip/laszip.wasm.br.b64.txt?pack'",   // 【追加 0.10011】rust/laszip (laz-rs) の wasm (書き換えない)
+      "laszip.ts from '../../vendor/laszip/laszip.wasm.br.b64.txt?pack'",   // 【追加 0.10011】rust/laszip (laz-rs) の wasm (書き換えない)
       "md-render.ts from '../../../vendor/md/md.wasm.br.b64.txt?pack'",   // 【追加 0.10001】
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
       "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
       "ppt-wasm.ts from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack'",   // 【追加 0.10751】rust/ppt (自前の .ppt の読み取り) の wasm
-      "rar-pack.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【変更 0.12461】rar.ts から rar-pack.ts へ (Worker の中では本体が組み立てた部品を受け取る)。【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
-      "sevenz-pack.ts from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【変更 0.12461】sevenz.ts から sevenz-pack.ts へ。【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
+      "rar-pack.ts from '../../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【変更 0.12461】rar.ts から rar-pack.ts へ (Worker の中では本体が組み立てた部品を受け取る)。【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
+      "sevenz-pack.ts from '../../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【変更 0.12461】sevenz.ts から sevenz-pack.ts へ。【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.br.b64.txt?pack'",
       "tex-wasm.ts from '../../../vendor/tex/tex.wasm.br.b64.txt?pack'",   // 【追加 0.12371】rust/tex (DVI・TeX の読み取り。数式は math-core) の wasm
       "tex-wasm.ts from '../../../vendor/texfonts/texfonts.bin.br.b64.txt?pack'",   // 【追加 0.12371】AMSFonts などの字体 62 書体 (OFL 1.1、名前の表と一緒に 1 つにまとめただけ)
