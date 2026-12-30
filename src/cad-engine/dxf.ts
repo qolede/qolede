@@ -1232,6 +1232,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.10852】値は部品 (dxf_doc.rs): [72, 71, 寸法の変数, 頂点の数, (x, y)…]
     const g = geomRec.get(codes)!;
     p = propsWith(p, this.dimVarsAt(g[2]).clrd);   // 【追加 0.13901】寸法の変数 DIMCLRD (1〜255) があれば、引出線と矢印の色 (DXF Reference の DIMSTYLE の 176)
+    // 【追加 0.14102】DIMCLRD が BYBLOCK (0) のときは 77 の色 (DXF Reference の LEADER「Color to use if leader's DIMCLRD = BYBLOCK」)
+    if (!this.dimVarsAt(g[2]).clrd) p = propsWith(p, this.getNum(codes, 77, 0));
     const verts = [];
     for (let k = 0, o = 4; k < g[3]; k++, o += 2) verts.push(new CadPolyline.Vertex(new Point2D(g[o], g[o + 1]), 0));
     if (verts.length < 2) return null;
