@@ -206,7 +206,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
       return new Uint8Array(await b.arrayBuffer());
     }, alive, part, k);
   };
-  const k = openKernels();
+  let k = openKernels();
   if (auto) {
     const view = createLodView(k, leaves, meta.lodLevels, meta.filenames.length, async f => { const u = openKernels(); await readUnit(f, () => { /* 組ごとの進み具合は出さない */ }, u); return u; });
     try {
@@ -218,8 +218,9 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
       d.note = lodAutoNote(have[0].n);
       return d;
     } catch (e) {   // 見ている所に合わせられないデータは、今までどおり 1 つの段階で開く
-      k.gs_lod_free(); k.gs_free();
+      try { k.gs_lod_free(); k.gs_free(); } catch { /* 部品が落ちた後は片付けられない */ }
       if (!alive()) throw e;
+      k = openKernels();   // 【修正 0.14011】落ちたかもしれない実体は使い回さない
       console.debug('段階つき SOG を見ている所に合わせられない', e);
     }
   }

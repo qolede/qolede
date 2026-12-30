@@ -59,7 +59,10 @@ function fix(kind: OdfLibKind, doc: Document, layers: Set<string>, texts: Set<st
     } else if (kind !== 'odt' && name === 'span' && texts.has(attr(e, 'text', 'style-name') || '')) drop(e);
     else if (kind === 'odt' && name === 'table-row' && /^(?:collapse|filter)$/.test(attr(e, 'table', 'visibility') || '')) drop(e);
     else if (kind === 'ods' && name === 'list' && e.parentElement?.localName === 'table-cell') {
-      for (const p of Array.from(e.getElementsByTagName('*'))) if (p.localName === 'p' || p.localName === 'h') e.parentElement.insertBefore(p, e);
+      // 【修正 0.14011】いちばん外の段落だけを移す (段落の中の注釈・文字の枠の段落は、そのまま中に残す)
+      const para = (x: Element) => x.localName === 'p' || x.localName === 'h';
+      const inPara = (x: Element) => { for (let q = x.parentElement; q && q !== e; q = q.parentElement) if (para(q)) return true; return false; };
+      for (const p of Array.from(e.getElementsByTagName('*')).filter(x => para(x) && !inPara(x))) e.parentElement.insertBefore(p, e);
       drop(e);
     }
   }

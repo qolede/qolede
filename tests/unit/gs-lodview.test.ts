@@ -60,6 +60,12 @@ describe('段階つき SOG を見ている所に合わせる', () => {
     expect(reads).toEqual([0]);
     expect(xs()[11]).toBe(11);
   });
+  test('同じ範囲を何度も指す目録は組まない', async () => {
+    const k = openKernels();
+    const same: LodLeaf[] = [0, 1, 2, 3].map(i => ({ min: [i, 0, 0], max: [i + 1, 1, 1], refs: [[0, 0, 4], [1, 0, 2]] }));
+    const v = createLodView(k, same, 2, 2, async f => unit(f, f === 0 ? 4 : 2));
+    await expect(v.refine([0, 0, 0], 100, () => true, () => { /* */ })).rejects.toThrow('目録と合いません');
+  });
   test('組の中身が目録より少ないときは断る', async () => {
     const k = openKernels();
     const v = createLodView(k, leaves, 2, 2, async () => unit(0, 3));

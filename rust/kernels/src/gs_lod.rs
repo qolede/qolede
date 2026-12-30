@@ -94,8 +94,11 @@ pub extern "C" fn gs_lod_compose() -> usize {
         if first.checked_add(n).is_none_or(|end| end > u.out.len() / 16) { return 0; }
         parts.push((u, first, n));
     }
-    let total: usize = parts.iter().map(|p| p.2).sum();
+    let total: usize = parts.iter().map(|p| p.2).fold(0, usize::saturating_add);
     if total == 0 { return 0; }
+    // 【修正 0.14011】同じ範囲を何度も指す目録は組まない (正しい目録の範囲は重ならない。点の数がいくらでも膨らみ、記憶が足りずに落ちる)
+    let held: usize = l.units.iter().flatten().map(|u| u.out.len() / 16).sum();
+    if total > held { return 0; }
     // 高次の係数は、使う組の次数が全部同じときだけ残す
     let kk = parts[0].0.kk;
     let kk = if parts.iter().all(|p| p.0.kk == kk) { kk } else { 0 };

@@ -199,6 +199,12 @@ describe('表示用ライブラリへ渡す ods・odt', () => {
     expect(out).not.toMatch(/secret|text:list/);
     expect(out).toMatch(/<table:table-cell[^>]*><text:p[^>]*>item</);
   });
+  test('ods: 箇条書きの段落の中の注釈は、本文として外に出さない', async () => {
+    const c = wrap('spreadsheet', '<table:table><table:table-row><table:table-cell><text:list><text:list-item><text:p>item<office:annotation><text:p>memo</text:p></office:annotation></text:p></text:list-item></text:list></table:table-cell></table:table-row></table:table>');
+    const out = await read(await odfLibHiddenZip(zip('spreadsheet', c), 'ods'));
+    expect(out).toMatch(/<office:annotation[^>]*><text:p[^>]*>memo</);
+    expect(out).not.toContain('text:list');
+  });
   test('odt: 畳んだ行と隠した段落を除く。何も無ければそのまま', async () => {
     const c = wrap('text', '<table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>secret</text:p></table:table-cell></table:table-row></table:table><text:p><text:hidden-paragraph text:is-hidden="true"/>secret</text:p><text:p>a</text:p>');
     expect(await read(await odfLibHiddenZip(zip('text', c), 'odt'))).not.toContain('secret');
