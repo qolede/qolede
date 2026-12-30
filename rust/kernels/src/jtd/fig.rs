@@ -329,7 +329,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         let mut r = body + 38;
         while r < o + first && offs.len() < 64 { let Some(x) = b.be16(r) else { break }; offs.push(x); r += 2; }
         let mut fill = fill0.clone();
-        if out.hana {   // 花子の模様は、番号の表が別 (hana_fill.rs)
+        if out.hana {   // 花子の模様は、番号の表が別 (hanako/fill.rs)
             out.ids += 1;
             let (defs, paint) = match pat { 256 => crate::hanako::fill::gradient(b, o, end, out.ids, &fill0, &line0), 512 => crate::hanako::fill::user(b, end, out.ids, &fill0, &line0), _ => None }
                 .unwrap_or_else(|| crate::hanako::fill::fill(pat, out.ids, &fill0, &line0, crate::hanako::fill::Ground::Drawing(ground)));

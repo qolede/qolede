@@ -33,7 +33,7 @@ fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007
 fn lines(s: &str) -> Vec<&str> { s.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect() }
 fn opt(j: &mut Json, v: Option<&str>) { match v { Some(s) => { j.str(s); } None => { j.raw("null"); } } }   // 文字列があれば JSON の文字列、無ければ null で足す
 fn err(kind: u8, msg: &str) { let mut j = Json::new(); j.raw("{\"err\":[").num(kind as f64).raw(",").str(msg).raw("]}"); set_result(j.s.into_bytes()); }   // 誤りの種類と文を RESULT に置く
-/// 型の名前 → (長さ, 型の番号 (pts.rs の T と同じ: i8 1・u8 2・i16 3・u16 4・i32 5・u32 6・f32 7・f64 8))
+/// 型の名前 → (長さ, 型の番号 (points/thin.rs の T と同じ: i8 1・u8 2・i16 3・u16 4・i32 5・u32 6・f32 7・f64 8))
 fn ply_type(t: &str) -> Option<(f64, f64)> {
     Some(match t {
         "char" | "int8" => (1.0, 1.0), "uchar" | "uint8" => (1.0, 2.0), "short" | "int16" => (2.0, 3.0), "ushort" | "uint16" => (2.0, 4.0),

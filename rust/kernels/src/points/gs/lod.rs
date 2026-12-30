@@ -1,6 +1,6 @@
 //! 段階つき SOG (lod-meta.json) を、見ている場所の近くは細かく遠くは粗く組み立てる。
-//! 組 (SOG 1 つ) を読むたびに gs.rs の出力を控え (gs_lod_put)、目の位置から節ごとの段階を選び (gs_lod_pick)、
-//! 選んだ範囲をつないで gs.rs の出力にする (gs_lod_compose)。
+//! 組 (SOG 1 つ) を読むたびに points/gs/read.rs の出力を控え (gs_lod_put)、目の位置から節ごとの段階を選び (gs_lod_pick)、
+//! 選んだ範囲をつないで points/gs/read.rs の出力にする (gs_lod_compose)。
 //! 節の並び: 1 節につき f32 6 個 (箱の min x y z・max x y z) と、段階ごとに u32 3 個 (組の番号・先頭・個数。無い段階は個数 0)。
 
 /// 読み終えた 1 組 (点は 16 個の f32、高次の係数は点ごとに 3×kk バイト)
@@ -80,7 +80,7 @@ pub extern "C" fn gs_lod_need_ptr() -> *const u32 { st().need.as_ptr() }   // �
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_lod_pick_ptr() -> *const u8 { st().pick.as_ptr() }
 
-/// 選んだ範囲をつないで gs.rs の出力にする。組が控えに無い・範囲が組からはみ出る節があれば 0 (出力は変えない)
+/// 選んだ範囲をつないで points/gs/read.rs の出力にする。組が控えに無い・範囲が組からはみ出る節があれば 0 (出力は変えない)
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_lod_compose() -> usize {
     let l = st();

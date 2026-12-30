@@ -1,7 +1,7 @@
 // 【追加 0.9371】一太郎の読み取りのうち、バイトをなめる所 (作者の方針「速さが同等なら Rust/WebAssembly にする」)。
 // 文字・段落・表・SVG・画面の物を作るのはこれまでどおり TypeScript (src/office-core/jtd/entry.ts・jtdx.ts)。
 //   b64: バイト列を base64 の文字 (ASCII) にする。bmp が 1 なら前に BMP の頭 (BITMAPFILEHEADER、14 バイト) を付ける
-//        (図の WMF の DIB・図形のテクスチャを data: URL にする所。jtd.ts の wmfSvg の dibUrl・jtd-figure.ts の base64)
+//        (図の WMF の DIB・図形のテクスチャを data: URL にする所。office-core/jtd/entry.ts の wmfSvg の dibUrl・office-core/jtd/figure.ts の base64)
 
 use crate::{bytes, set_result};
 
@@ -266,7 +266,7 @@ pub(crate) fn tokens_of(u: &[u16]) -> Vec<u32> {
     out
 }
 
-// ---- 本文の流れ (または本文の断片) の字句。jtd.ts の parse (と paragraphPrefix・footer・runStart・readInline・charAt) を写した
+// ---- 本文の流れ (または本文の断片) の字句。office-core/jtd/entry.ts の parse (と paragraphPrefix・footer・runStart・readInline・charAt) を写した
 
 const MISSING: u32 = 0x1_0000;   // JS の u[i] が undefined (範囲の外) の印。どの u16 の値とも等しくならない
 
@@ -369,7 +369,7 @@ pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u3
 }}
 /// 【変更 0.10611】jtd_parse の本体。字句 [種類, a, b, c] の並びと、字句の文字を続けたもの (UTF-16)。
 /// 種類 0 文字 (a 文字の始まり・b 長さ)、1 インライン (a selector・b 始まり・c 長さ)、2 読み飛ばし (同じ)、3 制御 (a 符号)、4 セル、5 画像の参照 (a frameRef・b byteStart)。
-/// jtd_blocks.rs (段落・枠の文字) も使う
+/// jtd/blocks.rs (段落・枠の文字) も使う
 pub(crate) fn parse_tokens(d: &[u8], scan: u32) -> (Vec<[u32; 4]>, Vec<u16>) {
     let all: Vec<u16> = d.as_chunks::<2>().0.iter().map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
     let header = d.len() >= 32 && &d[0..8] == b"SsmgV.01" && &d[20..28] == b"TextV.01";

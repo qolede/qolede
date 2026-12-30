@@ -72,7 +72,7 @@ export const WorldFile = {
 // -------------------------------------------------------------------------------------------------
 // GeoTIFF の座標のタグ (先頭のページだけ)。ファイル全体は読まない (ヘッダー・IFD・タグの値だけを切り出して読む)
 // 【変更 0.9411】タグを読んで位置と座標系を決めるのは rust/kernels の geo_tiff_read (geo_photo.rs)。ここはファイルの切れ端を読んで渡すだけ
-// (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。読みを直すときは geo_photo.rs だけを直す
+// (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。読みを直すときは geo/photo.rs だけを直す
 export interface GeoTiffInfo { affine: Affine; epsg: number; geographic: boolean; pixelIsPoint: boolean; citation: string }
 export const GeoTiff = {
   async read(blob: Blob): Promise<GeoTiffInfo | null> {   // GeoTIFF の位置の情報を読む (無ければ null)

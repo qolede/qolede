@@ -2427,7 +2427,7 @@ export class CadRenderer {
     for (const d of pattern) p += Math.abs(d);
     return p > 0 && len > 0 && Number.isFinite(len) ? len / (Math.max(1, Math.floor(len / p + 1e-6)) * p) : 1;
   }
-  static JWW_SCREEN_FIT = -1e30;   // 命令の束の線種の尺度の欄の印: 画面の模様を直線の長さに合わせて伸ばす (cad_draw.rs・cad_gl.rs と同じ)
+  static JWW_SCREEN_FIT = -1e30;   // 命令の束の線種の尺度の欄の印: 画面の模様を直線の長さに合わせて伸ばす (cad/common/draw.rs・cad/common/gl.rs と同じ)
   static isJwwCurve(e: CadEntity) { return e instanceof CadCircle || e instanceof CadArc || e instanceof CadEllipse; }
   /*
    * 【追加 0.13891】Jw_cad の画面の円・円弧の点線の刻み (Jw_cad の画面で画素を数えた): 模様は直線と同じ並びで、曲線の上の長さは横と縦の動きの

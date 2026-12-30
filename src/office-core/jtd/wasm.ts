@@ -8,12 +8,12 @@
 //   0.9371 jtdxNormalize: 本文のブロック格納庫 (jtdx.ts の normalize)
 //   0.9861 jtdxJson: 一太郎 2004 以降の書式付きの本文の読み全部 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体。jtdx.rs)。0.9371 の
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
-//   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
-//   0.9891 jtdPic・jtdGci・jtdLinks (0.10731 jtdLinkMatch): 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
-//   0.10731 jtdRead: 文書 1 枚の読みの段取り (jtd-read.ts の readJtd の読む順・図の見分けの順・図形と画像の置き場・数え・注意書き。jtd_read.rs)
-//   0.10652 jtdSheets: シート (複数の文書) の並び (jtd-read.ts の readJtdSheets・sheetsByInfo。jtd_sheets.rs)
-//   0.10651 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (jtd-figure.ts の figures・frameFigures。jtd_fig.rs)
-//   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
+//   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (office-core/jtd/entry.ts の parse・fragments)
+//   0.9891 jtdPic・jtdGci・jtdLinks (0.10731 jtdLinkMatch): 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd/pic.rs)
+//   0.10731 jtdRead: 文書 1 枚の読みの段取り (office-core/jtd/read.ts の readJtd の読む順・図の見分けの順・図形と画像の置き場・数え・注意書き。jtd/read.rs)
+//   0.10652 jtdSheets: シート (複数の文書) の並び (office-core/jtd/read.ts の readJtdSheets・sheetsByInfo。jtd/sheets.rs)
+//   0.10651 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (office-core/jtd/figure.ts の figures・frameFigures。jtd/fig.rs)
+//   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (office-core/jtd/entry.ts の paragraphs・layoutBoxes。jtd/blocks.rs)
 // 画面に触らない。
 // =================================================================================================
 import { openKernels, takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';

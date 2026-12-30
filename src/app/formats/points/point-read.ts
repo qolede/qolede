@@ -192,7 +192,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
 }
 // 【追加 0.9781】記録の読み方の並び (rust/kernels/src/pts.rs の pts_records の desc。43 個の f64)
 const REC_DESC = 43;
-// 欄の型の番号 (pts.rs と同じ)
+// 欄の型の番号 (points/thin.rs と同じ)
 const T: Record<string, number> = { i8: 1, u8: 2, i16: 3, u16: 4, i32: 5, u32: 6, f32: 7, f64: 8 };
 type RecField = [type: number, base: number, stride: number] | null;   // 記録の中の欄 1 つ (型の番号・先頭の位置・記録ごとの間隔。無ければ null)
 /*
@@ -213,7 +213,7 @@ function recDesc(little: boolean, fields: RecField[], o: { affine?: number[]; co
 }
 // ---- LAS / LAZ ----
 // 【変更 0.10975】見出し (lasHeader)・座標系 (lasCs と lasEvlrCs の見出しの読み)・LAS 1.5 の知らせ (lasNotes)・色の枠 (colScaleOf)・
-//   laszip と COPC の VLR を探す所は部品 (rust/kernels の pts_head.rs) で読む。ファイルを切り出すのは今までどおりここ。
+//   laszip と COPC の VLR を探す所は部品 (rust/kernels の points/las_head.rs) で読む。ファイルを切り出すのは今までどおりここ。
 //   0.10974 までの TypeScript は tests/unit/ref/points-10975/point-read.ts (試験 wasm-kernels-10975 が結果を比べる)
 const latin1 = (pool: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(pool[a + i]); return s; };
 // 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字 (見出しの VLR)
@@ -842,7 +842,7 @@ async function estimateLines(file: File): Promise<number> {
 }
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
-// 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は pts_lines.rs の head_is が見る
+// 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は points/lines.rs の head_is が見る
 // OBJ の頭 64 KB の頂点の色の最大 (数でない色があれば NaN)
 async function objColorMax(file: File): Promise<number> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
@@ -935,7 +935,7 @@ function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
   return { scans, images };
 }
 // 【変更 0.11941】項目ごとの値の取り出し (E57Stream) と、組 (パケット) の切り分け・点の組み立て (無効の印・球座標・走査の向きと位置・色の換算) は部品
-// (rust/kernels の pts_e57.rs)。0.11611 までの TypeScript は tests/unit/ref/points-11941/point-read.ts
+// (rust/kernels の points/e57_feed.rs)。0.11611 までの TypeScript は tests/unit/ref/points-11941/point-read.ts
 const E57_KIND = { f32: 0, f64: 1, int: 2 };
 // E57 を読む (見出し・XML・走査ごとの点。変換を当てて 1 つの点群にする)
 async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {

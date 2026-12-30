@@ -1,7 +1,7 @@
 // 【追加 0.10941】DynaCAD の図面 (.dcz) のうち、戻した本体の表から「どの記録をどこに描くか」を決める所
 // (src/cad-engine/dcz/reader.ts の readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames。
 // 0.10871 までは TypeScript。tests/unit/ref/dcz-ts.ts に凍結したものと同じ結果にする)。
-// dcz_tables (dcz_doc.rs) の後に呼ぶ。結果は JSON で、JS はそれで部品の表・まとまりの辿り・画像の名前を作り、記録に印を付けるだけ。
+// dcz_tables (cad/dcz/doc.rs) の後に呼ぶ。結果は JSON で、JS はそれで部品の表・まとまりの辿り・画像の名前を作り、記録に印を付けるだけ。
 // 文字は Shift_JIS (TextDecoder('shift_jis') と同じ)、正規表現は UTF-16 の字で見る (Shift_JIS の字はみな BMP)。
 // 版 7 の部分図を見る所は表の外の行を読むことがあり、JS の DataView は RangeError を投げていた。そのときは 1 を返し、JS が同じ文で投げる。
 use crate::cad::dcz::doc::{body_and_tables, ROW};
@@ -10,7 +10,7 @@ use crate::base::jsutil::{js_trim, sjis_decode, Json};
 use crate::set_result;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// 本体を読む小道具 (dcz.ts の dczRows)
+/// 本体を読む小道具 (cad-engine/dcz/reader.ts の dczRows)
 struct Rows<'a> { d: &'a [u8], n: usize }
 /// DataView の範囲の外 (RangeError)
 struct OutOfRange;

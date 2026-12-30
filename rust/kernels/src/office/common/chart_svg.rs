@@ -1,6 +1,6 @@
 // 【追加 0.11254】グラフを SVG の文字列にする所 (src/office-core/odf-chart.ts の chartSvg・niceScale・fmtNum・labelText)。
 // 0.11253 までの TypeScript は tests/unit/ref/odf-chart-11254-ts.ts に凍結し、wasm-kernels-11254 が文字列まで同じかを比べる。
-// 入力は TypeScript が OdfChart を数の並び (nums) と文字の並び (strs、UTF-8 を NUL でつなぐ) に写したもの。並びは odf-chart.ts の packChart と同じ。
+// 入力は TypeScript が OdfChart を数の並び (nums) と文字の並び (strs、UTF-8 を NUL でつなぐ) に写したもの。並びは office-core/odf/chart.ts の packChart と同じ。
 // 数の扱いは JS と同じ: Math.round は半分を大きい方へ、Math.max・Math.min は NaN を通す、空の Math.max(...[]) は -Infinity、
 // 文字の長さは UTF-16 の数、toLocaleString('en-US')・('ja-JP') は 3 桁ごとの , 。
 use crate::base::jsutil::{ja_int, js_num_str};

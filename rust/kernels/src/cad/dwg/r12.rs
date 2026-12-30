@@ -37,7 +37,7 @@ const L_LTSCALE: u16 = 46; const L_TEXTSIZE: u16 = 47; const L_EXTMIN: u16 = 41;
 const L_LIMMIN: u16 = 43; const L_LIMMAX: u16 = 44;
 const L_OPEN: u16 = 57; const L_CLOSE: u16 = 58;
 
-/// 値の種類 (JS の dwg-r12.ts の fromKernel と同じ番号)
+/// 値の種類 (JS の cad-engine/dwg/r12.ts の fromKernel と同じ番号)
 const T_NUM: u8 = 0;   // x = 数 (JS の String(x))
 const T_STR: u8 = 1;   // x = 文字のバイトの位置、y = 長さ (JS の str)
 const T_STR_DIM: u8 = 2;   // T_STR のうち、空白だけなら空 (寸法の文字)
@@ -661,7 +661,7 @@ fn repeats(ar: &mut Vec<C>, recs: Vec<Rec>, out: &mut Vec<Vec<Rec>>) -> Vec<Rec>
     top
 }
 
-/// R12 以前の DWG を読む。gen は形の世代 (dwg-r12.ts の DWG_OLD_GEN: 1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)、
+/// R12 以前の DWG を読む。gen は形の世代 (cad-engine/dwg/r12.ts の DWG_OLD_GEN: 1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)、
 /// item_max は件数の上限 (limits.ts の DWG_ITEM_COUNT)。0 = 読めた、1 = 読めない (RESULT が知らせ)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dwg_r12(data: *const u8, len: usize, generation: u32, item_max: u32) -> u32 { unsafe {

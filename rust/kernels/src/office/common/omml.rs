@@ -1,6 +1,6 @@
 // 【追加 0.11211】Word の数式 (OMML、m:oMath・m:oMathPara) を MathML の木にする (src/office-core/omml.ts から移した。
 // 0.11208 までの TypeScript は tests/unit/ref/omml-ts.ts)。入力は elTree の字 (dml_sp.rs の tree_doc)、出力は {tag, attrs, kids} の JSON
-// (odf-math.ts の MNode と同じ形)。JS の文字の決まり (\d は 0〜9、\p{L}、\s) は自前の表で写す。
+// (office-core/odf/math.ts の MNode と同じ形)。JS の文字の決まり (\d は 0〜9、\p{L}、\s) は自前の表で写す。
 use crate::office::common::dml_sp::tree_doc;
 use crate::office::common::omml_letters::LETTERS;
 use crate::office::ooxml::package::{kid, kids, oa, slice};

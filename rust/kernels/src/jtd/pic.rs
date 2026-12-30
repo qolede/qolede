@@ -88,7 +88,7 @@ pub(crate) fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
 }
 fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); o.extend_from_slice(t.as_bytes()); }   // 数を JS と同じ書き方でバイト列に足す
 
-// ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
+// ---- 埋め込みの画像 (office-core/jtd/entry.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
 /// 画像の中身の始まりの候補。合わなければ空
 fn picture_starts(b: &[u8]) -> Vec<usize> {
     // 【変更 0.12471】先頭のバイトは 4〜10 (0.12421 までは 9 まで。10 で始まる GIF が見本に 1 個)
@@ -245,7 +245,7 @@ pub(crate) fn embedded_dib(b: &[u8], pix: f64) -> Option<(u32, u32, Vec<u8>)> {
     Some((w as u32, h as u32, data))
 }
 
-// ---- JSSnapShot32 (jtd.ts の snapshot32) ----
+// ---- JSSnapShot32 (office-core/jtd/entry.ts の snapshot32) ----
 /// 書体名 (UTF-16LE、32 字まで、0 で終わる)。/^[^\x00-\x1f<>"]{1,32}$/ に合わなければ None
 fn name_at(b: &[u8], at: usize, end: usize) -> Option<Vec<u16>> {
     let mut s = Vec::new();
@@ -332,7 +332,7 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
     Some(Snap { images, texts: joined })
 }
 
-// ---- JSSnapShot32 の線・図形・文字を SVG に (jtd.ts の gciSvg) ----
+// ---- JSSnapShot32 の線・図形・文字を SVG に (office-core/jtd/entry.ts の gciSvg) ----
 #[derive(Clone)]
 struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64, align: Option<i64> }
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // 色 (0x00BBGGRR) を #rrggbb にする
@@ -628,9 +628,9 @@ fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画
     Ok(Some(Gci { w: r2(w as f64 * stretch), h, svg, texts }))
 }
 
-// ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
+// ---- /EmbeddingInfo と /Frame の組 (office-core/jtd/entry.ts の linkAnchors のバイトを読む所) ----
 /// 【追加 0.12191】cut: 枠の幅は絵と同じで、高さが絵より小さい枠の、絵の高さに対する割合。寸法の合う枠は None。
-/// 一太郎は絵の上端を枠にそろえ、縮めずに置く (PDF と見比べて確認)。使うのは貼った図の古い控えだけ (jtd_read.rs)
+/// 一太郎は絵の上端を枠にそろえ、縮めずに置く (PDF と見比べて確認)。使うのは貼った図の古い控えだけ (jtd/read.rs)
 pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool>, pub(crate) cut: Option<f64>,
     // 【追加 0.12381】crop: 切り抜いた写真の、切る前の全体の幅・高さと、左・上で切った量 (0.01 mm。名前の後ろの +4・+8・+52・+56。11 個を PDF と照合)
     pub(crate) crop: Option<[u32; 4]> }

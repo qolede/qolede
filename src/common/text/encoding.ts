@@ -7,7 +7,7 @@ import { openKernels, u16String, utf16Bytes, type KernelsExports } from '../wasm
 //   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding
 //   xmlHeadEncoding   BOM → 宣言の encoding (0.1321)。formats/image/svg-layers・formats/landxml/landxml-draw・
 //                     formats/text/text-view・delivery/file-kinds (0.1891)
-//   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf (0.1514)
+//   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf/reader (0.1514)
 //   sniffTextEncoding BOM とバイト列から文字コードを推し量る (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
 //                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf・formats/step/mesh-side
 //   detectTextEncoding 【追加 0.2501】文字の推し量りの本体 (答えと理由)。formats/text/text-view の TextView.detect・sniffTextEncoding・

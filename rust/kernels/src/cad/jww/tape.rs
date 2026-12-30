@@ -28,7 +28,7 @@ const MSG_EOF: &str = "JWW の記録がファイルの終わりを越えてい�
 const MSG_RANGE: &str = "ファイルの範囲の外を読もうとしました (途中で切れているか、壊れています)";   // ParseWarn.skip が範囲の外の RangeError に出す文
 const MSG_CUT: &str = "ファイルが途中で切れている (読めた所までを表示)";
 
-// 図形の並びの種類 (jww.ts の JwwReader.build が読む)
+// 図形の並びの種類 (cad-engine/jww/reader.ts の JwwReader.build が読む)
 pub(crate) const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
 // 【変更 0.9902】文字は形を決めた値: 属性, sx, sy, 高さ, 角度, ex, ey, 幅 (絶対値), 字間, 始点から終点までの長さ, 裏返し (2 左右・4 上下),
 //   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 2.5D の文字 (0・1), 書体 (位置, 長さ), 文字 (位置, 長さ),
@@ -60,7 +60,7 @@ impl Ev { fn add(&mut self, o: &Ev) { self.non_ascii += o.non_ascii; self.utf8_v
 /// prefersUtf8: すべての非 ASCII の文字列が UTF-8 として正しく、複数バイトの文字 3 つ以上か CP932 で読めない所がある
 fn prefers_utf8(ev: &Ev) -> bool { ev.non_ascii > 0 && ev.utf8_valid == ev.non_ascii && (ev.seq >= 3 || ev.anomalies > 0) }
 
-/// UTF-8 として正しい先頭の長さ (jww.ts の utf8Prefix)。全体が正しければ全長、終わりの 1 文字だけが切れていればその前まで、ほかは -1
+/// UTF-8 として正しい先頭の長さ (cad-engine/jww/reader.ts の utf8Prefix)。全体が正しければ全長、終わりの 1 文字だけが切れていればその前まで、ほかは -1
 pub(crate) fn utf8_prefix(b: &[u8]) -> i64 {
     let mut i = 0usize;
     while i < b.len() {
@@ -1210,7 +1210,7 @@ impl JwcOut {
     pub(crate) fn point(&mut self, p: u32, x: f64, y: f64) { self.d.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, 0.0]); }   // 点の命令を出力に足す
     /// enkoOutline (角度は弧度)
     pub(crate) fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) { self.d.enko(p, cx, cy, r, sa, arc, rot, ecc, full); }
-    /// 1 行の文字 (高さ h・角度 rot の度・書体なし)。形は jww_text.rs の shape (色は既定の表)
+    /// 1 行の文字 (高さ h・角度 rot の度・書体なし)。形は cad/jww/text.rs の shape (色は既定の表)
     pub(crate) fn text(&mut self, p: u32, x: f64, y: f64, h: f64, rot: f64, line: &[u16], size_x: f64, spacing: f64, end: f64, special: bool, vert: bool) {
         let (tp, tl) = crate::text_push_u16(line);
         let mut sets: Vec<f64> = Vec::new();

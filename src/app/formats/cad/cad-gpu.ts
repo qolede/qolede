@@ -6,7 +6,7 @@
 //   ・設定「図面の描き方」の自動 (既定)・WebGPU で使う (【変更 0.10744】作者の決定で自動も WebGPU)。使えない・誤りが出たら WebGL2、それも無ければ canvas。
 import type { GpuBackend } from './cad-gl';
 
-/* かけら 1 つのバイト数 (cad_gl.rs の STRIDE 16 個の f32) */
+/* かけら 1 つのバイト数 (cad/common/gl.rs の STRIDE 16 個の f32) */
 const BYTES = 64;
 /* 模様 1 つの区間の数の上限 (これを超える模様のある図面は canvas で描く)。WebGL2 の描き方 (cad-gl.ts) もこの値を使う。
    【変更 0.14061】16 → 34 (ビット 0 から並べた画面の模様は、32 ビットで最大 34 個) */

@@ -291,9 +291,9 @@ const faceTris = (a: string[]): string[][] => (a.length === 4 ? [[a[0], a[1], a[
 // ---- 読み取り ----
 const Read = {
   // 【変更 0.10943】平面線形 (CoordGeom) を点の並び [東, 北] にする所 (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割) と
-  //   交点だけの線形 (piPlan) は planOf (rust/kernels の lx_align.rs)
+  //   交点だけの線形 (piPlan) は planOf (rust/kernels の geo/landxml/align.rs)
   // 【変更 0.10944】縦断 (PVI・縦断曲線を 2 次曲線で略す所・地盤線)・横断 (測点ごとの面、heightType が fhOffset の面を計画高から標高に直す所)・
-  //   測点の付け替え (StaEquation) は restOf (rust/kernels の lx_prof.rs)
+  //   測点の付け替え (StaEquation) は restOf (rust/kernels の geo/landxml/prof.rs)
   // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、座標点、座標系) を集める
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];

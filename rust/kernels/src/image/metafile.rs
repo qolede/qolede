@@ -128,7 +128,7 @@ impl Out {
 }
 
 // ---------------------------------------------------------------------------------------------
-// EMF (jtd.ts の emfSvg)
+// EMF (office-core/jtd/entry.ts の emfSvg)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone)]
 struct EFont { name: String, height: i64, weight: i64, italic: bool }   // EMF の書体 (名前・高さ・太さ・斜体)
@@ -340,7 +340,7 @@ pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: boo
 }
 
 // ---------------------------------------------------------------------------------------------
-// WMF (jtd.ts の wmfSvg)
+// WMF (office-core/jtd/entry.ts の wmfSvg)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone)]
 struct WPen { c: String, w: i64, s: u32 }   // WMF の線 (色・太さ・形)
@@ -669,7 +669,7 @@ fn draw_text(parts: &mut Out, texts: &mut Vec<String>, st: &WState, vref: &Optio
 }
 
 // ---------------------------------------------------------------------------------------------
-// WMFC (common/wmfc.ts の splitWmfc) と一太郎の \x03EmbeddedPress (jtd.ts の parseEmbeddedPress)
+// WMFC (common/wmfc.ts の splitWmfc) と一太郎の \x03EmbeddedPress (office-core/jtd/entry.ts の parseEmbeddedPress)
 // ---------------------------------------------------------------------------------------------
 /// (emf, wmf)。wmf が None なら元のまま
 pub(crate) fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {

@@ -51,7 +51,7 @@ pub unsafe extern "C" fn doc_ffn6(ptr: *const u8, len: usize, fc: f64, lcb: f64)
 }}
 
 /// 書式の指定の並び (Word 97) の中の書体の番号 (欧文 0x4A4F・その他 0x4A51) を、名前のある書体で後のものが勝つように選ぶ
-/// (doc_sprm.rs の読み方と同じ。並びの終わりは表の長さで抑える)
+/// (office/word/sprm.rs の読み方と同じ。並びの終わりは表の長さで抑える)
 fn lvl_font(b: &[u8], s: f64, e: f64, named: &[bool]) -> f64 {
     let end = (e.max(0.0) as usize).min(b.len());
     let mut p = s.max(0.0) as usize;

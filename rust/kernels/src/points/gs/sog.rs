@@ -113,7 +113,7 @@ pub unsafe extern "C" fn gs_sog_image(kind: u32, data: *const u8, len: usize) ->
     0
 }}
 
-/// 置いた画像と codebook からガウスを作り、gs.rs の出力に入れる (max 個を超えるなら step 個おき)。返り: 0 できた、1 足りないものがある、
+/// 置いた画像と codebook からガウスを作り、points/gs/read.rs の出力に入れる (max 個を超えるなら step 個おき)。返り: 0 できた、1 足りないものがある、
 /// 2 画像に入りきらない個数。できたら gs_ptr・gs_count で読める
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_sog_build(max: usize) -> u32 {

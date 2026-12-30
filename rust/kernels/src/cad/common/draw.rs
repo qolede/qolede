@@ -28,7 +28,7 @@ fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 /// JS の真偽 (0・NaN は偽)
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
 
-// 場面の図形の種類 (JS の cad-draw-kernel.ts の K_… と同じ番号)
+// 場面の図形の種類 (JS の app/formats/cad/cad-draw-wasm.ts の K_… と同じ番号)
 pub(crate) const K_JS: u32 = 0;
 pub(crate) const K_LINE: u32 = 1;
 pub(crate) const K_CIRCLE: u32 = 2;
@@ -64,7 +64,7 @@ pub(crate) const K_RANDOM: u32 = 19;
 pub(crate) const HEAD: usize = 10;
 const F_GAP: u32 = 1;   // ビューポートの窓で省いた図形の後 (_gapBefore)
 
-// 命令 (JS の cad-draw-kernel.ts の O_… と同じ番号)
+// 命令 (JS の app/formats/cad/cad-draw-wasm.ts の O_… と同じ番号)
 const O_LW: f64 = 1.0;
 const O_COLOR: f64 = 2.0;
 const O_DASH: f64 = 3.0;

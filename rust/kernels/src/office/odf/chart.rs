@@ -21,7 +21,7 @@ enum Cell { N, F(f64), S(Vec<u16>) }   // グラフの元の表のセル (N 無�
 type Row = Rc<Vec<Cell>>;   // 表の 1 行 (繰り返しの行は同じ物を指す)
 struct Grid { g: Vec<Row>, desc: BTreeMap<Vec<u16>, (usize, usize)> }   // グラフの元の表 (行と、名前の付いた範囲の位置)
 
-// ---- 木 (局所名・属性は odf-xml.ts と同じ) ----
+// ---- 木 (局所名・属性は office-core/odf/xml.ts と同じ) ----
 fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }   // 名前から接頭辞を除く
 fn lname(d: &Doc, e: usize) -> &[u16] { strip(&d.els[e].local) }   // 要素 e の局所名 (接頭辞を除く)
 fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {   // 要素 e の子のうち名前 name のもの

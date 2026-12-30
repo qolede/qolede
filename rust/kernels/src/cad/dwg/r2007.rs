@@ -1,8 +1,8 @@
 // 【追加 0.11411】DWG R2007 (AC1021) の入れ物の読み: ファイルの頭 (0x80 からの RS(255,239) とその展開)、システムのページ (RS(255,239))、
 //   データの区画 (RS(255,251) のページを開いて展開し、区画の中の位置に置く)。0.11401 までの src/cad-engine/dwg/r2007.ts の
 //   readFileHeader の前半・readSystemPage・readDataSection と decodeRs・decompressR2007 の確かめ、dwg-helpers.ts の assemblePages を写した
-//   (写しは tests/unit/ref/dwg-2007-pages-ts.ts)。並べ替え (rs_decode) と展開 (r2007) は dwg.rs、置き方の見分け (assemble_len)
-//   は dwg_maps.rs のもの。ファイルは JS が部品 1 つに 1 回だけ置き、どの関数もその (ptr, n) を受け取る。
+//   (写しは tests/unit/ref/dwg-2007-pages-ts.ts)。並べ替え (rs_decode) と展開 (r2007) は cad/dwg/pages.rs、置き方の見分け (assemble_len)
+//   は cad/dwg/maps.rs のもの。ファイルは JS が部品 1 つに 1 回だけ置き、どの関数もその (ptr, n) を受け取る。
 //   JS の数の決まり (x & ~7 の 32 ビットへの切り詰め・subarray の負の位置・NaN の比べ) も写した。
 //   返すのは状態 (0 読めた、1〜5 は E の順の FormatError)。中身は RESULT。
 

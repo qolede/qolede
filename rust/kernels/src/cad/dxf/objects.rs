@@ -1,8 +1,8 @@
 // 【追加 0.10860】DXF の OBJECTS の残りと ACDSDATA の読み (0.10859 までは TypeScript: sortents.ts の SortEnts.fromDxf・xclip.ts の XClip.fromDxf・
-// geodata.ts の GeoDataReader.fromDxf・dxf.ts の前の DxfReader.parseFileInfo・parseAcds)。並びは dxf_doc.rs が部品の中に持つもの。
+// geodata.ts の GeoDataReader.fromDxf・dxf.ts の前の DxfReader.parseFileInfo・parseAcds)。並びは cad/dxf/doc.rs が部品の中に持つもの。
 // どの組を読むか・数の読み (parseInt・parseFloat)・名前の大文字は前の TypeScript と同じに決める。物を作る所 (BigInt・Point2D・
 // 文字の \U+ などの戻し) は JS のまま。【変更 0.11004】境界の多角形 (xclipPolygon) と地理位置を整える所 (GeoDataReader.norm) は DWG と
-// 分け合う cad_geom.rs で (0.11003 までは JS)。
+// 分け合う cad/common/geom.rs で (0.11003 までは JS)。
 use crate::cad::dxf::doc::{doc, parse_float, parse_int10, parse_int_auto, st, Doc};
 use crate::cad::dxf::tables::num;
 use crate::base::jsutil::Json;
@@ -63,7 +63,7 @@ fn sortents(d: &Doc, s: usize, e: usize, j: &mut Json) {
 
 /// ブロックの切り抜き (前の TS の XClip.fromDxf の読み)。持ち主をたどって挿入が決まり 40 が 24 個以上あり、境界が多角形になる SPATIAL_FILTER ごとに
 /// [挿入のハンドル, [ブロックの座標の境界の x, y…], 反転なら 1] (並びは SPATIAL_FILTER の順)。【変更 0.11004】境界の多角形にする所
-/// (xclip.ts の xclipPolygon と内側選び) も cad_geom.rs で。0.11003 までは [ハンドル, 点, 4×3 の行列, 反転の内側か null] を返した
+/// (xclip.ts の xclipPolygon と内側選び) も cad/common/geom.rs で。0.11003 までは [ハンドル, 点, 4×3 の行列, 反転の内側か null] を返した
 fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
     struct F { h: String, pts: Vec<(f64, f64)>, f40: Vec<f64> }   // SPATIAL_FILTER 1 つ (ハンドル・境界の点・群コード 40 の値)
     let mut owner: HashMap<String, String> = HashMap::new();

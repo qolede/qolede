@@ -8,7 +8,7 @@
 use crate::base::jsutil::js_num_str;
 use std::vec::Vec;
 
-/// CadText に代入する欄 (jww.ts の TEXT_SET と同じ番号)
+/// CadText に代入する欄 (cad-engine/jww/reader.ts の TEXT_SET と同じ番号)
 pub(crate) const SET_TXT: f64 = 1.0;      // 文字 (位置, 長さ)
 pub(crate) const SET_GLYPHS: f64 = 2.0;   // 字の並び (JSON の位置, 長さ)
 pub(crate) const SET_WF: f64 = 3.0;

@@ -1,6 +1,6 @@
 // 【追加 0.10942】DynaCAD の図面 (.dcz) の記録を図形にする所 (src/cad-engine/dcz.ts の dczEmitter と DczReader.parse の記録の繰り返し。
 // 0.10941 までは TypeScript。tests/unit/ref/dcz-ts.ts に凍結したものと同じ結果にする)。
-// dcz_layout (dcz_layout.rs) の後に呼ぶ。座標・角度・文字の高さ・本文・どの図形を足すか・数え・知らせを決め、手順の並び (OUT_F64) と
+// dcz_layout (cad/dcz/layout.rs) の後に呼ぶ。座標・角度・文字の高さ・本文・どの図形を足すか・数え・知らせを決め、手順の並び (OUT_F64) と
 // 字の表 (RESULT、JSON の文字の並び) で返す。JS は手順のとおりに CadLine などの物を作るだけ。
 // 三角関数・atan2・hypot は JS の Math を呼ぶ (1 ビットも違わないように)。本体の外を読んだときは JS の DataView と同じく
 // RangeError (知らせの文は JS が出す) にする。

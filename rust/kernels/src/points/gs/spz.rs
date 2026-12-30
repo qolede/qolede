@@ -7,7 +7,7 @@
 //   座標は RUB (右・上・後ろ)。このビューアーは PLY の RDF (右・下・前) なので y・z を反転する (位置は y z の符号、回転は x 以外の符号を反転)。
 // 値: 位置 = 固定小数 / 2^小数のビット数、大きさ = u8/16 - 10 (対数)、色 (SH の 0 次) = (u8/255 - 0.5) / 0.15、不透明度 = u8/255。
 //   【0.11304】SH の高次 (1〜3 次。4 次は 3 次までを使う): 点ごとに「係数 × RGB」を (u8 - 128) / 128 で並べたもの (チャンネルが内側)。RUB → RDF (y・z を反転) で基底の偶奇どおりに符号を替える
-//   (1 次 [-,-,+]・2 次 [-,+,+,-,+]・3 次 [-,+,-,-,+,-,+])。gs.rs の sh (チャンネルごと・8 ビット) に置く。
+//   (1 次 [-,-,+]・2 次 [-,+,+,-,+]・3 次 [-,+,-,-,+,-,+])。points/gs/read.rs の sh (チャンネルごと・8 ビット) に置く。
 use crate::bytes;
 use std::io::Read;
 
@@ -80,7 +80,7 @@ fn ngsp_to_legacy(d: &[u8]) -> Result<Vec<u8>, u32> {
     Ok(out)
 }
 
-/// 展開した SPZ を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。version 2・3 は 16 バイトの見出し、version 4 は ZSTD の NGSP。
+/// 展開した SPZ を読み、points/gs/read.rs の出力に入れる (点が max 個を超えるなら step 個おき)。version 2・3 は 16 バイトの見出し、version 4 は ZSTD の NGSP。
 /// 返り: 0 できた、1 SPZ ではない、2 対応していない version (2・3・4 を読める)、3 途中で切れている・ZSTD として読めない、4 SH の次数・点の数・流れの大きさが正しくない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -> u32 { unsafe {

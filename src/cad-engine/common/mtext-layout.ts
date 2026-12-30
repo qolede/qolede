@@ -32,7 +32,7 @@ export interface MtLayoutOpts {   // 並べ方の指定
 const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef) || (c >= 0x20000 && c <= 0x3134f);
 
 // 【変更 0.11141】組み版の計算 (語・空白・日本語の字への分け方、禁則、折り返し、タブ、揃え、段組み、同じ書式の字のまとめ) は
-//   rust/kernels の cad_mtext.rs (cad_mtext_layout)。ここは段落と書式を数の並びにして渡し、置いた字の並びを物にするだけ。
+//   rust/kernels の cad/common/mtext.rs (cad_mtext_layout)。ここは段落と書式を数の並びにして渡し、置いた字の並びを物にするだけ。
 //   字の幅は estimateMeasure なら部品の中で同じ式で、ほかの測り方 (CadRenderer.mtextMeasure の canvas) なら部品が js_mt_measure で呼ぶ。
 //   0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
 const layK = new KernelsSlot();

@@ -28,7 +28,7 @@ export interface DwgFileInfo {   // 図面のプロパティ (題名・作成者
 
 
 const K = new KernelsSlot();
-/* 部品で読む。F = 数 (dwg_info.rs の説明)、S = 字を続けたもの */
+/* 部品で読む。F = 数 (cad/dwg/info.rs の説明)、S = 字を続けたもの */
 function run(u8: Uint8Array, ver: number, kind: number, dec: TextDecoder | null): { F: Float64Array; S: string } {
   const kk = K.take(), label = dec ? dec.encoding : '';
   const nb = Math.max(8, u8.length), lb = Math.max(8, label.length * 2), p = kk.alloc8(nb) >>> 0, lp = kk.alloc8(lb) >>> 0;

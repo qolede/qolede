@@ -3,7 +3,7 @@
 // point-style.ts の percentileRange・classCounts・rampRgb、point-compare.ts の diffRgb、point-view.ts の pointColor (0.11951 まで) をそのまま写した。
 // 移す前の TypeScript は tests/unit/ref/points-11971/ に凍結し、試験 wasm-kernels-11971 が比べる。
 // 目盛り・線・文字・地図の部品 (Leaflet) と、分類の色の表は TypeScript (表は呼ぶときに渡す)。
-// 点の並びは JS が置いたもの (point-kernels.ts の hold・slot) を読む。結果の画素は pts_draw_ptr、位置などは pv_* と別の置き場 (F64 は OUT_F64)。
+// 点の並びは JS が置いたもの (app/formats/points/point-wasm.ts の hold・slot) を読む。結果の画素は pts_draw_ptr、位置などは pv_* と別の置き場 (F64 は OUT_F64)。
 
 use crate::base::jsnum::js_round;
 use crate::geo::plane::{plane_out1, plane_to_ll};

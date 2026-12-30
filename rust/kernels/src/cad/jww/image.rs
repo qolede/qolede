@@ -1,19 +1,19 @@
 // =================================================================================================
 // 【追加 0.10021】Jw_cad の画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,…]」を画像の枠にする所 (0.9943 までの jww.ts の
-//   placeImages・parseImageText・imageKey と jww-image.ts の jwwImageTrim)。
-//   図形の並び (jww.rs の OP_*) を読み終えた後に 1 回なめ、JS と同じ順 (図形の一覧 → 部分図を Object.keys の順。同じ並びは 1 度だけ) で
+//   placeImages・parseImageText・imageKey と cad-engine/jww/image.ts の jwwImageTrim)。
+//   図形の並び (cad/jww/tape.rs の OP_*) を読み終えた後に 1 回なめ、JS と同じ順 (図形の一覧 → 部分図を Object.keys の順。同じ並びは 1 度だけ) で
 //   「^@」で始まる文字を OP_IMAGE (枠の 4 隅・ラスタの番号・ファイル・トリミング・同梱画像の番号) に替え、画像でない「^@」の文字は除く。
-//   TypeScript (jww.ts の buildList) は OP_IMAGE から CadPolyline とラスタを作るだけ。
+//   TypeScript (cad-engine/jww/reader.ts の buildList) は OP_IMAGE から CadPolyline とラスタを作るだけ。
 // =================================================================================================
 use crate::cad::jww::tape::{js_space, OP_ARC, OP_BLOCK, OP_BLOCK_END, OP_CIRCLE, OP_D25, OP_ELLIPSE, OP_HATCH, OP_IMAGE, OP_INSERT, OP_LINE, OP_MAIN_END, OP_MARK, OP_POINT, OP_SOLID, OP_TEXT};
 use crate::cad::jww::text::SET_TXT;
 use std::f64::consts::PI;
 
-/// 代入の欄 (jww_text.rs の SET_*) ごとの値の数 (jww.ts の TEXT_SET_LEN)
+/// 代入の欄 (cad/jww/text.rs の SET_*) ごとの値の数 (cad-engine/jww/reader.ts の TEXT_SET_LEN)
 fn set_len(c: f64) -> usize {
     match c as i64 { 1 | 2 | 11 => 2, 3 | 4 | 5 | 8 | 9 | 10 | 12 | 13 | 16 => 1, _ => 0 }
 }
-/// OP_TEXT の終わり (jww.ts の textEnd)
+/// OP_TEXT の終わり (cad-engine/jww/reader.ts の textEnd)
 pub(crate) fn text_end(o: &[f64], i: usize) -> usize {
     let k = i + 12;
     let mut j = k + 1;
@@ -34,7 +34,7 @@ fn op_end(o: &[f64], i: usize) -> Option<usize> {
         k
     } else { return None; })
 }
-/// 図形の並び (start から) の終わり (jww.ts の buildList と同じ所で止まる)
+/// 図形の並び (start から) の終わり (cad-engine/jww/reader.ts の buildList と同じ所で止まる)
 fn list_end(o: &[f64], mut i: usize) -> usize {
     while i < o.len() { match op_end(o, i) { Some(e) => i = e, None => break } }
     i
@@ -148,7 +148,7 @@ fn array_index(k: &[u16]) -> Option<u64> {
 }
 
 /// 図形の並び (図形の一覧・OP_MAIN_END・部分図) の「^@」の文字を画像の枠にした並びを返す。names は同梱画像の名前 (読んだ順)
-/// 並びの切れ目 (jww.ts の buildBody と同じ読み方): 図形の一覧と登録できた部分図の範囲、部分図の名前の表 (JS のオブジェクトに入れた順。同じ名前は後の物)
+/// 並びの切れ目 (cad-engine/jww/reader.ts の buildBody と同じ読み方): 図形の一覧と登録できた部分図の範囲、部分図の名前の表 (JS のオブジェクトに入れた順。同じ名前は後の物)
 pub(crate) struct Lists { pub lists: Vec<(usize, usize)>, pub keys: Vec<(Vec<u16>, usize)>, at: crate::base::jsutil::FxMap<Vec<u16>, usize> }
 pub(crate) fn lists_of(o: &[f64]) -> Lists {   // 数の並び o を図形の一覧 (Lists) に分ける
     let main_end = list_end(o, 0);

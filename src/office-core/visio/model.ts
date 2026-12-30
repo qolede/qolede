@@ -11,7 +11,7 @@
 //   置き方の式と NURBS の節点の並べ方は libvisio (MPL-2.0) の VSDContentCollector と同じにした。
 // ・ページの縮尺 (PageScale / DrawingScale) は長さにだけ掛ける (線の太さ・文字の大きさは紙の上の大きさ)。
 // 【変更 0.10988】ページを描く物にする計算 (値の引き方・形の行の点の列・色・線の模様・テーマの色・文字の枠) は計算の部品
-//   (rust/kernels の vsd_layout.rs の vsd_layout) に移した。JS は図面を数の並びと文字に詰めて (packDoc) 渡し、返った並びから
+//   (rust/kernels の office/visio/layout.rs の vsd_layout) に移した。JS は図面を数の並びと文字に詰めて (packDoc) 渡し、返った並びから
 //   描く物 (DrawItem) を作るだけ。0.10987 までの TypeScript は tests/unit/ref/visio-10988/ (model.ts・theme.ts)。
 // =================================================================================================
 
@@ -90,13 +90,13 @@ export interface DrawPage { name: string; w: number; h: number; items: DrawItem[
 export type Matrix2D = [number, number, number, number, number, number];   // 平面の変換 [a, b, c, d, e, f]
 export interface LayoutOpts { maxItems: number; }   // 並べ方の指定
 
-// ---- 図面を数の並びに詰める (vsd_layout.rs の read_doc と同じ順) ----------------------------------------
+// ---- 図面を数の並びに詰める (office/visio/layout.rs の read_doc と同じ順) ----------------------------------------
 interface Packed { nums: Float64Array; strs: Uint16Array; page: number; images: { bytes: Uint8Array; kind: string }[] }   // 部品に渡す形にまとめたページ
 /* 詰めた物 (図面ごと・ページごと。描き直しで使い回す) */
 const packed = new WeakMap<VDoc, Map<VPage, Packed>>();
 /*
- * vsd_layout.rs が引くセルの名前 (図形・スタイル・ページ・区画・行)。ほかのセル (User・Prop・Connection など) は描く物を変えないので詰めない。
- * vsd_layout.rs でセルの名前を足したら、ここにも足す (wasm-kernels-10988 の乱数が知らない名前も混ぜて確かめる)
+ * office/visio/layout.rs が引くセルの名前 (図形・スタイル・ページ・区画・行)。ほかのセル (User・Prop・Connection など) は描く物を変えないので詰めない。
+ * office/visio/layout.rs でセルの名前を足したら、ここにも足す (wasm-kernels-10988 の乱数が知らない名前も混ぜて確かめる)
  */
 const USED_CELLS = new Set([
   'Width', 'Height', 'PinX', 'PinY', 'LocPinX', 'LocPinY', 'Angle', 'FlipX', 'FlipY', 'LayerMember', 'ImgWidth', 'ImgHeight', 'ImgOffsetX', 'ImgOffsetY',

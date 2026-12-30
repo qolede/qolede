@@ -10,10 +10,10 @@ import type { HatchPatLine } from '../common/model';
 import { DwgHelpers } from './helpers';
 
 // 【削除 0.11002】sweepOf・arcEdgePoints・ellipseEdgePoints・bulgePathPoints・splineEdgePoints・appendEdge。ハッチングの境界の辺を点にする所は
-// 計算の部品 (rust/kernels の cad_geom.rs) に移した (DWG は dwg_ent.rs、DXF は dxf_doc.rs が呼ぶ)。0.11001 までの写しは tests/unit/ref/dwg-ts/dwg-hatch.ts
+// 計算の部品 (rust/kernels の cad/common/geom.rs) に移した (DWG は cad/dwg/ent.rs、DXF は cad/dxf/doc.rs が呼ぶ)。0.11001 までの写しは tests/unit/ref/dwg-ts/dwg-hatch.ts
 // 【削除 0.11222】hatchLineSpacing (模様の線の間隔) は dwg_ent.rs の hatch_pattern に移した。前の写しは tests/unit/ref/dwg-hatch-ts.ts
 /* 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
- *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
+ *  F は OUT_F64 の並び。中身は cad/dwg/ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
 export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
   let at = 0;
   const color = (): CadColor | null => {   // 並びから色を 1 つ取り出す
