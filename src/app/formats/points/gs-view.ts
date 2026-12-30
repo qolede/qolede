@@ -11,6 +11,7 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
+import { createLodView, type LodLeaf, type LodView } from './gs-lod';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_LOD_META_BYTES as LOD_META_BYTES, GS_LOD_BUDGET as LOD_BUDGET, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
@@ -29,7 +30,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
+interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -150,7 +151,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
 }
 
 
-interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
+interface LodNode { bound?: { min?: number[]; max?: number[] }; children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
 interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }   // 細かさの段の目録 (lod-meta.json)
 async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }   // 段階つきのデータの説明 (JSON) を読む (読めなければ null)
 /* 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
@@ -170,13 +171,21 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   // 木をたどって、段階ごとの (組の番号 → ガウス数) を集める (深い木でも溢れないよう、再帰でなく積み)
   const per: Array<Map<number, number>> = Array.from({ length: meta.lodLevels }, () => new Map());
   const todo: LodNode[] = [meta.tree];
+  const leaves: LodLeaf[] = [];   // 見ている所に合わせる表示用: 節の箱と段階ごとの範囲
+  let ranged = true;              // すべての節に箱と先頭の位置があるか
   while (todo.length) {   // 【修正 0.11931】null の子で黙って終わらせない (下の確かめで断る)
     const n = todo.pop();
     if (!n || typeof n !== 'object') throw new FormatError('lod-meta.json の木が正しくありません');
-    for (const [key, ref] of Object.entries(n.lods ?? {})) {
+    const entries = Object.entries(n.lods ?? {});
+    const min = n.bound?.min, max = n.bound?.max;
+    const leaf: LodLeaf | null = entries.length && min?.length === 3 && max?.length === 3 && [...min, ...max].every(Number.isFinite) ? { min, max, refs: [] } : null;
+    if (leaf) leaves.push(leaf); else if (entries.length) ranged = false;
+    for (const [key, ref] of entries) {
       const lod = Number(key), f = Number(ref?.file), c = Number(ref?.count);
       if (!Number.isInteger(lod) || lod < 0 || lod >= meta.lodLevels || !Number.isInteger(f) || f < 0 || f >= meta.filenames.length || !(c >= 0)) throw new FormatError('lod-meta.json の段階の参照が正しくありません');
       per[lod].set(f, (per[lod].get(f) ?? 0) + c);
+      const off = Number(ref?.offset);
+      if (Number.isInteger(off) && off >= 0 && off + c <= 0xffffffff) { if (leaf) leaf.refs[lod] = [f, off, c]; } else ranged = false;
     }
     if (Array.isArray(n.children)) for (const c of n.children) todo.push(c);
   }
@@ -186,20 +195,41 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   // 【追加 0.11431】利用者が選んだ段階 (GsView.lodNext。1 回だけ使う) があればそれ、無ければ予算に収まる一番細かい段階
   const want = GsView.lodNext; GsView.lodNext = null;
   const pick = have.find(x => x.i === want) ?? have.find(x => x.n <= LOD_BUDGET) ?? have[have.length - 1];
-  const units = [...per[pick.i].keys()].sort((a, b) => a - b);
+  // 一番細かい段階が予算を超えるときは、見ている場所に合わせる (段階を番号で選んだときは、その段階だけを開く)
+  const auto = ranged && have.length > 1 && have[0].n > LOD_BUDGET && (want === null || want === LOD_AUTO);
+  const readUnit = async (f: number, part: (p: number, s: string) => void, k: KernelsExports): Promise<void> => {   // 組 f を部品の実体 k に読む
+    const path = meta.filenames[f].replaceAll('\\', '/');
+    const dir = path.slice(0, path.lastIndexOf('/') + 1);
+    await loadSogFiles(async (name: string): Promise<Uint8Array> => {
+      const b = sib(dir + name);
+      if (!b) throw new FormatError('同じフォルダに ' + dir + name + ' がありません');
+      return new Uint8Array(await b.arrayBuffer());
+    }, alive, part, k);
+  };
   const k = openKernels();
+  if (auto) {
+    const view = createLodView(k, leaves, meta.lodLevels, meta.filenames.length, async f => { const u = openKernels(); await readUnit(f, () => { /* 組ごとの進み具合は出さない */ }, u); return u; });
+    try {
+      // 初めは粗い段階で全体を出す (予算をその段階の数にすると、全部の節がその段階になる)。細かい組は画面を出した後で読む
+      const n = await view.refine([0, 0, 0], pick.n, alive, (i, all) => progress(i / all, '段階 ' + pick.i + ' の ' + (i + 1) + ' / ' + all + ' 組目を読んでいます'));
+      if (!alive()) throw new UserError('中止しました');
+      const d = finish(k, n, false, false);
+      d.lods = have; d.lodAt = LOD_AUTO; d.lodView = view;
+      d.note = lodAutoNote(have[0].n);
+      return d;
+    } catch (e) {   // 見ている所に合わせられないデータは、今までどおり 1 つの段階で開く
+      k.gs_lod_free(); k.gs_free();
+      if (!alive()) throw e;
+      console.debug('段階つき SOG を見ている所に合わせられない', e);
+    }
+  }
+  const units = [...per[pick.i].keys()].sort((a, b) => a - b);
   k.gs_accum_begin();
   try {
     for (let u = 0; u < units.length; u++) {
       if (!alive()) throw new UserError('中止しました');
-      const path = meta.filenames[units[u]].replaceAll('\\', '/');
-      const dir = path.slice(0, path.lastIndexOf('/') + 1);
       const part = (f: number, s: string) => progress((u + f) / units.length, '段階 ' + pick.i + ' の ' + (u + 1) + ' / ' + units.length + ' 組目: ' + s);   // 何組目を読んでいるかを進み具合に出す
-      await loadSogFiles(async (name: string): Promise<Uint8Array> => {
-        const b = sib(dir + name);
-        if (!b) throw new FormatError('同じフォルダに ' + dir + name + ' がありません');
-        return new Uint8Array(await b.arrayBuffer());
-      }, alive, part, k);
+      await readUnit(units[u], part, k);
       k.gs_accum_push();
     }
   } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
@@ -209,6 +239,9 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   d.note = '段階 ' + pick.i + ' / ' + (meta.lodLevels - 1) + ' (0 が一番細かい。全 ' + have[0].n.toLocaleString('ja-JP') + ' 個のうち ' + pick.n.toLocaleString('ja-JP') + ' 個の段階を開いています)';
   return d;
 }
+
+const LOD_AUTO = -1;   // 段階の選びの「自動」
+const lodAutoNote = (finest: number) => '段階は自動 (見ている所の近くを細かく。一番細かい段階は ' + finest.toLocaleString('ja-JP') + ' 個)';
 
 /* meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
 function isSogMeta(m: unknown): boolean {
@@ -600,7 +633,8 @@ export const GsView = {
       }
     };
     const schedule = () => { if (!GsView.raf) GsView.raf = requestAnimationFrame(draw); };   // 次の描画の番に 1 回だけ描く
-    const touch = () => { dirty = true; schedule(); };   // 視点が変わった印を付けて描く
+    let onView = () => { /* 視点が変わったときの続き (段階の自動) */ };
+    const touch = () => { dirty = true; schedule(); onView(); };   // 視点が変わった印を付けて描く
     void dirty;
 
     // ---- 操作 ----
@@ -674,6 +708,7 @@ export const GsView = {
       const ls = htmlEl('select');
       ls.setAttribute('aria-label', '段階 (LOD)');
       ls.title = '段階つき SOG の細かさ。0 が一番細かい (ガウスが多く、重い)。選ぶと読み直します';
+      if (d.lodView || d.lods[0].n > LOD_BUDGET) { const o = htmlEl('option', null, '自動 (見ている所を細かく)'); o.value = String(LOD_AUTO); ls.appendChild(o); }
       for (const l of d.lods) { const o = htmlEl('option', null, '段階 ' + l.i + ' (' + l.n.toLocaleString('ja-JP') + ' 個)'); o.value = String(l.i); ls.appendChild(o); }
       ls.value = String(d.lodAt);
       ls.addEventListener('change', () => { GsView.lodNext = Number(ls.value); void GsView.show(wrap, file, GsView.alive0, onPoints); });
@@ -714,6 +749,39 @@ export const GsView = {
       r.addEventListener('input', () => { cq.op = Number(r.value) / 100; applyCrop(); });
       row.append(t, r); cropBox.appendChild(row);
     }
+    // ---- 段階つき SOG の自動: 動きが止まったら、目の位置に合わせて組み立て直す ----
+    let lodTimer = 0, lodBusy = false;
+    let lodEye: V3 | null = null;
+    const swap = (n: number) => {   // 組み立て直した点を描き手に渡し直す
+      d.n = n; d.shown = n;
+      const cropped = cq.op > 0 || cq.lo.some(v => v > 0) || cq.hi.some(v => v < 100);
+      ext = null;
+      rend.setSplats(new Float32Array(k.memory.buffer, k.gs_ptr() >>> 0, n * 16));
+      gpuSh = k.gs_sh_degree() > 0 && rend.setSh(new Uint8Array(k.memory.buffer, k.gs_sh_ptr() >>> 0, n * 3 * ((k.gs_sh_degree() + 1) ** 2 - 1)), k.gs_sh_degree());
+      lastDir = null; lastEye = null;
+      if (cropped) applyCrop(); else { status(); touch(); }
+    };
+    const refine = async () => {
+      const view = d.lodView;
+      if (!view || lodBusy || !live() || !rend || dead) return;
+      const eye = eyeOf();
+      if (lodEye && Math.hypot(eye[0] - lodEye[0], eye[1] - lodEye[1], eye[2] - lodEye[2]) < Math.min(d.radius, dist) * 0.1) return;
+      lodBusy = true;
+      try {
+        const n = await view.refine(eye, LOD_BUDGET, () => live() && !dead, (i, all) => { info.textContent = file.name + ' ・ 細かい段階を読んでいます (' + (i + 1) + ' / ' + all + ' 組目)'; });
+        if (!live() || dead) return;
+        lodEye = eye;
+        if (n) swap(n); else status();
+      } catch (e) {
+        console.debug('段階つき SOG の組み立て直し', e);
+        d.lodView = undefined;
+        d.note = '段階の自動の切り替えに失敗しました (段階の番号を選ぶと読み直します)';
+        status();
+      } finally { lodBusy = false; }
+      if (live() && !dead) lodLater();
+    };
+    const lodLater = () => { if (!d.lodView) return; clearTimeout(lodTimer); lodTimer = window.setTimeout(() => { if (pts.size) lodLater(); else void refine(); }, 400); };
+
     cropBox.appendChild(htmlButton('もとに戻す', '切り出しをやめて全部を描く', () => {
       cq.lo = [0, 0, 0]; cq.hi = [100, 100, 100]; cq.op = 0;
       cropBox.querySelectorAll('input').forEach((x, i) => { (x as HTMLInputElement).value = i % 2 === 0 && i < 6 ? '0' : i < 6 ? '100' : '0'; });
@@ -725,9 +793,10 @@ export const GsView = {
 
     await attach();
     if (!live()) return;
+    onView = lodLater;
     touch();
     cv.focus?.();
-    GsView.cleanup.push(() => { dead = true; clearTimeout(shTimer); });
+    GsView.cleanup.push(() => { dead = true; clearTimeout(shTimer); clearTimeout(lodTimer); });
   },
 
   dispose() {   // 表示を片付ける
@@ -738,6 +807,7 @@ export const GsView = {
     GsView.cleanup = [];
     try { GsView.rend?.dispose(); } catch { /* 無視 */ }
     GsView.rend = null;
+    try { if (GsView.data?.lodView) GsView.data.k.gs_lod_free(); } catch { /* 無視 */ }
     try { GsView.data?.k.gs_free(); } catch { /* 無視 */ }
     GsView.data = null;
     GsView.host = null;

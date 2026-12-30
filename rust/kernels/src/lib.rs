@@ -188,6 +188,7 @@ mod gs_sog;   // 【追加 0.11082】SOG (ZIP の WebP) の画素からガウス
 mod gs_ksplat;   // 【追加 0.11203】.ksplat から
 mod gs_glb;   // 【追加 0.11202】glTF の KHR_gaussian_splatting から
 mod gs_spz;   // 【追加 0.11201】SPZ (gzip の 1 つの流れ) からガウスを作る
+mod gs_lod;   // 段階つき SOG を見ている場所に合わせて組み立てる
 mod gs;   // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
 mod wav_peak;   // 【追加 0.11253】WAV の縮小画像の波形 (見出しの読み・列ごとの高低)
 mod pts_cmp;   // 【追加 0.11251】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に)
