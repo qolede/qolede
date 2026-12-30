@@ -92,7 +92,7 @@ export class GlLines {
     for (const s of this.sets) { gl.deleteBuffer(s.vb); gl.deleteVertexArray(s.vao); }
     this.sets = [];
   }
-  get count() { return this.sets.reduce((a, s) => a + s.n, 0); }   // 線の点の数の合計
+  get count() { return this.sets.reduce((a, s) => a + s.n, 0); }   // 線分の数の合計
   /* 描く。m は場面の行列、res は描く欄の画素 (幅・高さ)、w は線の太さ (画素)、clips は切る面 (残す側は n·x <= d)、selTex は物ごとの印 */
   draw(m: Float32Array, res: [number, number], w: number, col: [number, number, number, number], selCol: [number, number, number, number], clips: number[][], selTex: WebGLTexture | null, sets = this.sets) {
     if (!sets.length) return;
