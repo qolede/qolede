@@ -58,7 +58,7 @@ fn next_el(s: &[u16], from: usize, name: &str, after: After, empty: bool, cl: &m
     let mut i = from;
     while let Some(q) = pos(s, i, b'<') {
         for (a, e) in opens(s, q, name, after).into_iter().flatten() {
-            let Some(g) = pos(s, e, b'>') else { continue };
+            let Some(g) = pos(s, e, b'>') else { return None };   // 【変更 0.14371】後ろに > が無ければ、後の < でも見つからない (壊れた入力で、< ごとに終わりまで探さない)
             let sp = after == After::Space && js_ws(s[e]);
             if empty && s[g - 1] == 0x2F && g > e + sp as usize { return Some(El { attrs: (e, g - 1), body: None, end: g + 1 }); }
             if let Some((b, end)) = cl.find(s, g + 1, &s[q + 1..a], name) { return Some(El { attrs: (e, g), body: Some((g + 1, b)), end }); }
@@ -72,7 +72,7 @@ fn next_text(s: &[u16], from: usize, name: &str, attrs: bool) -> Option<((usize,
     let mut i = from;
     while let Some(q) = pos(s, i, b'<') {
         for (a, e) in opens(s, q, name, After::Space).into_iter().flatten() {
-            let g = if s[e] == 0x3E { e } else if attrs && js_ws(s[e]) { match pos(s, e, b'>') { Some(g) => g, None => continue } } else { continue };
+            let g = if s[e] == 0x3E { e } else if attrs && js_ws(s[e]) { match pos(s, e, b'>') { Some(g) => g, None => return None } } else { continue };   // 【変更 0.14371】後ろに > が無ければ終わる
             let Some(b) = pos(s, g + 1, b'<') else { continue };
             let p = &s[q + 1..a];
             let end = b + 2 + p.len() + name.len() + 1;
@@ -88,7 +88,8 @@ fn tags(s: &[u16], name: &str, mut f: impl FnMut(&[u16])) {
     while let Some(q) = pos(s, i, b'<') {
         i = q + 1;
         for (_, e) in opens(s, q, name, After::Bound).into_iter().flatten() {
-            if let Some(g) = pos(s, e, b'>') { f(&s[q..=g]); i = g + 1; break; }
+            let Some(g) = pos(s, e, b'>') else { return };   // 【変更 0.14371】後ろに > が無ければ終わる
+            f(&s[q..=g]); i = g + 1; break;
         }
     }
 }
