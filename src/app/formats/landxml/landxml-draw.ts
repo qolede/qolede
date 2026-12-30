@@ -36,16 +36,25 @@ interface Sect { sta: number; name: string; surfs: Surf[] }   // 横断 1 つ
 interface Prof { name: string; pts: P2[]; ground: boolean }   // 縦断 1 本
 interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[]; eqs: StaEq[] }   // 線形 1 本 (平面の点・縦断・横断・測点の読み替え)
 /* 【追加 0.3392】測点の付け替え (StaEquation)。internal は続いた内部の測点 (線形の始まりの測点 + 線形に沿った距離)、back・ahead はそこでの前後の表示の測点 */
-interface StaEq { internal: number; back: number; ahead: number }
+interface StaEq { internal: number; back: number; ahead: number; dec?: boolean }   // dec = この付け替えの後は測点が減る (staIncrement="decreasing")
 /*
  * 【追加 0.3392】内部の測点を、測点の付け替え (StaEquation) を当てた表示の測点にする。付け替えが無ければそのまま。
  * LandXML 1.2 の StaEquation: staInternal (内部の測点) の所で、表示の測点が staBack から staAhead に変わる。縦断 (PVI)・横断 (CrossSect) の
  * sta は内部の測点 (続いた値) として読む。0.2911 までは付け替えを見ず、付け替えの後ろの目盛り・横断の測点の名前が内部の値のまま出た
  */
 export function displaySta(eqs: StaEq[], s: number): number {
-  let off = 0;
-  for (const e of eqs) { if (e.internal <= s + 1e-9) off = e.ahead - e.internal; else break; }
-  return s + off;
+  let at: StaEq | null = null;
+  for (const e of eqs) { if (e.internal <= s + 1e-9) at = e; else break; }
+  return at ? at.ahead + (at.dec ? at.internal - s : s - at.internal) : s;
+}
+/* 付け替えの要素の属性のうち、部品の結果に無いもの: staIncrement (減る向き) と、staBack が書かれていないときの手前の表示の測点 */
+function staExtras(eqs: StaEq[], els: Element[]): StaEq[] {
+  eqs.forEach((q, i) => {
+    const el = els.find(e => Number(e.getAttribute('staInternal')) === q.internal && Number(e.getAttribute('staAhead')) === q.ahead);
+    if (el?.getAttribute('staIncrement') === 'decreasing') q.dec = true;
+    if (el && el.getAttribute('staBack') === null) q.back = displaySta(eqs.slice(0, i), q.internal);
+  });
+  return eqs;
 }
 /* 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の lx_prof.rs */
 export function readStaEquations(al: Element): StaEq[] { return restOf(al, 0).eqs; }
@@ -137,6 +146,20 @@ export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | nu
     return out;
   });
 }
+/* 横断の点が「斜距離」の書き方 (dataFormat="Slope Distance") か。離れと高さではないので、そのままは描けない */
+const isSlopeDist = (e: Element) => e.getAttribute('dataFormat') === 'Slope Distance';
+/* CgPoint の name → 中の文字 (pntRef で指される点。文書ごとに 1 度だけ作る) */
+const cgNames = new WeakMap<Document, Map<string, string>>();
+function cgByName(doc: Document): Map<string, string> {
+  let m = cgNames.get(doc);
+  if (!m) {
+    m = new Map();
+    for (const g of all(doc, 'CgPoint')) { const nm = g.getAttribute('name'), s = g.textContent ?? ''; if (nm && s.trim()) m.set(nm, s); }
+    cgNames.set(doc, m);
+  }
+  return m;
+}
+
 /*
  * 【追加 0.10943】平面線形の点と測点の距離 (rust/kernels の lx_plan)。CoordGeom の Line・Curve・Spiral・IrregularLine (Chain の中も) の文字と属性を
  * NUL で区切って渡す。点が 2 つに足りないときだけ交点 (AlignPI の PI) も渡して呼び直す。mode 0 = 図 (交点で描いたら usedPi、length 属性で距離を合わせる)、
@@ -144,7 +167,11 @@ export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | nu
  */
 function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: number; usedPi: boolean } {
   const cg = kid(al, 'CoordGeom');
-  const t = (e: Element | null) => (e ? e.textContent ?? '' : '');   // 要素の中の文字 (無ければ空)
+  // 要素の中の文字 (無ければ空)。LandXML 1.2 の点 (PointType) は座標を書かずに pntRef で CgPoint (name) を指せる
+  const t = (e: Element | null) => {
+    const s = e ? e.textContent ?? '' : '', ref = e ? e.getAttribute('pntRef') : null;
+    return ref && !s.trim() ? cgByName(al.ownerDocument).get(ref) ?? s : s;
+  };
   const parts: string[] = [al.getAttribute('length') ?? '', cg ? '1' : '0'];
   const walk = (parent: Element) => {   // 線形の要素 (直線・円・緩和曲線) を順に、部品へ渡す並びにする
     for (const c of Array.from(parent.children)) {
@@ -221,7 +248,7 @@ function restOf(al: Element, mode: 0 | 1) {
     for (const e of f) {
       fs.push(e);
       const ht = mode === 0 ? Array.from(e.getElementsByTagName('*')).find(x => x.localName === 'Property' && x.getAttribute('label') === 'heightType') : undefined;
-      const ps = kids(e, 'CrossSectPnt'), ls = kids(e, 'PntList2D');
+      const ps = kids(e, 'CrossSectPnt').filter(c => !isSlopeDist(c)), ls = kids(e, 'PntList2D');
       q.push(e.localName === 'DesignCrossSectSurf' ? '1' : '0', ht ? a(ht, 'value') : '', String(ps.length), ...ps.map(t), String(ls.length), ...ls.map(t));
     }
   }
@@ -239,6 +266,7 @@ function restOf(al: Element, mode: 0 | 1) {
     }
     const eqs: StaEq[] = [];
     for (let n = f[i++]; n > 0; n--, i += 3) eqs.push({ internal: f[i], back: f[i + 1], ahead: f[i + 2] });
+    staExtras(eqs, Array.from(al.children).filter(e => e.localName === 'StaEquation'));
     const profs: Prof[] = [];
     for (let n = f[i++]; n > 0; n--) { const src = f[i], np = f[i + 2]; i += 3; profs.push({ name: pNames[src][0], pts: pts(np), ground: pNames[src][1] }); }
     const sects: Sect[] = [];
@@ -257,6 +285,9 @@ function restOf(al: Element, mode: 0 | 1) {
   });
 }
 
+/* 面 (F) の点の番号を三角形に。LandXML 1.2 の F は三角網なら 3 つ、格子 (surfType="grid") なら 4 つ。4 つは 2 つの三角形に分ける */
+const faceTris = (a: string[]): string[][] => (a.length === 4 ? [[a[0], a[1], a[2]], [a[0], a[2], a[3]]] : a.length >= 3 ? [a.slice(0, 3)] : []);
+
 // ---- 読み取り ----
 const Read = {
   // 【変更 0.10943】平面線形 (CoordGeom) を点の並び [東, 北] にする所 (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割) と
@@ -272,6 +303,7 @@ const Read = {
       if (usedPi) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は曲線の座標が無いので、交点 (PI) を結んだ折れ線で描いています');
       const { staStart, eqs, profs, sects } = restOf(al, 0);   // 【変更 0.10944】縦断・横断・計画高・測点の付け替えは rust/kernels
       if (eqs.length) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は測点の付け替え (StaEquation) が ' + eqs.length + ' か所あります。目盛り・縦断・横断の測点は付け替えた後の値で出します');
+      if (Array.from(al.getElementsByTagName('*')).some(e => e.localName === 'CrossSectPnt' && isSlopeDist(e))) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」の横断には斜距離の書き方 (dataFormat="Slope Distance") の点があります。離れと高さではないので、その点は描いていません');
       aligns.push({ name: al.getAttribute('name') || '線形', staStart, plan, cum, total, profs, sects, eqs });
     }
     const cg: Cg[] = [];
@@ -307,7 +339,7 @@ const Read = {
       for (const f of fc ? kids(fc, 'F') : []) {
         if (f.getAttribute('i') === '1') continue;   // 見えない三角形
         const a = (f.textContent || '').trim().split(/\s+/);
-        if (a.length >= 3) fs.push(a.slice(0, 3));
+        for (const t of faceTris(a)) fs.push(t);
       }
       tinPts += ps.length; tinFaces += fs.length;
       surfPts.push(ps); faces.push(fs);
@@ -778,9 +810,10 @@ const Thumb = {
         faceBudget -= fs.length;
         for (const f of fs) {
           if (f.getAttribute('i') === '1') continue;   // 見えない三角形
-          const t = (f.textContent || '').trim().split(/\s+/);
-          const a = idx.get(t[0]), b = idx.get(t[1]), c = idx.get(t[2]);
-          if (a && b && c) tris.push([a, b, c]);
+          for (const t of faceTris((f.textContent || '').trim().split(/\s+/))) {
+            const a = idx.get(t[0]), b = idx.get(t[1]), c = idx.get(t[2]);
+            if (a && b && c) tris.push([a, b, c]);
+          }
         }
       } else {
         const step = Math.max(1, Math.ceil(idx.size / LANDXML_THUMB_POINTS));
@@ -1299,10 +1332,12 @@ export const LandXmlDraw = {
       const ticks: { s: number; lab: string; eq?: boolean }[] = [];
       const bounds = [a.staStart, ...a.eqs.map(e => e.internal).filter(v => v > a.staStart && v < a.staStart + a.total), a.staStart + a.total];
       for (let bi = 0; bi + 1 < bounds.length && ticks.length < 400; bi++) {
-        const lo = bounds[bi], hi = bounds[bi + 1], off = displaySta(a.eqs, lo) - lo;
-        for (let disp = Math.ceil((lo + off) / step) * step; disp - off <= hi + 1e-9 && ticks.length < 400; disp += step) {
-          if (disp - off >= hi - 1e-9 && bi + 2 < bounds.length) break;   // 付け替えの所は次の区間で
-          ticks.push({ s: disp - off, lab: step === 20 ? 'No.' + fmt(disp / 20, 2) : fmt(disp, 1) });
+        const lo = bounds[bi], hi = bounds[bi + 1], d0 = displaySta(a.eqs, lo);
+        const dir = a.eqs.findLast(e => e.internal <= lo + 1e-9)?.dec ? -1 : 1;   // 表示の測点が増える向きか減る向きか
+        for (let disp = (dir > 0 ? Math.ceil(d0 / step) : Math.floor(d0 / step)) * step; ticks.length < 400; disp += dir * step) {
+          const s = lo + dir * (disp - d0);
+          if (s > hi + 1e-9 || (s >= hi - 1e-9 && bi + 2 < bounds.length)) break;   // 付け替えの所は次の区間で
+          ticks.push({ s, lab: step === 20 ? 'No.' + fmt(disp / 20, 2) : fmt(disp, 1) });
         }
       }
       for (const e of a.eqs) if (e.internal >= a.staStart && e.internal <= a.staStart + a.total) {
