@@ -2376,6 +2376,7 @@ export class CadRenderer {
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     return px && dpr !== 1 ? px.map((v) => v / dpr) : px;
   }
+  // 曲線の図形 (円・円弧・楕円) か
   static isJwwCurve(e: CadEntity) { return e instanceof CadCircle || e instanceof CadArc || e instanceof CadEllipse; }
   /*
    * 【追加 0.13891】Jw_cad の画面の円・円弧の点線の刻み (Jw_cad の画面で画素を数えた): 模様は直線と同じ並びで、曲線の上の長さは横と縦の動きの
@@ -2408,6 +2409,7 @@ export class CadRenderer {
     if (i % 2 === 0 && t1 - start > 1e-9) out.push([start, t1]);
     return out;
   }
+  // 【追加 0.13891】Jw_cad の画面の点線の円・円弧・楕円を、jwwCurveDashes の区間ごとの弧に分けて描く
   _paintJwwCurveDash(ent: CadCircle | CadArc | CadEllipse, pattern: number[], phase: number) {
     const ctx = this.ctx, TAU = Math.PI * 2;
     const c = this.toScreen(ent.center().x, ent.center().y), cx = c[0], cy = c[1];
