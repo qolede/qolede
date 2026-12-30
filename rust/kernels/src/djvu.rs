@@ -92,7 +92,7 @@ fn open(d: &'static [u8]) -> R<Doc> {
 
 /// 1 ページの材料
 #[derive(Default)]
-struct Layers { mask: Option<Jb2>, bg44: Option<Iw44>, fg44: Option<Iw44>, bgjp: Option<Range>, fgjp: Option<Range>, colors: Option<Colors>, text: Option<(Range, bool)> }
+struct Layers { mask: Option<Jb2>, bg44: Option<Iw44>, fg44: Option<Iw44>, bgjp: Option<Range>, fgjp: Option<Range>, colors: Option<Colors>, text: Option<(Range, bool)>, included: u32 }
 struct Colors { pal: Vec<[u8; 3]>, of: Vec<u16> }   // 前景の色の表と、置いた形ごとの色の番号
 
 impl Doc {
@@ -120,7 +120,7 @@ impl Doc {
         let d = self.d;
         for (id, r) in chunks(d, form) {
             match &id {
-                b"INCL" if depth < 8 => if let Some(f) = self.include(&r) { self.layers(&f, false, to, pixels, depth + 1)?; },
+                b"INCL" if depth < 8 && to.included < 1000 => if let Some(f) = self.include(&r) { to.included += 1; self.layers(&f, false, to, pixels, depth + 1)?; },   // 【変更 0.14101】取り込みは合わせて 1000 回まで (自分を何度も取り込む壊れた文書で終わらなくなっていた)
                 b"TXTa" | b"TXTz" if to.text.is_none() => to.text = Some((r, id[3] == b'z')),
                 _ if !pixels => {}
                 b"Sjbz" if to.mask.is_none() => { let base = self.dict(form, 0)?; to.mask = Some(jb2(&d[r], true, base)?); }
