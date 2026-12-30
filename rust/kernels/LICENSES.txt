@@ -220,7 +220,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
----- cfb 0.12.0 (MIT。作者: Matthew D. Steele) ----
+---- cfb 0.12.1 (MIT。作者: Matthew D. Steele) ----
 
 MIT License
 
@@ -1104,7 +1104,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----- saphyr-parser 0.4.1 (MIT OR Apache-2.0。作者: Ethiraric, David Aguilar, Yuheng Chen。MIT を選ぶ) ----
+---- saphyr-parser 0.5.0 (MIT OR Apache-2.0。作者: Ethiraric, David Aguilar, Yuheng Chen。MIT を選ぶ) ----
 
 Code up to and including commit `da52a68615f2ecdd6b7e4567019f280c433c1521` is licensed by Chen Yuheng under either of:
   - [Apache License, Version 2.0](.licenses/ChenYuheng-Apache) (http://www.apache.org/licenses/LICENSE-2.0)
