@@ -176,12 +176,11 @@ describe('花子の図面', () => {
     expect(r.fonts).toEqual(['テスト明朝']);
     expect(read([[T('縦', { kind: 0x60 })]]).pages[0][0]).toMatchObject({ v: 1 });
   });
-  test('文字の数が 1 字少なく書かれた枠も出す', () => {
-    const units = chars('甲乙丙');
-    const item = text(units, [{ x: 0, y: 0, w: 444, h: 148, to: 5 }], [[5, 148, 0, 0, 0]]);
-    item.bytes[0x23]!--;   // +0x22 の下の 1 バイト
+  test('後ろの 000D が 1 つの枠は、n 字を出す', () => {
+    // +0x22 は 3。位置 0 と 4 が 000D で、位置 1〜3 が字。見た目の字数の合計は n + 2
+    const item = text([13, ...chars('甲乙丙').slice(1, 4), 13], [{ x: 0, y: 0, w: 444, h: 148, to: 5 }], [[5, 148, 0, 0, 0, 7]]);
     const t = read([[item]]).pages[0][0] as Exclude<(ReturnType<typeof read>)['pages'][0][0], string>;
-    expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0]]);
+    expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0, { u: 7 }]]);
   });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
