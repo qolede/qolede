@@ -133,6 +133,7 @@ mod odt;   // 【追加 0.9912】OpenDocument の文書 (odt・fodt)
 mod odp;   // 【追加 0.9913】OpenDocument のプレゼンテーション・図形描画 (odp・odg・odi・fodp)
 mod ooxml;   // 【追加 0.9914】Office Open XML の共通の読み (部品の関係・テーマ・Excel の色)
 mod xlsx;   // 【追加 0.9914】Excel ブック (xlsx) の全体 (シートの一覧・書式・共有文字列)
+mod xlsx_cf;   // 【追加 0.14011】Excel の条件付き書式
 mod yaml;   // 【追加 0.9931】YAML の読み (saphyr-parser の出来事から js-yaml の Core Schema と同じ値に)
 mod cad_thumb;   // 【追加 0.9961】DWG・DXF の埋め込み縮小画像の取り出しと一覧に置く RGBA
 mod zip_toc;   // 【追加 0.9962】ZIP 書庫の目次 (終端レコード・ZIP64・中央ディレクトリ・頭からたどる)

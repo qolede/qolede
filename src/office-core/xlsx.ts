@@ -1,5 +1,6 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, ooxmlAttr, makeMedia, ooxmlNum, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId } from './prelude';
+import type { XlCfRaw } from './xlsx-cf';
 import { kernelsText, takeF64, takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9914】
 import { xmlHeadEncoding } from '../common/text-encoding';   // 【追加 0.12244】
 import { NumFmt } from './numfmt';
@@ -83,6 +84,7 @@ export interface XlSheet {   // シート 1 枚
   notes?: Map<string, { author: string; text: string }>;
   /* 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
+  condFmt?: XlCfRaw[];   // 【追加 0.14011】条件付き書式 (xlsx。判定は xlsx-cf.ts)
 }
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
 export interface XlWorkbook {   // ブックの全体
@@ -151,14 +153,20 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
     const r = relOfType(wbRels, type);
     return r ? [r.target, await z.text(r.target)] : null;
   };
-  const raw = readBook({ wb, part: wbPart, rels, relsName, theme: await part('theme'), sst: await part('sharedStrings'), styles: await part('styles') });
+  const stylesPart = await part('styles');
+  const raw = readBook({ wb, part: wbPart, rels, relsName, theme: await part('theme'), sst: await part('sharedStrings'), styles: stylesPart });
   const theme = raw.theme, date1904 = raw.date1904;
   const styles = stylesOf(raw);
   const sst: XlRichText[] = raw.sst.map(([text, runs]) => runs ? { text, runs: runs.map(([t, f]) => ({ text: t, font: f === null ? null : raw.fonts[f] })) } : { text });
   const media = makeMedia(z, info.urls);
   const sheets: XlSheetEntry[] = raw.sheets.map(([name, state, kind, part]) => ({
     name, state, kind,
-    load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null,
+    load: kind === 'sheet' && part ? async () => {
+      const sh = await readXlsxSheet(z, part, sst, theme, styles, media, date1904);
+      const cf = await readCondFormat(z, part, stylesPart, theme, styles);
+      if (cf.length) sh.condFmt = cf;
+      return sh;
+    } : null,
     chart: kind === 'chart' && part ? () => readChartSheet(z, part, theme, date1904) : null
   }));
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
@@ -276,6 +284,37 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   });
   if (drawing !== null) sh.drawings = await readSheetDrawing(z, drawing, theme, media, date1904);   // 【変更 0.964】グラフの日付の項目に 1904 年基準を渡す (0.963 のレビュー F-9)
   return sh;
+}
+
+// 【追加 0.14011】条件付き書式 (18.3.1.18)。conditionalFormatting は行の並び (sheetData) の後ろにあるので、根の開きの札と後ろの部分だけを
+// 文字にして抜き出し、部品 (xlsx_cf) に渡す (大きなシートをもう 1 度まるごと読まない)。無ければ空
+async function readCondFormat(z: OfficeZip, part: string, styles: [string, string | null] | null, theme: OfficeTheme, book: XlStyles): Promise<XlCfRaw[]> {
+  const bytes = await z.bytes(part);
+  let head: string, tail: string;
+  if (bytes) {
+    const enc = xmlHeadEncoding(bytes) || 'utf-8';
+    const dec = new TextDecoder(enc);
+    // UTF-16 は文字にしてから探す。ほかは終わりから「sheetData>」を探し、その後ろだけを文字にする
+    if (enc.startsWith('utf-16')) head = tail = dec.decode(bytes);
+    else {
+      const mark = new TextEncoder().encode('sheetData>');
+      let at = bytes.length - mark.length;
+      while (at >= 0 && !mark.every((b, i) => bytes[at + i] === b)) at = bytes.lastIndexOf(mark[0]!, at - 1);
+      head = dec.decode(bytes.subarray(0, 4096));
+      tail = dec.decode(bytes.subarray(Math.max(0, at)));
+    }
+  } else head = tail = (await z.text(part)) || '';
+  const found = tail.match(/<((?:[\w.-]+:)?)conditionalFormatting\b(?:[^>]*?\/>|[\s\S]*?<\/\1conditionalFormatting>)/g);
+  const root = /<((?:[\w.-]+:)?worksheet)\b[^>]*>/.exec(head);
+  if (!found || !root) return [];
+  const xml = root[0] + found.join('') + '</' + root[1] + '>';
+  const sy = styles?.[1] || '';
+  const ctx = THEME_KEYS.map(k => theme.colors[k] ?? '').join(',') + '\n' + (book.indexed ? book.indexed.map(c => c ?? '').join(',') : '-');
+  return withKernels((k, put) => {
+    const at = (t: string) => t ? put(utf16Bytes(t)).ptr : 0;
+    if (k.xlsx_cf(at(xml), xml.length, at(sy), sy.length, at(ctx), ctx.length) < 0) return [];
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as XlCfRaw[];
+  });
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
