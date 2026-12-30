@@ -1,7 +1,7 @@
 // @silurus/ooxml の dist から、HTML に埋め込む qd-ooxml-pack (src/vendor/packs/qd-ooxml-pack.b64) を作る。【追加 0.391】
 // 0.88.0 を埋め込んだときの手順はフォルダに残っていなかったので、0.88.0 の埋め込みと npm の dist を比べて同じ変換を作り直した。
 //
-//   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--odf <@silurus/ooxml-opendocument の dist>] [--list]
+//   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--odf <@silurus/ooxml-opendocument の dist>] [--charts <前の版の @silurus/ooxml の dist>] [--list]
 // 【追加 0.1115】--odf: odt・ods・odp を本体の Word・Excel・PowerPoint の形に直して読む別部品 (@silurus/ooxml-opendocument、MIT)。同じ埋め込みに入れる
 //
 // 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {t: 'js'|'wasm', o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePack } from './pack-codec.mjs';   // 【変更 0.9712】gzip → Brotli
-import { BUILD_GROUPS, BUILD_PATCHES, LINK_GUARD } from '../src/common/lib-patches.mjs';   // 【変更 0.529】書き換えの宣言は台帳に集めた
+import { BUILD_GROUPS, BUILD_PATCHES, CHART_ENGINE, LINK_GUARD } from '../src/common/lib-patches.mjs';   // 【変更 0.529】書き換えの宣言は台帳に集めた
 
 const args = process.argv.slice(2);
 const list = args.includes('--list');
@@ -24,8 +24,11 @@ const li = args.indexOf('--legacy');
 const legacy = li >= 0 ? args[li + 1] : null;
 const oi = args.indexOf('--odf');
 const odf = oi >= 0 ? args[oi + 1] : null;
-const [dist, out = 'src/vendor/packs/qd-ooxml-pack.b64'] = args.filter((a, i) => !a.startsWith('--') && (li < 0 || (i !== li + 1)) && (oi < 0 || (i !== oi + 1)));
-if (!dist) { console.error('使い方: node tools/ooxml-pack.mjs <@silurus/ooxml の dist> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--list]'); process.exit(1); }
+// 【追加 0.14101】--charts: グラフを描く部品だけを取る前の版の dist (台帳の CHART_ENGINE)。グラフの直し (CHART_CLIP・CHART_TITLE) を当てた描き手を使い続ける
+const ci = args.indexOf('--charts');
+const charts = ci >= 0 ? args[ci + 1] : null;
+const [dist, out = 'src/vendor/packs/qd-ooxml-pack.b64'] = args.filter((a, i) => !a.startsWith('--') && [li, oi, ci].every((k) => k < 0 || i !== k + 1));
+if (!dist) { console.error('使い方: node tools/ooxml-pack.mjs <@silurus/ooxml の dist> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--odf <…>] [--charts <前の版の dist>] [--list]'); process.exit(1); }
 
 // 入れない部品 (Node 用の入口)
 const SKIP = new Set(['node.mjs']);
@@ -35,12 +38,36 @@ for (const d of [dist, legacy, odf].filter(Boolean)) for (const n of fs.readdirS
   if (where.has(n)) { console.error('部品の名前が重なっています: ' + n); process.exit(1); }
   where.set(n, d);
 }
+// 【追加 0.14101】グラフを描く部品を前の版に入れ替える。入口 (CHART_ENGINE.entry と roots) から参照をたどって足し、今の版の入口への参照は前の版の名前にする
+const renamed = new Map();   // 今の版の部品の名前 → 前の版の名前
+if (charts) {
+  const entryOf = (files) => { const f = files.filter((n) => n.startsWith(CHART_ENGINE.entry)); if (f.length !== 1) { console.error('グラフの入口の部品が ' + f.length + ' 個あります (' + CHART_ENGINE.entry + ')。'); process.exit(1); } return f[0]; };
+  const oldEntry = entryOf(fs.readdirSync(charts)), newEntry = entryOf([...where.keys()]);
+  const todo = [oldEntry, ...CHART_ENGINE.roots], seen = new Set();
+  while (todo.length) {
+    const n = todo.pop();
+    if (seen.has(n)) continue;
+    seen.add(n);
+    const body = fs.readFileSync(path.join(charts, n));
+    if (where.has(n) && !CHART_ENGINE.roots.includes(n) && !body.equals(fs.readFileSync(path.join(where.get(n), n)))) { console.error('前の版と今の版で、名前が同じで中身が違う部品があります: ' + n); process.exit(1); }
+    where.set(n, charts);
+    for (const m of body.toString('utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)"\.\/([^"]+)"/g)) todo.push(m[1]);
+  }
+  if (newEntry !== oldEntry) { where.delete(newEntry); renamed.set(newEntry, oldEntry); }
+  // 今の版の描き手のうち、どこからも参照されなくなったものは入れない
+  const refers = (n) => [...where].some(([m, d]) => m !== n && /\.m?js$/.test(m) && fs.readFileSync(path.join(d, m), 'utf8').includes('"./' + n + '"'));
+  for (let again = true; again;) {
+    again = false;
+    for (const [n, d] of where) if (d !== charts && CHART_ENGINE.replaced.some((p) => n.startsWith(p)) && !refers(n)) { where.delete(n); again = true; }
+  }
+}
 const names = [...where.keys()].sort();
 const have = new Set(names);
 const count = Object.fromEntries(BUILD_PATCHES.map(p => [p.id, 0]));
 
 // 1 つの JS の部品に組み立ての直し (BUILD_PATCHES) を当てる。直しごとに当てた数を数え、相対の import が残れば知らせる
 function convert(name, src) {
+  if (where.get(name) !== charts) for (const [a, b] of renamed) src = src.replaceAll('"./' + a + '"', '"./' + b + '"');   // 【追加 0.14101】
   for (const p of BUILD_PATCHES) {
     if (p.when && !p.when.test(src)) continue;
     const fn = p.replacer(have);
@@ -81,6 +108,7 @@ if (legacy) {
   }
   for (const [g, n] of groups) if (n !== BUILD_GROUPS[g].expected) bad.push(g + ' ' + n + ' (台帳は ' + BUILD_GROUPS[g].expected + ')');
   if (bad.length) { console.error('置き換えの数が台帳と合いません: ' + bad.join('、') + '。ライブラリを上げたなら、中身を確かめて src/common/lib-patches.mjs を直してください。'); process.exit(1); }
+  if (!charts) { console.error('配る埋め込みには --charts (' + CHART_ENGINE.name + ' ' + CHART_ENGINE.version + ' の dist) を付けます'); process.exit(1); }
 } else console.warn('--legacy が無いので、置き換えの数は台帳と比べません (配る埋め込みには --legacy を付けます)');
 const h = Buffer.from(JSON.stringify(head), 'utf8');
 const len = Buffer.alloc(4);
