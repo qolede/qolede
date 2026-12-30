@@ -117,6 +117,18 @@ describe('W2D の画像の記録', () => {
   });
 });
 
+// 【追加 0.14031】0x18 の文字の枠の後ろの予備の並びは 06.00 から。00.55 は枠のすぐ後ろに次の命令が来る
+describe('W2D の 2 進の文字 (0x18) の末尾', () => {
+  const i32 = (n: number) => le(n, 4);
+  const text = (x: number, tail: number[]) => [0x18, ...i32(x), ...i32(0), 0x27, 0x41, 0x27, 1, 1, ...[0, 0, 5, 0, 0, 5, -5, 0].flatMap(i32), ...tail];
+  const read = (ver: string, tail: number[]) => decodeW2d(Uint8Array.from([...Buffer.from('(W2D V' + ver + ')'), ...text(100, tail), ...text(10, tail), ...Buffer.from('(EndOfDWF)')]));
+  test.each([['00.55', []], ['06.00', [1]]] as [string, number[]][])('%s の文字を続けて 2 つ読む', (ver, tail) => {
+    const r = read(ver, tail);
+    expect(r.complete).toBe(true);
+    expect((r.shapes as any[]).map(s => s.text)).toEqual(['A', 'A']);
+  });
+});
+
 // ---- DWFx ---------------------------------------------------------------------------------------
 function makeZip(files: [string, Uint8Array | string][]) {
   const locals: Buffer[] = [], centrals: Buffer[] = [];
