@@ -175,6 +175,24 @@ fn mark_sub_views(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], v7: bool, layer
 
 /// assignParts: 部品の中身の記録を部品の表に振り分ける
 #[allow(clippy::too_many_arguments)]
+/// 配置される部品の中のまとまりへの参照 (0x20) は、中身の印の有無によらず、部品を置いた所に描く (扉の開きの弧など)
+fn via_placed(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], by_no: &Option<Vec<i64>>) {
+    let mut placed: BTreeSet<usize> = BTreeSet::new();
+    for x in recs.iter() {
+        if x.t != 0x10 || x.part || x.hidden || x.n < 7 { continue; }
+        let i = rs.u(x.r + 2, 4) as i64 - 1;
+        let d = match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i };
+        if d >= 0 && (d as usize) < defs.len() { placed.insert(d as usize); }
+    }
+    for k in placed {
+        for e in defs[k].ents.iter_mut() {
+            if e.0 != 0x20 || e.3 { continue; }
+            e.3 = true;
+            if let Ok(i) = recs.binary_search_by_key(&e.1, |x| x.r) { recs[i].via = true; }
+        }
+    }
+}
+
 fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, part_file: bool, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>) {
     let n = rs.n as i64;
     let def_at = |no: u32| -> i64 {
@@ -377,6 +395,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
     let (mut defs, defs_end, by_no, rows_all) = read_part_table(&rs, part_rows);
     let sub = match mark_sub_views(&rs, &mut recs, &mut defs, v7 != 0 && part_file == 0, layers) { Ok(v) => v, Err(OutOfRange) => { set_result(Vec::new()); return 1; } };
     assign_parts(&rs, &mut recs, &mut defs, defs_end, part_file != 0, &by_no, &rows_all);
+    via_placed(&rs, &mut recs, &mut defs, &by_no);
     let views = if v7 == 0 && part_file == 0 { unplaced_views(&rs, &recs, &defs, defs_end, &by_no, &rows_all, layers) } else { Vec::new() };
     if v21 != 0 {   // 版 21 は置く記録の無い部分図 (表題欄・図枠) の中身を描く
         for &(_, from, end) in &views {

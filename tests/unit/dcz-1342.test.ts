@@ -935,6 +935,19 @@ describe('DczReader 0.6733', () => {
     const xs = (doc._entities as CadLine[]).filter(e => e instanceof CadLine).map(l => [l.start().x, l.start().y]);
     expect(xs.sort((a, b) => a[0] - b[0])).toEqual([[0, 50], [101, 1]]);
   });
+
+  test('中身の印のある参照も、部品を置いた所に描く (扉の開きの弧)', () => {
+    nextId = 1;
+    const content = ref(0x20, 1); content[0][2] |= 0x20;
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]), ...insert(1, [100, 0]),
+      ...table([0, 0], [10, 10], 0, 3 + content.length, 1), ...block(content),
+      ...groupTable([arc([1, 1], 2, 0, 90), line([1, 3], [5, 3])]),
+    ];
+    const doc = DczReader.parse(build(rows));
+    const arcs = doc._entities.filter(e => e instanceof CadArc) as CadArc[];
+    expect(arcs.map(e => [e.center().x, e.center().y])).toEqual([[101, 1]]);
+  });
 });
 
 test('DczReader: 線種の欄が 0 の線は、レイヤの線種で描く', () => {
