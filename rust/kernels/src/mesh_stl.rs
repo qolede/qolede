@@ -168,7 +168,7 @@ pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 { unsafe {
     let mut i = 0;
     while i < s.len() {
         // /\b(solid|vertex|endsolid|endloop|facet|outer)\b([^\n\r]*)/g
-        let hit = if i > 0 && w16(s[i - 1]) { None } else {
+        let hit = if !matches!(s[i], 0x73 | 0x76 | 0x65 | 0x66 | 0x6F) || (i > 0 && w16(s[i - 1])) { None } else {   // 先に頭の字 (s v e f o) を見て、ほかの字は語を比べない (0.14101)
             KW.iter().find(|k| { let e = i + k.len(); s.len() >= e && xml::eq(&s[i..e], k) && s.get(e).is_none_or(|&c| !w16(c)) })
         };
         let Some(kw) = hit else { i += 1; continue };
@@ -181,9 +181,10 @@ pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 { unsafe {
         match *kw {
             "vertex" => {
                 let t = xml::trim(rest);
-                let ws: Vec<&[u16]> = if t.is_empty() { vec![t] } else { t.split(|&c| xml::js_ws(c)).filter(|w| !w.is_empty()).collect() };
-                let v: Vec<f64> = ws.iter().take(3).map(|w| js_number(w)).collect();
-                if ws.len() < 3 || !v.iter().all(|x| x.is_finite()) { bad += 1; continue; }
+                // 頂点の行ごとに並びを作らず、頭の 3 語を読む (0.14101)
+                let (mut v, mut got) = ([0.0f64; 3], 0);
+                for w in t.split(|&c| xml::js_ws(c)).filter(|w| !w.is_empty()).take(3) { v[got] = js_number(w); got += 1; }
+                if got < 3 || !v.iter().all(|x| x.is_finite()) { bad += 1; continue; }
                 lp.extend_from_slice(&v);
             }
             "endloop" => {
