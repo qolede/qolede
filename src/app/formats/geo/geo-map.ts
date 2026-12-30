@@ -119,7 +119,7 @@ export function kmzEntryOf(href: string, kmlPath: string): string | null {
   return parts.join('/');
 }
 
-// KMZ の中に href の名前の項目があるか
+// href が KMZ の中を指せる名前か (外の場所・絶対の道は偽。中に項目があるかまでは見ない)
 const kmzEntryOfAny = (href: string) => kmzEntryOf(href, '') !== null;
 // 緯度をメルカトル図法の縦の位置にする (±85 度で止める)
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * Math.PI / 360));

@@ -13,6 +13,7 @@
 //   ・【追加 0.957】DM (.dm) の要素 (面・線・円・点・方向) と図郭の枠も重ねる。系はインデックスの座標系か国土基本図の図郭番号から。注記は描かない。
 //   ・【追加 0.958】グリッドデータ (JPGIS の格子・ESRI ASCII グリッド・格子に並んだ X Y Z) を段彩の画像にして重ねる (formats/geo/grid-view)。押すとその升の高さ。
 //   ・【追加 0.1183】地理的位置 (GEODATA) の付いた DWG・DXF は、開いている図面のモデル空間の線を重ねる (formats/geo/cad-geo で緯度経度に)。
+//   ・【追加 0.7901】測地座標系の部分図を持つ SXF は、その部分図を重ねる (系は上の欄・管理ファイルの境界座標の枠・ほかのファイルから)。
 //   ・背景の地図の画像だけをインターネットから読む (formats/geo/geo-map と同じ)。写真・図形・属性はどこへも送らない。
 //     繋がっていなくても写真と図形は重ねて描く (背景が出ないだけ)。
 // =================================================================================================
@@ -322,7 +323,7 @@ export const GeoOverlay = {
     b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
     b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA・DM・グリッドデータ・地理的位置の付いた図面を国土地理院の地図に重ねる (G)';
   },
-  /* 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
+  /* 同じフォルダの重ねられるもの (写真地図・.shp・SIMA・DM・グリッドデータ・開いている図面) を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
   async collect(subject: FileRec): Promise<GeoItem[]> {
     const dir = dirOf(subject);
     const out: GeoItem[] = [];
@@ -349,7 +350,7 @@ export const GeoOverlay = {
         try { const t = await GeoTiff.read(r.file); if (t) { const it = mk(r, 'photo', null); it.tiff = t; out.push(it); } } catch { /* 読めない TIFF は候補にしない */ }
       }
     }
-    // 開いたものを先頭に。写真が多すぎなければ全部重ね、多ければ開いたものと .shp だけ
+    // 開いたものを先頭に。写真・グリッドデータは多すぎなければ全部重ね、多い種類は開いたもの以外を外す。ほかの種類はいつも重ねる
     out.sort((a, b) => (a.rec === subject ? -1 : b.rec === subject ? 1 : 0));
     const photos = out.filter(i => i.kind === 'photo').length;
     const grids = out.filter(i => i.kind === 'grid').length;
