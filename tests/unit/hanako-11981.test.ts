@@ -28,7 +28,7 @@ const pasted = (n: number, x: number, y: number, x1: number, y1: number): Item =
   b16(n).forEach((v, i) => { b[86 + i] = v; });
   return { type: 13, bytes: b };
 };
-interface Row { x: number; y: number; w: number; h: number; to: number; }
+interface Row { x: number; y: number; w: number; h: number; to: number; low?: number; }
 /** 書体の表の 1 つ: [番号][LOGFONT (太さ・文字の組 0x80・名前)]… の 170 バイト (0.12171) */
 const face = (no: number, name: string) => { const b = [...b16(no), ...new Array(16).fill(0), 0, 0, 1, 0x90, 0, 0, 0, 0x80, 0, 0, 0, 0, ...[...name].flatMap(c => b16(c.charCodeAt(0)))]; return [...b, ...new Array(170 - b.length).fill(0)]; };
 /** 文字の記録。looks は [字数, 大きさ, R, G, B, 下線, 字送り]。faces は書体の続き [字数, 番号]、fonts は書体の表 [番号, 名前]。spare は使わない行を 1 つ付ける */
@@ -40,7 +40,7 @@ function text(units: number[], rows: Row[], looks: (number | Record<number, numb
   put(0x22, [...b16(n), o.kind ?? 0x61, 1, ...b16(o.turn ?? 0)]);
   put(0x28, b16(o.main ?? 0));
   put(0x34, b16(148));
-  for (const r of rows) b.push(...b32(1000), ...b16(r.y, 0, r.x, 0, r.h / 2, r.h, 0), ...b32(r.w), ...b16(r.to));
+  for (const r of rows) b.push(...b32(1000), ...b16(r.y, 0, r.x, 0, r.low ?? r.h, r.h, 0), ...b32(r.w), ...b16(r.to));
   b.push(...new Array(o.spare === false ? 22 : 46).fill(0));
   for (const [c, size, r, g, bl, under = 0, gap = 0, set = {}] of looks as [number, number, number, number, number, number?, number?, Record<number, number>?][]) {
     const look = [...b16(c), under, 0, 0, 0, 0, 0, size & 255, size >> 8, ...b16(gap), 0, 0, 0, bl, g, r, 0, 0, 0, 0];
@@ -188,6 +188,18 @@ describe('花子の図面', () => {
     const item = text([13, ...chars('甲乙丙').slice(1, 4), 13], [{ x: 0, y: 0, w: 444, h: 148, to: 5 }], [[5, 148, 0, 0, 0, 7]]);
     const t = read([[item]]).pages[0][0] as Exclude<(ReturnType<typeof read>)['pages'][0][0], string>;
     expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0, { u: 7 }]]);
+  });
+  test('+14 が +12 の 2 倍の行は、字の中心を +12 の位置にそろえる', () => {
+    const line = (low: number, kind = 0x61) => {
+      const r = read([[text(chars('甲'), [{ x: 0, y: 0, w: 0, h: 200, low, to: 3 }], [[4, 100, 0, 0, 0]], { kind })]]);
+      const t = r.pages[0][0] as Parameters<typeof textEl>[0];
+      return [t.l[0]![3], t.l[0]![5], textEl(t, ['仮明朝']).querySelector('text')!.getAttribute('y')];
+    };
+    // 中心は行の上端 + 100。字の大きさ 100 なので下端は +150、並びの線は 14 上
+    expect(line(100)).toEqual([100, 1, (O + 136).toFixed(1)]);
+    expect(line(200)).toEqual([200, undefined, (O + 186).toFixed(1)]);
+    expect(line(120)).toEqual([200, undefined, (O + 186).toFixed(1)]);
+    expect(line(100, 0x60)[1]).toBeUndefined();   // 縦組みは変えない
   });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);

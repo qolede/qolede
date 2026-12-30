@@ -83,7 +83,7 @@ fn deco(d: &[u8]) -> String {
     if o.is_empty() { String::new() } else { format!("{{{}}}", o.join(",")) }
 }
 /// 文字の枠の 1 行: 始まりの位置・上からの位置・長さ (0 は分からない)・字の高さ・[文字, 見た目]
-struct Line { x: i64, y: i64, w: i64, h: i64, runs: Vec<(String, Look)> }
+struct Line { x: i64, y: i64, w: i64, h: i64, mid: bool, runs: Vec<(String, Look)> }
 /// 【追加 0.12171】続きの終わりの並び (ends) から、i 番めの字の入る続きの番号を二分探索で求める
 fn run_at(ends: &[i64], i: i64) -> usize { ends.partition_point(|&e| e <= i) }
 /// 【追加 0.12171】書体の名前の、図面の中の番号 (同じ名前は 1 つにまとめる。多すぎるときは終わりの番号)
@@ -113,7 +113,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
-    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 始まり, 長さ, 字の高さ, 次の行の始まり)。+8 は行の始まり、+18 は行の終わりの位置 (0 は分からない)
+    let mut recs: Vec<(i64, i64, i64, i64, i64, i64)> = Vec::new();   // (上, 始まり, 長さ, 行の高さ, 次の行の始まり, 中央そろえの基準の位置 (下端そろえは 0))。+8 は行の始まり、+18 は行の終わりの位置 (0 は分からない)
     let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
     let mut q = 0x62;
     let top = short(0x62 + 4)?;   // 1 行めの +4。行の位置は、枠の端 + (その行の +4 − この値)。縦組みは 1 行だけなので、列は枠の左上から
@@ -121,7 +121,10 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         let to = b.be16(q + 22)?;
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
         let (from, end) = (b.be16(q + 8)?, b.bei(q + 18)?);
-        recs.push((short(q + 4)? - top, from, if end > 0 { (end - from).max(0) } else { 0 }, b.be16(q + 14)?, to));
+        // 横組みで +14 が +12 の 2 倍の行は、字の中心を +12 の位置にそろえる (ほかは +14 の位置に下端をそろえる)
+        let (tall, anchor) = (b.be16(q + 14)?, b.be16(q + 12)?);
+        let mid = if !vertical && anchor > 0 && (tall - 2 * anchor).abs() <= 1 { anchor } else { 0 };
+        recs.push((short(q + 4)? - top, from, if end > 0 { (end - from).max(0) } else { 0 }, tall, to, mid));
         q += 24;
         if to > n { break; }
     }
@@ -129,7 +132,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let table = recs.last().is_some_and(|r| r.4 > n);
     if recs.last().is_none_or(|r| r.4 < n + 1) || recs.iter().any(|r| r.3 == 0) {   // 行の表が読めなければ、改行で分けて等間隔に置く
         recs.clear();
-        for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1)); if recs.len() >= RUNS { break; } } }
+        for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1, 0)); if recs.len() >= RUNS { break; } } }
     }
     // 字の見た目
     // 【変更 0.12171】色は +14 からの 00 青 緑 赤。0.12151 までは +10 の字送り (符号つき、1024 分の 1) を色と取り違えていた。+2〜+7 と +18 は飾り (deco)
@@ -175,8 +178,8 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let mut lines: Vec<Line> = Vec::new();
     let mut i = 1;
     let mut any = false;
-    for &(y, x, w, h, to) in &recs {
-        let mut ln = Line { x, y, w, h, runs: Vec::new() };
+    for &(y, x, w, h, to, mid) in &recs {
+        let mut ln = Line { x, y, w, h: if mid > 0 { mid } else { h }, mid: mid > 0, runs: Vec::new() };
         let (mut cur, mut key): (Vec<u16>, Look) = (Vec::new(), Look::default());
         let flush = |cur: &mut Vec<u16>, key: &Look, ln: &mut Line| if !cur.is_empty() { let mut l = key.clone(); if l.size <= 0 { l.size = h; } ln.runs.push((String::from_utf16_lossy(cur), l)); cur.clear(); };
         while i < to.min(n + 1) {
@@ -221,7 +224,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
             let c = look.color;
             let _ = write!(o, ",{},{},{}{}{}]", look.size, if c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) }, face(look.face), if look.deco.is_empty() { "" } else { "," }, look.deco);
         }
-        o.push_str("]]");
+        o.push_str(if l.mid { "],1]" } else { "]]" });
     }
     o.push_str("]}");
     Some(o)
