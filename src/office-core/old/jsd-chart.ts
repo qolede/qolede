@@ -1,0 +1,100 @@
+// 【追加 0.14351】三四郎の貼り付けたグラフ。元の数値と見出しはグラフの部品の「Cel」、種類と系列の色は「Form」にある。
+// 並びの説明は docs/formats/sanshiro-jsd.md。描くのは表計算と同じグラフの模型 (odf/chart.ts)。描けない種類は控えの値を字で出す
+import type { XlDrawing } from '../ooxml/xlsx';
+import { chartImage, type ChartSeries, type OdfChart } from '../odf/chart';
+import type { OfficeUrls } from '../common/prelude';
+
+const RANGES = 256, VALUES = 4096;   // 読む範囲の数と、1 つの範囲の値の数の上限
+const COLORS = ['#0066FF', '#FF9900', '#009933'];   // 色の指定の無い系列 (4 番目より後は、描く側の標準の色)
+type Value = number | string | null;
+
+/* 「Cel」の番地の付いた値の並び (印 0x4003 の番地の後の 0x1004・0x1006) */
+export function jsdRanges(b: Uint8Array): { at: string; values: Value[] }[] {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const u16 = (p: number) => p + 2 <= b.length ? dv.getUint16(p, true) : -1;
+  const text = (p: number, n: number) => new TextDecoder('utf-16le').decode(b.subarray(p, p + (n & ~1))).split('\0')[0]!;
+  const out: { at: string; values: Value[] }[] = [];
+  for (let p = 0; p + 4 <= b.length && out.length < RANGES;) {
+    if (u16(p) !== 0x4003) { p++; continue; }
+    const n = u16(p + 2), at = text(p + 4, n);
+    if (!/^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/.test(at)) { p++; continue; }
+    p += 4 + n;
+    // 値の並びは、番地のすぐ後 (知らない印が挟まる時は、次の番地までの間で探す)
+    let q = p;
+    while (q + 4 <= b.length && u16(q) !== 0x1004 && u16(q) !== 0x1006 && u16(q) !== 0x4003) q++;
+    if (u16(q) !== 0x1004 && u16(q) !== 0x1006) continue;
+    const count = Math.min(u16(q + 2), VALUES), values: Value[] = [];
+    for (q += 4; values.length < count && q + 2 <= b.length;) {
+      const tag = u16(q), len = u16(q + 2);
+      if (tag === 0x3000 && q + 10 <= b.length) { values.push(dv.getFloat64(q + 2, true)); q += 10; }
+      else if (tag === 0x4001 && len >= 0) { values.push(text(q + 4, len)); q += 4 + len; }
+      else if (tag === 0x100E) { values.push(null); q += 4; }
+      else if (tag === 0x4005 && len >= 0) q += 4 + len;
+      else if (tag === 0x0003) q += 2;
+      else break;
+    }
+    out.push({ at, values });
+    p = Math.max(p, q);
+  }
+  return out;
+}
+
+/* 「Form」の種類 (0x1035)・並べ方 (0x1033) と、系列ごとの色 */
+export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; colors: Map<number, string> } {
+  const colors = new Map<number, string>(), out = { type: 0, arrange: 0, colors };
+  if (!b) return out;
+  const find = (from: number, lo: number, hi: number) => { for (let p = from; p + 4 <= b.length; p++) if (b[p] === lo && b[p + 1] === hi) return p; return -1; };
+  const type = find(20, 0x35, 0x10), arrange = find(20, 0x33, 0x10);
+  if (type >= 0) out.type = b[type + 2]! | b[type + 3]! << 8;
+  if (arrange >= 0) out.arrange = b[arrange + 2]! | b[arrange + 3]! << 8;
+  const heads: number[] = [];
+  for (let p = find(20, 0x30, 0x46); p >= 0 && heads.length < RANGES; p = find(p + 4, 0x30, 0x46)) heads.push(p);
+  heads.forEach((p, i) => {
+    const part = b.subarray(p + 4, heads[i + 1] ?? b.length), no = b[p + 2]! | b[p + 3]! << 8;
+    const color = (lo: number) => { for (let q = 0; q + 6 <= part.length; q++) if (part[q] === lo && part[q + 1] === 0x20 && part[q + 5] === 0) return '#' + [2, 3, 4].map(k => part[q + k]!.toString(16).padStart(2, '0')).join('').toUpperCase(); return null; };
+    const c = color(0x05) ?? color(0x04);   // 塗りの色、無ければ線の色
+    if (c && !colors.has(no)) colors.set(no, c);
+  });
+  return out;
+}
+
+/* 値の並びを、項目名と系列に分ける。よくある順は、見出しの列、系列ごとの「名前のセル 1 個」と「値の範囲」 */
+export function jsdSeries(ranges: { values: Value[] }[]): { categories: string[]; series: { name: string; values: (number | null)[] }[] } {
+  let categories: string[] = [], name = '';
+  const series: { name: string; values: (number | null)[] }[] = [];
+  for (const { values } of ranges) {
+    const numbers = values.some(v => typeof v === 'number');
+    if (values.length === 1 && !numbers) name = String(values[0] ?? '');
+    else if (!numbers) { if (!categories.length) categories = values.map(v => v === null ? '' : String(v)); }
+    else { series.push({ name, values: values.map(v => typeof v === 'number' && Number.isFinite(v) ? v : null) }); name = ''; }
+  }
+  return { categories, series };
+}
+
+/* グラフの模型。描けない種類 (箱ひげ・3D の降下線・不明) は null */
+export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChart | null {
+  const { type, arrange, colors } = jsdForm(form);
+  const kind = ({ 0: 'bar', 1: 'bar', 2: 'line', 3: 'line', 4: 'area', 5: 'line', 6: 'bar', 7: 'circle', 10: 'scatter', 13: 'bar', 14: 'line' } as Record<number, string>)[type];
+  const data = jsdSeries(jsdRanges(cel));
+  if (!kind || !data.series.length) return null;
+  // 散布図は、始めの数の並びを横軸の値にする
+  const xs = kind === 'scatter' && data.series.length > 1 ? data.series.shift()!.values : null;
+  const long = Math.max(...data.series.map(s => s.values.length));
+  const series: ChartSeries[] = data.series.map((s, i) => ({ name: s.name, values: s.values, xs, color: colors.get(i) ?? COLORS[i] ?? null, kind: null }));
+  const band = type === 1;   // 帯グラフは横向きの 100% 積み上げ
+  return { kind, horizontal: band, stacked: band || arrange === 4, percent: band, lines: true, symbols: kind === 'line' || kind === 'scatter',
+    title: '', subtitle: '', xTitle: '', yTitle: '', legend: series.some(s => s.name) || kind === 'circle' ? 'top' : null,
+    categories: data.categories.length ? data.categories : Array.from({ length: long }, (_, i) => String(i + 1)), series, w: 0, h: 0 };
+}
+
+/* グラフを枠に入れる。wide・high は物の大きさ (0.01 mm) */
+export function jsdChart(d: XlDrawing, urls: OfficeUrls, cel: Uint8Array, form: Uint8Array | null, wide: number, high: number): void {
+  const c = jsdChartModel(cel, form);
+  if (c) {
+    const px = (v: number, or: number) => v > 0 ? Math.min(Math.round(v * 96 / 2540), 4000) : or;
+    d.pic = chartImage(c, px(wide, 480), px(high, 320), urls);
+    return;
+  }
+  const lines = jsdRanges(cel).slice(0, 32).map(r => r.values.map(v => v ?? '').join('  '));
+  d.text = ['(グラフ)', ...lines].join('\n');
+}

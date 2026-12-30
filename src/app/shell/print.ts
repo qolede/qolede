@@ -11,6 +11,7 @@ import { PdfDisplay, PdfFocus, PdfPane } from '../formats/pdf/pdf-view';
 import { ImageHold } from './image-hold';   // 【追加 0.604】
 import { OfficeView } from '../formats/office/office-view';
 import { OoxmlLib } from '../formats/office/ooxml-lib';
+import type { XlPaper } from '../../office-core/ooxml/xlsx';
 import { TextView } from '../formats/text/text-view';
 import { Icons } from '../delivery/file-kinds';
 import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -853,7 +854,8 @@ const PrintUi_ = {
         const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
         if (isWordPages) return '文書の用紙の大きさ・全ページ・表示の内容を印刷';
         const map = cur.kind === 'md' && (TextView.mode === 'map' || TextView.mode === 'draw');
-        return p.docPaper + ' ' + ori(p.docOrient, '') + '・幅に収まらなければ縮める・' + (map ? '画面の表示のまま印刷' : '表示の内容を組み直して印刷');
+        const own = PrintUi.sheetPaper(cur.kind);
+        return (own ? 'ファイルの用紙の設定 (' + Math.round(own.w) + ' × ' + Math.round(own.h) + ' mm)' : p.docPaper + ' ' + ori(p.docOrient, '')) + '・幅に収まらなければ縮める・' + (map ? '画面の表示のまま印刷' : '表示の内容を組み直して印刷');
       }
       case 'ooxml':
         return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷'
@@ -955,6 +957,10 @@ const PrintUi_ = {
     f.textContent = text;
     pg.appendChild(f);
   },
+  sheetPaper(kind: string) {   // 【追加 0.14351】表示中の表の、ファイルに保存された用紙 (無ければ null)
+    const view = kind === 'office' && OfficeView.sheet ? (OfficeView.sheet as unknown as { view?: { sh?: { paper?: XlPaper } } }).view : null;
+    return view?.sh?.paper ?? null;
+  },
   paperDims(name: string, orient: string, landscapeHint: boolean) {   // 用紙の [幅, 高さ] (向きは指定か、auto なら中身の横長に合わせる)
     const ps = PrintUi.PAPERS[name] || PrintUi.PAPERS.A4;
     const land = orient === 'land' || (orient === 'auto' && landscapeHint);
@@ -1045,11 +1051,13 @@ const PrintUi_ = {
       const mmW = (r.width * 25.4 / 96).toFixed(2), mmH = (r.height * 25.4 / 96).toFixed(2);
       PrintUi.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
     } else {
-      const [W, H] = PrintUi.paperDims(p.docPaper, p.docOrient, false);
-      const M = 12;
-      PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + M + 'mm; }');
+      // 【追加 0.14351】表にファイルの用紙の設定 (三四郎) があれば、設定の用紙・向きより先に、それと余白を使う
+      const own = PrintUi.sheetPaper(cur.kind);
+      const [W, H] = own ? [own.w, own.h] : PrintUi.paperDims(p.docPaper, p.docOrient, false);
+      const [mt, mb, ml, mr] = own ? own.margin : [12, 12, 12, 12];
+      PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + mt + 'mm ' + mr + 'mm ' + mb + 'mm ' + ml + 'mm; }');
       // 幅が用紙に収まらないときは縮める
-      const avail = (W - 2 * M) * 96 / 25.4;
+      const avail = (W - ml - mr) * 96 / 25.4;
       const inner = (cur.kind === 'office' && OfficeView.content) ? OfficeView.content : target;
       const cw = Math.max(inner.scrollWidth || 0, target.scrollWidth || 0);
       if (cur.kind !== 'text' && cur.kind !== 'md' && cw > avail) {

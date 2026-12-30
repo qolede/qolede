@@ -9,12 +9,14 @@ import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../../common/limits';
 import { OfficeError, mediaFromBytes, type OfficeMediaRef, type OfficeUrls } from '../common/prelude';
 import type { Cfb } from '../common/cfb';
+import { jsdTextBox } from './jsd-textbox';
+import { jsdChart } from './jsd-chart';
 import { jsdPress } from './jsd-press';   // 【追加 0.18001】貼り付けた物の控えの絵
 import type { JtdModel } from '../jtd/layout';
 import type { JtdVector } from '../jtd/entry';
 import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from '../jtd/jtdx';
 import { maxDigitWidth } from '../common/sheet-view';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing, XlTextBox } from '../ooxml/xlsx';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlDrawing } from '../ooxml/xlsx';
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
@@ -288,9 +290,9 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 // ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
-  cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number, number][];
+  cut: boolean; xfs: [string, number, number[] | 0, number, number, number, number][]; fonts: [string, number, number, number, number, number][];
   sheets: { no: number; name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
-    merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; buttons: [number, number, string][]; objs: number[][] }[];
+    merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; buttons: [number, number, string][]; objs: number[][]; paper: number[] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
 /* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
@@ -299,10 +301,12 @@ function jsdBorder([l, r, t, b]: number[]): XlBorder {
   return { l: side(l!), r: side(r!), t: side(t!), b: side(b!) };
 }
 /* 【追加 0.12911】三四郎のそろえ。flags: 1 折り返し、2 列をまたいで中央、4 縦書き、8 × 縦の寄せ (1 上・2 中央・3 下・4 均等) */
-function jsdAlign(n: number, flags: number): XlAlign | null {
-  if (!flags) return align(n);
+function jsdAlign(n: number, flags: number, span: number): XlAlign | null {
+  const h = n === 4 ? 'distributed' : align(n)?.h ?? null;   // 【追加 0.14351】4 は均等割付
+  if (!flags) return n === 4 ? { h, v: null, wrap: false, indent: 0, rot: 0, shrink: false } : align(n);
   const v = ([null, 'top', 'center', 'bottom', 'distributed'] as const)[flags >> 3] ?? null;   // 【追加 0.13351】縦書きと縦の寄せ
-  return { h: flags & 2 ? 'centerContinuous' : align(n)?.h ?? null, v, wrap: !!(flags & 1), indent: 0, rot: flags & 4 ? 255 : 0, shrink: false };
+  // 【変更 0.14351】列をまたぐ指定 (flags の 2) は、中央に決めず、そろえの指定に従う。幅は span の列まで
+  return { h, v, wrap: !!(flags & 1), indent: 0, rot: flags & 4 ? 255 : 0, shrink: false, ...(span ? { span } : {}) };
 }
 const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
 
@@ -331,7 +335,7 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
   const fonts = r.fonts.map(([name, pt, b, i, color, xs]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: color ? rgbHex(color) : null, va: null,
     ...(xs !== 1 ? { xs } : {}) }));   // 【追加 0.18001】横倍角など
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
-  const xfs = r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt }));
+  const xfs = r.xfs.map(([fmt, a, line, f, fill, flags, span]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags, span), fmt }));
   xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
   const order = parts.slice(1).map(p => p[0]).sort((a, z) => a - z), embeds = jsdEmbeds(cfb);
   const pics = new Map<number, OfficeMediaRef>();   // 【追加 0.13851】同じ埋め込みの画像は 1 度だけ作る
@@ -365,32 +369,8 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   }
   return map;
 }
-/* 【追加 0.13541】文字の枠の中身: 8 バイトの印、u16 の文字のバイト数、UTF-16LE の文字、書式の欄 (u16 の印・u16 の長さ・中身) の並び。
-   同じ印が何度もある時は、始めの欄を全体に使う */
-function jsdTextBox(b: Uint8Array): { text: string; box: XlTextBox } {
-  const u16 = (p: number) => b[p]! | b[p + 1]! << 8;
-  const utf16 = (a: number, z: number) => new TextDecoder('utf-16le').decode(b.subarray(a, z));
-  const end = 10 + (Math.min(u16(8), b.length - 10) & ~1);
-  const rgb = (p: number) => rgbHex(b[p]! << 16 | b[p + 1]! << 8 | b[p + 2]!);
-  const box: XlTextBox = {};
-  for (let p = end; p + 4 <= b.length;) {
-    const tag = u16(p), len = u16(p + 2), d = p + 4;
-    p = d + len;
-    if (tag === 0xFFFF || p > b.length) break;
-    if (tag === 0x4001 && len === 4) box.fill ??= rgb(d);
-    else if (tag === 0x8005 && len === 4) box.color ??= rgb(d);
-    else if (tag === 0x8000 && len === 2) box.sz ??= u16(d) * 72 / 2540;
-    else if (tag === 0x4000 && len === 8) box.pad ??= [u16(d), u16(d + 2), u16(d + 4), u16(d + 6)];   // 【追加 0.13871】内側の余白
-    else if (tag === 0x0003 && len >= 32 && box.font === undefined) {
-      box.font = utf16(d + 30, d + len - (len - 30) % 2).split('\0')[0]!;
-      box.b = (u16(d + 18) | u16(d + 20) << 16) >= 600;
-      box.i = !!b[d + 22];
-    }
-  }
-  return { text: utf16(10, end).replace(/\0+$/, '').replaceAll('\r', ''), box };
-}
 /* 【追加 0.13541】貼り付けた物 1 つ。中身は EmbedItems/Embedding k/Contents。画像と文字の枠を出し、ほかは名前だけの枠にする */
-function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind]: number[]): XlDrawing {
+function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>, k: number | undefined, [, c1, r1, c2, r2, x1, y1, x2, y2, behind, wide, high]: number[]): XlDrawing {
   const emu = (v: number) => v * 360;
   const d: XlDrawing = { kind: 'twoCellAnchor', from: { c: c1!, cOff: emu(x1!), r: r1!, rOff: emu(y1!) }, to: { c: c2!, cOff: emu(x2!), r: r2!, rOff: emu(y2!) }, ext: null, pos: null };
   if (behind === 1) d.behind = true;   // 【追加 0.13541】セルの文字の下に置く
@@ -407,7 +387,7 @@ function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>
     else if (!jsdBackup(cfb, urls, pics, k!, d)) d.text = '(画像)';
   } else if (b && b.length >= 10 && [0, 0, 2, 0, 1, 0, 1, 0].every((v, i) => b[i] === v)) {   // 文字の枠
     Object.assign(d, jsdTextBox(b));
-  } else if (k !== undefined && cfb.at?.(...dir, 'Cel')) d.text = '(グラフ)';
+  } else if (k !== undefined && cfb.at?.(...dir, 'Cel')) jsdChart(d, urls, cfb.at(...dir, 'Cel')!, cfb.at(...dir, 'Form'), wide!, high!);
   else if (k === undefined || !jsdBackup(cfb, urls, pics, k, d)) d.text = '(貼り付けた物)';
   return d;
 }
@@ -434,6 +414,9 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank
       line: { a: [c1!, r1!, !!hx1, !!hy1], b: [c2!, r2!, !!hx2, !!hy2], style: style!, color: rgbHex(color!) } };
   });
   sheet.drawings.push(...s.objs.map(o => jsdObject(cfb, urls, pics, embeds.get(index + ':' + o[0]), o)));
+  // 【追加 0.14351】保存された用紙 (幅と高さは縦向きの値なので、横向きなら入れ替える)
+  const [pw, ph, land, top, bottom, left, right] = s.paper.map(v => v / 100);
+  if (right !== undefined) sheet.paper = { w: land ? ph! : pw!, h: land ? pw! : ph!, margin: [top!, bottom!, left!, right] };
   // 【追加 0.13301】セルのコメント。値の無いセルに付くものは、表がそこまで広がるように空のセルを置く
   for (const [r, c, text] of s.notes) {
     (sheet.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author: '', text });

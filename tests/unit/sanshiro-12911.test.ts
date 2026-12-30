@@ -42,9 +42,9 @@ describe('三四郎のブック (0.12911)', () => {
     expect(xf(1, 1).font!.color).toBe('#FF0000');
     expect(NumFmt.format(at(1, 1)!.v as number, xf(1, 1).fmt, { date1904: false }).text).toBe('5年');
   });
-  test('列をまたいで中央と折り返し', async () => {
+  test('列をまたぐ指定はそろえに従う (0.14351 から)。折り返し', async () => {
     const { xf } = await read([...cell(2, 0, 0, w(1), rec(8, d(3))), ...cell(1, 1, 0, [], rec(8, d(3))), ...cell(2, 2, 0, w(1), rec(8, d(4)))]);
-    expect([xf(1, 1).align!.h, xf(1, 2).align!.h, xf(1, 3).align!.wrap]).toEqual(['centerContinuous', 'centerContinuous', true]);
+    expect([xf(1, 1).align!.h, xf(1, 2).align!.h, xf(1, 3).align!.wrap]).toEqual(['center', 'center', true]);
   });
   test('罫線の 8 バイトと 9 バイトの形・12 バイトの形の色', async () => {
     const { xf } = await read([

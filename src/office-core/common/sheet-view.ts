@@ -841,7 +841,8 @@ export class SheetView {
     if (ha === 'centerContinuous') ha = 'center';
     if (ha === 'fill') ha = 'left';
     const va = al.v || (merge && this.wb.format === 'jsd' ? 'center' : 'bottom');   // 【変更 0.13321】三四郎の結合したセルは縦の中央
-    const wrap = !!al.wrap || ha === 'justify' || ha === 'distributed' || va === 'justify' || va === 'distributed';
+    // 【変更 0.14351】三四郎の均等割付は折り返さない (幅より長い字は左から 1 行で出す)
+    const wrap = !!al.wrap || ha === 'justify' || (ha === 'distributed' && this.wb.format !== 'jsd') || va === 'justify' || va === 'distributed';
     const div = htmlEl('div', 'cv');
     // 【変更 0.13321】三四郎: 太い罫線の分だけ中身を低くして、行が決めた高さより高くならないようにする (高くなると、直線の位置が行とずれる)
     const bw = this.wb.format === 'jsd' ? Math.max(1, parseFloat(td.style.borderBottomWidth) || 1) + (parseFloat(td.style.borderTopWidth) || 0) : 1;
@@ -882,12 +883,15 @@ export class SheetView {
     } else holder.appendChild(document.createTextNode(txt));
     if (color) span.style.color = color;
     // 【追加 0.18001】字の横の伸び (三四郎の横倍角など)。折り返し・回転・縦書きでない 1 行だけ。寄せた側を動かさずに伸ばす
-    const xs = xf.font?.xs;
+    // 【変更 0.14351】途中で見た目の変わる字は、どの区切りも同じ倍率ならその倍率 (空白だけの区切りは数えない)
+    const marked = cell.rich?.filter(run => run.text.trim()) ?? [], same = marked.length && marked.every(run => run.font?.xs === marked[0]!.font?.xs);
+    const xs = same ? marked[0]!.font?.xs : xf.font?.xs;
     if (xs && !wrap && !al.rot) Object.assign(span.style, { display: 'inline-block', transform: 'scaleX(' + xs.toFixed(3) + ')', transformOrigin: (ha === 'center' || ha === 'right' ? ha : 'left') + ' center' });
     if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
     // 【追加 0.3483】均等割り付け (distributed) は最後の行も両端にそろえ、字の間も空ける (Excel と同じ。0.3482 までは
     //   1 行の文字が左に寄った。OOXML を OSS と比べた結果_20261212 の E8)
     if (ha === 'distributed') { span.style.textAlignLast = 'justify'; span.style.setProperty('text-justify', 'inter-character'); span.style.width = '100%'; }
+    if (ha === 'distributed' && this.wb.format === 'jsd' && !wrap) { span.style.whiteSpace = 'pre'; div.style.justifyContent = 'flex-start'; }
     // 【追加 0.3483】縮小して全体を表示 (shrinkToFit): 折り返さない 1 行の文字がセルの幅を超えれば、字を小さくする (E7)
     if (al.shrink && !wrap && !(al.rot) && txt && !(cell.rich && cell.t === 's')) {
       const f = xf.font, ptSz = f?.sz || this.wb.defaultFont?.sz || 11;
@@ -916,7 +920,21 @@ export class SheetView {
     // 1 つの幅として、その真ん中に置く (折り返す文字はその幅で折り返す)。0.1138 までは、そのセルの中の中央にした
     let across = 0;
     const spanning = !!al.across && cell.t === 's' && !!txt;   // 1-2-3 の「列にまたがる寄せ」(寄せは左・中央・右のまま)
-    if ((al.h === 'centerContinuous' || spanning) && !merge && rot !== 255) {
+    if (al.span && cell.t === 's' && txt && !merge && rot !== 255) {
+      // 【追加 0.14351】三四郎の列をまたぐ指定: 右に続く決まった数の列までを 1 つの幅にする (値や結合のあるセルの手前まで)
+      let cc = c;
+      for (let k = 0; k < al.span; k++) {
+        const vi = this.vcIdx.get(cc);
+        if (vi === undefined) break;
+        cc = this.vc[vi + 1];
+        if (!cc || !this._empty(r, cc) || this.isCovered(r, cc) || this.mergeAt.has(this.K(r, cc))) break;
+        across += this.colPx(cc);
+      }
+      if (across) {
+        td.classList.add('ov');
+        div.style.width = (wPx + across) + 'px';
+      }
+    } else if ((al.h === 'centerContinuous' || spanning) && !merge && rot !== 255) {
       let cc = c;
       for (let k = 0; k < 256; k++) {
         const vi = this.vcIdx.get(cc);
@@ -1019,6 +1037,14 @@ export class SheetView {
           if (t.border) Object.assign(e.style, { border: t.border, boxSizing: 'border-box' });
           if (t.radius) e.style.borderRadius = t.radius;
           if (t.center) Object.assign(e.style, { display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' });
+          // 【追加 0.14351】行の送りと、途中で見た目の変わる字 (三四郎の文字の枠)
+          const lineOf = typeof t.line === 'object' ? 'calc(1em + ' + t.line.add.toFixed(2) + 'px)' : t.line;
+          if (lineOf) e.style.lineHeight = lineOf;
+          if (t.runs) e.replaceChildren(...t.runs.map(run => {
+            const s = htmlEl('span', null, run.text);
+            Object.assign(s.style, { fontSize: run.sz ? run.sz + 'pt' : '', fontWeight: run.b ? 'bold' : 'normal', fontStyle: run.i ? 'italic' : 'normal', color: run.color || '', fontFamily: run.font ? JSON.stringify(run.font) + ', sans-serif' : '', lineHeight: typeof t.line === 'object' ? lineOf! : '' });
+            return s;
+          }));
         }
         if (d.button) e.classList.add('ocs-btn');   // 【追加 0.18001】
         layer.appendChild(e);

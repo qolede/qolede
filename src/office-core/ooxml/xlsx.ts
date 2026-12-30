@@ -49,7 +49,7 @@ export interface XlFont { name: string | null; nameEa?: string | null; sz: numbe
 export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
 /* 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; }   // セルの文字の配置
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; span?: number; }   // セルの文字の配置
 /* セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /* 書式付き文字の 1 区切り */
@@ -73,7 +73,10 @@ export interface XlDrawing {
   line?: XlLine;   // 【追加 0.13301】表の上の 2 点を結ぶ直線 (三四郎)。from・to は 2 点を囲む範囲
   diag?: { style: number; color: string; up?: boolean; ends?: [number, number, number, number]; arrow?: number };   // up: 左下から右上へ。ends: 始点と終点が箱のどの角か (x0, y0, x1, y1 が 0 か 1)。arrow: 矢印 (1 始点、2 終点)   // from から to への直線 (1-2-3 の図形)
 }
-export interface XlTextBox { fill?: string; color?: string; sz?: number; b?: boolean; i?: boolean; font?: string;
+export interface XlTextStyle { sz?: number; b?: boolean; i?: boolean; font?: string; color?: string; }   // 文字の枠の中の字の見た目
+export interface XlTextBox extends XlTextStyle { fill?: string;
+  runs?: (XlTextStyle & { text: string })[];   // 【追加 0.14351】途中で見た目の変わる文字
+  line?: string | { add: number };   // 【追加 0.14351】行の送り。文字列は CSS の line-height、add は「字の大きさ + add px」
   pad?: [number, number, number, number];
   border?: string; radius?: string; center?: boolean; }   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
 /* 【追加 0.13301】直線。点は [列の左の境目, 行の上の境目, 列の幅の半分だけ右へ, 行の高さの半分だけ下へ]。style: 線の種類 (1 細・2 中・3 太・4 破線・7 二重) */
@@ -89,7 +92,9 @@ export interface XlSheet {   // シート 1 枚
   /* 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
   condFmt?: XlCfRaw[];   // 【追加 0.14011】条件付き書式 (xlsx。判定は xlsx-cf.ts)
+  paper?: XlPaper;   // 【追加 0.14351】ファイルに保存された用紙 (三四郎)。印刷に使う
 }
+export interface XlPaper { w: number; h: number; margin: [number, number, number, number] }   // 向きを当てた後の幅と高さ、余白 上・下・左・右 (mm)
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
 export interface XlWorkbook {   // ブックの全体
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
