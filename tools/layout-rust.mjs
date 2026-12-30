@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { moveFiles, renameIds } from './layout-ts.mjs';
 
 const SRC = 'rust/kernels/src';
 const PACK = 'src/vendor/kernels/kernels.wasm.b64.txt';
@@ -28,7 +29,31 @@ const FOLDERS = {
   'geo': '地図・測量・地質', 'geo/landxml': 'LandXML', 'delivery': '電子納品 (目録・簡易整合確認・写真)',
 };
 
-const rows = fs.readFileSync(table, 'utf8').split('\n').filter((l) => l.startsWith('1\t')).map((l) => l.split('\t').slice(1));
+const lines = fs.readFileSync(table, 'utf8').split('\n').map((l) => l.split('\t'));
+const of = (stage) => lines.filter((l) => l[0] === stage).map((l) => l.slice(1));
+const rows = of('1');
+
+// 段ごとに当てる。もう当たっている段は何もしない。only で 1 つの段・区分け (段 2 は src/ の下のフォルダー名) だけにできる
+function applyAll(dir, only, area) {
+  const done = [];
+  const want = (s) => !only || only === s;
+  const have = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0'));
+  if (want('1') && rows.some(([from]) => have.has(from))) done.push(`段 1: ${apply(dir)} 本`);
+  if (want('2')) {
+    const n = moveFiles(dir, of('2').filter(([from]) => !area || from.startsWith(`src/${area}/`)));
+    if (n) done.push(`段 2: ${n} 本`);
+  }
+  if (want('4')) {
+    const n = moveFiles(dir, of('4'));
+    const m = renameIds(dir, of('4id'));
+    if (n || m) done.push(`段 4: ${n} 本・名前 ${m} か所`);
+  }
+  // 表に無いファイルが分けたフォルダーの外に残っていたら知らせる (枝で足したもの)
+  const left = execFileSync('git', ['ls-files', 'src/cad-engine', 'src/office-core'], { cwd: dir, encoding: 'utf8' }).split('\n')
+    .filter((f) => /^src\/(cad-engine|office-core)\/[^/]+\.ts$/.test(f) && !/\/(index|worker|office-open)\.ts$/.test(f));
+  if (want('2') && !area && left.length) console.log(`表に無いので置き場を変えていない (docs/layout.tsv に段 2 の行を足して流し直せる):\n  ${left.join('\n  ')}`);
+  return done;
+}
 
 function apply(root) {
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -151,7 +176,7 @@ function port(branch, base) {
     const dir = path.join(tmp, String(Math.random()).slice(2));
     git('worktree', 'add', '-q', '--detach', dir, rev);
     try {
-      apply(dir);
+      applyAll(dir);
       const wt = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
       wt('checkout', baseId, '--', PACK, 'docs/wasm.txt');   // 部品は載せた後に組み直すので、枝の部品とその大きさ・ハッシュの表は持って行かない
       wt('add', '-u');
@@ -183,7 +208,9 @@ try {
     if (!opt('--base')) throw new Error('--base <移す直前の main> が要る');
     port(opt('--port'), opt('--base'));
   } else {
-    console.log(`${apply(process.cwd())} 本を移した。部品を組み直す: npm run wasm -- --only kernels`);
+    const done = applyAll(process.cwd(), opt('--stage'), opt('--area'));
+    if (!done.length) throw new Error('当てるものが無い (もう当ててある)');
+    console.log(`${done.join('、')}。部品を組み直す: npm run wasm -- --only kernels`);
   }
 } catch (e) {
   console.error(e.message);
