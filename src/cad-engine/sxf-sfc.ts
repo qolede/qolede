@@ -150,6 +150,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityPrope
         lastLoops = ls;
         const h = new CadHatch(ls, ty === 0 ? CadHatch.HatchType.SOLID : ty === 1 ? CadHatch.HatchType.LINE_PATTERN : CadHatch.HatchType.PREDEFINED, S(o[i]), o[i + 1], o[i + 2], p);
         i += 3;
+        if (ty === 0) h.opaque = true;   // 【追加 0.14281】塗りは指定の色で濃く塗り、外形線は引かない (0.14281 までは 30% の薄さで、非表示の外形も引いた)
         if (ty === 1) {
           const a = o[i], x = o[i + 1], y = o[i + 2], dx = o[i + 3], dy = o[i + 4], nd = o[i + 5];
           i += 6;

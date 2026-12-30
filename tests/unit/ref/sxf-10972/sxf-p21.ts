@@ -311,6 +311,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    const solidFill = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === 0);   // 【追加 0.14281】塗りのある図面は定義の順に描く
+    if (solidFill(expanded) || Object.values(blocks).some(b => solidFill(b.entities()))) p21Doc._drawOrder = true;
     // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
     //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
     const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
@@ -1217,24 +1219,26 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       }
       if (mapInfos.length) {
         const rest = [];
+        // 【追加 0.14281】定義の順 (部品 rust/kernels の ap202/doc.rs と同じ)
+        const at = new Map<CadEntity, number>();
         for (const e of entities) {
           const iid = entityToInstanceId.get(e);
           const info = iid !== undefined ? refToMapInfo.get(iid) : undefined;
           if (info) info.inBlock.push(e);
-          else rest.push(e);
+          else { rest.push(e); at.set(e, iid!); }
         }
         entities.length = 0;
         for (const x of rest) entities.push(x);   // 【修正 0.185】引数に広げない (大きな図面で失敗した)
         // 【修正 0.1096】部分図の中に置いた作図グループ・作図部品 (写像の中の写像) は、外側の写像のブロックに入れる。0.1095 までは用紙に直に置き、
         //   実寸の座標のまま用紙のはるか外に出た (見本 20 図面の P21 で 168 本。SFC では外側の部分図に入って出ていた)
-        const top: CadEntity[] = [];
+        const top: Array<[CadEntity, number]> = [];
         for (const info of mapInfos) {
           const ins = new CadInsert(info.blockName, new Point2D(info.tPt.x, info.tPt.y), info.sx, info.sy, info.rotDeg,
             EntityProperties.of("0", "#ffffff", "CONTINUOUS", 0.25));
           let parent: any;
           for (const o of info.owners) { const p = refToMapInfo.get(o); if (p && p.inBlock !== info.inBlock) { parent = p; break; } }
           if (parent) parent.inBlock.push(ins);
-          else top.push(ins);
+          else top.push([ins, info.owners[0]]);
         }
         for (const info of mapInfos) {
           if (info.inBlock.length === 0 || blocks[info.blockName]) continue;
@@ -1246,7 +1250,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           if (info.geo && !geoBlocks.includes(info.blockName)) geoBlocks.push(info.blockName);   // 【追加 0.7901】
         }
         // 【削除 0.4821】測地座標系の部分図の X と Y の入れ替えをやめた (sxf-sfc.ts の _sfcBlocks の終わりを参照)
-        for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
+        for (const [e, i] of top) if (blocks[(e as CadInsert).blockName()]) { entities.push(e); at.set(e, i); }
+        entities.sort((a, b) => at.get(a)! - at.get(b)!);
       }
     }
     return { namedBlocks, geoBlocks };
@@ -1710,7 +1715,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           if (allPts2.length >= 3) bounds.push(allPts2);
         }
       }
-      if (bounds.length > 0) return new CadHatch(bounds, 0, "", 0, 1.0, props);
+      if (bounds.length > 0) return Object.assign(new CadHatch(bounds, 0, "", 0, 1.0, props), { opaque: true });   // 【追加 0.14281】塗りは濃く塗る
     }
     return null;
   }
