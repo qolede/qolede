@@ -7,13 +7,13 @@ import { DocxDoc, applyProps, blocksOf, descendants, fieldKind, fmtListNum, togg
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from '../dml/render';
-import type { ParaHead, ParaItem, RunHead, SectProps, RunItem, RunRuby, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from '../ooxml/docx';
+import type { PageBorders, ParaHead, ParaItem, RunHead, SectProps, RunItem, RunRuby, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from '../ooxml/docx';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 import { WORD_NEST_DEPTH } from '../../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
 interface WSect {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
-  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string; fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number;
+  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string; fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number; va?: 'center' | 'bottom'; pgb?: PageBorders;
   headers: Record<string, string | null>; footers: Record<string, string | null>; pgStart: number | null;
 }
 /* 脚注・文末脚注の参照 */
@@ -89,7 +89,27 @@ class PageFlow {
       pg.style.minHeight = H + 'px';
     }
     page.sect = sect;
+    // 【追加 0.18101】本文の上下の中央・下寄せ (w:vAlign。17.6.23)。縦書きの用紙では見ない
+    const va = sect.vertical ? undefined : sect.va;
+    page.body.style.marginTop = va ? 'auto' : '';
+    page.body.style.marginBottom = va === 'center' ? 'auto' : '';
+    this.borders(page, sect);
     this.columns(page, sect);
+  }
+  // 【追加 0.18101】ページの罫線 (w:pgBorders。17.6.10)。用紙の端か本文の端から space (pt) の所に引く。絵柄の罫線は実線になる
+  borders(page: WPage, sect: WSect) {
+    page.el.querySelector(':scope > .ofd-pgb')?.remove();
+    const b = sect.pgb;
+    if (!b || (b.show === 'firstPage' && !page.firstOfSect) || (b.show === 'notFirstPage' && page.firstOfSect)) return;
+    const box = htmlEl('div', 'ofd-pgb');
+    box.style.position = 'absolute';
+    box.style.pointerEvents = 'none';
+    for (const [side, margin] of [['top', sect.mT], ['left', sect.mL], ['bottom', sect.mB], ['right', sect.mR]] as const) {
+      const e = b[side], space = (e?.space || 0) * 4 / 3;
+      box.style.setProperty(side, Math.max(0, b.from === 'page' ? space : twPx(margin) - space) + 'px');
+      if (e && !e.none) box.style.setProperty('border-' + side, wBorderCss(e));
+    }
+    page.el.appendChild(box);
   }
   // 段組が 2 段以上なら段の入れ物を作り、そこへ流し込むようにする
   columns(page: WPage, sect: WSect) {
@@ -110,7 +130,7 @@ class PageFlow {
   }
   section(sect: WSect) {   // 区切り (セクション) を始める
     if (sect.type === 'continuous' || sect.type === 'nextColumn') { this.columns(this.cur, sect); return; }
-    if (this.cur.fresh) { this.style(this.cur, sect); this.cur.firstOfSect = true; }
+    if (this.cur.fresh) { this.cur.firstOfSect = true; this.style(this.cur, sect); }
     else this.newPage(sect, true);
   }
 }

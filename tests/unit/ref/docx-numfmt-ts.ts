@@ -87,7 +87,14 @@ export function fmtListNum(n: number, fmt: string) {   // 【変更 0.3528】.do
     case 'ideographTraditional': return '甲乙丙丁戊己庚辛壬癸'[(n - 1) % 10] || '';
     case 'ideographZodiac': case 'ideographZodiacTraditional': return '子丑寅卯辰巳午未申酉戌亥'[(n - 1) % 12] || '';
     case 'japaneseCounting': case 'chineseCounting': case 'chineseCountingThousand': case 'taiwaneseCounting':
-    case 'taiwaneseCountingThousand': case 'ideographEnclosedCircle': case 'japaneseDigitalTenThousand': return kanjiNum(n, false);
+    case 'taiwaneseCountingThousand': case 'japaneseDigitalTenThousand': return kanjiNum(n, false);
+    // 【追加 0.18101】
+    case 'numberInDash': return '- ' + n + ' -';
+    case 'hex': return n >= 0 && Number.isInteger(n) && n <= 4294967295 ? n.toString(16).toUpperCase() : String(n);
+    case 'chicago': return n >= 1 && Number.isInteger(n) ? '*†‡§'[(n - 1) % 4].repeat(Math.min(30, Math.floor((n - 1) / 4) + 1)) : String(n);
+    case 'ideographEnclosedCircle': return n >= 1 && n <= 10 && Number.isInteger(n) ? String.fromCharCode(12928 + n - 1) : String(n);
+    case 'ganada': return '가나다라마바사아자차카타파하'[(n - 1) % 14] || '';
+    case 'chosung': return 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'[(n - 1) % 14] || '';
     case 'japaneseLegal': case 'chineseLegalSimplified': return kanjiNum(n, true);
     case 'ideographDigital': case 'taiwaneseDigital': return String(n).replace(/\d/g, d => '〇一二三四五六七八九'[Number(d)]);
     case 'none': return '';
