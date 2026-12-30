@@ -92,6 +92,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | base/thumb-hold | 本文で探す間、一覧の縮小画像づくりを休ませる印 (ThumbHold)。縮小画像の列 (shell/thumbnails) と TIFF の順番待ちが見る。0.12161 から |
 | formats/cad/cad-loading | 図面を読んでいる間の待ちの表示 (CadLoading。段階・割合・中止)。0.1762 から |
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
+| formats/office/ms-faces | 太字の字形の無い MS 系の日本語の書体を太さ 400 だけの書体として登録する (太字と行の幅を保つ)。0.14291 から |
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
 | formats/text/html-page | HTML をページの形で安全に見る (HtmlPage。EPUB の本文の組み立てを使う)。0.3391 から |
 | formats/text/text-view | テキストの表示 (TextView)。0.409 から |
