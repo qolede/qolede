@@ -621,7 +621,7 @@ impl W {
                 self.skip_count_vector()?; self.skip_count_vector()?;
                 let mut bx = Vec::new();
                 for _ in 0..4 { self.rel32(&mut bx)?; }
-                if self.revision >= 55.0 { self.skip_count_vector()?; }
+                if self.revision >= 600.0 { self.skip_count_vector()?; }   // 末尾の予備の並びは 06.00 から。00.55 までは枠のすぐ後ろが次の命令 (ezdwf PR #3、0.13911)
                 self.text(&at, vec![t], bx[6] - bx[0], bx[7] - bx[1]);
             }
             0x07 | 0x67 | 0x11 | 0x71 => {

@@ -428,7 +428,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
         skipCountVector(); skipCountVector();
         const bx: number[] = [];
         for (let i = 0; i < 4; i++) rel32(bx);
-        if (revision >= 55) skipCountVector();
+        if (revision >= 600) skipCountVector();
         // 書体の高さが無いときは外枠の左辺の長さを使う
         textShape(at, text, Math.hypot(bx[6] - bx[0], bx[7] - bx[1]));
         return;

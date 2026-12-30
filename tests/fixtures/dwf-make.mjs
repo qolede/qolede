@@ -32,7 +32,7 @@ function makeZip(files, base = 0) {
 }
 
 // W2D の本体: レイヤ・色・線・折線・塗り・円・円弧・文字・ベジェ
-function body() {
+function body(reserved = true) {   // reserved: 0x18 の枠の後ろの予備の並び (06.00 から)
   const b = [];
   b.push(...asc("(Layer 1 '壁')"));
   b.push(0x03, 255, 0, 0, 255);                               // 色 (赤)
@@ -54,7 +54,7 @@ function body() {
   // 外枠つきの文字 (UTF-16)
   const wide = Buffer.from('図面', 'utf16le');
   b.push(0x18, ...i32(0), ...i32(50), 0x7b, ...i32(2), ...wide, 0x7d, 1, 1,
-    ...i32(0), ...i32(0), ...i32(100), ...i32(0), ...i32(0), ...i32(40), ...i32(-100), ...i32(0), 1);
+    ...i32(0), ...i32(0), ...i32(100), ...i32(0), ...i32(0), ...i32(40), ...i32(-100), ...i32(0), ...(reserved ? [1] : []));
   b.push(0x62, 1, ...i32(0), ...i32(100), ...i32(10), ...i32(10), ...i32(10), ...i32(-10), ...i32(10), ...i32(0));   // b: ベジェ
   b.push(...asc('(EndOfDWF)'));
   return b;
@@ -67,7 +67,7 @@ function wrapped() {
 }
 const w2d = Buffer.from([...asc('(W2D V06.00)'), ...body()]);
 const w2dZ = Buffer.from([...asc('(W2D V06.00)'), ...wrapped()]);
-const legacy = Buffer.from([...asc('(DWF V00.55)'), ...body()]);
+const legacy = Buffer.from([...asc('(DWF V00.55)'), ...body(false)]);
 
 const manifest = `<?xml version="1.0" encoding="UTF-8"?>
 <dwf:Manifest version="6.0" xmlns:dwf="DWF-Manifest:6.0"><dwf:Sections>
