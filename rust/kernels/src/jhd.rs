@@ -61,7 +61,7 @@ fn chain(b: &B, len: i64, cap: usize) -> Vec<Rec> {
 
 /// 字の見た目: 大きさ、色 (赤・緑・青)、書体の番号 (記録の中の番号)、下線の線種 (0 は無し)、字そのものを横に広げる印
 type Look = (i64, [u8; 3], i64, u8, bool);
-/// 文字の枠の 1 行: 左からの位置・上からの位置・幅・字の高さ・[文字, 見た目]
+/// 文字の枠の 1 行: 始まりの位置・上からの位置・長さ (0 は分からない)・字の高さ・[文字, 見た目]
 struct Line { x: i64, y: i64, w: i64, h: i64, runs: Vec<(String, Look)> }
 /// 【追加 0.12171】続きの終わりの並び (ends) から、i 番めの字の入る続きの番号を二分探索で求める
 fn run_at(ends: &[i64], i: i64) -> usize { ends.partition_point(|&e| e <= i) }
@@ -80,14 +80,15 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
-    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 左, 幅, 字の高さ, 次の行の始まり)
+    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上, 始まり, 長さ, 字の高さ, 次の行の始まり)。+8 は行の始まり、+18 は行の終わりの位置 (0 は分からない)
     let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
     let mut q = 0x62;
     let top = short(0x62 + 4)?;   // 1 行めの +4。行の位置は、枠の端 + (その行の +4 − この値)。縦組みは 1 行だけなので、列は枠の左上から
     while q + 24 <= p && recs.len() < RUNS {
         let to = b.be16(q + 22)?;
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
-        recs.push((short(q + 4)? - top, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
+        let (from, end) = (b.be16(q + 8)?, b.bei(q + 18)?);
+        recs.push((short(q + 4)? - top, from, if end > 0 { (end - from).max(0) } else { 0 }, b.be16(q + 14)?, to));
         q += 24;
         if to > n { break; }
     }
