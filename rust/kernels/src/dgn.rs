@@ -420,10 +420,18 @@ impl<'a> V7<'a> {
         // 文字列: 点の表の後の塊 ([語数][種類 0x20 以下]…) を飛ばした後の、NUL 終わりの並び
         let mut p = 136 + 20 * n;
         while p + 2 <= end && b[p] > 0 && b[p + 1] <= 0x20 && p + 2 * b[p] as usize <= end { p += 2 * b[p] as usize; }
-        // NUL で終わらない末尾 (詰め物) は捨てる
-        let tail = &b[p..end];
-        let tail = &tail[..tail.iter().rposition(|&c| c == 0).unwrap_or(0)];
-        let strings: Vec<&[u8]> = tail.split(|&c| c == 0).filter(|s| !s.is_empty()).collect();
+        // 文字列は 1 つずつ「NUL で終わり、偶数の長さになるまで詰め物 1 バイト (0 とは限らない)」。NUL の無い末尾は捨てる
+        let mut all: Vec<&[u8]> = Vec::new();
+        while p < end { let Some(l) = b[p..end].iter().position(|&c| c == 0) else { break }; all.push(&b[p..p + l]); p += (l + 2) & !1; }
+        // 点の旗の 0x0800・0x0100 が 1 つにつき文字列 1 個をその点に付ける (点の順)。数が合わなければ文字列は使わない
+        let bits: Vec<usize> = (0..n).map(|k| (u16::from_le_bytes([b[136 + 20 * k + 18], b[136 + 20 * k + 19]]) & 0x0900).count_ones() as usize).collect();
+        let total: usize = bits.iter().sum();
+        while all.len() > total && all.last().is_some_and(|s| s.is_empty()) { all.pop(); }
+        let mut owned: Vec<Vec<&[u8]>> = vec![Vec::new(); n];   // 区間 (点の番号。1 から) ごと
+        if all.len() == total {
+            let mut next = all.into_iter();
+            for k in 0..n { for _ in 0..bits[k] { if let Some(s) = next.next() { owned[k.max(1)].push(s); } } }
+        }
         let th = int(60) * self.scale;
         if !(th > 0.0) { return Ok(true); }
         let mut ang = atan2(xv.1, xv.0);
@@ -432,11 +440,10 @@ impl<'a> V7<'a> {
         let up = if dot(yv, up_n) < 0.0 { (-yv.0, -yv.1) } else { yv };
         let scale = vax(b, 36);
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-        // 区間ごとに文字を 1 つ。文字列の数が区間の数と同じなら 1 つずつ、違えば最初の区間に全部 (推測)
-        let each = n > 2 && strings.len() == n - 1;
+        // 区間ごとに文字を 1 つ (付いた文字列。無ければ測った長さ)
         for k in 1..n {
             let (a, c) = (on[k - 1], on[k]);
-            let own: &[&[u8]] = if each { &strings[k - 1..k] } else if k == 1 { &strings } else { &[] };
+            let own: &[&[u8]] = &owned[k];
             // 値が 0 なら区間の中央。0 でなければ、前の補助線から文字の始まりまでの距離 (字の幅は見積もり)
             let (cx, cy) = if values[k] == 0.0 { ((a.0 + c.0) / 2.0, (a.1 + c.1) / 2.0) } else {
                 let chars = own.first().map_or(6, |s| s.len());

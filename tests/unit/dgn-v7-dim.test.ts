@@ -13,8 +13,8 @@ function file(dim: Uint8Array) {
 }
 interface Dim { kind?: number; pts: [number, number, number, number][]; dirs?: number[]; strings?: string[] }
 function dim({ kind = 1, pts, dirs = [1, 0, 0, 1], strings = [] }: Dim) {
-  const text = [...strings.flatMap(s => [...new TextEncoder().encode(s), 0])];
-  if (text.length % 2) text.push(0);
+  const text = strings.flatMap(s => { const t = [...new TextEncoder().encode(s), 0]; if (t.length % 2) t.push(0xB8); return t; });
+  // 文字列の数だけ、2 つ目の点に旗 (0x0800・0x0100) を付ける
   const b = new Uint8Array(136 + 20 * pts.length + text.length), v = new DataView(b.buffer);
   b[0] = 1; b[1] = 33; v.setUint16(2, (b.length - 4) / 2, true); v.setUint16(30, (b.length - 32) / 2, true);
   b.set([0x80, 0x40, 0, 0, 0, 0, 0, 0], 36);   // VAX D の 1
@@ -22,6 +22,7 @@ function dim({ kind = 1, pts, dirs = [1, 0, 0, 1], strings = [] }: Dim) {
   [200, 300, 100, 0, 0, 400, 100].forEach((x, i) => v.setInt32(72 + 4 * i, x, true));
   dirs.forEach((d, i) => v.setInt32(120 + 4 * i, Math.round(d * 2147483647), true));
   pts.forEach(([x, y, value, flag], k) => { const q = 136 + 20 * k; v.setInt32(q, x, true); v.setInt32(q + 4, y, true); v.setInt32(q + 12, value, true); v.setUint16(q + 18, flag, true); });
+  if (strings.length) v.setUint16(136 + 20 + 18, v.getUint16(136 + 20 + 18, true) | (strings.length > 1 ? 0x0900 : 0x0800), true);
   b.set(text, 136 + 20 * pts.length);
   return b;
 }
@@ -50,10 +51,23 @@ describe('DGN V7 の寸法', () => {
 });
 
 describe('DGN V7 の寸法の文字', () => {
-  test('NUL で終わらない末尾は文字にしない', () => {
-    const u = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['AB'] });
-    u[u.length - 1] = 0xB8;   // 語にそろえる詰め物
-    expect(texts(read(u))).toEqual(['AB']);
+  test('詰め物と NUL の無い末尾は文字にしない。旗の数と合わない文字列は使わない', () => {
+    const d = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['A'] });   // 'A' + NUL
+    const u = new Uint8Array(d.length + 2); u.set(d); u[d.length] = 0x41; u[d.length + 1] = 0x42;
+    const v = new DataView(u.buffer); v.setUint16(2, (u.length - 4) / 2, true); v.setUint16(30, (u.length - 32) / 2, true);
+    expect(texts(read(u))).toEqual(['A']);
+    const e = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['A'] });
+    new DataView(e.buffer).setUint16(136 + 20 + 18, 0, true);
+    expect(texts(read(e))[0]).toMatch(/^\d/);
+  });
+  test('文字列は旗の付いた点の手前の区間に書く', () => {
+    const d = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0], [16000, 0, 0, 0x0800]] });
+    const tail = [0x42, 0x42, 0, 0xB8];
+    const u = new Uint8Array(d.length + tail.length); u.set(d); u.set(tail, d.length);
+    const v = new DataView(u.buffer); v.setUint16(2, (u.length - 4) / 2, true); v.setUint16(30, (u.length - 32) / 2, true);
+    const t = texts(read(u));
+    expect(t).toHaveLength(2);
+    expect(t[1]).toBe('BB');
   });
   test('戻る区間の文字は、その区間の側に置く', () => {
     const e = read(dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0], [6000, 0, 500, 0]] }));
