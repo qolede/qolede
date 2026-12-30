@@ -80,13 +80,15 @@ fn unhash(s: &[u8]) -> Option<Vec<u8>> {
     let mut i = s.iter().position(|&c| c == b'#')?;
     let mut out: Vec<u8> = Vec::new();
     let (mut last, mut changed) = (0usize, false);
+    let mut seen = 0usize;
     let hex = |c: u8| (c as char).to_digit(16);
     loop {
         // # の前に区切りの字が無く / まで戻れれば、その / から区切りの前までが 1 つの名前
         let mut j = i as isize - 1;
-        while j >= last as isize && !is_stop(s[j as usize]) { j -= 1; }
+        let low = last.max(seen);   // 【変更 0.14101】前の # より手前はもう見た (区切りの無い長い並びで何度も戻らない)
+        while j >= low as isize && !is_stop(s[j as usize]) { j -= 1; }
         let next_from;
-        if j >= last as isize && s[j as usize] == b'/' {
+        if j >= low as isize && s[j as usize] == b'/' {
             let j = j as usize;
             let mut e = i + 1;
             while e < s.len() && !is_stop(s[e]) { e += 1; }
@@ -103,6 +105,7 @@ fn unhash(s: &[u8]) -> Option<Vec<u8>> {
             next_from = e;
         } else {
             next_from = i + 1;
+            seen = i;
         }
         match s.get(next_from..).and_then(|t| t.iter().position(|&c| c == b'#')) {
             Some(k) => i = next_from + k,

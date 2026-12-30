@@ -505,8 +505,11 @@ pub unsafe extern "C" fn sima_looks(data: *const u8, len: usize) -> u32 { unsafe
 pub unsafe extern "C" fn sima_has_points(data: *const u8, len: usize) -> u32 { unsafe {
     let (t, _) = decode(bytes(data, len));
     let starts = std::iter::once(0).chain(t.char_indices().filter(|(_, c)| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')).map(|(i, c)| i + c.len_utf8()));
+    let mut done = 0;   // 【追加 0.14101】空白を飛ばした先 (空行が続くときに同じ所を何度も読まない)
     for a in starts {
+        if a < done { continue; }
         let r = skip_ws(&t[a..]);
+        done = t.len() - r.len();
         if let Some(r) = r.strip_prefix("A01") && skip_ws(r).starts_with(',') { return 1; }
     }
     0
