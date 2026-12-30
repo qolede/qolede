@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
-import { applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, applyXlsSmooth, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyTimeFormat, applyXlsSmooth, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -134,7 +134,6 @@ export const OoxmlLib = {
       src = OoxmlLib.guardLinks(src, name);
       src = applyMathEngineUrl(src, name);   // 【追加 0.1106】数式の部品が描き手 (mathjax-stix2.js) を同梱のものから読むように
       src = applyBuiltinNumFmt(src, name);   // 【追加 0.13091】分数と日本語の日付・時刻の内蔵の番号
-      src = applyCellOverflow(src, name);   // 【追加 0.13091】列に入らない数・日付は ###
       src = applyTimeFormat(src, name);   // 【追加 0.13191】時刻の「分」と秒の丸め
       src = applyDateFormat(src, name);   // 【追加 0.13231】1900/1/0 と英語の月名
       src = applyChartClip(src, name);   // 【追加 0.13631】グラフの線と印をプロットの枠で切る
