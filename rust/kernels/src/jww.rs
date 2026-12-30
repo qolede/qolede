@@ -518,19 +518,18 @@ impl<'a> Doc<'a> {
     fn base(&mut self, version: i32, is_text: bool) -> R<(u32, u32, u32)> {
         self.r.i32()?;
         let line_style = self.r.u8()?;
-        let file_color = self.r.u16()?;
-        let mut width = if version >= 351 { self.r.u16()? } else { 0 };
+        let color_num = self.r.u16()?;
+        let width = if version >= 351 { self.r.u16()? } else { 0 };
         let layer_num = self.r.u16()?;
         let group_num = self.r.u16()?;
         self.r.flag = self.r.u16()?;
-        // 【変更 0.13871】円周だけのソリッド (111) で線色が 10 以上 (任意色を含む) なら、線色 1 の色と幅で描く (仕様書版 10。付加の RGB は使わない)
-        let mut color_num = file_color;
-        if line_style == 111 && file_color >= 10 { color_num = 1; width = 0; }
         let pen = if color_num >= 100 { color_num - 100 } else { color_num };
         let mut lw = PEN_MM.get(pen as usize).copied().unwrap_or(0.18);
         if let Some(h) = &self.hdr {
             let hp = if color_num >= 100 { h.pen_ext_mm.as_ref().and_then(|v| v.get((color_num - 100) as usize)).copied() } else { h.pen_mm.as_ref().and_then(|v| v.get(color_num as usize)).copied() };
             if let Some(hp) = hp && hp > 0.0 { lw = hp; }
+            // 【追加 0.13031】円周ソリッド (111) の任意色 (色番号 10) の線幅は線色 1 の幅 (仕様書では推測)
+            if line_style == 111 && color_num == 10 && let Some(w) = h.pen_mm.as_ref().and_then(|v| v.get(1)).copied() && w > 0.0 { lw = w; }
             if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
         }
         // 【追加 0.12991】線種の 0x40 の位は線の種類でなく属性の旗 (仕様書 2)。部分図を置くレコードだけは旗ごと持つ (レイヤの扱いに使う)。
@@ -569,7 +568,7 @@ impl<'a> Doc<'a> {
                 i
             }
         };
-        Ok((id, line_style, file_color))
+        Ok((id, line_style, color_num))
     }
     /// lineTypeName: 線種の番号から名前 (SXF 対応線種 30〜62 は見出しに形があるものだけ)
     fn line_type_name(&self, n: u32) -> String {
@@ -718,8 +717,8 @@ impl<'a> Doc<'a> {
                 let (mut p, style, pen) = self.base(v, false)?;
                 let mut a = [0f64; 8];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
-                // 線色 10 (任意色) の RGB (COLORREF)。jw_cad の画面の色にしたときに使う (円周だけの 111 は読み飛ばすだけ)
-                if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF && style != 111 { p = self.prop_screen(p, format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255)); } }
+                // 線色 10 (任意色) の RGB (COLORREF)。jw_cad の画面の色にしたときに使う
+                if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { p = self.prop_screen(p, format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255)); } }
                 self.solid(p, style, &a);
                 Ok(())
             }
