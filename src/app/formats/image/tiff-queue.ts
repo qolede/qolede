@@ -29,12 +29,8 @@ import { bigLimitOf } from '../../base/big-limit';   // 【追加 0.2871】
 // 教えないブラウザでは 0.160 / 0.161 と同じく上限をかけない。mainLimit を
 // 超える画像は、主表示でも開けないので、一覧でも「省略」(🖼️) ではなく
 // 理由つきの ❌ にする (codex 版の区別と同じ)。
-// 【変更 0.289】checkTiffMemory() は TIFF の Worker の中でだけ使うので、qolede/src/tiff/check-memory.js に移した。
-// 【追加 0.162】主表示の概算メモリの上限 (バイト)。0 は「かけない」。
-// navigator.deviceMemory は Chrome / Edge が返す PC のメモリ量の目安 (GB。
-// 2 の累乗に丸めた値で、版によっては 8 で頭打ち)。1GB あたり 256MiB とし、
-// 4GB の PC で codex 版と同じ 1024MiB になる。8 以上と、値を返さない
-// ブラウザ (Firefox など) は 0 (上限なし)。
+// 【変更 0.289】checkTiffMemory() は TIFF の Worker の中でだけ使うので、qolede/src/tiff/check-memory.ts に移した。
+// 【追加 0.685】PDFium で描く道 (renderTiffViaPdfium) では、ここ (本体) でも呼ぶ。
 // 【追加 0.866】TIFF の主表示の経路 (改良案 U18 の TIFF の分)。'pdfium' は PDFium で全体の絵を作った、'self' は自前の復号。
 // 窓で描く経路 (shell/preview-strategies の TiffPane) は PdfPane の側で分かるので、ここには入れない
 export const TiffRoute = {
@@ -60,18 +56,23 @@ export function tiffColorPaneLimit() {
 function tiffThumbLimit() {
   return Math.max(TIFF_THUMB_MEMORY_BYTES, Math.min(TIFF_THUMB_MEMORY_MAX_BYTES, tiffDeviceGb() * TIFF_THUMB_MEMORY_BYTES_PER_GB));
 }
+// 【追加 0.162】主表示の概算メモリの上限 (バイト)。0 は「かけない」。
+// navigator.deviceMemory は Chrome / Edge が返す PC のメモリ量の目安 (GB。
+// 2 の累乗に丸めた値で、版によっては 8 で頭打ち)。1GB あたり 256MiB とし、
+// 4GB の PC で codex 版と同じ 1024MiB になる。8 以上と、値を返さない
+// ブラウザ (Firefox など) は 0 (上限なし)。
 function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの上限 (バイト。PC のメモリーが分からない・8 GB 以上なら 0 = 既定のまま)
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch {}
   return gb > 0 && gb < 8 ? gb * TIFF_MEMORY_BYTES_PER_GB : 0;
 }
 // -------------------------------------------------------------------------------------------------
-// 【変更 0.289】TIFF の復号の Worker は、Vite が組み立てたもの (qolede/src/tiff/worker.js) を
+// 【変更 0.289】TIFF の復号の Worker は、Vite が組み立てたもの (qolede/src/tiff/worker.ts) を
 // window.QdTiffWorker として受け取って起こす。0.288 までの getTiffWorkerUrl() は、
 // script#tiff-decoder-core と checkTiffMemory() の文字をつないで Blob の URL を作っていた。
 // globalTiffWorkerUrl はもう作らない (0.299 で変数も消した)。
 // -------------------------------------------------------------------------------------------------
-// TIFF を PNG の Blob URL にデコードする。
+// TIFF を画像の Blob URL にデコードする (主表示は BMP か PNG、縮小画像は PNG)。
 // 戻り値: { url, pageCount, pageIndex, width, height }
 // 【整理 0.110】CAD 側と同じく new Promise(async …) をやめ、
 // ファイル読み出しを Promise の外へ出した。

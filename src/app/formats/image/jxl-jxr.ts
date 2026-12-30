@@ -63,7 +63,7 @@ export function jxlSize(cs: Uint8Array): { width: number; height: number } {
 // 箱の形 (ISO/IEC 18181-2) なら、jxlc の中身か、jxlp の中身を通し番号の順につないだもの (§5) の先頭を返す。箱の頭だけを読んで進む。
 // 【変更 0.800】0.799 までは最初の jxlp の中身だけを見たので、1 つ目の jxlp が短いと、適合するファイルでも大きさの欄が
 // 「途中で切れています」となった (0.755 のレビューの P2)。jxlp の先頭 4 バイトは通し番号 (最上位ビットは最後の箱の印)。
-// 番号が 0 から 1 つずつ増えているかを確かめ、間に別の箱 (Exif など) があっても飛ばして、JXL_CS_HEAD バイトに届くまでつなぐ。
+// 番号が 0 から 1 つずつ増えているかを確かめ、間に別の箱 (Exif など) があっても飛ばして、64 バイト (jxl_boxes の HEAD) に届くまでつなぐ。
 // ファイル全体は写さない (読むのは箱の頭と、つなぐ分だけ)。
 // 集めるのは 64 バイト (大きさの欄 (SizeHeader) は印の 2 バイト + 最大 9 バイト。余裕をみて。jxl_boxes の HEAD)
 // JPEG XL の大きさの欄を読むための、符号の頭の数十バイトを取る (箱に入っていれば jxlc・jxlp の箱をつなぐ)
@@ -99,7 +99,7 @@ async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; containe
     }
   }
 }
-// JPEG XR の先頭の IFD (TIFF に似た形。ITU-T T.832 の A.5) の幅 (BC80)・高さ (BC81)
+// JPEG XR の画素の形式の番号 (PixelFormat の GUID の最後の 1 バイト) → 名前
 const JXR_PIXFMT_NAMES: Record<number, string> = {
   0x05: 'BlackWhite', 0x08: '8bppGray', 0x0B: '16bppGray', 0x13: '16bppGrayFixedPoint', 0x3E: '16bppGrayHalf', 0x3F: '32bppGrayFixedPoint', 0x11: '32bppGrayFloat',
   0x0C: '24bppBGR', 0x0D: '24bppRGB', 0x0E: '32bppBGR', 0x0F: '32bppBGRA', 0x10: '32bppPBGRA', 0x2D: '32bppRGBA', 0x2E: '32bppPRGBA',
