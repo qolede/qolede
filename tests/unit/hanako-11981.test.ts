@@ -150,6 +150,15 @@ describe('花子の図面', () => {
     const el = textEl(b as Parameters<typeof textEl>[0], r.fonts).querySelector('text')!;
     expect([el.getAttribute('textLength'), el.getAttribute('lengthAdjust')]).toEqual(['400', 'spacingAndGlyphs']);
   });
+  test('行の中の字は下の端にそろえ、縦組みは列の長さを字数で分けた真ん中に置く', () => {
+    const box = (v: number, w: number) => textEl({ t: 1, x: 100, y: 200, w: 400, h: 600, r: 0, v, l: [[0, 50, w, 200, [['大', 200, 0, 0], ['小', 100, 0, 0], ['大', 200, 0, 0]]]] }, ['仮明朝']).querySelector('text')!;
+    // 行の上端 250、高さ 200。並びの線は 450 − 字の大きさ × 0.14
+    const t = box(0, 500);
+    expect(t.getAttribute('y')).toBe('422.0');
+    expect([...t.querySelectorAll('tspan')].map(s => s.getAttribute('dy'))).toEqual([null, '14.0', '-14.0']);
+    // 列の長さ 600 を 2 : 1 : 2 に分ける (送り 240・120・240)。始まりは枠の上 200 から、字は送りの真ん中
+    expect(box(1, 600).getAttribute('y')).toBe('220.0 450.0 580.0');
+  });
   test('文字: 行・大きさ・色・書体・制御・回転・縦組み', () => {
     const units = [13, 0x41, 0x1E, 6, 0x302, 0, 6, 0x1E, 0x42, 0x1C, 4, 4, 0x1C, 0x65E5, 0x1D, 1, 0x1D, 0x672C, 13, 13];
     const n = units.length - 2;
