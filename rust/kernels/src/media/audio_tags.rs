@@ -41,6 +41,12 @@ fn u32le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) | (g(b, o + 2) 
 fn be32(b: &[u8], o: u64) -> u32 { (g(b, o) << 24) | (g(b, o + 1) << 16) | (g(b, o + 2) << 8) | g(b, o + 3) }   // 位置 o の 32 ビット (ビッグエンディアン)
 fn syncsafe(b: &[u8], o: u64) -> u32 { ((g(b, o) & 0x7f) << 21) | ((g(b, o + 1) & 0x7f) << 14) | ((g(b, o + 2) & 0x7f) << 7) | (g(b, o + 3) & 0x7f) }   // ID3 の長さ (4 バイト、各バイトの下 7 ビット)
 /// subarray(a, e) (はみ出しは切り詰める)
+fn unsync(raw: &[u8]) -> Vec<u8> {   // ID3 の非同期化を戻す (FF 00 → FF)
+    let mut o = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() { o.push(raw[i]); if raw[i] == 0xFF && raw.get(i + 1) == Some(&0) { i += 1; } i += 1; }
+    o
+}
 fn sub(b: &[u8], a: u64, e: u64) -> &[u8] { let n = b.len() as u64; let a = a.min(n); let e = e.min(n).max(a); &b[a as usize..e as usize] }
 fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // UTF-16 の列 u が文字列 a と等しいか
 
@@ -119,12 +125,13 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
     let mut codec = s("WAV"); let mut data_len = -1.0f64; let mut byte_rate = 0.0f64;
     let mut tech: Vec<S> = Vec::new(); let mut tags: Vec<(S, S)> = Vec::new();
     let mut p = 12.0f64;
+    let mut ds_data: Option<f64> = None;   // RF64 の ds64 の data の大きさ (EBU Tech 3306)
     let mut n = 0;
     while n < WAV_CHUNKS && p + 8.0 <= size {
         n += 1;
         let ch = r.rd(p, 8.0)?;
         if ch.len() < 8 { break; }
-        let id = ascii(ch, 0, 4); let len = u32le(ch, 4) as f64;
+        let id = ascii(ch, 0, 4); let mut len = u32le(ch, 4) as f64;
         let body = p + 8.0;
         if is(&id, "fmt ") && len >= 16.0 {
             let f = r.rd(body, len.min(64.0))?;
@@ -134,7 +141,11 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
             byte_rate = u32le(f, 8) as f64;
             tech.push(khz(u32le(f, 4))); tech.push(ch_name(u16le(f, 2)));
             if u16le(f, 14) != 0 { tech.push(s(&format!("{} ビット", u16le(f, 14)))); }
+        } else if is(&id, "ds64") && len >= 16.0 {
+            let b = r.rd(body, 16.0)?;
+            if b.len() >= 16 { ds_data = Some(u32le(b, 8) as f64 + u32le(b, 12) as f64 * 4294967296.0); }
         } else if is(&id, "data") {
+            if len == 4294967295.0 && let Some(d) = ds_data { len = d; }
             data_len = if len == 4294967295.0 { size - body } else { len.min(size - body) };
         } else if is(&id, "LIST") && (4.0..=TAG_BYTES).contains(&len) {
             let b = r.rd(body, len)?;
@@ -216,10 +227,7 @@ fn read_id3v2(r: &mut Rd, tags: &mut Vec<(S, S)>) -> R<f64> {
     let raw = r.rd(10.0, size.min(TAG_BYTES))?;
     let un: Vec<u8>;
     let b: &[u8] = if flags & 0x80 != 0 && ver < 4 {
-        let mut o = Vec::with_capacity(raw.len());
-        let mut i = 0;
-        while i < raw.len() { o.push(raw[i]); if raw[i] == 0xFF && raw.get(i + 1) == Some(&0) { i += 1; } i += 1; }
-        un = o; &un
+        un = unsync(raw); &un
     } else { raw };
     let mut p: u64 = 0;
     if flags & 0x40 != 0 && ver >= 3 { p += if ver == 4 { syncsafe(b, 0) as u64 } else { be32(b, 0) as u64 + 4 }; }
@@ -234,6 +242,11 @@ fn read_id3v2(r: &mut Rd, tags: &mut Vec<(S, S)>) -> R<f64> {
         let body = sub(b, p + head_len, (p + head_len + len).min(bl));
         p += head_len + len;
         if ff & (if ver == 4 { 0x0C } else { 0xC0 }) != 0 { continue; }
+        // 枠の頭に足される分 (まとまりの番号 1 バイト、2.4 の長さの表示 4 バイト) と、2.4 の枠ごとの非同期化
+        let extra = if ver == 4 { ((ff & 0x40 != 0) as u64) + if ff & 0x01 != 0 { 4 } else { 0 } } else if ver == 3 { (ff & 0x20 != 0) as u64 } else { 0 };
+        let body = sub(body, extra, body.len() as u64);
+        let plain;
+        let body = if ver == 4 && (ff & 0x02 != 0 || flags & 0x80 != 0) { plain = unsync(body); &plain[..] } else { body };
         if is(&id, "TDAT") || is(&id, "TDA") { tdat = id3_text(body); continue; }
         if is(&id, "TXXX") || is(&id, "TXX") {
             let (d, v) = id3_described(body, false);
@@ -301,7 +314,7 @@ fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {   // MP3 のタグ (ID3) を読�
         let t = r.rd(size - 128.0, 128.0)?;
         if is(&ascii(t, 0, 3), "TAG") {
             tags.push((s("題名"), zstr(sub(t, 3, 33)))); tags.push((s("作者"), zstr(sub(t, 33, 63))));
-            tags.push((s("録音・作成の日付"), zstr(sub(t, 93, 97)))); tags.push((s("コメント"), zstr(sub(t, 97, 125))));
+            tags.push((s("録音・作成の日付"), zstr(sub(t, 93, 97)))); tags.push((s("コメント"), zstr(sub(t, 97, 127))));   // 1.1 の曲番号の前には 0 がある
         }
     }
     Ok(Some(finish(codec, tech, tags)))

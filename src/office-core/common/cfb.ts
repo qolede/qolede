@@ -1,4 +1,5 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { codepageDecoder } from './ansi-codepage';
 import { OfficeError, ooxmlAll, propDate } from './prelude';
 import { openKernels } from '../../common/wasm/kernels';   // 【追加 0.9371】セクタの鎖をたどる所 (rust/kernels の cfb.rs)
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
@@ -240,14 +241,14 @@ export function readSummaryInfo(bytes: Uint8Array | null): DocProps {
     const props: [number, number][] = [];
     for (let i = 0; i < cnt && i < 64; i++) props.push([dv.getUint32(off + 8 + i * 8, true), dv.getUint32(off + 12 + i * 8, true)]);
     for (const [id, po] of props) if (id === 1) cp = dv.getUint16(off + po + 4, true);
-    const dec = new TextDecoder(cp === 932 ? 'shift_jis' : (cp === 65001 ? 'utf-8' : 'windows-1252'));
+    const dec = codepageDecoder(cp);   // [MS-OLEPS] の CodePage (1200 は UTF-16 で、長さはバイト数)
     for (const [id, po] of props) {
       const p = off + po;
       const type = dv.getUint32(p, true);
       let v: string | number | Date | null = null;
       if (type === 30) {          // 文字列
         const n = dv.getUint32(p + 4, true);
-        v = dec.decode(bytes.subarray(p + 8, p + 8 + Math.max(0, n - 1))).replace(/\0+$/, '');
+        v = dec.decode(bytes.subarray(p + 8, p + 8 + n)).replace(/\0[\s\S]*$/, '');
       } else if (type === 31) {   // UTF-16 文字列
         const n = dv.getUint32(p + 4, true);
         let s = '';
