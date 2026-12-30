@@ -44,9 +44,9 @@ impl B<'_> {
 fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }   // v を lo〜hi に収める
 
 /// hana: 【追加 0.11981】花子の図面 (.jhd) として描く (線種・円弧・傾いた楕円・点も描く。一太郎の図形の結果は変えない)
-pub(crate) struct Out<'a> { pub(crate) s: String, pub(crate) cmds: i64, pub(crate) ids: i64, bm: &'a [u8], pub(crate) lim: Lim, hana: bool }
+pub(crate) struct Out<'a> { pub(crate) s: String, pub(crate) cmds: i64, pub(crate) ids: i64, bm: &'a [u8], pub(crate) lim: Lim, hana: bool, pub(crate) scale: f64 }   // scale: 花子の部品の中にいるときの倍率 (線の太さと模様は、この倍率で変えない)
 impl<'a> Out<'a> {
-    pub(crate) fn hanako(bm: &'a [u8], lim: Lim) -> Out<'a> { Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: true } }   // 花子の図面 1 枚ぶんの出力
+    pub(crate) fn hanako(bm: &'a [u8], lim: Lim) -> Out<'a> { Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: true, scale: 1.0 } }   // 花子の図面 1 枚ぶんの出力
     pub(crate) fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }   // 命令の数か文字の数が上限を超えたか
 
 /// テクスチャの絵 (24 ビット、RGB の順) を BMP にする。figure.rs は PNG にするが、Qolédé には PNG を書く部品が無いので BMP で埋め込む
@@ -280,7 +280,7 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out, hana_line: bool) -> Option<(S
             format!("C{} {} {} {} {} {}", p.0 + a.0, p.1 + a.1, r.0 + c.0, r.1 + c.1, r.0, r.1)
         } else { format!("L{} {}", r.0, r.1) };
         d.push_str(&seg);
-        if f & 0x02 != 0 && !hana_line { let _ = write!(e, "M{} {}", r.0, r.1); gaps = true; } else { e.push_str(&seg); }
+        if f & 0x02 != 0 && !out.hana { let _ = write!(e, "M{} {}", r.0, r.1); gaps = true; } else { e.push_str(&seg); }
     }
     Some((d, if gaps { Some(e) } else { None }))
 }
@@ -331,7 +331,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         let mut fill = fill0.clone();
         if out.hana {   // 花子の模様は、番号の表が別 (hana_fill.rs)
             out.ids += 1;
-            let (defs, paint) = (pat == 256).then(|| crate::hana_fill::gradient(b, o, end, out.ids, &fill0, &line0)).flatten()
+            let (defs, paint) = match pat { 256 => crate::hana_fill::gradient(b, o, end, out.ids, &fill0, &line0), 512 => crate::hana_fill::user(b, end, out.ids, &fill0, &line0), _ => None }
                 .unwrap_or_else(|| crate::hana_fill::fill(pat, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground)));
             out.s.push_str(&defs);
             fill = paint;
@@ -588,7 +588,7 @@ fn figures_at(data: &[u8], bm: &[u8], lim: Lim) -> Vec<(i64, Fig)> {
         if ln < 8 || o + ln > b.len() { break; }
         if let Some(bx) = figure_box(&b, o) {
             let ty = b.le16(o + 2).unwrap_or(0) & 0xfcff;
-            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: false };
+            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: false, scale: 1.0 };
             figure_rec(&b, o, 0, &mut out);
             if let Some(m) = make(&bx, &out.s, &lim) {
                 let alt = match prev {
