@@ -96,8 +96,8 @@ function paint(el: SVGElement, size: number, color: string | 0, k: Deco): void {
 export function textEl(b: TextBox, fonts: string[]): SVGElement {
   const g = svgEl('g', { transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
   for (const [x, y, w, h, runs] of b.l) {
-    // 字ごとの、詰めも空けもしないときの進み (半角は半分。横組みは横の倍率、縦組みは縦の倍率をかける)
-    const chars = runs.flatMap(([s, size, , , k]) => [...s].map(c => size * (/[ -~｡-ﾟ]/.test(c) ? 0.5 : 1) * ((b.v ? k?.sy : k?.sx) ?? 1)));
+    // 字ごとの、詰めも空けもしないときの進み (半角は半分)。倍率 sx (+6) は行の進む向き、sy (+7) は直角の向き (縦組みでは sx が字の高さ)
+    const chars = runs.flatMap(([s, size, , , k]) => [...s].map(c => size * (/[ -~｡-ﾟ]/.test(c) ? 0.5 : 1) * (k?.sx ?? 1)));
     const natural = chars.reduce((n, c) => n + c, 0), fit = w > 0 && chars.length > 1;
     const flat = fit && w < natural * (b.v ? 0.97 : 1) ? w / natural : 1;   // 詰める割合
     // 先頭の字は行の始まりに、終わりの字の端は行の終わり (始まり + w) に合わせ、間は等しく空ける
@@ -126,16 +126,17 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       const letters = [...s], n = letters.length, from = done;
       done += n;
       if (!n) continue;
-      const family = familyOf(fonts[face] || ''), sx = k.sx ?? 1, sy = k.sy ?? 1, lean = k.i ? ' skewX(' + -k.i + ')' : '';
+      const family = familyOf(fonts[face] || ''), along = k.sx ?? 1, across = k.sy ?? 1, lean = k.i ? ' skewX(' + -k.i + ')' : '';
       // 飾り。字の並びの始まり a と終わり z、直角の向きの大きさ wide
-      const a = pos[from]!, z = pos[done - 1]! + exts[done - 1]!, wide = size * (b.v ? sx : sy);
-      const box: [number, number, number, number] = b.v ? [col - wide / 2, a, wide, z - a] : [a, bottom - wide, z - a, wide];
+      const a = pos[from]!, z = pos[done - 1]! + exts[done - 1]!, wide = size * across;
+      const mid = col - (across < 1 ? size * (1 - across) / 2 : 0);   // 縦組みで幅が縮む字は、列の左にそろえる
+      const box: [number, number, number, number] = b.v ? [mid - wide / 2, a, wide, z - a] : [a, bottom - wide, z - a, wide];
       if (k.rv) back.push(svgEl('rect', { x: box[0].toFixed(1), y: box[1].toFixed(1), width: box[2].toFixed(1), height: box[3].toFixed(1), fill: color || '#000000' }));
       if (k.ms) back.push(mesh(...box));
       // 下線は、横組みでは字の下、縦組みでは字の右
       if (k.u) front.push(stroke(b.v, a, z, b.v ? b.x + b.w - y + 6 : bottom - size * 0.03, k.u, k.uc || '#000000'));
       if (k.bx) front.push(...frame(...box, k.bx, k.uc || '#000000'));
-      if (k.st) front.push(stroke(b.v, a, z, b.v ? col : bottom - wide / 2, 1, color || '#000000'));
+      if (k.st) front.push(stroke(b.v, a, z, b.v ? mid : bottom - wide / 2, 1, color || '#000000'));
       if (t) {
         // 【変更 0.12171】書体は続きごと (0.12151 までは枠に 1 つ)
         const ts = svgEl('tspan', { 'font-family': family, 'font-size': size });
@@ -152,13 +153,13 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       const each = !!k.r || (!!b.v && !!k.i);   // 1 字ずつ置く (回す字と、縦組みの斜体)
       for (let i = from; i < done; i = each ? i + 1 : done) {
         const end = each ? i + 1 : done, len = pos[end - 1]! + exts[end - 1]! - pos[i]!;
-        const turn = k.r ? ' rotate(' + k.r + ' ' + (b.v ? '0 ' + (exts[i]! / 2).toFixed(1) : (exts[i]! / 2).toFixed(1) + ' ' + (-size * sy * 0.36).toFixed(1)) + ')' : '';
-        const move = 'translate(' + (b.v ? col : pos[i]!).toFixed(1) + ' ' + (b.v ? pos[i]!.toFixed(1) : base(size)) + ')';
-        const scale = ' scale(' + +(sx * (b.v ? 1 : flat)).toFixed(3) + ' ' + +(sy * (b.v ? flat : 1)).toFixed(3) + ')';
+        const turn = k.r ? ' rotate(' + k.r + ' ' + (b.v ? '0 ' + (exts[i]! / 2).toFixed(1) : (exts[i]! / 2).toFixed(1) + ' ' + (-size * across * 0.36).toFixed(1)) + ')' : '';
+        const move = 'translate(' + (b.v ? mid : pos[i]!).toFixed(1) + ' ' + (b.v ? pos[i]!.toFixed(1) : base(size)) + ')';
+        const run = along * flat, scale = ' scale(' + +(b.v ? across : run).toFixed(3) + ' ' + +(b.v ? run : across).toFixed(3) + ')';
         const el = svgEl('text', {
-          x: 0, y: b.v ? pos.slice(i, end).map(p => ((p - pos[i]!) / (sy * flat)).toFixed(1)).join(' ') : 0, 'xml:space': 'preserve', 'font-family': family, 'font-size': size,
+          x: 0, y: b.v ? pos.slice(i, end).map(p => ((p - pos[i]!) / run).toFixed(1)).join(' ') : 0, 'xml:space': 'preserve', 'font-family': family, 'font-size': size,
           style: b.v ? 'writing-mode:vertical-rl' : null, transform: move + turn + lean + scale,
-          textLength: !b.v && end - i > 1 ? (len / (sx * flat)).toFixed(1) : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
+          textLength: !b.v && end - i > 1 ? (len / run).toFixed(1) : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
         });
         paint(el, size, color, k);
         el.textContent = each ? letters[i - from]! : s;

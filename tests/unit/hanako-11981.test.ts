@@ -156,6 +156,13 @@ describe('花子の図面', () => {
     expect(el.getAttribute('transform')).toContain('scale(1.25 1)');
     expect(el.getAttribute('textLength')).toBe('320.0');
   });
+  test('縦組みは +6 が字の高さ、+7 が字の幅。幅が縮む字は列の左にそろえる', () => {
+    const box = (v: number) => textEl({ t: 1, x: 100, y: 200, w: 100, h: 600, r: 0, v, l: [[0, 0, 0, 100, [['甲乙', 100, 0, 0, { sx: 0.5, sy: 0.8 }]]]] }, ['仮明朝']).querySelector('text')!;
+    // 列は 100〜200。幅 80 の字の真ん中は 140、字の送りは 50 (中の長さは 100)
+    expect(box(1).getAttribute('transform')).toBe('translate(140.0 200.0) scale(0.8 0.5)');
+    expect(box(1).getAttribute('y')).toBe('0.0 100.0');
+    expect(box(0).getAttribute('transform')).toBe('translate(100.0 286.0) scale(0.5 0.8)');
+  });
   test('行の中の字は下の端にそろえ、縦組みは先頭と終わりを行の始まりと終わりに合わせる', () => {
     const box = (v: number, w: number) => textEl({ t: 1, x: 100, y: 200, w: 400, h: 600, r: 0, v, l: [[0, 50, w, 200, [['大', 200, 0, 0], ['小', 100, 0, 0], ['大', 200, 0, 0]]]] }, ['仮明朝']).querySelector('text')!;
     // 行の上端 250、高さ 200。並びの線は 450 − 字の大きさ × 0.14
