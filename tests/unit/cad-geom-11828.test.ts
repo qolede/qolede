@@ -2,9 +2,9 @@
 // 0.11004 までの post-process.ts の DocumentPostProcessor.bulgePoints・linearEllipse・textAffine (tests/unit/ref/post-geom-ts.ts に凍結) と、
 // 乱数の入力 (NaN・無限大・-0・とても大きい値・小さい値を混ぜる) で、数がビットまで同じかを比べる。回数は KERNELS_FUZZ、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
-import { bulgePoints, linearEllipse, textAffine } from '../../src/cad-engine/cad-geom';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
-import { Point2D } from '../../src/cad-engine/model';
+import { bulgePoints, linearEllipse, textAffine } from '../../src/cad-engine/common/geom';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
+import { Point2D } from '../../src/cad-engine/common/model';
 import { Ref } from './ref/post-geom-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

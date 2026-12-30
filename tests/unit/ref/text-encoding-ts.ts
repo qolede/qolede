@@ -103,7 +103,7 @@ export function htmlMetaEncoding(u8: Uint8Array): string | null {
 
 /**
  * 【追加 0.1514】XML のバイト列を文字にする。文字コードは xmlHeadEncoding (BOM → 宣言の encoding)、決まらなければ UTF-8。BOM は外す。
- * 0.1513 までは EPUB (ebook/epub-read) と DWF (cad-engine/dwf) がそれぞれ decodeXml を持ち、EPUB は「UTF-16 と書いた 1 バイトの字の宣言」・
+ * 0.1513 までは EPUB (ebook/epub-read) と DWF (cad-engine/dwf/reader) がそれぞれ decodeXml を持ち、EPUB は「UTF-16 と書いた 1 バイトの字の宣言」・
  * cp932 などの名前を、DWF は宣言の encoding を見なかった
  */
 export function decodeXmlBytes(u8: Uint8Array): string {

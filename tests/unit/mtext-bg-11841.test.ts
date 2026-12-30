@@ -2,9 +2,9 @@
 //   凍結した前の TypeScript (tests/unit/ref/annot-ts.ts) と乱数の MTEXT で、作った図形 (種類・点・色・順) が同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { mtextBackground } from '../../src/cad-engine/annot';
+import { mtextBackground } from '../../src/cad-engine/common/annot';
 import { mtextBackground as ref } from './ref/annot-ts';
-import { CadColor, CadMtext, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadColor, CadMtext, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 20000);
 let seed = Number(process.env.KERNELS_SEED || 11841) >>> 0;

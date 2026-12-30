@@ -132,12 +132,12 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | 出典 | ライセンス | 何を参照したか | どう使ったか |
 |---|---|---|---|
 | [Math À CAD](https://github.com/yumioka/mathacad) | GPLv3 | DXF・DWG (R2004・R2007・R2010)・SXF・JWW の読み取りと描画 | Java のコードを TypeScript に移植して CAD の読み込みの元にした (`src/cad-engine`)。その後、仕様書と照らして直し・足している |
-| [LibreDWG](https://www.gnu.org/software/libredwg/) の [decode_r2007.c](https://github.com/LibreDWG/libredwg/blob/master/src/decode_r2007.c) | GPLv3+ | R2007 の入れ物 (RS の並べ替え、LZ77 の展開、ページ・セクションの表) | Math À CAD 経由で移植 (`src/cad-engine/dwg-2007.ts`)。図形の読み取りは ODA の仕様書に基づく |
-| [LibreDWG](https://www.gnu.org/software/libredwg/) の [dwg.spec](https://github.com/LibreDWG/libredwg/blob/master/src/dwg.spec)・[header_variables.spec](https://github.com/LibreDWG/libredwg/blob/master/src/header_variables.spec) など (Copyright (C) Free Software Foundation, Inc.) | GPLv3+ | DWG の図形・表・ヘッダーの版ごとの並び (0.1211〜) | 並びを照らして TypeScript で書いた (`src/cad-engine/dwg-base.ts`・`dwg-annot.ts`・`dwg-helpers.ts`)。答え合わせに test-data の見本を使った (見本は同梱していない) |
+| [LibreDWG](https://www.gnu.org/software/libredwg/) の [decode_r2007.c](https://github.com/LibreDWG/libredwg/blob/master/src/decode_r2007.c) | GPLv3+ | R2007 の入れ物 (RS の並べ替え、LZ77 の展開、ページ・セクションの表) | Math À CAD 経由で移植 (`src/cad-engine/dwg/r2007.ts`)。図形の読み取りは ODA の仕様書に基づく |
+| [LibreDWG](https://www.gnu.org/software/libredwg/) の [dwg.spec](https://github.com/LibreDWG/libredwg/blob/master/src/dwg.spec)・[header_variables.spec](https://github.com/LibreDWG/libredwg/blob/master/src/header_variables.spec) など (Copyright (C) Free Software Foundation, Inc.) | GPLv3+ | DWG の図形・表・ヘッダーの版ごとの並び (0.1211〜) | 並びを照らして TypeScript で書いた (`src/cad-engine/dwg/base.ts`・`dwg-annot.ts`・`dwg-helpers.ts`)。答え合わせに test-data の見本を使った (見本は同梱していない) |
 | [EZPZ File JTD](https://github.com/ezpzfile/ezpzfile-jtd) | MIT | 一太郎 (jtd・jtdx) の書式・用紙・表 | コードと形式資料を移植 (`src/office-core/jtdx.ts` など) |
-| [EZPZ File CAD](https://github.com/ezpzfile/ezpzfile-cad) | MIT | R9 以前の DWG (AutoCAD 1.x〜R9) の並び (`src/cad/dwg/old.ts`) | 並びの解析結果に従って自前の R12 の読み取りを広げた (`src/cad-engine/dwg-r12.ts`)。見本は LibreDWG の test-data で確かめた。0.1168 から 3D メッシュの読み取り (`src/cad/mesh`) のコードを写した (`src/mesh/`)。0.1169 の描き方 (`src/cad/draw2d.ts` の格子の索引・時間で区切る描き方) は考え方だけ、0.1170 の図枠の見つけ方 (`src/cad/frames.ts`) は書き直して使った (`src/app/formats/cad/cad-frames.ts`) |
-| [LibreCAD の libdxfrw](https://github.com/LibreCAD/LibreCAD) の DRW_MPolygon と LibreDWG の dwg.spec | GPL-2.0+・GPLv3+ | DWG・DXF の MPOLYGON の並び | 情報だけ使って自前で書いた (0.1171、`src/cad-engine/dwg-hatch.ts` の readDwgMPolygon。コードは写していない)。見本は LibreCAD の試験用の DWG で確かめた (同梱していない) |
-| [dxf-viewer](https://github.com/yamagame/dxf-viewer) | MIT | 図面で測るときの交点に吸い付く操作・線を押して画層を出す操作・符号つきの ΔX・ΔY と続けて測る操作 | 操作の考え方だけを参考にして自前で書いた (`src/cad-engine/cad-pick.ts`・`src/app/formats/cad/cad-tools.ts`。コードは写していない。0.1351 から) |
+| [EZPZ File CAD](https://github.com/ezpzfile/ezpzfile-cad) | MIT | R9 以前の DWG (AutoCAD 1.x〜R9) の並び (`src/cad/dwg/old.ts`) | 並びの解析結果に従って自前の R12 の読み取りを広げた (`src/cad-engine/dwg/r12.ts`)。見本は LibreDWG の test-data で確かめた。0.1168 から 3D メッシュの読み取り (`src/cad/mesh`) のコードを写した (`src/mesh/`)。0.1169 の描き方 (`src/cad/draw2d.ts` の格子の索引・時間で区切る描き方) は考え方だけ、0.1170 の図枠の見つけ方 (`src/cad/frames.ts`) は書き直して使った (`src/app/formats/cad/cad-frames.ts`) |
+| [LibreCAD の libdxfrw](https://github.com/LibreCAD/LibreCAD) の DRW_MPolygon と LibreDWG の dwg.spec | GPL-2.0+・GPLv3+ | DWG・DXF の MPOLYGON の並び | 情報だけ使って自前で書いた (0.1171、`src/cad-engine/dwg/hatch.ts` の readDwgMPolygon。コードは写していない)。見本は LibreCAD の試験用の DWG で確かめた (同梱していない) |
+| [dxf-viewer](https://github.com/yamagame/dxf-viewer) | MIT | 図面で測るときの交点に吸い付く操作・線を押して画層を出す操作・符号つきの ΔX・ΔY と続けて測る操作 | 操作の考え方だけを参考にして自前で書いた (`src/cad-engine/common/pick.ts`・`src/app/formats/cad/cad-tools.ts`。コードは写していない。0.1351 から) |
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
@@ -152,7 +152,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
-| [document-svg](https://github.com/ryusui-hiro/document-svg) の SXF_FIDELITY.md | MIT OR Apache-2.0 | 寸法の数字と描いた長さを照らす考え | 考え方だけを参考に自前で書いた (0.7902、`src/cad-engine/sxf-check.ts` の dimNote。コードは写していない) |
+| [document-svg](https://github.com/ryusui-hiro/document-svg) の SXF_FIDELITY.md | MIT OR Apache-2.0 | 寸法の数字と描いた長さを照らす考え | 考え方だけを参考に自前で書いた (0.7902、`src/cad-engine/sxf/check.ts` の dimNote。コードは写していない) |
 | [morivis](https://github.com/forestacdev/morivis) | CC BY-NC-SA 4.0 | SXF の座標を平面直角座標として地図に置く考え方 | 考え方だけを参考にした (0.7901、`src/app/formats/geo/cad-geo.ts` の SxfGeo。コードは写していない) |
 | 北九州市 道路台帳数値基図 (BODIK オープンデータ) | CC BY 4.0 | 測地座標系の部分図を持つ実物の SFC | X・Y の並びと平面直角座標の系を確かめた (0.7901。データは同梱していない) |
 | [calibre](https://github.com/kovidgoyal/calibre) の ebooks/mobi/reader・huffcdic (Copyright Kovid Goyal) | GPL-3.0 | Mobipocket・Kindle (KF8) の見出し・索引・圧縮・行き先の読み方 | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/book/mobi.rs`)。答え合わせの見本を作るのにも使った (同梱していない) |
@@ -165,8 +165,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/codec/argon2.rs`。コードは写していない。0.7551 から) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
-| [acadrust](https://github.com/hakanaktt/acadrust) | MPL-2.0 | DWG の LEADER の引っかけ線を付ける決まり (derived_hookline_enabled)、R2018 の MTEXT の段組みの並び (read_mtext) | 情報だけ使って自前で書いた (0.8204・0.8205、`src/cad-engine/dwg-base.ts`。コードは写していない) |
-| [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn-v8.ts`、コードは写していない) |
+| [acadrust](https://github.com/hakanaktt/acadrust) | MPL-2.0 | DWG の LEADER の引っかけ線を付ける決まり (derived_hookline_enabled)、R2018 の MTEXT の段組みの並び (read_mtext) | 情報だけ使って自前で書いた (0.8204・0.8205、`src/cad-engine/dwg/base.ts`。コードは写していない) |
+| [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn/v8.ts`、コードは写していない) |
 | [lhasa](https://github.com/fragglet/lhasa) | ISC | LZH の -lh1- (LHarc 1.x) の符号の表と辞書の初めの中身 | 説明で確かめて自前で書いた (`src/common/lh5.ts`、コードは写していない)。試験用の実物の書庫で答え合わせ (リポジトリには入れていない) |
 
 ## 5. 開発・試験だけに使う道具 Development Tools

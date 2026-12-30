@@ -1,7 +1,7 @@
 // 【追加 0.4141】辺の無い面 (球・トーラス) の立体に輪郭の線を描く
 import fs from 'node:fs';
 import { describe, test, expect } from 'vitest';
-import { parseSat, acisWireframe } from '../../src/cad-engine/acis';
+import { parseSat, acisWireframe } from '../../src/cad-engine/common/acis';
 import { CadCircle, CadPolyline, DwgReader, EntityProperties } from '../../src/cad-engine/index';
 
 const P = EntityProperties.of('0', '0', '#000000', 'CONTINUOUS', 0.25);
@@ -44,7 +44,7 @@ describe('0.4141 辺の無い立体', () => {
   const F = (process.env.QD_LIBREDWG_TESTDATA || '') + '/2007/ATMOS-DC22S.dwg';
   test.skipIf(!process.env.QD_LIBREDWG_TESTDATA || !fs.existsSync(F))('ATMOS-DC22S.dwg: 立体 119 個がすべて描ける', async () => {
     const b = fs.readFileSync(F);
-    const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
+    const { BaseDwgParser } = await import('../../src/cad-engine/dwg/base');
     const P2: any = BaseDwgParser.prototype, orig = P2._modelerEntity;
     let fails = 0, all = 0;
     P2._modelerEntity = function (o: any) { const r = orig.call(this, o); all++; if (!r) fails++; return r; };

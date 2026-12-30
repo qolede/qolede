@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadBlock, CadInsert, CadLayer, CadLine, CadColor, CadDocument, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadBlock, CadInsert, CadLayer, CadLine, CadColor, CadDocument, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 import { CadGeo, GEO_AS_IS } from '../../src/app/formats/geo/cad-geo';
 import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 /** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */

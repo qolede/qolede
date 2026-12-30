@@ -10,8 +10,8 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { expect, test } from 'vitest';
 import { DwgReader, DxfReader, ParseWarn } from '../../src/cad-engine/index';
-import { dibToRgba, readDwgThumb, readDxfThumb, type ThumbRgba } from '../../src/cad-engine/cad-thumb';
-import { compareWithThumb, dxfActiveView } from '../../src/cad-engine/thumb-compare';
+import { dibToRgba, readDwgThumb, readDxfThumb, type ThumbRgba } from '../../src/cad-engine/common/thumb';
+import { compareWithThumb, dxfActiveView } from '../../src/cad-engine/common/thumb-compare';
 
 const dirs = (process.env.QD_THUMB_COMPARE || '').split(',').filter(Boolean);
 const OUT = process.env.QD_THUMB_OUT || path.join(os.tmpdir(), 'qolede-thumb-compare');

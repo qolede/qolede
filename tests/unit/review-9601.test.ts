@@ -5,12 +5,12 @@ import { crc32 } from 'node:zlib';
 import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { ParseWarn } from '../../src/cad-engine/model';
-import { SfcReader } from '../../src/cad-engine/sxf-sfc';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
-import { SxfZipReader } from '../../src/cad-engine/sxf-zip';
-import { sxfEndMissing } from '../../src/cad-engine/p21-text';
-import { DwgReader } from '../../src/cad-engine/dwg';
+import { ParseWarn } from '../../src/cad-engine/common/model';
+import { SfcReader } from '../../src/cad-engine/sxf/sfc';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
+import { SxfZipReader } from '../../src/cad-engine/sxf/zip';
+import { sxfEndMissing } from '../../src/cad-engine/sxf/p21-text';
+import { DwgReader } from '../../src/cad-engine/dwg/reader';
 import { ZipReader } from '../../src/common/zip';
 
 const FIX = path.resolve(__dirname, '../fixtures');

@@ -15,7 +15,7 @@
 // 文字に英字の付いた書き方 (管の d・D・t・T、球の g)、3 つ以上の数 (円の傾き・螺旋など)、1000 m 以上の数は形が分からないので描かず数える。
 // 線色 5 の線があっても線色 6 の点の無いレイヤは平面として扱う (Jw_cad がどこを立面図の原点にするか分からない)。
 // =================================================================================================
-import { CadArc, CadCircle, CadEllipse, CadEntity, CadLine, CadPoint } from '../../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadEllipse, CadEntity, CadLine, CadPoint } from '../../../../src/cad-engine/common/model';
 import { JWW_25D_MAX_MM } from '../../../../src/common/limits';
 
 /** 2.5D の文字 1 つ (読むときに集める。位置は文字の始点、用紙の mm) */

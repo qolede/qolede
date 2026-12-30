@@ -4,14 +4,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { dwfImageBytes } from '../../src/cad-engine/dwf-image';
+import { dwfImageBytes } from '../../src/cad-engine/dwf/image';
 import * as Ref from './ref/dwf-image-ts';
-import { DwfReader } from '../../src/cad-engine/dwf';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
 
 // 実物の DWF (KERNELS_DWF) を読むときに、dwf.ts から呼ばれた画像の記録を前の TypeScript にも渡して控える
 const seen: unknown[][] = [];
-vi.mock('../../src/cad-engine/dwf-image', async orig => {
-  const m = await orig<typeof import('../../src/cad-engine/dwf-image')>();
+vi.mock('../../src/cad-engine/dwf/image', async orig => {
+  const m = await orig<typeof import('../../src/cad-engine/dwf/image')>();
   const r = await import('./ref/dwf-image-ts');
   return { dwfImageBytes: (...a: Parameters<typeof m.dwfImageBytes>) => {
     if (process.env.KERNELS_DWF) seen.push([a[0], a[1], a[2], a.map(String).join('|').length, ...[m, r].map(x => { try { const o = x.dwfImageBytes(...a); return [Buffer.from(o.bytes).toString('base64'), o.ink]; } catch (e) { return String(e); } })]);

@@ -6,10 +6,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { DczReader, dczRepair } from '../../src/cad-engine/dcz';
-import { dczPaperScore, dilate, rasterize, thumbMask, type ThumbSeg } from '../../src/cad-engine/dcz-paper';
-import { dczPaper, dczThumbnail } from '../../src/cad-engine/dcz-thumb';
-import { Bounds2D, CadCircle, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
+import { DczReader, dczRepair } from '../../src/cad-engine/dcz/reader';
+import { dczPaperScore, dilate, rasterize, thumbMask, type ThumbSeg } from '../../src/cad-engine/dcz/paper';
+import { dczPaper, dczThumbnail } from '../../src/cad-engine/dcz/thumb';
+import { Bounds2D, CadCircle, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/dcz-ts';
 // 【追加 0.10942】図形の数の上限 (CAD_EXPAND_DOC_ENTITIES) を試験の中で小さくする (上限で止める所を両方で比べる)
 const budget = vi.hoisted(() => ({ n: 0 }));

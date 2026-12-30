@@ -1,6 +1,6 @@
 // 【追加 0.1033】JWW のレイヤ名・グループ名・用紙の大きさ・図形の無い図面。ezjww (MIT) の見出しの読み方と同じ。
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { ascii, base, buf, cs, dw, fullHeader, line, newClass, w } from './jww-make';
 
 const utf8 = (s: string) => Array.from(new TextEncoder().encode(s));

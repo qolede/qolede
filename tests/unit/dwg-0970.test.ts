@@ -3,8 +3,8 @@
 //   図形の線種の尺度・コードページの番号
 import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11461】assemblePages は部品に移した
 import { UserError } from '../../src/common/errors';
 

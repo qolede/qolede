@@ -2,9 +2,9 @@
 //   (tests/unit/ref/mline-ts.ts) と、乱数の頂点・線の値・スタイル (オフセットの NaN・要素の数の食い違い・端の閉じの印) で、
 //   図形の並びと、点・属性の物の分け合いが同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { buildMline } from '../../src/cad-engine/mline';
+import { buildMline } from '../../src/cad-engine/common/mline';
 import { buildMline as refBuild } from './ref/mline-ts';
-import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11832) >>> 0;

@@ -1,11 +1,11 @@
 // 【追加 0.10722】HATCH の読みは rust/kernels の dwg_ent.rs (dwg-hatch.ts の readDwgHatch は消した)。前の試験は、書いたビット列 (本体と
 // R2007 からの文字の流れ) を 1 つのバイト列につないで部品に置き、図形の読み手 _entHatch を通して確かめる
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
-import type { CadHatch } from '../../src/cad-engine/model';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import type { CadHatch } from '../../src/cad-engine/common/model';
 
 export function readHatchViaKernel(r: DwgPos, sr: DwgPos | null, ver: number): CadHatch {
   const a = r.data, b = sr ? sr.data : new Uint8Array(0), at = a.length + 8;

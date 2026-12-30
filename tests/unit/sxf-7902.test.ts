@@ -1,7 +1,7 @@
 // 0.7902 長さ寸法の数字と、図形の上で測った長さ (補助線の基点の間) が合うかを図面確認に「参考」で出す
 import { describe, expect, test } from 'vitest';
 import { SfcReader } from '../../src/cad-engine/index';
-import { SxfCheck } from '../../src/cad-engine/sxf-check';
+import { SxfCheck } from '../../src/cad-engine/sxf/check';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const HEAD = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 feature_mode'),'2;1');\nFILE_NAME('a','2026-12-17T0:0:0',(''),(''),'SCADEC_API_Ver3.01','t','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n`;

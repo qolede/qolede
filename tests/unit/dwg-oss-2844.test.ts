@@ -1,7 +1,7 @@
 // 【追加 0.2844】DWG も $LWDISPLAY (ヘッダーの FLAGS の 0x200) に従って線の太さを出し分ける。DXF は 0.106 から同じ
 import { describe, test, expect } from 'vitest';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 
 const policy = (vars: Record<string, string>) =>
   (CadRenderer.prototype as any)._lwPolicy.call({ doc: { header: () => ({ variables: vars }) } });

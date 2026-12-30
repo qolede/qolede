@@ -1,12 +1,12 @@
 // =================================================================================================
 // 【追加 0.4303】Jw_cad の 2.5D の立体の線を見る (操作盤の「立体」、#view-shp3d を借りる)。
-//   線は読むときに作ってある (cad-engine/jww-25d、CadDocument._jww.d25)。ここでは WebGL2 で描くだけ。
+//   線は読むときに作ってある (cad-engine/jww/solid25d、CadDocument._jww.d25)。ここでは WebGL2 で描くだけ。
 //   回し方は Shapefile・LandXML の 3D と同じ (Gl3d: ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小)。
 //   「透視」と「平行 (アイソメ)」を切り替えられる。レイヤごとに出す・隠すを選べる (最初は 2.5D の文字のあるレイヤと立面のレイヤ)。
 //   Jw_cad と違い、隠れた線は消さない (線だけ。面は作らない)。Esc・「閉じる」・もう一度「立体」で元の図に戻る。
 // =================================================================================================
-import type { CadDocument } from '../../../cad-engine/model';
-import type { Jww25d } from '../../../cad-engine/jww-25d';
+import type { CadDocument } from '../../../cad-engine/common/model';
+import type { Jww25d } from '../../../cad-engine/jww/solid25d';
 import { Gl3d, type Scene } from '../landxml/landxml-gl';
 import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
 import { GlNote } from '../../shell/gl-note';

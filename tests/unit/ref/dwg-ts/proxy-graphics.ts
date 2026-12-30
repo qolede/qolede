@@ -11,8 +11,8 @@
 // 0.9480 までの TypeScript は tests/unit/ref/proxy-graphics-ts.ts に凍結し、wasm-kernels-9481.test.ts が同じ図形になるかを比べる。
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../../../src/common/limits';
 import { withKernels } from '../../../../src/common/kernels';
-import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../../src/cad-engine/model';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { FormatError } from '../../../../src/common/errors';
 
 /** 項目の型 (仕様書 29 章の番号) */

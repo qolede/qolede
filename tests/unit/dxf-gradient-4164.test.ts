@@ -1,7 +1,7 @@
 // 【追加 0.4164】ハッチングのグラデーション (dxf-oss-1212 の B3)
 import { expect, test } from 'vitest';
 import { CadHatch, DxfReader } from '../../src/cad-engine/index';
-import { CadColor, hatchGradient } from '../../src/cad-engine/model';
+import { CadColor, hatchGradient } from '../../src/cad-engine/common/model';
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 // netDxf の sample.dxf と同じ並び (460・461・452・462・453 の後に色、470 が名前)

@@ -9,10 +9,10 @@
 //     [種類, a, b, c, d, e, 実寸の倍率 f, 印]   種類 0 = 線分 (a,b)→(c,d)、1 = 円弧 中心 (a,b)・半径 c・始まりの角 d・回る角 e (ラジアン、正は反時計回り)
 //     印 1 = 押して調べるだけ (文字の枠・ハッチングの境界・寸法の線。交点は求めない)、2 = 文字の枠の対角線 (0.1352。枠の中を引くため)
 // =================================================================================================
-import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from '../../../src/cad-engine/model';
-import type { CadLayer } from '../../../src/cad-engine/model';
-import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../src/cad-engine/cad-measure';
-import { SplineEvaluator } from '../../../src/cad-engine/transform';
+import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadLayer } from '../../../src/cad-engine/common/model';
+import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../src/cad-engine/common/measure';
+import { SplineEvaluator } from '../../../src/cad-engine/common/transform';
 import { BoxGrid } from './box-grid-ts';
 import { clipText } from '../../../src/common/text-clip';   // 【追加 0.1971】
 

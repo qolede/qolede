@@ -12,7 +12,7 @@
 // =================================================================================================
 import { CadArc, CadCircle, CadLine, CadMtext, CadPolyline, CadText } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
-import { FlatBuf } from '../../../cad-engine/cad-flat';
+import { FlatBuf } from '../../../cad-engine/common/flat';
 import { takeF64, withKernels } from '../../../common/kernels';
 import { CAD_FRAMES_MAX, CAD_FRAME_PAIRS } from '../../../common/limits';
 

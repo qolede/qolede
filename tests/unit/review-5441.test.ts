@@ -1,7 +1,7 @@
 // 【追加 0.5441】109 回目のコード全体レビュー (速さ 3/10、13 巡目) で直した所の試験。採否は docs/changes/5441.md
 //   p21ParamList (P21・SFC の引数の並びを分ける) を、0.5431 までの 1 文字ずつ足す書き方と乱数の文字 5 万通りで比べる
 import { describe, expect, test } from 'vitest';
-import { p21ParamList } from '../../src/cad-engine/p21-text';
+import { p21ParamList } from '../../src/cad-engine/sxf/p21-text';
 
 // 0.5431 までの書き方
 function oldParamList(s: string, sxfQuoting = false): string[] {

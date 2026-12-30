@@ -1,5 +1,5 @@
 // 【追加 0.6941】DynaCAD の図面 (.dcz) の読み取りのうち、バイトと行をなめる所を全部ここに移した (処理全般の WASM 化 2)。
-// src/cad-engine/dcz.ts・dcz-paper.ts・dcz-thumb.ts (0.1342〜0.6940。tests/unit/ref/dcz-ts.ts などに凍結) をそのまま写した。
+// src/cad-engine/dcz/reader.ts・dcz-paper.ts・dcz-thumb.ts (0.1342〜0.6940。tests/unit/ref/dcz-ts.ts などに凍結) をそのまま写した。
 // 図形 (CadLine など) を作る所・文字 (Shift_JIS) を読む所・部品とまとまりの振り分けは JS に残す (物を作る所)。
 //
 // 本体は 2 GB 近くになるので、JS と WebAssembly に 2 つ持たないよう、図面 1 つごとに起こした部品 (openKernels) のメモリーに

@@ -4,10 +4,10 @@
 import { describe, expect, test } from 'vitest';
 import { SplineEvaluator as OldSpline } from './ref/cad-11944/transform';   // 【変更 0.11944】1 点ずつの式は凍結した控えのもの
 import { DxfReader } from '../../src/cad-engine/index';
-import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/model';
-import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/common/model';
+import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
 import { xmlTags } from './ref/dwf-10989/dwf';   // 【変更 0.10989】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-10989 で比べる)
-import { SplineEvaluator } from '../../src/cad-engine/transform';
+import { SplineEvaluator } from '../../src/cad-engine/common/transform';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES, RTF_GROUP_DEPTH } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
 import { Svgz } from '../../src/app/formats/image/svgz';

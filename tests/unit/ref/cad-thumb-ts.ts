@@ -7,7 +7,7 @@
 //   DXF: 最後の方の THUMBNAILIMAGE の節。90 が大きさ、310 が中身 (文字の DXF は 16 進、2 進の DXF はそのままのバイト)。中身は DIB。
 //   PC の見本では DWG 661 個のうち 657 個、DXF 1,349 個のうち 922 個に入っていた (作者が挙げた caddiary.com の記事 2 本が発端)。
 //   本体を読まずに済むよう、ほかの分野を import しない小さなファイルにした
-import { dczThumbnail } from '../../../src/cad-engine/dcz-thumb';
+import { dczThumbnail } from '../../../src/cad-engine/dcz/thumb';
 
 export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }
 /** 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */

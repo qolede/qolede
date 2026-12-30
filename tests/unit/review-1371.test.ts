@@ -1,8 +1,8 @@
 // 【追加 0.1371】20 回目のコード全体レビュー: 文字の枠 (cad-engine/cad-measure の textFrame) を描く側と同じ基点・揃え・縦書き・字の幅で見積もる
 import { describe, expect, test } from 'vitest';
 import { CadMtext, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { collectSnaps, collectTexts, textFrame } from '../../src/cad-engine/cad-measure';
-import { addEntityPieces, pickEntity, pieceGrid, PieceSet } from '../../src/cad-engine/cad-pick';
+import { collectSnaps, collectTexts, textFrame } from '../../src/cad-engine/common/measure';
+import { addEntityPieces, pickEntity, pieceGrid, PieceSet } from '../../src/cad-engine/common/pick';
 
 const pr = () => new EntityProperties('1', '文字', null as any, '', EntityProperties.LW_BY_LAYER);
 const T = (x: number, y: number, h: number, s: string, ha = 0, va = 0, rot = 0, vert = false) => new CadText(new Point2D(x, y), h, s, rot, 1, '', ha, va, new Point2D(x, y), vert, pr());

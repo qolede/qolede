@@ -1,7 +1,7 @@
 // 【追加 0.1064】図面で測る・図面の中の文字を探す (吸い付く点・文字・長さ・面積・書き方)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadLine, CadMtext, CadPolyline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, plainMtext, polyArea, polyLength, scaleLabel } from '../../src/cad-engine/cad-measure';
+import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, plainMtext, polyArea, polyLength, scaleLabel } from '../../src/cad-engine/common/measure';
 
 const P = () => new EntityProperties('0');
 describe('D1 測る', () => {

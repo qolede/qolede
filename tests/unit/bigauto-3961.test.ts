@@ -118,7 +118,7 @@ describe('待ちの表示', () => {
   test('読み取りの割合: DXF は字を読んだ所と節に分けた所 (【変更 0.10052】字句は部品が 1 度に行う)、DWG は段階ごと', () => {
     const dxf = readFileSync('src/cad-engine/dxf.ts', 'utf8');
     for (const f of ['0.1', '0.7']) expect(dxf).toContain('ParseProgress.report(' + f + ')');
-    const dwg = readFileSync('src/cad-engine/dwg-base.ts', 'utf8');
+    const dwg = readFileSync('src/cad-engine/dwg/base.ts', 'utf8');
     for (const f of ['0.1', '0.4', '0.9']) expect(dwg).toContain('ParseProgress.report(' + f + ')');
   });
 });

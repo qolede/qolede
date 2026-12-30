@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| Qolédé の読み手 | src/cad-engine/sima.ts (SimaReader)、画面 src/app/formats/geo/sima-view.ts、地図重ね src/app/formats/geo/geo-overlay.ts |
+| Qolédé の読み手 | src/cad-engine/geo/sima.ts (SimaReader)、画面 src/app/formats/geo/sima-view.ts、地図重ね src/app/formats/geo/geo-overlay.ts |
 | 見本 | 作者の手元の 9 件 (Shift_JIS・CRLF)。公開していない |
 
 ## 確かさ

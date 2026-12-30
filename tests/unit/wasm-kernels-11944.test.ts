@@ -2,11 +2,11 @@
 // スプライン・DGN と DWF の曲線と楕円・測るときの線の形・地図に重ねる線・見比べる線分・図枠・新旧の比べを、乱数の図形 (数でない値・大きな値・-0 も) で。
 // 回数は KERNELS_FUZZ (既定 400)、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
-import * as M from '../../src/cad-engine/model';
+import * as M from '../../src/cad-engine/common/model';
 import { CadBlock, CadDocument, CadLayer, CadColor, EntityProperties, Point2D, SplineEvaluator } from '../../src/cad-engine/index';
-import * as Curves from '../../src/cad-engine/cad-curves';
-import * as Pick from '../../src/cad-engine/cad-pick';
-import * as Paper from '../../src/cad-engine/dcz-paper';
+import * as Curves from '../../src/cad-engine/common/curves';
+import * as Pick from '../../src/cad-engine/common/pick';
+import * as Paper from '../../src/cad-engine/dcz/paper';
 import { CadGeo, GEO_AS_IS, SxfGeo } from '../../src/app/formats/geo/cad-geo';
 import { findFrames } from '../../src/app/formats/cad/cad-frames';
 import { diffEntities } from '../../src/app/formats/cad/cad-diff';

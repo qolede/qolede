@@ -17,8 +17,8 @@
 import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../../src/common/limits';
-import { CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 
 // 【修正 0.966】Math.min(...配列) は要素が十数万を超えると引数が多すぎて RangeError になる。1 つずつ比べる
 const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };

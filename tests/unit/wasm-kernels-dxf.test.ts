@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/dxf-ts/dxf';
 import { DxfMaker, toBinary, toText } from './dxf-make';
 

@@ -13,9 +13,9 @@ import type { KernelsExports } from '../../../common/kernels';
 import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor, JwwEmbed } from '../../base/view-prefs';
-import { ttfFamily } from '../../../cad-engine/text-font';
+import { ttfFamily } from '../../../cad-engine/common/text-font';
 import { LoopPath } from '../../../common/loop-path';
-import type { MtLayout } from '../../../cad-engine/mtext-layout';
+import type { MtLayout } from '../../../cad-engine/common/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
 // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)。【追加 0.11311】K_RANDOM = Jw_cad のランダム線

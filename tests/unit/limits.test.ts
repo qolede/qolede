@@ -97,7 +97,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/landxml/landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
   ['app/formats/landxml/landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
   // 【変更 0.1107】plane-coords.ts の EPSG の番号 (30161 など) は表 (EPSG_ZONES) にして、比べる形の数が無くなった
-  ['cad-engine/dcz-thumb.ts', 'w <= 20000', '用紙の幅・高さ (mm) の値の確かめ (形式の決まりではない。0.1781)'],
+  ['cad-engine/dcz/thumb.ts', 'w <= 20000', '用紙の幅・高さ (mm) の値の確かめ (形式の決まりではない。0.1781)'],
   // 【変更 0.10718】numfmt.ts の「ms >= 86400000」(1 日のミリ秒) は rust/kernels/src/numfmt.rs に移った
   // 【変更 0.9731】dwg-r12.ts の「d < 1e7」(R12 の頭の日時の確かめ) は rust/kernels/src/dwg_r12.rs に移った
   ['app/formats/cad/dwg-info.ts', 'jd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
@@ -108,7 +108,7 @@ const ALLOW: [string, string | null, string][] = [
   // 【削除 0.9791】mesh/common.ts の const q = 1e6 / size (頂点を重ねる格子の細かさ) は featureEdges ごと rust/kernels の mesh.rs に移した
   ['app/formats/cad/cad-renderer.ts', 'total / Math.max(2, base) > 20000', 'ランダム線を波にする点の数の目安 (超えたら直線のまま描く。読み込みの上限ではない。0.1233)'],
   ['app/formats/cad/cad-renderer.ts', 'len > 40000 || len / sum > 4000', 'Jw_cad の点線の弧を区間に分ける数の目安 (超えたら canvas の破線で描く。読み込みの上限ではない。0.13891)'],
-  ['cad-engine/thumb-compare.ts', 'max = 400000', '開発用の縮小画像との見比べで線分にする数の目安と、無限の線を描く長さの既定 (読み込みの上限ではない。0.4402)'],
+  ['cad-engine/common/thumb-compare.ts', 'max = 400000', '開発用の縮小画像との見比べで線分にする数の目安と、無限の線を描く長さの既定 (読み込みの上限ではない。0.4402)'],
 ];
 
 // 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数

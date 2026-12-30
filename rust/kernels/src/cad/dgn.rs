@@ -1,6 +1,6 @@
 // 【追加 0.9421】MicroStation の DGN V7 (ISFF) と V8 (OLE 複合文書) の読み取りのうち、バイトをなめて数を求める所。
 // 作者の方針「速さが同等なら Rust/WebAssembly にする」と 2026-12-18 の依頼「DGN V7/V8 の処理を Rust/WebAssembly に安全に移す」による。
-// 0.9420 までの TypeScript (src/cad-engine/dgn-v7.ts・dgn-v8.ts。tests/unit/ref/dgn-v7-ts.ts・dgn-v8-ts.ts に凍結) をそのまま写した。
+// 0.9420 までの TypeScript (src/cad-engine/dgn/v7.ts・dgn-v8.ts。tests/unit/ref/dgn-v7-ts.ts・dgn-v8-ts.ts に凍結) をそのまま写した。
 // ここは記録・頁・複合文書・zlib を読み、座標の換算・共有セルの変換・寸法・タグ・B スプラインの点まで求めて「手順の並び」(f64 の並びと
 // バイトの置き場) にする。図形の物 (CadLine など)・属性 (EntityProperties)・文字の変換 (cp932・UTF-8・UTF-16)・知らせ (ParseWarn)・
 // 型 11 の曲線と楕円の図形 (cad-curves) は TypeScript (dgn-v7.ts・dgn-v8.ts の replay) が手順の順に行う。

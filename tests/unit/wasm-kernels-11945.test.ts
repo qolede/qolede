@@ -1,10 +1,10 @@
 // 【追加 0.11945】SXF の図面確認 (rust/kernels/src/sxf_check.rs) と P21・SFC の値の文字の読み方 (p21_text.rs) を、0.11944 までの TypeScript
 // (tests/unit/ref/sxf-10972/sxf-check.ts・ref/cad-11944/p21-text.ts) と、乱数の文字・図形で比べる。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
-import * as M from '../../src/cad-engine/model';
+import * as M from '../../src/cad-engine/common/model';
 import { EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { SxfCheck } from '../../src/cad-engine/sxf-check';
-import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote } from '../../src/cad-engine/p21-text';
+import { SxfCheck } from '../../src/cad-engine/sxf/check';
+import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote } from '../../src/cad-engine/sxf/p21-text';
 import { SxfCheck as Ref } from './ref/sxf-10972/sxf-check';
 import * as RText from './ref/cad-11944/p21-text';
 

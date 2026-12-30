@@ -4,7 +4,7 @@ import path from 'node:path';
 // DWG は ODA の書く並び (dwg-hatch.ts の readDwgMPolygon)。DWG の見本は QD_MPOLYGON_SAMPLES のフォルダーにあれば読む (リポジトリには入れない)
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadHatch, CadPolyline } from '../../src/cad-engine/model';
+import { CadHatch, CadPolyline } from '../../src/cad-engine/common/model';
 
 const dxfOf = (body: string[]) => ['0', 'SECTION', '2', 'ENTITIES', ...body, '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
 /** 10 × 10 の四角を 1 つの境界に持つ MPOLYGON (群コードの並びは ezdxf の書く形) */

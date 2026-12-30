@@ -1,5 +1,5 @@
 // 【追加 0.11281】DWG の R2004 形式 (R2004・R2010 以降) のページの表 (仕様書 4.4) と区画の表 (4.5) の読み、
-//   ページを区画に並べるときの置き方の見分け (R2007 の区画の表とも共通)。0.11271 までの src/cad-engine/dwg-helpers.ts の
+//   ページを区画に並べるときの置き方の見分け (R2007 の区画の表とも共通)。0.11271 までの src/cad-engine/dwg/helpers.ts の
 //   readPageMap・readR2004DataSections の表の読み・assemblePages の見分けを写した (写しは tests/unit/ref/dwg-maps-ts.ts)。
 //   展開 (dwg_lz77) とページのつなぎ (バイトの写し) は JS が呼ぶ。
 

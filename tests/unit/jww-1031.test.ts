@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { JwwReader as RefJww } from './ref/jww-9851-ts';   // 【追加 0.10021】画像の文字の読みは部品 (jww_image.rs) に移した。決まりは凍結した前の TypeScript で確かめる
-import { CadPolyline, CadText } from '../../src/cad-engine/model';
+import { CadPolyline, CadText } from '../../src/cad-engine/common/model';
 import { SxfRasterView } from '../../src/app/formats/cad/sxf-raster';
 import { ascii, base, buf, cs, d, dw, header, line, newClass, text, w } from './jww-make';
 

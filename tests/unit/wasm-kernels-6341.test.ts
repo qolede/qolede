@@ -5,10 +5,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
 import { decodeRsTs, decompressR2007Ts } from './ref/dwg-2007-pages-ts';   // 【変更 0.11411】0.11401 までの Dwg2007Parser.decodeRs・decompressR2007 (読みは dwg_r2007.rs に移した)
-import { DwgReader } from '../../src/cad-engine/dwg';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgReader } from '../../src/cad-engine/dwg/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/dwg-pages-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

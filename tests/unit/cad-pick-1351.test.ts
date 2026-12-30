@@ -1,7 +1,7 @@
 // 【追加 0.1351】交点に吸い付く (cad-engine/cad-pick。dxf-viewer の案 1)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadLine, CadPolyline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { addEntityPieces, arcArc, inSweep, nearestIntersection, pieceGrid, PieceSet, piecesNear, segArc, segSeg } from '../../src/cad-engine/cad-pick';
+import { addEntityPieces, arcArc, inSweep, nearestIntersection, pieceGrid, PieceSet, piecesNear, segArc, segSeg } from '../../src/cad-engine/common/pick';
 
 const P = () => new EntityProperties('0');
 const L = (a: number, b: number, c: number, d: number) => new CadLine(new Point2D(a, b), new Point2D(c, d), P());

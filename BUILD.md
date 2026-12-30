@@ -141,7 +141,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/cad/jww-25d-view | Jw_cad の 2.5D の立体の線を見る (操作盤の「立体」、Jww25dView・Jww25dGl。#view-shp3d を借りる)。0.4303 から |
 | formats/cad/dwg-info | DWG の図面のプロパティ・保存したアプリ・単位を属性の欄に出す (DwgInfo)。0.1215 から |
 | formats/cad/sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
-| formats/cad/sxf-redline-view | SXF の朱書きファイルを開いたときに、同じフォルダの元の図面を下に重ねて出す (重ねる組み立ては cad-engine/sxf-redline)。 |
+| formats/cad/sxf-redline-view | SXF の朱書きファイルを開いたときに、同じフォルダの元の図面を下に重ねて出す (重ねる組み立ては cad-engine/sxf/redline)。 |
 | formats/cad/dcz-paper | 図面が地の色を指定しているとき (DynaCAD の用紙の色、SXF の背景色) の「図面どおり・白・黒」の切り替え (DczPaper)。 |
 | formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (rust/jxl の jxl-oxide・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | formats/image/jxl-worker | JPEG XL を復号する Worker (入口 `src/entry/tiff-main.ts` が window.QdJxlWorker に載せ、jxl-jxr が使う)。0.2161 から。0.2141 までは本体のスレッドで復号していた |
@@ -168,11 +168,11 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/data/data-read・data-state・data-rows・data-open・data-search・data-show | JSON・YAML・XML の木の読み取り (画面を作らない)・状態・行・枝の開閉・検索・画面の組み立て (窓口は formats/data/data-tree)。0.559〜0.561 から |
 | formats/landxml/landxml-summary | LandXML の要約 (LandXml)。ほかのファイルを読まない。0.558 から |
 | delivery/geo-check | 簡易整合確認の地質データの項目の確かめ (geoCheck。交換用データを読み common/geo-data-check に渡す)。0.13451 から |
-| formats/geo/shapefile-view | ESRI Shapefile の表示 (ShpView・Dbf・Prj・ShpEncoding。読み取りは cad-engine/shapefile)。0.947 から |
+| formats/geo/shapefile-view | ESRI Shapefile の表示 (ShpView・Dbf・Prj・ShpEncoding。読み取りは cad-engine/geo/shapefile)。0.947 から |
 | formats/geo/shp-color | Shapefile の属性による塗り分けと凡例 (ShpColor。値の分け方は common/thematic)。0.13441 から |
 | formats/geo/geo-overlay | 写真地図 (ワールドファイル・GeoTIFF) とシェープファイルなどを国土地理院の地図に重ねる (GeoOverlay)。0.955 から |
-| formats/geo/sima-view | SIMA の表示 (SimaView。読み取りは cad-engine/sima)。0.956 から |
-| formats/geo/dm-view | 数値地形図データ (DM) の表示 (DmView。読み取りは cad-engine/dm)。0.957 から |
+| formats/geo/sima-view | SIMA の表示 (SimaView。読み取りは cad-engine/geo/sima)。0.956 から |
+| formats/geo/dm-view | 数値地形図データ (DM) の表示 (DmView。読み取りは cad-engine/geo/dm)。0.957 から |
 | formats/geo/geo-pick | 地図の図形 (DM・Shapefile・SIMA) を押して選ぶときの小道具 (押したことを拾う・レイヤの表示・選んだ印の描き方)。0.1733 から |
 | formats/geo/cad-geo | 地理的位置 (GEODATA) の付いた DWG・DXF の座標を緯度経度に直す (CadGeo。座標系の定義の見分け・図面の線を集める)。地図に重ねるのは geo-overlay。読み取りは cad-engine/geodata。0.1183 から |
 | formats/geo/grid-read・formats/geo/grid-view | グリッドデータの読み取り (GridRead) と、段彩の図・3D (GridView)。0.958 から |
@@ -219,7 +219,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/points/gs-lod | 段階つき SOG を、見ている場所の近くは細かく遠くは粗く表示する。節ごとの段階の選びと組み立ては部品 (gs_lod.rs)、ここは組を要る分だけ読んで部品に控えさせる |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
 | formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |
-| formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/cad-measure・cad-engine/sxf-attr-pick)。0.1064 から |
+| formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/common/measure・cad-engine/sxf-attr-pick)。0.1064 から |
 | formats/ifc/ifc-reserve | web-ifc で形が取れなかった IFC の物を IfcOpenShell で取り直す本体側 (Worker は src/ios)。0.1128 から |
 | formats/ebook/epub-read・formats/ebook/epub-view | EPUB の読み取り (EpubBook) と表示 (EpubView。本文は影の木の中)。0.1140 から |
 | formats/ebook/ebook-open・mem-book | EPUB でない電子書籍の開き分けと、章・画像を EpubBook の形に並べた本 (MemBook。表示は EpubView)。0.12391 から |
@@ -238,7 +238,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | ファイル | 中身 |
 |---|---|
-| cad-engine/cad-measure・cad-engine/sxf-attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
+| cad-engine/common/measure・cad-engine/sxf-attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
 | cad-engine/sxf-geodetic | SXF の測地座標系の部分図。0.1098 から |
 | office-core/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
 | office-core/xls-crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |

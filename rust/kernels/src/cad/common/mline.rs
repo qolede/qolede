@@ -1,5 +1,5 @@
 //! 【追加 0.11055】多重線 (MLINE) を多重線スタイル (MLINESTYLE) どおりに線・円弧・塗りに組み立てる (DXF・DWG で共通の後始末)。
-//!   0.11054 までの src/cad-engine/mline.ts の buildMline の計算をそのまま写した (凍結した写しは tests/unit/ref/mline-ts.ts)。
+//!   0.11054 までの src/cad-engine/common/mline.ts の buildMline の計算をそのまま写した (凍結した写しは tests/unit/ref/mline-ts.ts)。
 //!   決まり (要素の線の値・切れ目・留め継ぎ・端の閉じ) の説明は mline.ts の頭の注釈。TypeScript は答えの記録から図形と属性を作るだけ。
 //!   要素の並べ替えは JS の Array.prototype.sort と同じ (jsutil.rs の js_sort_by。オフセットに NaN があっても同じ並び)。
 //!

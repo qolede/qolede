@@ -4,9 +4,9 @@
 //   R2 DXF・DWG の画像の切り抜きの点が十数万あると、Math.min(...並び) の RangeError で画像の図形ごと落ちていた
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadColor, CadPolyline, EntityProperties } from '../../src/cad-engine/model';
-import type { SxfRaster } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadColor, CadPolyline, EntityProperties } from '../../src/cad-engine/common/model';
+import type { SxfRaster } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

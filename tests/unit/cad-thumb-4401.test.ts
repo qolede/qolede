@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { cadThumbForList, dibToRgba, dwgThumbAddress, dwgThumbPick, dxfThumbFromTail, readDwgThumb, readDxfThumb, readEmbeddedCadThumb } from '../../src/cad-engine/cad-thumb';
+import { cadThumbForList, dibToRgba, dwgThumbAddress, dwgThumbPick, dxfThumbFromTail, readDwgThumb, readDxfThumb, readEmbeddedCadThumb } from '../../src/cad-engine/common/thumb';
 
 const SENT = [0x1F, 0x25, 0x6D, 0x07, 0xD4, 0x36, 0x28, 0x28, 0x9D, 0x57, 0xCA, 0x3F, 0x9D, 0x44, 0x10, 0x2B];
 

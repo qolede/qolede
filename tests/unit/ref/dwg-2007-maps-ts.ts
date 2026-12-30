@@ -2,8 +2,8 @@
 //   本体からは使わず、直さない。ファイルの頭の値・ページの表・区画の表の読みは rust/kernels の dwg_maps.rs
 import { FormatError } from '../../../src/common/errors';
 import { decodeRsTs, decompressR2007Ts } from './dwg-2007-pages-ts';   // 【変更 0.11411】Dwg2007Parser.decodeRs・decompressR2007 は dwg_r2007.rs に移した
-import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 
 export function readFileHeaderTs(this: any) {
   // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)

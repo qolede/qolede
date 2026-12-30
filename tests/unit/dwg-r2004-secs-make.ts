@@ -1,6 +1,6 @@
 // 【追加 0.11461】ページを区画に置く試験の道具。0.11411 までの DwgHelpers.assemblePages (ページを始まりの位置に置く) は rust/kernels の
 //   dwg_r2004.rs に移したので、ページを圧縮なしで並べたファイルと区画の表を作り、DwgHelpers.readR2004DataSections で組み立てる
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 
 /** pages を (32 バイトの見出し + 中身) で並べたファイルと、大きさ size の区画 1 つの表を作って組み立てる (始まりは 0 以上の整数) */
 export function assembleVia(pages: { data: Uint8Array; start: number }[], size: number): Uint8Array {

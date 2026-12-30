@@ -3,9 +3,9 @@
 // 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
 // DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
-import { estimateMeasure, layoutMtext } from '../../../src/cad-engine/mtext-layout';   // 【追加 0.3434】
-import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { estimateMeasure, layoutMtext } from '../../../src/cad-engine/common/mtext-layout';   // 【追加 0.3434】
+import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 import { fromFitPointsRef } from './spline-fit-ts';   // 【変更 0.11111】凍結した通過点の当てはめ
 
 /** MLEADER などの色の値 (32 ビット)。上の 1 バイトが 0xC0 = ByLayer・0xC1 = ByBlock・0xC2 = RGB・0xC3 = 色番号。ByLayer・ByBlock・分からない値は null (図形の色を使う) */

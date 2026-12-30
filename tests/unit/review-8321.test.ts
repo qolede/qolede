@@ -2,12 +2,12 @@
 //   R1 ACIS (3D のソリッドの形) の SAB の読み: 記録を配列に置き番号で引く・短い文字を使い回す・型の名前の最後の部分を 1 度だけ求める。
 //   R2 Worker から渡す前に属性の表を作る所 (TransferPack): 同じ値の属性を文字の鍵でなく、名前と値の木で探す。
 import { describe, expect, test } from 'vitest';
-import { acisWireframe, parseSab, parseSat } from '../../src/cad-engine/acis';
+import { acisWireframe, parseSab, parseSat } from '../../src/cad-engine/common/acis';
 // 【変更 0.9481】記録そのもの (recs・at) は部品 (rust/kernels の acis.rs) の中で使い終わるので、記録を見る試験は凍結した 0.9480 までの TypeScript で見る。
 //   部品が同じ記録を読むことは wasm-kernels-9481.test.ts が図形と記録の数で比べる
 import * as Ref from './ref/acis-ts';
-import { EntityProperties } from '../../src/cad-engine/model';
-import { TransferPack } from '../../src/cad-engine/transfer-share';
+import { EntityProperties } from '../../src/cad-engine/common/model';
+import { TransferPack } from '../../src/cad-engine/common/transfer-share';
 
 /** SAB を組み立てる (acis-1089 と同じ札の並び) */
 function sab(recs: (put: Record<string, (...a: any[]) => void>) => void) {

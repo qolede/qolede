@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadInsert, CadViewport, DwgReader, DxfReader, Point2D } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];

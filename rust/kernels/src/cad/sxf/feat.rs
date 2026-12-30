@@ -1435,7 +1435,7 @@ impl<'a> Ctx<'a> {
             user_widths: HashMap::new(), user_width_list: Vec::new(), font_names: Vec::new(), vert_horiz: 0.0, non_jis: 0.0, dims: Vec::new(), skips: Vec::new(),
         }
     }
-    /// 点・輪・属性・図形を書く (並べ方は src/cad-engine/sxf-sfc.ts の sxfFeatOut)
+    /// 点・輪・属性・図形を書く (並べ方は src/cad-engine/sxf/sfc.ts の sxfFeatOut)
     pub(crate) fn put_ents(&self, o: &mut Vec<f64>) {
     let c = self;
     o.push(c.pts.len() as f64);

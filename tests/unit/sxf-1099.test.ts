@@ -2,7 +2,7 @@
 // 【追加 0.1099】zumen の SXF の解説 (docs/formats/sxf.md) と読み比べて足したもの: P21 の字間・斜体、Ver.2.0 の $$RASTER$$、SAF と図面の図形識別番号の照らし合わせ
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadPolyline, CadText, EntityProperties, P21Reader, Point2D } from '../../src/cad-engine/index';
-import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf/sfc';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

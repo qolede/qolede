@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn } from '../../src/cad-engine/model';
-import { looksLikeProxyGraphics, ProxyGfxType, proxyBytesFromDxf, proxyGraphicsEntities } from '../../src/cad-engine/proxy-graphics';
+import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn } from '../../src/cad-engine/common/model';
+import { looksLikeProxyGraphics, ProxyGfxType, proxyBytesFromDxf, proxyGraphicsEntities } from '../../src/cad-engine/common/proxy-graphics';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 
 /** 項目を並べて代理図形のバイト列を作る */

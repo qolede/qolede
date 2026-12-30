@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgKernel, DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgKernel, DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
 
 /** ビットを順に書く道具 */
 class W {

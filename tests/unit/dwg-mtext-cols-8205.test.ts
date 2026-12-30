@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadMtext, DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
 
 const OMD = process.env.QD_OMD_SAMPLES || '';
 const omd = (f: string) => path.join(OMD, f);

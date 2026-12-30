@@ -2,7 +2,7 @@
 //   TypeScript (tests/unit/ref/dwg-acds-ts.ts) と乱数の区画で、ハンドル → 中身の表 (並び・同じ中身を指す記録) と投げる誤りが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
+import { readAcDsSolids } from '../../src/cad-engine/dwg/acds';
 import { readAcDsSolidsTs } from './ref/dwg-acds-ts';
 import { acdsMaker } from './dwg-acds-make';
 

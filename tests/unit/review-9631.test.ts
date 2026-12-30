@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DgnReader } from '../../src/cad-engine/dgn-v8';
-import { ShpReader } from '../../src/cad-engine/shapefile';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DgnReader } from '../../src/cad-engine/dgn/v8';
+import { ShpReader } from '../../src/cad-engine/geo/shapefile';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 

@@ -2,7 +2,7 @@
 // 【追加 0.14151】SAF と属性セットを附属書どおりに: $$ATRS$$ の文字の属性・デフォルト単位・属性グループの 2 階層・ターゲットだけの図形識別番号・表題欄属性
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadDocument, CadInsert, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { SxfAttrPick } from '../../src/cad-engine/sxf-attr-pick';
+import { SxfAttrPick } from '../../src/cad-engine/sxf/attr-pick';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
 
 const P = () => EntityProperties.of('0', '#000000', 'CONTINUOUS', 0.25);

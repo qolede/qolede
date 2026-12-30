@@ -1,8 +1,8 @@
 // 【追加 0.1231】JWW のソリッドの任意色を既定の描き方でも RGB で塗る・見出しの描く順 (JwwExchange・jwdatafmt.txt の見出しの並び)
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { CadColor, CadLine, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { CadColor, CadLine, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { buf, fullHeader } from './jww-make';
 

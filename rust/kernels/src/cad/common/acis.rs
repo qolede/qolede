@@ -1,5 +1,5 @@
 // 【追加 0.9481】ACIS (3D のソリッド・リージョン・ボディ・サーフェスの形の中身、SAT・SAB) を読み、上から見た辺 (ワイヤーフレーム) にする所。
-// 0.9480 までの TypeScript (src/cad-engine/acis.ts、tests/unit/ref/acis-ts.ts に凍結) をそのまま写した。記録の読み・番号のたどり・
+// 0.9480 までの TypeScript (src/cad-engine/common/acis.ts、tests/unit/ref/acis-ts.ts に凍結) をそのまま写した。記録の読み・番号のたどり・
 // B スプラインの点・楕円の範囲・球とトーラスの輪郭の線まで全部ここで行い、JS には描く図形の数の並び (f64) だけを返す。
 // JS の値と 1 ビットも同じにするため:
 //   ・三角関数と Math.hypot は JS の Math を import して呼ぶ (js_atan2・js_sin・js_cos・js_hypot2・js_hypot3)

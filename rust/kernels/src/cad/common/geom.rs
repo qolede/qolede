@@ -6,7 +6,7 @@
 // 【追加 0.11004】ブロックの切り抜きの境界 (0.11003 までの xclip.ts の xclipPolygon と XClip.fromRead の内側選び) と、地理位置の値を整える所
 // (geodata.ts の GeoDataReader.norm) も。凍結した写しは tests/unit/ref/xclip-poly-ts.ts と tests/unit/ref/dwg-ts/geodata.ts。
 // 【追加 0.11051】ブロックの展開の座標の変換の式 (post-process.ts の DocumentPostProcessor.bulgePoints・linearEllipse・textAffine)。
-// JS からは src/cad-engine/cad-geom.ts が呼ぶ。凍結した写しは tests/unit/ref/post-geom-ts.ts
+// JS からは src/cad-engine/common/geom.ts が呼ぶ。凍結した写しは tests/unit/ref/post-geom-ts.ts
 use crate::cad::common::acis::{atan2, cos, hypot2, hypot3, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
@@ -601,7 +601,7 @@ pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) { u
 // =================================================================================================
 // 【追加 0.11481】押し出しの向き (OCS) で図形を WCS の XY に写す計算 (0.11441 までの dwg-helpers.ts の DwgHelpers.applyOcs・ocsMatrix・
 // ocsApply・flipOcs・flipText・hatchPatLinear・ellipseParams。DWG と DXF で分け合う)。凍結した写しは tests/unit/ref/ocs-ts.ts。
-// JS からは src/cad-engine/cad-geom.ts の ocs が呼ぶ。
+// JS からは src/cad-engine/common/geom.ts の ocs が呼ぶ。
 
 /// 任意軸のアルゴリズム。OCS の (x, y) を WCS の XY へ写す線形の部分 [a, b, c, d] (ocsMatrix)
 pub(crate) fn ocs_matrix(nx: f64, ny: f64, nz: f64) -> [f64; 4] {

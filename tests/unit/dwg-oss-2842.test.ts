@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadMtext, DwgReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const dir = process.env.QD_MLATT_SAMPLES;
 const has = !!dir && fs.existsSync(path.join(dir, 'hidden_AC1032.dwg'));

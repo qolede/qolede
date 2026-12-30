@@ -2,9 +2,9 @@
 //   前の TypeScript (凍結した tests/unit/ref/dxf-ts/dim-build.ts) と、乱数の寸法・寸法スタイルの値で、組み立てた図形の並びが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種を変えられる
 import { describe, expect, test } from 'vitest';
-import { buildDimension } from '../../src/cad-engine/dim-build';
+import { buildDimension } from '../../src/cad-engine/common/dim-build';
 import { buildDimension as refBuild } from './ref/dxf-ts/dim-build';
-import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 4000);
 let seed = Number(process.env.KERNELS_SEED || 11831) >>> 0;

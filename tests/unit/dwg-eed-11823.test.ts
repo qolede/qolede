@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-helpers.ts');
 const has = fs.existsSync(REF);

@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { Dwg2004Parser, DwgReader } from '../../src/cad-engine/dwg';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { Dwg2004Parser, DwgReader } from '../../src/cad-engine/dwg/reader';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const h = (offset: bigint) => ({ code: 2, offset, counter: 0 });
 /** どの読み方でも、台本の次の値を返す読み手 */

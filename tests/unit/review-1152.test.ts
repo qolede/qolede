@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { Dml } from '../../src/office-core/dml';
-import { p21DecodeStepString, p21Unquote } from '../../src/cad-engine/p21-text';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
-import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
-import { CadMtext, CadText, mtextEscapes, mtextUnescape } from '../../src/cad-engine/model';
+import { p21DecodeStepString, p21Unquote } from '../../src/cad-engine/sxf/p21-text';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf/sfc';
+import { CadMtext, CadText, mtextEscapes, mtextUnescape } from '../../src/cad-engine/common/model';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');

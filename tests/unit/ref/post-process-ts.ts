@@ -1,8 +1,8 @@
 // 【凍結 0.11052】0.11051 (4fb324e) の src/cad-engine/post-process.ts の写し (import の置き場以外そのまま)。本体からは使わず、直さない。
 // ブロックの展開 (transformInsertEntities) を Rust に移していく間の答え合わせ (tests/unit/post-expand-11829.test.ts)。
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, textAffine } from '../../../src/cad-engine/cad-geom';   // 【追加 0.11051】
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from '../../../src/cad-engine/model';
+import { bulgePoints, linearEllipse, textAffine } from '../../../src/cad-engine/common/geom';   // 【追加 0.11051】
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
 // =================================================================================================
 /**
  * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。

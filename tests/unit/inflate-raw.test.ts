@@ -9,13 +9,13 @@ import { constants, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
 import { W2D_EXPANDED_BYTES } from '../../src/common/limits';
 import { DgnReader, DwfReader, ParseWarn } from '../../src/cad-engine/index';
-import { inflateRaw } from '../../src/cad-engine/inflate-raw';
-import type { Expanded } from '../../src/cad-engine/inflate-raw';
+import { inflateRaw } from '../../src/cad-engine/common/inflate-raw';
+import type { Expanded } from '../../src/cad-engine/common/inflate-raw';
 
 // 実物の読み取りの中の展開を 1 回ずつ記録する (台帳と同じ形)
 const calls = vi.hoisted(() => ({ log: null as null | ((line: string) => void) }));
-vi.mock('../../src/cad-engine/inflate-raw', async (orig) => {
-  const m = await orig<typeof import('../../src/cad-engine/inflate-raw')>();
+vi.mock('../../src/cad-engine/common/inflate-raw', async (orig) => {
+  const m = await orig<typeof import('../../src/cad-engine/common/inflate-raw')>();
   const { createHash } = await import('node:crypto');
   const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
   return {

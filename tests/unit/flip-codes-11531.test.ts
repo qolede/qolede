@@ -3,8 +3,8 @@
 //   乱数の図形・押し出し (真上・真下・傾き・0・NaN・無限大・大きな値)・高さ (NaN・無限大も) で、答えの図形が -0 と NaN まで同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 import { maker, num, ocsSeed, pick, rnd, ser } from './ocs-make';
 import { flipByCodesTs } from './ref/flip-codes-ts';
 

@@ -6,9 +6,9 @@ import { Dwg2000Parser } from './dwg-2000';
 import { Dwg2004Parser } from './dwg-2004';
 import { Dwg2007Parser } from './dwg-2007';
 import { Dwg2010Parser } from './dwg-2010';
-import { DWG_OLD_GEN, DwgR12Reader } from '../../../../src/cad-engine/dwg-r12';
+import { DWG_OLD_GEN, DwgR12Reader } from '../../../../src/cad-engine/dwg/r12';
 import { DxfReader } from '../../../../src/cad-engine/dxf';   // 【追加 0.1212】点の表示の形 (DXF と共通)
-import { CadHeader, ParseWarn } from '../../../../src/cad-engine/model';
+import { CadHeader, ParseWarn } from '../../../../src/cad-engine/common/model';
 // =================================================================================================
 // ====== DWG の読み取り (入口) ======
 /**

@@ -1,11 +1,11 @@
 // 【凍結】55e928e の src/cad-engine/dwg-helpers.ts の写し (tools/dwg-freeze.mjs が作った。import の置き場以外そのまま)。本体からは使わず、直さない。
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../../../src/cad-engine/post-process';
-import type { Bounds2D, SxfRaster } from '../../../../src/cad-engine/model';
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../../../src/cad-engine/common/post-process';
+import type { Bounds2D, SxfRaster } from '../../../../src/cad-engine/common/model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';   // 【追加 0.970】
-import { ParseWarn } from '../../../../src/cad-engine/model';   // 【追加 0.1212】
+import { ParseWarn } from '../../../../src/cad-engine/common/model';   // 【追加 0.1212】
 import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from '../annot-ts';   // 【追加 0.973】
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.4302】同じ位置に重なった違う文字を属性の欄で知らせる (soul の jww-reader の罠 6)
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { JwwInfo } from '../../src/app/formats/cad/jww-info';
 import { ascii, base, buf, header, newClass, text, w } from './jww-make';
 

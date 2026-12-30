@@ -3,8 +3,8 @@
 // AutoCAD は頂点ごとの開始幅・終了幅の帯を塗りつぶして描く。0.615 までは幅を読み捨てて細い線で描いていた。
 // 折れ線の幅は CadPolyline に持たせず、読むときに塗り (CadSolid) の並びへ展開する。ブロックの拡大・回転・印刷はそのまま効く。
 // 決まり (幅 0 の頂点は線、先細り、曲がり角の接ぎ) は AutoCAD の見え方と cad-viewer 系の更新履歴の失敗の型を参考にした。コードは写していない。
-import { CadPolyline, CadSolid, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity, EntityProperties } from '../../../src/cad-engine/model';
+import { CadPolyline, CadSolid, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity, EntityProperties } from '../../../src/cad-engine/common/model';
 
 /** 幅つきの頂点。sw は次の頂点へ向かう帯の始まりの幅、ew は終わりの幅 */
 export interface WideVertex { x: number; y: number; bulge: number; sw: number; ew: number; }

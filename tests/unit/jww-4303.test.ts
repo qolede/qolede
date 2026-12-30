@@ -2,8 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { jww25dValues, type Jww25d } from '../../src/cad-engine/jww-25d';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { jww25dValues, type Jww25d } from '../../src/cad-engine/jww/solid25d';
 import { ascii, base, buf, d, dw, header, line, newClass, text, w } from './jww-make';
 
 /** 種類の混じった図形の一覧 (MFC の通し番号: 新しいクラスも図形も 1 つずつ番号を使う) */

@@ -2,7 +2,7 @@
 // 255 文字以上の Unicode の文字列と 65,535 以上の長さで、文字が正しく、続くデータの読み位置がずれないことを確かめる (0.701・0.720 のレビュー)。
 import { JwwBinaryReader } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import {  } from '../../src/cad-engine/jww';
+import {  } from '../../src/cad-engine/jww/reader';
 
 const MARK = 0x7e;   // 文字列のすぐ後に置く印。読み終わりの位置を確かめる
 // MFC の書き方: 長さが 0xFF 未満は BYTE、0xFFFE 未満は FF + WORD、0xFFFE 以上は FF FF FF + DWORD。Unicode は先頭に FF FE FF を付ける

@@ -2,7 +2,7 @@
 // 【追加 0.4481】70 回目のコード全体レビュー (誤り・安定 2/2)。R1 図面に入っている縮小画像の覚えに、大きな画素は入れない
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CadEarlyThumb } from '../../src/app/shell/thumbnails';
-import * as CT from '../../src/cad-engine/cad-thumb';
+import * as CT from '../../src/cad-engine/common/thumb';
 
 afterEach(() => { CadEarlyThumb._read.clear(); vi.restoreAllMocks(); });
 const named = (n: string) => Object.assign(new Blob([new Uint8Array(4)]), { name: n });

@@ -1,8 +1,8 @@
 // 【追加 0.3232】DGN V8 の寸法 (型 33): 長さの寸法と引出線つきの注記を描く。見本は tests/fixtures/dgn-v8-make.mjs の部品で組む
 //   (原点 uor 10,10、10 uor = 1 マスター)。実物 (作者の手元の V8 の 7 個) との照合は docs/changes/2682.md
 import { describe, expect, test } from 'vitest';
-import { DgnReader } from '../../src/cad-engine/dgn-v8';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DgnReader } from '../../src/cad-engine/dgn/v8';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { buildDgnV8, gfx, levelObj, obj } from '../fixtures/dgn-v8-make.mjs';
 

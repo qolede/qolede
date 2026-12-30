@@ -23,7 +23,7 @@ describe('I7 塗りつぶしのハッチング', () => {
     expect(es.some((e: any) => e instanceof CadMtext)).toBe(true);
   });
   test('DWG の塗りつぶしも不透明', () => {
-    expect(fs.readFileSync('src/cad-engine/dwg-hatch.ts', 'utf8')).toContain('if (isSolid) hatch.opaque = true;');
+    expect(fs.readFileSync('src/cad-engine/dwg/hatch.ts', 'utf8')).toContain('if (isSolid) hatch.opaque = true;');
   });
 });
 test('文字の枠の境界 (92 の 8) は塗らない番号として持つ', async () => {

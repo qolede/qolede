@@ -1,5 +1,5 @@
 // 【凍結 0.11055】0.11054 (78a5daa) の src/cad-engine/mline.ts の写し (import の位置だけ直した)。本体からは使わず、直さない。
-//   本体は rust/kernels の cad_mline.rs (src/cad-engine/mline.ts はそれを呼ぶだけ)。
+//   本体は rust/kernels の cad_mline.rs (src/cad-engine/common/mline.ts はそれを呼ぶだけ)。
 // =================================================================================================
 // 【追加 0.4161】多重線 (MLINE) を多重線スタイル (MLINESTYLE) どおりに組み立てる (DXF・DWG で共通)。
 //   ・線ごとの色・線種はスタイルの要素から。ByLayer は画層、ByBlock は多重線そのものの色・線種
@@ -11,7 +11,7 @@
 //     多重線の 71 の 4・8 は始め・終わりの閉じを描かない。閉じた多重線には端の閉じが無い。
 //   ・0.4160 までは要素の数だけ図形の色の実線を引き、スタイルの色・線種・塗り・端の閉じ・切れ目を描かなかった。
 // =================================================================================================
-import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from '../../../src/cad-engine/model';
+import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from '../../../src/cad-engine/common/model';
 
 /** スタイルの 1 本の線。color が null なら ByLayer、byBlock なら多重線の色。ltype は線種の名前 ('BYLAYER'・'BYBLOCK' も) */
 export interface MlineElement { offset: number; color: CadColor | null; byBlock: boolean; ltype: string }

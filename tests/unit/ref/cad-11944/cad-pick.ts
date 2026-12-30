@@ -12,9 +12,9 @@
 //   形の並びと格子の索引は 1 つの部品 (PieceGrid) に置いたままにし、ここはカーソルの位置を渡して番号・交点を受け取るだけ。
 //   図形から形の並びを作る所 (addEntityPieces) と、押した図形の説明の文は今までどおりここ。0.10713 までの TypeScript は tests/unit/ref/cad-pick-ts.ts。
 // =================================================================================================
-import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from '../../../../src/cad-engine/model';
-import type { CadLayer } from '../../../../src/cad-engine/model';
-import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../../src/cad-engine/cad-measure';
+import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadLayer } from '../../../../src/cad-engine/common/model';
+import { fmtArea, fmtLen, plainMtext, textFrame } from '../../../../src/cad-engine/common/measure';
 import { SplineEvaluator } from './transform';
 import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../../../../src/common/kernels';
 import { clipText } from '../../../../src/common/text-clip';   // 【追加 0.1971】

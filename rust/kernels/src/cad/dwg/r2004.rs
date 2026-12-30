@@ -1,6 +1,6 @@
 // 【追加 0.11461】DWG の R2004 形式 (R2004・R2010 以降) の区画の表から、名前を指定した区画をページから組み立てる読み
 //   (区画の表・暗号の印・ページの表で位置を引く・2 度目のページを飛ばす・LZ77 の展開と大きさの確かめ・図形の区画の壊れたページを 0 で埋める・
-//   大きさの上限・ページを始まりの位置に置く)。0.11411 までの src/cad-engine/dwg-helpers.ts の readR2004DataSections を写した
+//   大きさの上限・ページを始まりの位置に置く)。0.11411 までの src/cad-engine/dwg/helpers.ts の readR2004DataSections を写した
 //   (写しは tests/unit/ref/dwg-r2004-secs-ts.ts)。TS は知らせを出して区画を受け取るだけ。
 use crate::cad::dwg::maps::{assemble_len, sec_map};
 use crate::cad::dwg::r2007::sub;

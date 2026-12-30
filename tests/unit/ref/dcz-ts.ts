@@ -40,8 +40,8 @@ import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb-ts';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper-ts';   // 【追加 0.1781】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../../../src/common/limits';
-import { CadArc, CadCircle, CadColor, CadWipeout, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from '../../../src/cad-engine/model';
-import type { CadEntity, SxfRaster } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadColor, CadWipeout, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity, SxfRaster } from '../../../src/cad-engine/common/model';
 import type { DczPaperScore } from './dcz-paper-ts';   // 【追加 0.1781】
 import { sjisDecode } from './sjis-whatwg';
 const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.10941】Rust に移した所 (レイヤ・部品の表・画像の名前、0.10942 から図形の字も) の字はブラウザと同じ変換で比べる

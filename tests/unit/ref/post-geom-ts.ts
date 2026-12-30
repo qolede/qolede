@@ -1,6 +1,6 @@
 // 【凍結 0.11051】0.11004 (5adf7c0) の src/cad-engine/post-process.ts の DocumentPostProcessor.textAffine・linearEllipse・bulgePoints の写し
-// (static を外して export にした以外そのまま)。本体からは使わず、直さない。本体は rust/kernels の cad_geom.rs (src/cad-engine/cad-geom.ts)。
-import { Point2D } from '../../../src/cad-engine/model';
+// (static を外して export にした以外そのまま)。本体からは使わず、直さない。本体は rust/kernels の cad_geom.rs (src/cad-engine/common/geom.ts)。
+import { Point2D } from '../../../src/cad-engine/common/model';
 
 export const Ref = {
   textAffine(rotDeg: number, a: number, b: number, c: number, d: number) {

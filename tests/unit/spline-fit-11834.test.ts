@@ -2,9 +2,9 @@
 //   凍結した前の TypeScript (tests/unit/ref/spline-fit-ts.ts) と乱数の入力で、ノット・制御点と点の物の分け合いが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { SplineEvaluator } from '../../src/cad-engine/transform';
+import { SplineEvaluator } from '../../src/cad-engine/common/transform';
 import { fromFitPointsRef } from './ref/spline-fit-ts';
-import { Point2D } from '../../src/cad-engine/model';
+import { Point2D } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11834) >>> 0;

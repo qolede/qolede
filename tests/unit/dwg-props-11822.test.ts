@@ -49,9 +49,9 @@ describe.skipIf(!has)('図面のプロパティの XRECORD (0.10961)', () => {
     const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2010')) };
     const RB = (await import('./ref/dwg-ts/dwg-base')).BaseDwgParser;
     const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
-    const N = { ...(await import('../../src/cad-engine/dwg-2000')), ...(await import('../../src/cad-engine/dwg-2010')) };
-    const NB = (await import('../../src/cad-engine/dwg-base')).BaseDwgParser;
-    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
+    const N = { ...(await import('../../src/cad-engine/dwg/r2000')), ...(await import('../../src/cad-engine/dwg/r2010')) };
+    const NB = (await import('../../src/cad-engine/dwg/base')).BaseDwgParser;
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg/kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     let seen: string[] = [];
     const s1 = vi.spyOn(RB, 'applyDwgProps').mockImplementation(((items: unknown) => { seen.push(JSON.stringify(items)); }) as any);
     const s2 = vi.spyOn(NB, 'applyDwgProps').mockImplementation(((items: unknown) => { seen.push(JSON.stringify(items)); }) as any);

@@ -1,8 +1,8 @@
 // DGN V8 の色の表・拡張の色の表・名前の付いた線種と尺度・B スプライン。見本は試験の中で組む
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DgnReader, dgnDashPattern } from '../../src/cad-engine/dgn-v8';
-import { CadPolyline, type CadEntity } from '../../src/cad-engine/model';
+import { DgnReader, dgnDashPattern } from '../../src/cad-engine/dgn/v8';
+import { CadPolyline, type CadEntity } from '../../src/cad-engine/common/model';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { buildDgnV8, gfx, levelObj, obj } from '../fixtures/dgn-v8-make.mjs';
 

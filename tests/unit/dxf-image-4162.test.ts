@@ -1,9 +1,9 @@
 // 【追加 0.4162】DXF・DWG の画像 (IMAGE) の本体を、SXF・JWW のラスタと同じ経路で描けるようにする (dxf-oss-1212 の B2)
 import { expect, test } from 'vitest';
 import { CadPolyline, CadText, DxfReader } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadColor, EntityProperties } from '../../src/cad-engine/model';
-import type { SxfRaster } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadColor, EntityProperties } from '../../src/cad-engine/common/model';
+import type { SxfRaster } from '../../src/cad-engine/common/model';
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const img = (h: string, def: string, fl: number, clip = '') => `0\nIMAGE\n5\n${h}\n8\n0\n100\nAcDbRasterImage\n10\n0\n20\n0\n30\n0\n11\n0.1\n21\n0\n31\n0\n12\n0\n22\n0.1\n32\n0\n13\n200\n23\n100\n340\n${def}\n70\n${fl}\n280\n${clip ? 1 : 0}\n${clip}`;

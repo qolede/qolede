@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 /** バイト列を組み立てる小道具 */
 class W {

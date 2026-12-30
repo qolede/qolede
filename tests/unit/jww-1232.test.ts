@@ -2,8 +2,8 @@
 //   (JwwExchange・jwwkit の観察と jwdatafmt.txt の見出しの並び)
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { Point2D } from '../../src/cad-engine/model';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { Point2D } from '../../src/cad-engine/common/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { ascii, base, buf, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
 const LT = { 2: [0x99999999, 4, 5, 5] as [number, number, number, number] };

@@ -2,9 +2,9 @@
 //   移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/annot-ts.ts の readMtextColumns) と乱数の群コードの並びで、MTEXT に付いた
 //   幅・段組み・高さと、続きの段へ渡す表が同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { mtextColumnsOf } from '../../src/cad-engine/annot';
+import { mtextColumnsOf } from '../../src/cad-engine/common/annot';
 import { mtextColumnsOf as ref } from './ref/annot-ts';
-import type { CadMtext } from '../../src/cad-engine/model';
+import type { CadMtext } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 20000);
 let seed = Number(process.env.KERNELS_SEED || 11840) >>> 0;

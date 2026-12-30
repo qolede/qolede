@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readMesh } from '../../src/mesh/index';
 import { openOfficeFile } from '../../src/office-core/office-open';
-import { DgnReader } from '../../src/cad-engine/dgn-v8';
+import { DgnReader } from '../../src/cad-engine/dgn/v8';
 import { FormatError } from '../../src/common/errors';
 import { ganttScale } from '../../src/office-core/mpp/render';
 import { fromMspdi } from '../../src/office-core/mpp/model';

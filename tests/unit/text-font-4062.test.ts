@@ -1,7 +1,7 @@
 // 【追加 0.4062】DXF・DWG の TrueType の文字スタイル (Arial など) をその書体で、大文字の高さを文字の高さにして描く
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { ttfFamily } from '../../src/cad-engine/text-font';
+import { ttfFamily } from '../../src/cad-engine/common/text-font';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
@@ -52,7 +52,7 @@ describe('描く書体と大きさ', () => {
 
 describe('MTEXT の書体の書式', () => {
   test('\\f は書体名、\\F は SHX のファイル (拡張子を足して見分ける)', async () => {
-    const { parseMtext } = await import('../../src/cad-engine/mtext');
+    const { parseMtext } = await import('../../src/cad-engine/common/mtext');
     const f = (raw: string) => (parseMtext(raw)[0].items[0] as { st: { font: string } }).st.font;
     expect(f('{\\fArial|b0|i0;AB}')).toBe('Arial');
     expect(f('{\\Fromans;AB}')).toBe('romans.shx');

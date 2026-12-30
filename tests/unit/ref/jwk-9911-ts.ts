@@ -24,7 +24,7 @@
 // =================================================================================================
 import { UserError } from '../../../src/common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../../src/common/limits';
-import { CadDocument, ParseWarn } from '../../../src/cad-engine/model';
+import { CadDocument, ParseWarn } from '../../../src/cad-engine/common/model';
 import { JwcReader } from './jwc-9902-ts';
 import type { JwcHeader, JwcRecord, JwcShape } from './jwc-9902-ts';
 import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】

@@ -1,12 +1,12 @@
 // dwg-ent-body.test.ts を、並べて走らせるために分けたもの。説明はそちらの先頭。
 import { describe, expect, test } from 'vitest';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadInsert, CadWipeout } from '../../src/cad-engine/model';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadInsert, CadWipeout } from '../../src/cad-engine/common/model';
 import { has, pick, N, rng, show, make, imageBits, underlayBits, meshBits, oleBits, arcTextBits, markerBits, attribBits, tblRun, vportObj, geoObj } from './dwg-ent-body-lib';
 
 describe.skipIf(!has)('IMAGE・WIPEOUT・下敷きの並び (0.10761)', () => {

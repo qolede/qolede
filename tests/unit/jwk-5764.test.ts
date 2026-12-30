@@ -7,9 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwkReader } from '../../src/cad-engine/jwk';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText } from '../../src/cad-engine/model';
+import { JwkReader } from '../../src/cad-engine/jww/jwk';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText } from '../../src/cad-engine/common/model';
 
 const DIR = process.env.JWK_EZJWW || '';
 const HAVE = !!DIR && fs.existsSync(path.join(DIR, 'native')) && fs.existsSync(path.join(DIR, 'converted'));

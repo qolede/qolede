@@ -1,7 +1,7 @@
 // 【追加 0.1352】図形を押して調べる (cad-engine/cad-pick の pickEntity・describeEntity。dxf-viewer の案 2)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadColor, CadHatch, CadLayer, CadLine, CadMtext, CadPolyline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { addEntityPieces, colorText, describeEntity, pickEntity, pieceGrid, PieceSet, polylineMeasure } from '../../src/cad-engine/cad-pick';
+import { addEntityPieces, colorText, describeEntity, pickEntity, pieceGrid, PieceSet, polylineMeasure } from '../../src/cad-engine/common/pick';
 
 const P = (layer = '0', color: CadColor = CadColor.byLayer(), lt = '', lw = EntityProperties.LW_BY_LAYER) => new EntityProperties('2A', layer, color, lt, lw);
 const V = (x: number, y: number, b = 0) => new CadPolyline.Vertex(new Point2D(x, y), b);

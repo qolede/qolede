@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { DASH_ROW, MAX_DASH } from '../../src/app/formats/cad/cad-gpu';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { base, buf, count, d, dw, fullHeader, newClass } from './jww-make';
 
 const circle = (r: number) => (t: number) => [r * Math.cos(t), -r * Math.sin(t)];

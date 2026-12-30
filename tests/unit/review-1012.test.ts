@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error  道具は .mjs (型の宣言が無い)
 import { graph, ruleViolations } from '../../tools/deps-check.mjs';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
 
 const SRC = path.resolve(__dirname, '../../src');
 function walk(dir: string, out: string[] = []): string[] {

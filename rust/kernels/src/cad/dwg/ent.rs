@@ -1,6 +1,6 @@
 // 【追加 DWG を Rust へ 段 2 (0.9871)】DWG の図形ごとの本体の読み。0.9851 までは TypeScript の BaseDwgParser._entLine などが
 // DwgBitReader で読んでいた (凍結した写しは tests/unit/ref/dwg-ts/dwg-base.ts)。読む順・止まり方は同じ。
-// JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
+// JS (src/cad-engine/dwg/kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
 use crate::cad::dwg::bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_SPL_CTRL, E_ATT_SCALE, E_ATT_COLS};

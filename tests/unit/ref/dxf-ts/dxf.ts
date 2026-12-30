@@ -3,27 +3,27 @@ import { SortEnts } from './objects';   // 【追加 0.1184】
 import { XClip } from './objects';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
-import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/model';
-import type { HatchPatLine, SxfRaster } from '../../../../src/cad-engine/model';   // 【追加 0.706】
-import { DocumentPostProcessor } from '../../../../src/cad-engine/post-process';
+import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
+import type { HatchPatLine, SxfRaster } from '../../../../src/cad-engine/common/model';   // 【追加 0.706】
+import { DocumentPostProcessor } from '../../../../src/cad-engine/common/post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../../../../src/common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
 import { sjisLooksJapanese } from '../../../../src/common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
-import { expandWidePolyline } from '../../../../src/cad-engine/wide-polyline';
-import type { WideVertex } from '../../../../src/cad-engine/wide-polyline';
+import { expandWidePolyline } from '../../../../src/cad-engine/common/wide-polyline';
+import type { WideVertex } from '../../../../src/cad-engine/common/wide-polyline';
 import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6346】DXF の行分け
-import { DwgHelpers } from '../../../../src/cad-engine/dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
-import { mpolygonParts } from '../../../../src/cad-engine/dwg-hatch';
+import { DwgHelpers } from '../../../../src/cad-engine/dwg/helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
+import { mpolygonParts } from '../../../../src/cad-engine/dwg/hatch';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from '../dwg-ts/dwg-hatch';   // 【変更 0.11002】本体からは消したので凍結した DWG の写しから (中身は同じ)
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { fromFitPointsRef } from '../spline-fit-ts';   // 【変更 0.11111】凍結した通過点の当てはめ
 import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from '../annot-ts';   // 【追加 0.971】
 import type { MLeaderLine } from '../annot-ts';
-import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
-import { proxyBytesFromDxf, proxyGraphicsEntities } from '../../../../src/cad-engine/proxy-graphics';   // 【追加 0.1086】代理図形
-import { acisReveal, acisWireframe, parseAcis } from '../../../../src/cad-engine/acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
+import { ttfFamily } from '../../../../src/cad-engine/common/text-font';   // 【追加 0.4062】
+import { proxyBytesFromDxf, proxyGraphicsEntities } from '../../../../src/cad-engine/common/proxy-graphics';   // 【追加 0.1086】代理図形
+import { acisReveal, acisWireframe, parseAcis } from '../../../../src/cad-engine/common/acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
 import { buildMline } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
-import type { DwgFileInfo } from '../../../../src/cad-engine/dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
+import type { DwgFileInfo } from '../../../../src/cad-engine/dwg/info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
 /**

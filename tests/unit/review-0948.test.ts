@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'vitest';
 import zlib from 'node:zlib';
 import { xmlDeclEncoding } from '../../src/common/text-encoding';
-import { readCompound } from '../../src/cad-engine/dgn-v8';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { SxfZipReader } from '../../src/cad-engine/sxf-zip';
-import { SfcReader } from '../../src/cad-engine/sxf-sfc';
-import { decodeCadTextCodes } from '../../src/cad-engine/model';
+import { readCompound } from '../../src/cad-engine/dgn/v8';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { SxfZipReader } from '../../src/cad-engine/sxf/zip';
+import { SfcReader } from '../../src/cad-engine/sxf/sfc';
+import { decodeCadTextCodes } from '../../src/cad-engine/common/model';
 import { sxfFeatureMatch } from './ref/cad-11944/p21-text';
 import { ZipReader } from '../../src/common/zip';
 import { crc32 } from '../../src/common/crc32';

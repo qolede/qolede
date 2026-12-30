@@ -3,9 +3,9 @@
 // 0.11256 の TypeScript (tests/unit/ref/cad-measure-11257-ts.ts に凍結) と、乱数の図形 (線・折れ線 (丸み・閉じ)・円弧 (時計回り)・円・点・楕円・スプライン・
 // SOLID・ハッチング・文字 (揃え・縦書き・半角全角)・MTEXT・寸法) と乱数の数で、同じ結果かを比べる。三角関数は JS の Math を部品から呼ぶので、数も 1 ビットまで同じ
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadDimension, CadColor, CadEllipse, CadHatch, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import type { CadEntity } from '../../src/cad-engine/model';
-import * as N from '../../src/cad-engine/cad-measure';
+import { CadArc, CadCircle, CadDimension, CadColor, CadEllipse, CadHatch, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import type { CadEntity } from '../../src/cad-engine/common/model';
+import * as N from '../../src/cad-engine/common/measure';
 import * as R from './ref/cad-measure-11257-ts';
 
 let seed = Number(process.env.KERNELS_SEED || 20261226);

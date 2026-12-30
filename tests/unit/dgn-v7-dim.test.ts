@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DgnV7Reader } from '../../src/cad-engine/dgn-v7';
-import { CadText, type CadEntity } from '../../src/cad-engine/model';
+import { DgnV7Reader } from '../../src/cad-engine/dgn/v7';
+import { CadText, type CadEntity } from '../../src/cad-engine/common/model';
 
 const fixture = new Uint8Array(fs.readFileSync(path.resolve(__dirname, '../fixtures/dgn/v7-2d.dgn')));
 /** 頭の記録 (型 9) だけを残して、寸法の記録を 1 つ足す */

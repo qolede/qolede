@@ -2,7 +2,7 @@
 // 0.4661 (76 回目のコード全体レビュー、速さ 2/2) の試験
 import { describe, expect, test } from 'vitest';
 import { Bounds2D, CadBlock, CadColor, CadInsert, CadLine, CadPolyline, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import type { HatchPatLine } from '../../src/cad-engine/model';
+import type { HatchPatLine } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const P = () => EntityProperties.of('1', '0', CadColor.byIndex(7), 'CONTINUOUS', 0.25);

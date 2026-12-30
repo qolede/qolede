@@ -1,7 +1,7 @@
 // dwg-ent-body*.test.ts が分け合う部品 (読み手の組み立て・乱数・ビット列の書き手)。
 import fs from 'node:fs';
 import path from 'node:path';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
 
 export const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 export const has = fs.existsSync(REF);

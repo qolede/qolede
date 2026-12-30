@@ -4,12 +4,12 @@
 // 辞書を渡せないので、inflate もここに書く。
 import { FormatError, UserError } from '../../../src/common/errors';
 import { W2D_EXPANDED_BYTES } from '../../../src/common/limits';
-import { w2dLzHistory, w2dZlibDictionary } from '../../../src/cad-engine/w2d-dict';   // 【変更 0.1009】0.1008 まではこのファイルにあった
+import { w2dLzHistory, w2dZlibDictionary } from '../../../src/cad-engine/dwf/w2d-dict';   // 【変更 0.1009】0.1008 まではこのファイルにあった
 
 // 【変更 0.1491】展開 (inflateRaw) は inflate-raw.ts (【0.1591 から】中身は rust/kernels の WebAssembly)。0.594〜0.1490 は rust/inflate の WebAssembly を差し替え口
 // (useInflateEngine) から入れていた。差し替え口と「部品 (WASM) を読み込めませんでした」「メモリが足りません」の知らせは無くなった。
-import { inflateRaw } from '../../../src/cad-engine/inflate-raw';
-import type { Expanded } from '../../../src/cad-engine/inflate-raw';
+import { inflateRaw } from '../../../src/cad-engine/common/inflate-raw';
+import type { Expanded } from '../../../src/cad-engine/common/inflate-raw';
 
 // 展開した出力を溜める入れ物 (辞書を先に入れ、足りなければ倍に広げる。上限を超えたら UserError)
 class Out {
@@ -28,7 +28,7 @@ export function adler32(b: Uint8Array) {
   return ((y << 16) | x) >>> 0;
 }
 
-// ---- 形式で決まった辞書と既定の色表は 0.1009 で cad-engine/w2d-dict.ts へ移した ----
+// ---- 形式で決まった辞書と既定の色表は 0.1009 で cad-engine/dwf/w2d-dict.ts へ移した ----
 
 /** zlib の包み。FDICT があれば W2D の辞書を使う */
 export function expandZlib(input: Uint8Array, start: number): Expanded {

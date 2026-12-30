@@ -1,8 +1,8 @@
 // 【追加 0.5661】誤り・安定のレビュー 2 回目の試験。R13〜R2000 の DWG で、図形の鎖 (最初・最後と図形ごとの「次」) が途中で切れたとき、
 // 最後の図形から「前」でたどって残りを読む (0.5651 までは切れた所で止まり、後ろの図形が黙って消えた)
 import { beforeEach, expect, test } from 'vitest';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 /** ハンドル 1〜n の図形が順につながった鎖。next・prev を差し替えて壊す */
 function chain(n: number, next: (h: bigint) => bigint, prev: (h: bigint) => bigint) {

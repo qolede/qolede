@@ -2,10 +2,10 @@
 // W2D の画像の記録・DWFx の ImageBrush は手で組み立てる (見本はリポジトリに入れない)。
 import { deflateRawSync, inflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { dwfImageBytes } from '../../src/cad-engine/dwf-image';
-import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
-import { DwfReader } from '../../src/cad-engine/dwf';
-import { CadPolyline, ParseWarn } from '../../src/cad-engine/model';
+import { dwfImageBytes } from '../../src/cad-engine/dwf/image';
+import { decodeW2d } from '../../src/cad-engine/dwf/w2d';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
+import { CadPolyline, ParseWarn } from '../../src/cad-engine/common/model';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 
 /** PNG を塊に分け、IHDR・PLTE・tRNS と、IDAT を展開した行 (先頭の filter を除く) を返す */

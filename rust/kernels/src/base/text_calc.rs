@@ -7,7 +7,7 @@
 //   ・pick_index     全体情報の元の管理 XML (src/app/delivery/folder-scan.ts)
 //   ・doc_hdd6       Word 6.0 / 95 のヘッダーの表 (src/office-core/doc.ts)
 //   ・xls_unlock     .xls の暗号を解く所の印付けと復号 (src/office-core/xls-crypt.ts)
-//   ・sort_ents      図形の描く順 (src/cad-engine/sortents.ts)
+//   ・sort_ents      図形の描く順 (src/cad-engine/common/sortents.ts)
 use crate::delivery::chalkboard::decode_ents;
 use crate::office::common::office_diff::Rd;
 use crate::office::ooxml::package::decode_uri;

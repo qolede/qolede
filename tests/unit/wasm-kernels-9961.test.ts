@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import * as N from '../../src/cad-engine/cad-thumb';
+import * as N from '../../src/cad-engine/common/thumb';
 import * as T from './ref/cad-thumb-ts';
 
 const FUZZ = Number(process.env.KERNELS_FUZZ || 3000);

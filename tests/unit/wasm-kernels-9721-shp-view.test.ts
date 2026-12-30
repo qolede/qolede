@@ -3,7 +3,7 @@
 // EPSG の番号から系 (zoneOfEpsg) を rust/kernels (shp_view.rs・plane.rs) に移したものが、0.9720 までの TypeScript (tests/unit/ref/shp-view-ts.ts・
 // plane-coords-ts.ts に凍結) と同じ結果を返すかを乱数の見本で比べる。回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
-import { ShpReader } from '../../src/cad-engine/shapefile';
+import { ShpReader } from '../../src/cad-engine/geo/shapefile';
 import { Prj, ShpEncoding, ShpView, windingOf } from '../../src/app/formats/geo/shapefile-view';
 import { PlaneCoords, zoneOfEpsg } from '../../src/app/formats/geo/plane-coords';
 import * as Ref from './ref/shp-view-ts';

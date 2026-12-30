@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadInsert, CadText, DocumentPostProcessor, SfcReader } from '../../src/cad-engine/index';
-import { p21ParamList } from '../../src/cad-engine/p21-text';
+import { p21ParamList } from '../../src/cad-engine/sxf/p21-text';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const F = (n: number, s: string) => `/*SXF\n#${n} = ${s}\nSXF*/\n`;

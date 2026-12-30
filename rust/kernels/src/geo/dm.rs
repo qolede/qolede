@@ -20,7 +20,7 @@
 //   座標系は I の座標系 (系番号)、無ければ国土基本図の図郭番号 (先頭 2 桁が系。続く 2 文字の区画と図郭の座標が合うときだけ) で決める。
 //   図形の handle は要素の番号 (0 から)。本体 (src/app/formats/geo/dm-view.ts) が handle で要素の属性を引く。図郭の枠は '-1'。
 //
-// JS との受け渡し (呼ぶ所は src/cad-engine/dm.ts。JS は並びどおりに図形を作るだけで、読み方・値の計算はここにだけある):
+// JS との受け渡し (呼ぶ所は src/cad-engine/geo/dm.ts。JS は並びどおりに図形を作るだけで、読み方・値の計算はここにだけある):
 //   dm_read(data, len, mode, limit): mode 0 = read (図郭の枠を付けない)、1 = parse (looksLikeDm を見て、図郭の枠・図郭名・レイヤーも)。
 //     RESULT に JSON { meta, layers: [[名前, ACI]…] (parse のとき), lnames: [レイヤーの名前…], strs: [字…], warns: [[どこ, 何]…], err: [種類, 文] }、
 //     OUT_F64 に図形の並び。meta の数で有限でないもの (要素の代表点 rx・ry の NaN) は null。

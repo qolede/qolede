@@ -5,7 +5,7 @@
 //   S2 終わりの 0・空白を除く所 (/\0+$/ など) を手で除く trimEndChars に (途中の長い並びで字数の 2 乗)。JWW・DGN V8・DWG の字、.dbf の項目とメモ
 //   S3 Markdown の縮小画像の見出しの正規表現 (/\s+(.*?)\s*#*\s*$/) が、途中に長い空白の並びがある見出しで字数の 3 乗になった
 import { describe, expect, test } from 'vitest';
-import { readDwgAppInfo } from '../../src/cad-engine/dwg-info';
+import { readDwgAppInfo } from '../../src/cad-engine/dwg/info';
 
 describe('S1 DWG の AppInfo', () => {
   const le16 = (n: number) => [n & 255, n >> 8];

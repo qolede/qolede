@@ -1,5 +1,5 @@
 // 【追加 0.11260】DWF の W2D の形 (線・折れ線・塗り・楕円・文字・画像) を、紙への変換 (a b c d e f: x' = a x + c y + e) をかけた図形の記録にする所と、
-// 形の並び全体の範囲 (src/cad-engine/dwf.ts の shapesToEntities の計算と shapesBounds)。0.11259 までの TypeScript は tests/unit/ref/dwf-11260-ts.ts に凍結し、
+// 形の並び全体の範囲 (src/cad-engine/dwf/reader.ts の shapesToEntities の計算と shapesBounds)。0.11259 までの TypeScript は tests/unit/ref/dwf-11260-ts.ts に凍結し、
 // wasm-kernels-11260 が同じ図形になるかを比べる。図形の物を作る (CadLine など)・画層と属性・画像の中身・文字の文字列は TypeScript。
 // 入力 g = [a, b, c, d, e, f, 書式の数, (透明な白か, 太さ, 文字の高さ, 文字の回転, 文字の幅係数) × 書式の数, 形の並び…]。形は
 //   線 1・複数の線 2・折れ線 3・ベジエ 4・点 5・三角 6: [種類, 書式, 数の数 n, 数…]、塗り 7: [7, 書式, 輪の数, (数の数, 数…)…]、

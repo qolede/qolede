@@ -1,6 +1,6 @@
 // 0.9521 の DGN の円弧の直し (dgn-v7 tightenDgnArcs) と補助線の除き (dgn-v8 dropInfiniteLines) をそのまま写したもの。0.9531 と比べる試験用
 import { DGN_INFINITE_LINE } from '../../../src/common/limits';
-import { CadArc, CadDocument, CadEntity, CadLine, CadPolyline, ParseWarn, Point2D } from '../../../src/cad-engine/model';
+import { CadArc, CadDocument, CadEntity, CadLine, CadPolyline, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
 type Xy = [number, number];
 export function tightenDgnArcs(ents: CadEntity[]) {
   const pts = (a: CadArc) => {

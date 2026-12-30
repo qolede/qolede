@@ -1,7 +1,7 @@
 // 【凍結】55e928e の src/cad-engine/dwg-2010.ts の写し (tools/dwg-freeze.mjs が作った。import の置き場以外そのまま)。本体からは使わず、直さない。
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
-import { ParseWarn } from '../../../../src/cad-engine/model';
+import { ParseWarn } from '../../../../src/cad-engine/common/model';
 import { DwgR2004Container } from './dwg-container';   // 【変更 0.1512】入れ物の読みは R2004 と共通
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';

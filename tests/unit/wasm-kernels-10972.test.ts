@@ -7,9 +7,9 @@ import crypto from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { P21Ap202Parser, P21Reader } from '../../src/cad-engine/sxf-p21';
+import { P21Ap202Parser, P21Reader } from '../../src/cad-engine/sxf/p21';
 import * as R from './ref/sxf-10972/sxf-p21';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { ap202Doc, ap202Rnd as rnd, ap202Seed, ap202SeedNow } from './ap202-make';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);

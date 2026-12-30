@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadCircle, CadEllipse, CadText, DwgReader, DxfReader, Point2D, EntityProperties } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 
 const OMD = process.env.QD_OMD_SAMPLES || '';
 const omd = (f: string) => path.join(OMD, f);

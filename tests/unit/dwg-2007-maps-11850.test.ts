@@ -3,8 +3,8 @@
 //   並び・投げる誤りが同じか比べる (RS の並べ替え・ページの読み・区画の組み立ては差し替えて記録だけ)。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { FormatError } from '../../src/common/errors';
 import { readFileHeaderTs } from './ref/dwg-2007-maps-ts';
 

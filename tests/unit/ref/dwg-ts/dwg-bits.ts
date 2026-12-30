@@ -2,7 +2,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.760】
-import { ParseWarn } from '../../../../src/cad-engine/model';
+import { ParseWarn } from '../../../../src/cad-engine/common/model';
 import { trimEndChars } from '../../../../src/common/text-clip';
 import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6341】
 // =================================================================================================

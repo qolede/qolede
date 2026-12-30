@@ -7,7 +7,7 @@
 //   ・DWG: クラス名 GEODATA のオブジェクト。並びは acad-ts (MIT) の DwgObjectReader._readGeoData と同じ。
 //   ・座標系の解釈 (平面直角の系を決める・経緯度にする) は本体 (app/formats/geo/cad-geo.ts) が行う。ここは値を読むだけ。
 // =================================================================================================
-import type { CadGeoData } from '../../../../src/cad-engine/model';
+import type { CadGeoData } from '../../../../src/cad-engine/common/model';
 import type { DwgBitReader } from './dwg-bits';
 
 /** 単位の番号 (DXF の $INSUNITS と同じ) → m。分からなければ 0 */

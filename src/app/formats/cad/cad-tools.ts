@@ -14,13 +14,13 @@
 //   ・【追加 0.1352】調べる: 図形を押すと、種類・画層・色・線種・線幅・ブロック名 (いちばん外側)・ハンドルと大きさ (長さ・半径・面積・文字など) を出し、
 //     その図形を光らせる (dxf-viewer の「線を押すと画層を出す」を、すべての CAD 形式と図形に広げた)。文字は枠の中を押しても当たる。
 //   ・【追加 0.1351】交点に吸い付く (dxf-viewer (MIT) の案 1)。線・折れ線・円・円弧・楕円・スプラインなどの交点を、押した所の近く (12 画素) の
-//     形だけでその場で求める (cad-engine/cad-pick)。端点などと同じ所なら端点などを出す。
-// 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
-import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
-import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
-import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet, withTextBoxes } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
-import type { BoxGrid } from '../../../cad-engine/box-grid';   // 【変更 0.1563】0.1562 までは cad-pick の出し直しから
-import type { PieceGrid } from '../../../cad-engine/cad-pick';   // 【追加 0.10714】
+//     形だけでその場で求める (cad-engine/common/pick)。端点などと同じ所なら端点などを出す。
+// 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/common/measure)。
+import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/common/measure';
+import type { CadTextHit, SnapPt } from '../../../cad-engine/common/measure';
+import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet, withTextBoxes } from '../../../cad-engine/common/pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
+import type { BoxGrid } from '../../../cad-engine/common/box-grid';   // 【変更 0.1563】0.1562 までは cad-pick の出し直しから
+import type { PieceGrid } from '../../../cad-engine/common/pick';   // 【追加 0.10714】
 import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
 import { SxfAttrPick } from '../../../cad-engine/index';
 import { SxfSaf } from './sxf-saf';   // 【追加 0.1100】

@@ -1,10 +1,10 @@
 // 【追加 0.1541】23 回目のコード全体レビューの直しの試験。
-//   R1 展開 (cad-engine/inflate-raw): 壊れの見分けを zlib と同じに (NLEN・溢れた/足りない符号の組・使えない記号の数・塊の終わりの無い組)
+//   R1 展開 (cad-engine/common/inflate-raw): 壊れの見分けを zlib と同じに (NLEN・溢れた/足りない符号の組・使えない記号の数・塊の終わりの無い組)
 //   R2 JPEG の予備 (formats/image/jpeg-decode): ハフマンの表の確かめを libjpeg と同じに (全部 1 の符号・DC の記号は 15 (可逆は 16) まで)
 import crypto from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { inflateRaw } from '../../src/cad-engine/inflate-raw';
+import { inflateRaw } from '../../src/cad-engine/common/inflate-raw';
 import { decodeJpeg } from '../../src/common/jpeg-decode';
 
 const EMPTY = new Uint8Array(0);

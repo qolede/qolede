@@ -1,8 +1,8 @@
 // 【追加 0.3403】JWW・JWC の文字の始点は字の枠の下の端 (ベースラインではない)。字の下の余白 (高さの 0.14) だけ上げて描く
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadText } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, buf, header, newClass, text, w } from './jww-make';
 import { makeJwc } from './jwc-make';

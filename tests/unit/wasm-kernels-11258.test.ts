@@ -1,7 +1,7 @@
 // 【追加 0.11258】JWW の線種の表 (rust/kernels/src/jww.rs の jww_line_types) を、0.11257 までの TypeScript (tests/unit/ref/jww-9851-ts.ts) と比べる。
 // 見出しの線種の設定は乱数 (番号 0〜70・長さ 0〜9・数は正負・小数・NaN・無限大)
 import { describe, expect, test } from 'vitest';
-import { JwwReader as N } from '../../src/cad-engine/jww';
+import { JwwReader as N } from '../../src/cad-engine/jww/reader';
 import { JwwReader as R } from './ref/jww-9851-ts';
 
 let seed = Number(process.env.KERNELS_SEED || 20261227);

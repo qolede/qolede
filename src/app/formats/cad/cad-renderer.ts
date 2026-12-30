@@ -1,18 +1,18 @@
-import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // 【追加 0.706】
+import type { CadLayer, HatchPatLine } from '../../../cad-engine/common/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.3343】
 import { diffColor, diffEntities } from './cad-diff';   // 【追加 0.3345】
 import type { DiffResult } from './cad-diff';
 import type { StyleInfo, StyleKind } from './cad-style-filter';
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
-import { jwwEmbedText } from '../../../cad-engine/jww-embed';   // 【追加 0.3405】
+import { jwwEmbedText } from '../../../cad-engine/jww/embed';   // 【追加 0.3405】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
-import { layoutMtext } from '../../../cad-engine/mtext-layout';   // 【追加 0.3434】MTEXT の組み版
-import type { MtLayout } from '../../../cad-engine/mtext-layout';
-import type { MtStyle } from '../../../cad-engine/mtext';
-import { ttfFamily } from '../../../cad-engine/text-font';   // 【追加 0.4062】
+import { layoutMtext } from '../../../cad-engine/common/mtext-layout';   // 【追加 0.3434】MTEXT の組み版
+import type { MtLayout } from '../../../cad-engine/common/mtext-layout';
+import type { MtStyle } from '../../../cad-engine/common/mtext';
+import { ttfFamily } from '../../../cad-engine/common/text-font';   // 【追加 0.4062】
 import { CAD_EXPAND_DEPTH, CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_VERTEX_WEIGHT, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets

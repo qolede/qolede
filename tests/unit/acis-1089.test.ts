@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { acisReveal, acisWireframe, isSab, parseAcis, parseSab, parseSat } from '../../src/cad-engine/acis';
+import { acisReveal, acisWireframe, isSab, parseAcis, parseSab, parseSat } from '../../src/cad-engine/common/acis';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadCircle, CadLine, EntityProperties, ParseWarn } from '../../src/cad-engine/model';
+import { CadCircle, CadLine, EntityProperties, ParseWarn } from '../../src/cad-engine/common/model';
 
 const props = () => new EntityProperties();
 /** 線 1 本 (0,0,0)→(5,0,0) と、中心 (0,0,0) 半径 2 の円 1 つ。立体の変換で (10,20) へ動かす */

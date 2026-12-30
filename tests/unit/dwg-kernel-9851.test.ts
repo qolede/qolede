@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-2000.ts');
 // 版の数 → 読み手 (dwg.ts と同じ分け方)

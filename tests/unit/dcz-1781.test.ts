@@ -1,8 +1,8 @@
 // 【追加 0.1781】DynaCAD の用紙 (縮小画像の直後の記録) と、縮小画像と見比べて用紙の範囲で開くかの判定
 import { expect, test } from 'vitest';
-import { dczPaper } from '../../src/cad-engine/dcz-thumb';
-import { dczPaperScore, dczPickPaper } from '../../src/cad-engine/dcz-paper';
-import { Bounds2D, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { dczPaper } from '../../src/cad-engine/dcz/thumb';
+import { dczPaperScore, dczPickPaper } from '../../src/cad-engine/dcz/paper';
+import { Bounds2D, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 /** 署名・2×2 画素の DIB・用紙の記録 (u32 = 種類 | 縦置き << 16、自由なら幅・高さの double) */
 function sample(kind: number, portrait = 0, wh: [number, number] | null = null) {

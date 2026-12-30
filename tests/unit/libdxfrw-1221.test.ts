@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadCircle, CadHatch, CadLine, CadMtext, CadPolyline, CadText, CadWipeout, DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];

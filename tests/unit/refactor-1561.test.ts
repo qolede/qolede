@@ -4,11 +4,11 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
 import { unpackGzipBase64 } from '../../src/common/base64';
 import { decodeXmlBytes } from '../../src/common/text-encoding';
 import * as OfficePrelude from '../../src/office-core/prelude';
@@ -35,7 +35,7 @@ describe('0.1561 DWG の parse() は BaseDwgParser に 1 つ', () => {
     }
   });
   test('dwg-base に as any が無い (0.1560 までは 21 か所)', () => {
-    const t = text.get('cad-engine/dwg-base.ts')!.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+    const t = text.get('cad-engine/dwg/base.ts')!.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     expect(t.match(/\bas any\b/g) || []).toEqual([]);
   });
 });
@@ -67,7 +67,7 @@ describe('0.1563 export する名前はプロジェクト全体で 1 つの意�
   test('中継の export (export * from・export { … } from・読んだ名前の export type { … }) は index.ts と dwg.ts だけ', () => {
     const bad: string[] = [];
     for (const [f, t] of text) {
-      if (/(^|\/)index\.ts$/.test(f) || f === 'cad-engine/dwg.ts') continue;
+      if (/(^|\/)index\.ts$/.test(f) || f === 'cad-engine/dwg/reader.ts') continue;
       for (const m of t.matchAll(/^export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*from\s*['"][^'"]+['"]/gm)) bad.push(f + ': ' + m[0]);
       const imported = new Set<string>();
       for (const m of t.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s*from/gm)) for (const s of m[1].split(',')) { const n = s.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!.trim(); if (n) imported.add(n); }

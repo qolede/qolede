@@ -3,9 +3,9 @@
 // 近い形の番号と順・いちばん近い交点・押して当たる図形・交点の関数・角の範囲・点と線分の離れ・折れ線の長さと面積が同じかを見る。
 // 回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
-import * as N from '../../src/cad-engine/cad-pick';
+import * as N from '../../src/cad-engine/common/pick';
 import * as R from './ref/cad-pick-ts';
-import type { CadEntity, CadPolyline } from '../../src/cad-engine/model';
+import type { CadEntity, CadPolyline } from '../../src/cad-engine/common/model';
 
 const FUZZ = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 10714) >>> 0;

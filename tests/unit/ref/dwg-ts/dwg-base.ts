@@ -1,17 +1,17 @@
 // 【凍結】55e928e の src/cad-engine/dwg-base.ts の写し (tools/dwg-freeze.mjs が作った。import の置き場以外そのまま)。本体からは使わず、直さない。
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
-import { SortEnts } from '../../../../src/cad-engine/sortents';   // 【追加 0.1184】
-import { XClip } from '../../../../src/cad-engine/xclip';
+import { SortEnts } from '../../../../src/cad-engine/common/sortents';   // 【追加 0.1184】
+import { XClip } from '../../../../src/cad-engine/common/xclip';
 import { xclipPolygon } from '../xclip-poly-ts';   // 【変更 0.11004】本体から消したので凍結した写し
-import type { SortTable } from '../../../../src/cad-engine/sortents';
-import type { CadActiveView, CadGeoData } from '../../../../src/cad-engine/model';
+import type { SortTable } from '../../../../src/cad-engine/common/sortents';
+import type { CadActiveView, CadGeoData } from '../../../../src/cad-engine/common/model';
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.995】
-import { expandWidePolyline, hasWidth } from '../../../../src/cad-engine/wide-polyline';
-import type { WideVertex } from '../../../../src/cad-engine/wide-polyline';
+import { expandWidePolyline, hasWidth } from '../../../../src/cad-engine/common/wide-polyline';
+import type { WideVertex } from '../../../../src/cad-engine/common/wide-polyline';
 import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/model';
-import type { CadEntity, SxfRaster } from '../../../../src/cad-engine/model';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadEntity, SxfRaster } from '../../../../src/cad-engine/common/model';
 import { DwgBitReader } from './dwg-bits';
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
@@ -20,15 +20,15 @@ import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
 import type { DwgFileInfo } from './dwg-info';
 import { fromFitPointsRef } from '../spline-fit-ts';   // 【変更 0.11111】凍結した通過点の当てはめ
-import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
+import { ttfFamily } from '../../../../src/cad-engine/common/text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
-import { CadWipeout, CadXline } from '../../../../src/cad-engine/model';   // 【追加 0.973】
+import { CadWipeout, CadXline } from '../../../../src/cad-engine/common/model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../annot-ts';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline, mlineFlagsFromDwg } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
-import { acisWireframe, parseAcis, parseSab } from '../../../../src/cad-engine/acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
+import { acisWireframe, parseAcis, parseSab } from '../../../../src/cad-engine/common/acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */

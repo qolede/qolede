@@ -1,7 +1,7 @@
     <!-- =================================================================================================
      【追加 0.190】【変更 0.1481】DOS 版 Jw_cad の JWC の読み取り。0.190〜0.1480 は ezjww (https://github.com/monozukuri-ai/ezjww、MIT。
      最後は 0.7.14) の WASM 本体 (id="qd-ezjww-pack"、gzip + base64) と接続部を同梱していた。0.1481 から、ezjww 0.7.14 の
-     JWC の部分 (crates/ezjww-core/src/jwc/ と docs/JWC_FORMAT.md) を TypeScript に移した読み取り (src/cad-engine/jwc.ts) にし、
+     JWC の部分 (crates/ezjww-core/src/jwc/ と docs/JWC_FORMAT.md) を TypeScript に移した読み取り (src/cad-engine/jww/jwc.ts) にし、
      WASM と、その中の Rust の部品 (serde・wasm-bindgen・encoding_rs ほか) は同梱しなくなった。Shift_JIS はブラウザの TextDecoder で読む。
      移したコードの使用許諾は次のとおり。
 

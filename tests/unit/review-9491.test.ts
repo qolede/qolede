@@ -1,8 +1,8 @@
 // 【追加 0.9491】DWF の形を図形にする所 (shapesToEntities) の速さの直し: 続く形が同じ書式なら属性を引き直さない・線は座標の並びを作らずに写す。
 // 値は前と同じであること (書式が変われば属性も変わる、線の写しは回転・平行移動を含む行列でも同じ)
 import { describe, expect, test } from 'vitest';
-import { Builder, shapesToEntities } from '../../src/cad-engine/dwf';
-import type { W2dShape } from '../../src/cad-engine/dwf-w2d';
+import { Builder, shapesToEntities } from '../../src/cad-engine/dwf/reader';
+import type { W2dShape } from '../../src/cad-engine/dwf/w2d';
 
 const s1 = { color: [255, 0, 0, 255], layer: 'A', weight: 2, pattern: '', fontH: 0, fontRot: 0, fontWidth: 1 };
 const s2 = { ...s1, layer: 'B' };

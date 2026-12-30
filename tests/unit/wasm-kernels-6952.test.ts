@@ -9,11 +9,11 @@ import crypto from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
 // 【変更 0.10972】比べる 2 つの道は 0.10971 の写し (src の AP202 は部品だけになった)
 import { P21Ap202Parser, sxfAp202Tuning } from './ref/sxf-10972/sxf-p21';
 import { ap202Doc, ap202Rnd as rnd, ap202Seed, ap202SeedNow } from './ap202-make';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 600);
 ap202Seed(Number(process.env.KERNELS_SEED || 6702));

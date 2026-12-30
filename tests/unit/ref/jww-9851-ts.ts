@@ -5,13 +5,13 @@ import { jwwSpecialLayout } from './jww-special-ts';   // 【追加 0.3401】
 import { jwwHasEmbed, jwwImageTrim } from './jww-image-ts';   // 【追加 0.3405】埋め込み文字・【追加 0.3404】画像のトリミング (【変更 0.10021】凍結した控え)
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.567】
 import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../../../src/common/limits';   // 【追加 0.1031】【変更 0.1034】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import type { SxfRaster } from '../../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../../src/cad-engine/post-process';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import type { SxfRaster } from '../../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../../src/cad-engine/common/post-process';
 import { SxfAnnot } from './sxf-10971/sxf-annot';   // 【変更 0.10973】src の SxfAnnot は部品に移した   // 【追加 0.4101】点の矢印・点マーカー
-import { SxfConstants } from '../../../src/cad-engine/sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
+import { SxfConstants } from '../../../src/cad-engine/sxf/constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
-import { Jww25dBuilder, type Jww25dLabel } from '../../../src/cad-engine/jww-25d';   // 【追加 0.4303】2.5D の立体の線
+import { Jww25dBuilder, type Jww25dLabel } from '../../../src/cad-engine/jww/solid25d';   // 【追加 0.4303】2.5D の立体の線
 import { trimEndChars } from '../../../src/common/text-clip';
 import { sjisDecode } from './sjis-whatwg';   // 試験用: ブラウザと同じ Shift_JIS
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */

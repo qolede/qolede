@@ -1,8 +1,8 @@
 // 【追加 0.1032】JWW の文字コード (G4)。図面ごとに CP932 か UTF-8 (Wine の Jw_cad) かを見分ける。ezjww (MIT) の読み方と同じ。
 import { JwwBinaryReader, prefersUtf8, utf8Prefix } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import { ascii, base, buf, cs, d, dw, header, line, newClass, w } from './jww-make';
 
 const utf8 = (s: string) => Array.from(new TextEncoder().encode(s));

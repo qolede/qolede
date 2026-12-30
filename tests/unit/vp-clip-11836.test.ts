@@ -2,10 +2,10 @@
 //   cad_vp_clip に移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/post-process-ts.ts) と乱数の図形で、切り抜きの点と点の物が同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { DocumentPostProcessor as Now } from '../../src/cad-engine/post-process';
+import { DocumentPostProcessor as Now } from '../../src/cad-engine/common/post-process';
 import { DocumentPostProcessor as Ref } from './ref/post-process-ts';
-import { CadCircle, CadColor, CadEllipse, CadLine, CadPolyline, CadSpline, CadViewport, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { CadCircle, CadColor, CadEllipse, CadLine, CadPolyline, CadSpline, CadViewport, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 2000);
 let seed = Number(process.env.KERNELS_SEED || 11836) >>> 0;

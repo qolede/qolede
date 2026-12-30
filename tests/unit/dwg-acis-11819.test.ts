@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
-vi.mock('../../src/cad-engine/acis', async (orig) => ({
+vi.mock('../../src/cad-engine/common/acis', async (orig) => ({
   ...(await orig<object>()),
   parseAcis: (s: string) => 'SAT:' + s.length + ':' + s,
   parseSab: (u: Uint8Array) => 'SAB:' + u.length + ':' + Array.from(u).join(','),
@@ -30,8 +30,8 @@ describe.skipIf(!has)('図形の中の ACIS (0.10952)', () => {
   test('並びどおり・1 ビットずつ縮める・乱数', async () => {
     const { Dwg2010Parser: Ref } = await import('./ref/dwg-ts/dwg-2010');
     const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
-    const { Dwg2010Parser: Now } = await import('../../src/cad-engine/dwg-2010');
-    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
+    const { Dwg2010Parser: Now } = await import('../../src/cad-engine/dwg/r2010');
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg/kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const cache = new Map<any, WeakMap<Uint8Array, any>>();
     const one = (P: any, Rd: any, u: Uint8Array, pos: number, end: number, start: number, ds: number) => {
       // 部品 (wasm) はバイト列ごとに 1 つ (読み手ごとに起こすと重い)

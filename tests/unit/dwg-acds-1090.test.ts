@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
+import { readAcDsSolids } from '../../src/cad-engine/dwg/acds';
 import { DwgReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const SAB = (tag: string) => Uint8Array.from([...'ACIS BinaryFile'].map(c => c.charCodeAt(0)).concat([...tag].map(c => c.charCodeAt(0))));
 

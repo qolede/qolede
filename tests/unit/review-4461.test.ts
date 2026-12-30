@@ -2,10 +2,10 @@
 // 【追加 0.4461】69 回目のコード全体レビュー (誤り・安定 1/2)。
 // R1 壊れた楕円弧の媒介変数で止まる所 (JWW の立体・地図に重ねる)、R2 大きすぎる PNG の縮小画像、R3 DIB の色の表と BI_BITFIELDS
 import { describe, expect, test } from 'vitest';
-import { CadDocument, CadEllipse, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { JwwReader } from '../../src/cad-engine/jww';
-import type { Jww25d } from '../../src/cad-engine/jww-25d';
-import { dibToRgba, dxfThumbFromTail, readDwgThumb } from '../../src/cad-engine/cad-thumb';
+import { CadDocument, CadEllipse, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import type { Jww25d } from '../../src/cad-engine/jww/solid25d';
+import { dibToRgba, dxfThumbFromTail, readDwgThumb } from '../../src/cad-engine/common/thumb';
 import { CadGeo, GEO_AS_IS } from '../../src/app/formats/geo/cad-geo';
 import { ascii, base, buf, d, dw, header, newClass, text, w } from './jww-make';
 

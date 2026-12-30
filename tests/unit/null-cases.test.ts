@@ -7,7 +7,7 @@ import { readXlsxSheet, defaultXf } from '../../src/office-core/xlsx';
 import { Dml } from '../../src/office-core/dml';
 import { readJtd } from '../../src/office-core/jtd-read';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { Point2D } from '../../src/cad-engine/model';
+import { Point2D } from '../../src/cad-engine/common/model';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 // 部品の名前 → XML の文字の、小さな書庫の代わり
@@ -84,7 +84,7 @@ describe('図面の寸法 (ブロックの無いもの)', () => {
 });
 
 // 【追加 0.381】`!` を確かめる書き方に置き換えた所 (読み取り部)
-import { CoordinateTransform } from '../../src/cad-engine/transform';
+import { CoordinateTransform } from '../../src/cad-engine/common/transform';
 import { checkTiffMemory } from '../../src/tiff/check-memory';
 describe('欠けた値の既定 (0.381)', () => {
   test('座標の変換は、高さ・縮尺が渡されなければ 0・1 にする', () => {

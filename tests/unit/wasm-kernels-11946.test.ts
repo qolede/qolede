@@ -4,8 +4,8 @@
 // 0.11945 までの TypeScript (tests/unit/ref/small-11946/) と、乱数の入力で比べる。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadLine, CadViewport, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
 import { takeF64, takeResult, utf16Bytes, withKernels } from '../../src/common/kernels';
 import { DataRead, JsonNum, jsonScan, parseJsonExact } from '../../src/app/formats/data/data-read';
 import * as X from '../../src/common/office-diff';

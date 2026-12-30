@@ -2,7 +2,7 @@
 //   本当の上限 (64 MB) では乱数の区画が届かない「記録が上限を超える」「全部で上限の 4 倍を超える」「大きな塊のページを読む数の上限」の
 //   境目を通す。区画は dwg-acds-make.ts (大きな塊を多めに)
 import { describe, expect, test, vi } from 'vitest';
-import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
+import { readAcDsSolids } from '../../src/cad-engine/dwg/acds';
 import { readAcDsSolidsTs } from './ref/dwg-acds-ts';
 import { acdsMaker } from './dwg-acds-make';
 

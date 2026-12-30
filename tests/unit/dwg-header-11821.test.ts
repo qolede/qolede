@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-helpers.ts');
 const has = fs.existsSync(REF);

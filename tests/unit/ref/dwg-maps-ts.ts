@@ -1,8 +1,8 @@
 // 【凍結 0.11281】0.11271 の src/cad-engine/dwg-helpers.ts の readPageMap・readR2004DataSections・assemblePages・extractString の写し
 //   (import の位置と DwgHelpers の呼び名だけ直した)。本体からは使わず、直さない。表の読みと置き方の見分けは rust/kernels の dwg_maps.rs
-import { DwgDecompressor } from '../../../src/cad-engine/dwg-bits';
-import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { DwgDecompressor } from '../../../src/cad-engine/dwg/bits';
+import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 import { FormatError } from '../../../src/common/errors';
 import { DWG_SECTION_BYTES } from '../../../src/common/limits';
 

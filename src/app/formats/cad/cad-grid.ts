@@ -8,7 +8,7 @@
 //   ここは外接矩形を並びにして渡すだけ (外接矩形が無い図形は 4 つとも NaN)。0.10711 までの TypeScript は tests/unit/ref/cad-grid-ts.ts。
 // =================================================================================================
 import { CAD_GRID_BIG_CELLS, CAD_GRID_MAX_SIDE, CAD_GRID_PER_CELL } from '../../../common/limits';
-import { KernelGrid } from '../../../cad-engine/box-grid';
+import { KernelGrid } from '../../../cad-engine/common/box-grid';
 
 export interface Box4 { minX: number; minY: number; maxX: number; maxY: number }   // 四角の範囲
 

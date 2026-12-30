@@ -7,10 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DxfReader, dxfKernelTuning } from '../../src/cad-engine/dxf';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { parseHandlesSectionTs } from './ref/dwg-handles-ts';   // 【変更 0.11262】本体から消した TypeScript の版の写し
-import { DwgReader } from '../../src/cad-engine/dwg';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgReader } from '../../src/cad-engine/dwg/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 6991) >>> 0;

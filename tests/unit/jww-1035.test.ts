@@ -1,7 +1,7 @@
 // 【追加 0.1035】Jw_cad の図形登録のファイル (JWS)。ezjww (MIT) の JWS_FORMAT.md・jws/parser.rs の並びのとおり。
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadLine, CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadLine, CadText } from '../../src/cad-engine/common/model';
 import { ascii, base, buf, cs, d, dw, line, newClass, w } from './jww-make';
 
 /** JWS の見出し (452 バイト) */

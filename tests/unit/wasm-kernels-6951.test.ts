@@ -6,12 +6,12 @@
 import { describe, expect, test } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
 // 【変更 0.10972】AP202 の読みは Rust に移した。前の書き方の関数は凍結した控えで確かめる
 import { P21Ap202Parser } from './ref/sxf-10972/sxf-p21';
-import { SfcReader } from '../../src/cad-engine/sxf-sfc';
-import { ParseWarn } from '../../src/cad-engine/model';
-import { sxfCutTuning } from '../../src/cad-engine/p21-text';
+import { SfcReader } from '../../src/cad-engine/sxf/sfc';
+import { ParseWarn } from '../../src/cad-engine/common/model';
+import { sxfCutTuning } from '../../src/cad-engine/sxf/p21-text';
 import * as Ref from './ref/sxf-cut-ts';
 import * as R11 from './ref/sxf-10971/sxf-sfc';
 

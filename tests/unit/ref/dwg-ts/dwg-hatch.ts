@@ -5,10 +5,10 @@
 //   ・R2010 以降のスプラインの辺は、フィットポイントの後に始点終点の接線の組を持つが、
 //     フィットポイントが 0 個のときは接線の組が無いことがある (AutoCAD 2018 の図面)
 import { DWG_ITEM_COUNT } from '../../../../src/common/limits';
-import { CadColor, CadHatch, CadPolyline, EntityProperties, hatchGradient, Point2D } from '../../../../src/cad-engine/model';
-import type { CadHatchGradient } from '../../../../src/cad-engine/model';   // 【追加 0.4164】
-import type { CadEntity } from '../../../../src/cad-engine/model';
-import type { HatchPatLine } from '../../../../src/cad-engine/model';
+import { CadColor, CadHatch, CadPolyline, EntityProperties, hatchGradient, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadHatchGradient } from '../../../../src/cad-engine/common/model';   // 【追加 0.4164】
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
+import type { HatchPatLine } from '../../../../src/cad-engine/common/model';
 import type { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 

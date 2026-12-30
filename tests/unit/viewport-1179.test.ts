@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadCircle, CadPolyline, CadViewport, EntityProperties, CadColor, Point2D } from '../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { CadCircle, CadPolyline, CadViewport, EntityProperties, CadColor, Point2D } from '../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const P = (h: string) => new EntityProperties(h, '0', CadColor.byIndex(7), '', -1);

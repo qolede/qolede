@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwkReader } from '../../src/cad-engine/jwk';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwkReader } from '../../src/cad-engine/jww/jwk';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 
 const enc = (s: string) => Uint8Array.from(Buffer.from(s, 'latin1'));
 const f32 = (...v: number[]) => { const b = new Uint8Array(4 * v.length); const dv = new DataView(b.buffer); v.forEach((x, i) => dv.setFloat32(4 * i, x, true)); return [...b]; };

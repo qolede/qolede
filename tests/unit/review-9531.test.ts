@@ -2,9 +2,9 @@
 //   0.9521 まで (tests/unit/ref/dgn-bounds-9521.ts に控えた実装と CadDocument.bounds) と同じ図形・同じ範囲になる
 import { describe, expect, test } from 'vitest';
 import { DGN_INFINITE_LINE } from '../../src/common/limits';
-import { dgnBoxes, dgnBoxesUnion, tightenDgnArcs } from '../../src/cad-engine/dgn-v7';
-import { dropInfiniteLines } from '../../src/cad-engine/dgn-v8';
-import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
+import { dgnBoxes, dgnBoxesUnion, tightenDgnArcs } from '../../src/cad-engine/dgn/v7';
+import { dropInfiniteLines } from '../../src/cad-engine/dgn/v8';
+import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
 import * as Old from './ref/dgn-bounds-9521';
 
 const props = () => EntityProperties.of('0', '#000000', '', 0.25);
@@ -62,7 +62,7 @@ describe('DGN の範囲の使い回し (0.9531)', () => {
 
 describe('斜めの楕円の折線 (0.9531)', () => {
   test('頂点は cadEllipsePoints の点から数でないものを除いたものと同じ', async () => {
-    const { cadEllipseEntity, cadEllipsePoints } = await import('../../src/cad-engine/cad-curves');
+    const { cadEllipseEntity, cadEllipsePoints } = await import('../../src/cad-engine/common/curves');
     let n = 0;
     for (let t = 0; t < 300; t++) {
       const g = { c: [rnd() * 100, rnd() * 100] as [number, number], ux: rnd() * 10, uy: rnd() * 3, vx: rnd() * 2 - 1, vy: rnd() * 8, start: rnd() * 360, sweep: rnd() < 0.3 ? 360 : rnd() * 400 - 200 };

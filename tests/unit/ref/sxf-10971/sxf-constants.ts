@@ -2,7 +2,7 @@
 // tests/unit/wasm-kernels-10971.test.ts が、部品で組み立てた図面と同じになることを確かめる。中身は変えない (import の置き場だけ直した)
 // 【追加 0.446】SXF の線種・線幅・色の決まり (SxfConstants)。SFC (sxf-sfc)・P21 (sxf-p21)・ハッチ (sxf-hatch) が使う。
 // 0.445 までは 02-sxf.ts の中にあり、02-sxf → 04-sxf-hatch → 03-p21 → 02-sxf と互いに読み合っていた。中身は変えずに移した。
-import { CadColor, EntityProperties } from '../../../../src/cad-engine/model';
+import { CadColor, EntityProperties } from '../../../../src/cad-engine/common/model';
 import type { SxfLookup } from './sxf-hatch';
 // =================================================================================================
 export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java

@@ -9,8 +9,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgReader } from '../../src/cad-engine/dwg';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgReader } from '../../src/cad-engine/dwg/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const REF_DIR = path.resolve(__dirname, 'ref/dwg-ts');
 const HAS_REF = fs.existsSync(path.join(REF_DIR, 'dwg.ts'));

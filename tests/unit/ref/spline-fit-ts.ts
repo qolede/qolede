@@ -1,6 +1,6 @@
 // 【凍結 0.11111】0.11056 (060e624) の src/cad-engine/transform.ts の SplineEvaluator.fromFitPoints の写し (static を関数にした以外そのまま)。
 //   本体からは使わず、直さない。本体は rust/kernels の cad_spline.rs (transform.ts の fromFitPoints はそれを呼ぶだけ)。
-import { Point2D } from '../../../src/cad-engine/model';
+import { Point2D } from '../../../src/cad-engine/common/model';
 
 export function fromFitPointsRef(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number }): { knots: number[]; ctrl: Point2D[] } | null {
     const Q: Point2D[] = [], Z: number[] = [];

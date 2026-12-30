@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { DczReader } from '../../src/cad-engine/dcz';
+import { DczReader } from '../../src/cad-engine/dcz/reader';
 import * as Ref from './ref/dcz-unpack-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

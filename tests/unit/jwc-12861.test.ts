@@ -1,9 +1,9 @@
 // 【追加 0.12861】DOS 版 Jw_cad の JWC・JWK の読み方の直し (線種 0・10、ペン 90 以上、用紙 5〜7・12、見出しの 20・24 バイト目、
 // 文字列の番地、7・8 欄の JWK)。入力はどれもこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { JwkReader } from '../../src/cad-engine/jwk';
-import { CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { JwkReader } from '../../src/cad-engine/jww/jwk';
+import { CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import { jwkF32, makeJwc, makeJwk } from './jwc-make';
 
 const ents = (doc: any) => (doc._paperLayouts.length ? doc._paperLayouts[0].entitiesArr : doc.entities()) as any[];

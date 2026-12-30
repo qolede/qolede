@@ -3,7 +3,7 @@
 // LibreDWG の test-data の r1.4・r2.10・r2.6・r9 との突き合わせは dwg-r12-1088.test.ts の QD_DWG_R12_SAMPLES)。
 import { describe, expect, test } from 'vitest';
 import { DwgReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 class W {
   a: number[] = [];

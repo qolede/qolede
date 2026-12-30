@@ -3,8 +3,8 @@
 // CAD 製図基準に沿っているかを一括で確かめ、合わない内容を文で返す (属性の欄に出す)。電子納品チェックシステムの代わりではない。
 //   許容差 (要件書 5-1 (1)): 整数は 0。用紙の大きさは ±2 mm (A2〜A4)・±3 mm (A0・A1)、線幅は ±10 %、文字の高さは ±0.01 mm
 //   SUV・C-ORD のレイヤ (測量の基準点・座標) は用紙外図形などの確認から外す (要件書 5-2 の注)
-import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from '../../../../src/cad-engine/model';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from '../../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { SxfConstants } from '../sxf-10971/sxf-constants';
 import { p21DecodeStepString } from '../cad-11944/p21-text';   // 【追加 0.2544】
 

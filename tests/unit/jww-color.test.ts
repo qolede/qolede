@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadColor, EntityProperties } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadColor, EntityProperties } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];

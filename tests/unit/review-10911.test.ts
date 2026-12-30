@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { dczLayout } from '../../src/cad-engine/dcz';
-import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { dczLayout } from '../../src/cad-engine/dcz/reader';
+import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { FormatError } from '../../src/common/errors';
 

@@ -1,5 +1,5 @@
 //! 【追加 0.11111】通過点だけのスプラインの制御点とノットを求める (SplineEvaluator.fromFitPoints。DXF・DWG の SPLINE、MLEADER のスプラインの線)。
-//!   0.11056 までの src/cad-engine/transform.ts の計算をそのまま写した (凍結した写しは tests/unit/ref/spline-fit-ts.ts)。
+//!   0.11056 までの src/cad-engine/common/transform.ts の計算をそのまま写した (凍結した写しは tests/unit/ref/spline-fit-ts.ts)。
 //!   作り方 (Piegl・Tiller『The NURBS Book』9.2 の 3 次の全体の補間) の説明は transform.ts の注釈。hypot は JS の Math.hypot。
 //!
 //! 入力 (f64): [点の数 n, 閉じ, 頭の接線があるか, x, y, 尻の接線があるか, x, y, 頭の接線の Z, 尻の接線の Z, 媒介変数の取り方, 高さの数 nz,

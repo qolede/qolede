@@ -3,7 +3,7 @@
 //   ファイルの外・同じページ・表に無いページ・符号なしの区画) で、中身 (システムのページは塊の残りも) と投げる誤りが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
 import { kernelsF64, openKernels, withKernels } from '../../src/common/kernels';
 import { fileHeadTs, readDataSectionTs, readSystemPageTs } from './ref/dwg-2007-pages-ts';
 

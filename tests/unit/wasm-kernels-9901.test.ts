@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/jww-9851-ts';
 import { ascii, base, count, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
@@ -260,8 +260,8 @@ describe('wasm-kernels-9901 JWW', () => {
 });
 
 // ---- 【追加 0.9941】JWC (文字の形を部品で決める。0.9902 の jwc.ts と比べる)。【変更 0.9942】JWC・JWK の図形化を全部部品 (jwc_doc.rs) に ----
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { JwkReader } from '../../src/cad-engine/jwk';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { JwkReader } from '../../src/cad-engine/jww/jwk';
 import { JwcReader as JwcRef } from './ref/jwc-9902-ts';
 import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
 import { jwcChanged } from './jwc-changed';
@@ -370,7 +370,7 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
 });
 
 // ---- 【追加 0.9943】用紙への並べ方 (jww_pages.rs) が 0.9942 の TypeScript (控えの createPageLayouts) と同じか ----
-import { CadLine as Ln, CadPoint as Pt, CadText as Tx, EntityProperties as EP, Point2D as P2 } from '../../src/cad-engine/model';
+import { CadLine as Ln, CadPoint as Pt, CadText as Tx, EntityProperties as EP, Point2D as P2 } from '../../src/cad-engine/common/model';
 describe('wasm-kernels-9943 用紙への並べ方', () => {
   const pr = () => EP.of('0', null as never, '', 0.18);
   const lays = (ls: Array<{ entitiesArr: object[]; pBds?: object; frameBds?: object }>, es: object[]) =>

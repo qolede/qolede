@@ -12,7 +12,7 @@
 // 型の表 (ASM_Data・AcDbDs::ID などの列の名前) は読まず、中身が SAB で始まるものだけを形とみなす。
 // 並びは acad-ts 3.10 (MIT) の DwgPrototype1bReader と、LibreDWG 0.15 (GPL-3.0) の acds の説明で確かめた。コードは写していない。
 import { CAD_ACIS_BYTES } from '../../../../src/common/limits';
-import { isSab } from '../../../../src/cad-engine/acis';
+import { isSab } from '../../../../src/cad-engine/common/acis';
 
 /** 区画の中身から、ハンドル → SAB のバイト列の表を作る。読めない所は飛ばし、何も無ければ空の表 */
 export function readAcDsSolids(u: Uint8Array): Map<bigint, Uint8Array> {

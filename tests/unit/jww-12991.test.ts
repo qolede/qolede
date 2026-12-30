@@ -1,9 +1,9 @@
 // 【追加 0.12991】Jw_cad の仕様書 (版 7) と合わせた描き方: 線種の 0x40 の位、円のソリッド、点線の長さ、ランダム線、直線の模様の伸び縮み、
 //   特殊文字、均等縮小、画像、SXF の色、版 230 の空の図面
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { jwwTrimPixelRect } from '../../src/cad-engine/jww-image';
-import { CadCircle, CadLine, CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { jwwTrimPixelRect } from '../../src/cad-engine/jww/image';
+import { CadCircle, CadLine, CadText } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, base, buf, d, fullHeader, header, line, newClass, text, w } from './jww-make';
 

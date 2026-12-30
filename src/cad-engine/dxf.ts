@@ -1,30 +1,30 @@
-import { SortEnts } from './sortents';   // 【追加 0.1184】
-import type { SortTable } from './sortents';
-import { XClip } from './xclip';   // 【追加 0.1185】
-import { buildDimension } from './dim-build';   // 【追加 0.3432】
-import type { DimGeom, DimStyleVars } from './dim-build';
-import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
-import type { CadGeoData, HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
-import { DocumentPostProcessor } from './post-process';
+import { SortEnts } from './common/sortents';   // 【追加 0.1184】
+import type { SortTable } from './common/sortents';
+import { XClip } from './common/xclip';   // 【追加 0.1185】
+import { buildDimension } from './common/dim-build';   // 【追加 0.3432】
+import type { DimGeom, DimStyleVars } from './common/dim-build';
+import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './common/model';
+import type { CadGeoData, HatchPatLine, SxfRaster } from './common/model';   // 【追加 0.706】
+import { DocumentPostProcessor } from './common/post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.10851】DWG_ITEM_COUNT は dxf_doc.rs の ITEM_COUNT
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
-import { expandWidePolyline } from './wide-polyline';
-import type { WideVertex } from './wide-polyline';
+import { expandWidePolyline } from './common/wide-polyline';
+import type { WideVertex } from './common/wide-polyline';
 import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
 import type { KernelsExports } from '../common/kernels';
-import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
-import { mpolygonParts } from './dwg-hatch';   // 【変更 0.11002】辺を点にする所 (arcEdgePoints など) は部品 (cad_geom.rs)
-import type { CadEntity } from './model';
-import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { mtextColsFrom, annotRawColor, leaderArrow, applyMtextColumns, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './annot';   // 【追加 0.971】
-import type { MLeaderLine } from './annot';
-import { ttfFamily } from './text-font';   // 【追加 0.4062】
-import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
-import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
-import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイル
-import type { MlineElement, MlineStyle, MlineVertex } from './mline';
-import type { DwgFileInfo } from './dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
-import { minsertPoints } from './cad-geom';   // 【追加 0.11521】列・行に並べる挿入の挿入点
+import { DwgHelpers } from './dwg/helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
+import { mpolygonParts } from './dwg/hatch';   // 【変更 0.11002】辺を点にする所 (arcEdgePoints など) は部品 (cad_geom.rs)
+import type { CadEntity } from './common/model';
+import { SplineEvaluator } from './common/transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { mtextColsFrom, annotRawColor, leaderArrow, applyMtextColumns, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './common/annot';   // 【追加 0.971】
+import type { MLeaderLine } from './common/annot';
+import { ttfFamily } from './common/text-font';   // 【追加 0.4062】
+import { proxyBytesFromDxf, proxyGraphicsEntities } from './common/proxy-graphics';   // 【追加 0.1086】代理図形
+import { acisReveal, acisWireframe, parseAcis } from './common/acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
+import { buildMline } from './common/mline';   // 【追加 0.4161】多重線スタイル
+import type { MlineElement, MlineStyle, MlineVertex } from './common/mline';
+import type { DwgFileInfo } from './dwg/info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
+import { minsertPoints } from './common/geom';   // 【追加 0.11521】列・行に並べる挿入の挿入点
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
 /*

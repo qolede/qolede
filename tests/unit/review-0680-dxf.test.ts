@@ -3,9 +3,9 @@
 // 3D ポリライン・ビューの傾斜角・ブロック内のレイヤ 0・ByBlock の線種と線幅・ブロックの異なる尺度 2 件)。入力はレビューの台本と同じ形
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
-import { CadArc, CadBlock, CadCircle, CadColor, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSpline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
-import { SplineEvaluator } from '../../src/cad-engine/transform';
+import { CadArc, CadBlock, CadCircle, CadColor, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSpline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
+import { SplineEvaluator } from '../../src/cad-engine/common/transform';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const dxf = (pairs: [number, string][]) => {

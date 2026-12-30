@@ -1,6 +1,6 @@
 // 【追加 0.12481】用紙の割り付けの新しい決まり (rust/kernels の jww_pages.rs の origin_sheet・frame_outside・CELL_MIN) を、別に TypeScript で書いたもの。
 // 控え (jww-9851-ts.ts・jww-pages-9511.ts) に足して、部品と同じ用紙になるかを乱数の図面で比べる
-import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/model';
+import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/common/model';
 
 /* 原点の用紙の外に、用紙の枠らしい形 (横線の両端に縦線が付く) があるか */
 function frameOutside(es: CadEntity[], w: number, h: number): boolean {

@@ -4,9 +4,9 @@
 // 見本の図面はリポジトリに入れないので、バイト列を手で組み立てる
 import { describe, expect, test } from 'vitest';
 import { DwgReader } from '../../src/cad-engine/index';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { DwgInfo, editText } from '../../src/app/formats/cad/dwg-info';
 
 /** BL のあとの中身は 8 ビットの境目に揃わないので、ビット列として組み立てる */

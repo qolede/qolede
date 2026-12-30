@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { ShpReader, shpBaseType, shxMaxBytes, shxOffsets } from '../../src/cad-engine/shapefile';
+import { ShpReader, shpBaseType, shxMaxBytes, shxOffsets } from '../../src/cad-engine/geo/shapefile';
 import * as Ref from './ref/shp-ts';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { makeShp } from './shp-make';
 import type { Pt, ShpRec } from './shp-make';
 

@@ -11,7 +11,7 @@ import { decodeText } from '../../src/mesh/common';
 import { ZipReader } from '../../src/common/zip';
 import { listArchive, lzhEntries } from '../../src/common/archive';
 import { ShpEncoding } from '../../src/app/formats/geo/shapefile-view';
-import { decodeDgn8Text } from '../../src/cad-engine/dgn-v8';
+import { decodeDgn8Text } from '../../src/cad-engine/dgn/v8';
 
 // ---- 書き出し (試験の見本を作るだけ) ----
 function reverse(enc: string, pairs: Iterable<[number, number]>) {

@@ -1,8 +1,8 @@
 // 【凍結 0.11461】0.11411 の src/cad-engine/dwg-helpers.ts の readR2004DataSections・assemblePages の写し (関数にした。import の位置と
 //   DwgHelpers の呼び名だけ直した)。本体からは使わず、直さない。読みは rust/kernels の dwg_r2004.rs (dwg_r2004_secs)
-import { DwgDecompressor } from '../../../src/cad-engine/dwg-bits';
-import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { DwgDecompressor } from '../../../src/cad-engine/dwg/bits';
+import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 import { FormatError } from '../../../src/common/errors';
 import { DWG_SECTION_BYTES } from '../../../src/common/limits';
 import { kernelsF64, takeResult, u16String, withKernels } from '../../../src/common/kernels';

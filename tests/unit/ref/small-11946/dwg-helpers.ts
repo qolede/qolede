@@ -1,13 +1,13 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../../../src/cad-engine/post-process';
-import { cadMesh, cadOcs, ellipseParams, ocsMatrix } from '../../../../src/cad-engine/cad-geom';   // 【追加 0.11481】押し出しの向き (OCS) の計算【追加 0.11511】cadMesh
-import type { Bounds2D, SxfRaster } from '../../../../src/cad-engine/model';
-import type { DwgHandleRef, DwgLayoutInfo } from '../../../../src/cad-engine/dwg-base';
-import { DwgKernel } from '../../../../src/cad-engine/dwg-kernel';   // 【追加 0.10954】ヘッダーの変数の読み
-import { ParseWarn } from '../../../../src/cad-engine/model';   // 【追加 0.1212】
-import type { DwgMLeader } from '../../../../src/cad-engine/dwg-annot';   // 【追加 0.973】
-import { annotRawColor } from '../../../../src/cad-engine/annot';   // 【追加 0.973】
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../../../src/cad-engine/common/post-process';
+import { cadMesh, cadOcs, ellipseParams, ocsMatrix } from '../../../../src/cad-engine/common/geom';   // 【追加 0.11481】押し出しの向き (OCS) の計算【追加 0.11511】cadMesh
+import type { Bounds2D, SxfRaster } from '../../../../src/cad-engine/common/model';
+import type { DwgHandleRef, DwgLayoutInfo } from '../../../../src/cad-engine/dwg/base';
+import { DwgKernel } from '../../../../src/cad-engine/dwg/kernel';   // 【追加 0.10954】ヘッダーの変数の読み
+import { ParseWarn } from '../../../../src/cad-engine/common/model';   // 【追加 0.1212】
+import type { DwgMLeader } from '../../../../src/cad-engine/dwg/annot';   // 【追加 0.973】
+import { annotRawColor } from '../../../../src/cad-engine/common/annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.970】
 import { kernelsF64, takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String

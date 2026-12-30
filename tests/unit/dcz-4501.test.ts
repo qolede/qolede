@@ -2,7 +2,7 @@
 //   0.4500 までは本体と部分図の中身を両方描き、平面図・一般図（Ｈ１９）では用紙の左下と外に同じ図が、全パターン一覧図では中央に写しが出ていた
 // 【変更 0.10941】印を付けるのは rust/kernels の dcz_layout。本体の行の並びを渡して dczLayout で確かめる
 import { expect, test } from 'vitest';
-import { dczLayout } from '../../src/cad-engine/dcz';
+import { dczLayout } from '../../src/cad-engine/dcz/reader';
 
 const ROW = 32;
 /** 部品の表の行 (縮尺の文字「1:1」) が 10 行目、名前 11 行目、区分の表 12〜14 行目 (区分 2 つ、レイヤ 3・5)、中身 15〜24 行目。

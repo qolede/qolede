@@ -3,8 +3,8 @@
 //   知らせが同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { ClassesTs } from './ref/dwg-classes-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 2000);

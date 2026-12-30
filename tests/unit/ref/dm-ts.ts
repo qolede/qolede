@@ -23,8 +23,8 @@
 import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../../src/common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 import { DM_CODE_NAMES } from './dm-codes-ts';
 
 const DM_REC = 84;

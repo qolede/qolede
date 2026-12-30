@@ -2,8 +2,8 @@
 //   0.7431 用紙が縦にも並ぶ図面を行ごとに分け、どの用紙にも入らない図形も捨てない (OSS の見本で 9 万 4 千個のうち 8 万個が消えていた)
 //   0.7432 線幅の単位 1/N mm (線描画の最大幅 -1〜-100。jwwkit の Jw_cad 10.03.6 の見本で確かめた読み方)
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadLine, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadLine, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 import { base, buf, dw, fullHeader, line, newClass, w } from './jww-make';
 
 const props = () => EntityProperties.of('0', '#000000', '', 0.25);

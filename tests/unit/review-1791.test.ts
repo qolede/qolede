@@ -5,8 +5,8 @@ import { CadWorkerPool, cancelCadParse, parseCadInWorker } from '../../src/app/f
 import { readWhole } from '../../src/common/reader-context';
 import { FileHash } from '../../src/app/delivery/file-hash';
 import { PointRead } from '../../src/app/formats/points/point-read';
-import { dczPaperScore } from '../../src/cad-engine/dcz-paper';
-import { Bounds2D, CadCircle, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { dczPaperScore } from '../../src/cad-engine/dcz/paper';
+import { Bounds2D, CadCircle, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 /** 片ずつ渡す偽のファイル (stream の片の数を数える) */
 function chunked(size: number, chunk: number) {

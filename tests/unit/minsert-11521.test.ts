@@ -2,7 +2,7 @@
 //   答え合わせ。凍結した前の TypeScript (tests/unit/ref/minsert-ts.ts) と乱数の値 (列・行 0・1・1,024 を超える・NaN・無限大、向き・間隔の
 //   -0・NaN・大きな値) で、挿入点が -0 と NaN まで同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { minsertPoints } from '../../src/cad-engine/cad-geom';
+import { minsertPoints } from '../../src/cad-engine/common/geom';
 import { dwgMinsertTs, dxfArrayTs } from './ref/minsert-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

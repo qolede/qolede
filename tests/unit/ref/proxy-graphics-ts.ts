@@ -7,8 +7,8 @@
 // 8 バイトの頭を含むこと、型 38 の Unicode の文字 2、真の色の詰め方) は LibreDWG 0.15 の dwg_proxy_graphics (GPL-3.0) と
 // acad-ts の ProxyGeometryReader (MIT) と、AutoCAD の書いた見本 (MULTILEADER の代理図形) で確かめた。コードは写していない。
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../../src/common/limits';
-import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 import { DwgBitReader } from './dwg-ts/dwg-bits';   // 【変更 0.11001】本体の DwgBitReader は外したので凍結した写しを使う
 
 /** 項目の型 (仕様書 29 章の番号) */

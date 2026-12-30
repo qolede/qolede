@@ -10,30 +10,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { CadColor, EntityProperties, ParseWarn } from '../../src/cad-engine/model';
+import { CadColor, EntityProperties, ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/acis-ts';
 import * as RefPx from './ref/proxy-graphics-ts';
 
 // 実物の読み取りの途中で ACIS・代理図形の読みに渡したものを控える (vi.mock は import より先に動く)
 const seen = vi.hoisted(() => ({ on: false, acis: [] as { f: string; src: Uint8Array | string }[], proxy: [] as { u: Uint8Array; base: unknown; opt: unknown }[] }));
-vi.mock('../../src/cad-engine/acis', async orig => {
-  const m = await orig<typeof import('../../src/cad-engine/acis')>();
+vi.mock('../../src/cad-engine/common/acis', async orig => {
+  const m = await orig<typeof import('../../src/cad-engine/common/acis')>();
   return {
     ...m,
     parseAcis: (s: Uint8Array | string) => { if (seen.on) seen.acis.push({ f: 'parseAcis', src: typeof s === 'string' ? s : s.slice() }); return m.parseAcis(s); },
     parseSab: (s: Uint8Array) => { if (seen.on) seen.acis.push({ f: 'parseSab', src: s.slice() }); return m.parseSab(s); },
   };
 });
-vi.mock('../../src/cad-engine/proxy-graphics', async orig => {
-  const m = await orig<typeof import('../../src/cad-engine/proxy-graphics')>();
+vi.mock('../../src/cad-engine/common/proxy-graphics', async orig => {
+  const m = await orig<typeof import('../../src/cad-engine/common/proxy-graphics')>();
   return {
     ...m,
     proxyGraphicsEntities: (u: Uint8Array, base: EntityProperties, opt?: object) => { if (seen.on) seen.proxy.push({ u: u.slice(), base, opt }); return m.proxyGraphicsEntities(u, base, opt); },
   };
 });
 // vi.mock の後で読む (読み取りの部品が控えの入った版を使うように)
-const New = await import('../../src/cad-engine/acis');
-const NewPx = await import('../../src/cad-engine/proxy-graphics');
+const New = await import('../../src/cad-engine/common/acis');
+const NewPx = await import('../../src/cad-engine/common/proxy-graphics');
 const { DwgReader, DxfReader } = await import('../../src/cad-engine/index');
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

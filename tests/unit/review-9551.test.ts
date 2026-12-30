@@ -4,8 +4,8 @@
 //   3. ブロックの展開で基点・倍率・挿入点を置き方ごとに 1 度だけ読んでも、点の写しは CadDocument.transformPt と同じ
 import { describe, expect, test } from 'vitest';
 import { textTable } from '../../src/office-core/office-open';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
-import { CadBlock, CadDocument, CadInsert, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
+import { CadBlock, CadDocument, CadInsert, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/;
 const cellsOf = async (text: string) => {

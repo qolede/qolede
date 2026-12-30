@@ -7,8 +7,8 @@
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
 import { FormatError } from '../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../../src/common/limits';   // 【追加 0.760】
-import { CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from '../../../src/cad-engine/cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
+import { CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from '../../../src/cad-engine/common/curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */
 interface DgnRecord { off: number; level: number; type: number; deleted: boolean; component: boolean; bytes: Uint8Array; }
@@ -64,10 +64,10 @@ export const dgnWeightMm = (w: number) => DGN_WEIGHT_BASE_MM + DGN_WEIGHT_STEP_M
 export const DGN_LW_BASE_MM = DGN_WEIGHT_BASE_MM;
 export const DGN_LW_PX_PER_MM = 0.25 / DGN_WEIGHT_STEP_MM;
 
-// 型 11 の曲線の点 (cadCurvePoints) は 0.1010 で cad-engine/cad-curves.ts へ移した
+// 型 11 の曲線の点 (cadCurvePoints) は 0.1010 で cad-engine/common/curves.ts へ移した
 export const dgnDefaultColors = () => DEFAULT_COLORS;
 
-// 楕円・円弧の図形 (CadEllipseGeom・cadEllipsePoints・cadEllipseEntity) は 0.1010 で cad-engine/cad-curves.ts へ移した
+// 楕円・円弧の図形 (CadEllipseGeom・cadEllipsePoints・cadEllipseEntity) は 0.1010 で cad-engine/common/curves.ts へ移した
 
 /**
  * 【追加 0.593】CadArc の範囲は円全体で数える。半径の大きな短い円弧があると、全体を出したときに図面が小さくなる (実物 06944)。

@@ -1,5 +1,5 @@
 // 【追加 0.9967】DWF の W2D の画像の記録を、描ける形のバイト列 (PNG・JPEG・TIFF) にする所。0.9966 までの TypeScript
-// (src/cad-engine/dwf-image.ts の dwfImageBytes・encodePng・g4Tiff・setPhotometric。tests/unit/ref/dwf-image-ts.ts に凍結) をそのまま写した。
+// (src/cad-engine/dwf/image.ts の dwfImageBytes・encodePng・g4Tiff・setPhotometric。tests/unit/ref/dwf-image-ts.ts に凍結) をそのまま写した。
 // 形の名前 (文字) を整えて番号にするのと、誤りの文を作るのは JS。ここは番号・大きさ・色表・中身から、そのまま使うか・作ったバイト列か・
 // どの誤りかを返す。
 use crate::codec::crc32::crc32_update;

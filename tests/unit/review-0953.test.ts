@@ -1,10 +1,10 @@
 // 【追加 0.953】3 回目のコード全体のレビュー (0.952 が対象) の直しを確かめる。番号は採否一覧と同じ。
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadMtext, CadText, CadEllipse, CadPolyline, CadInsert, DxfReader, P21Reader, EntityProperties } from '../../src/cad-engine/index';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { NumFmt } from '../../src/office-core/numfmt';
 import { alignGrid } from '../../src/office-core/doc';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';

@@ -3,12 +3,12 @@
 // 循環・切り抜き・反転した切り抜き・SXF の固定の記号・寸法のブロック・JWW の裏返しの文字) で、展開した図形・切り抜き・配置の控えが同じかを比べる。
 // 回数は KERNELS_FUZZ、種は KERNELS_SEED
 import { describe, expect, test } from 'vitest';
-import { DocumentPostProcessor as Now } from '../../src/cad-engine/post-process';
+import { DocumentPostProcessor as Now } from '../../src/cad-engine/common/post-process';
 import { DocumentPostProcessor as Ref } from './ref/post-process-ts';
 import {
   CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid,
   CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D,
-} from '../../src/cad-engine/model';
+} from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 const SEED = Number(process.env.KERNELS_SEED || 11829);

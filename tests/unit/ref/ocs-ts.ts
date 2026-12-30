@@ -1,7 +1,7 @@
 // 【凍結 0.11481】0.11441 の src/cad-engine/dwg-helpers.ts の ellipseParams・ocsMatrix・ocsApply・applyOcs・flipOcs・hatchPatLinear・flipText の写し
 //   (関数にし、名前に Ts を付けた。import の位置だけ直した)。本体からは使わず、直さない。計算は rust/kernels の cad_geom.rs (cad_ocs)
-import { CadArc, CadCircle, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadPolyline, CadSolid, CadText, Point2D } from '../../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../../src/cad-engine/post-process';
+import { CadArc, CadCircle, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadPolyline, CadSolid, CadText, Point2D } from '../../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../../src/cad-engine/common/post-process';
 
 // 【追加 0.953】法線が下向き (0, 0, -1) のだ円弧のパラメーター。だ円の中心と長軸は WCS だが、パラメーターは法線のまわりを反時計回りに
 // 進むので、上から見ると時計回りになる。始まりと終わりを入れ替えて符号を返す。0.952 までは法線を見ず、鏡像にしただ円弧の

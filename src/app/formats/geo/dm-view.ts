@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.957】数値地形図データ (DM) の本体の側 (DmView)。
-//   図は CAD の解析の Worker が作る (src/cad-engine/dm.ts)。CAD の図面と同じ画面で、拡大・移動・レイヤー (分類コードごと)・印刷も同じ。
+//   図は CAD の解析の Worker が作る (src/cad-engine/geo/dm.ts)。CAD の図面と同じ画面で、拡大・移動・レイヤー (分類コードごと)・印刷も同じ。
 //   ここでは属性の欄に、図郭 (番号・名称・地図情報レベル・範囲・作成と修正の履歴)・座標系・要素の数を出す。
 //   図形を押すと、その要素の分類コードと名前・種類 (面・線・円・点・方向・注記)・要素識別番号・属性数値 (標高など)・取得年月を出し、赤く強調する。
 // =================================================================================================
@@ -8,7 +8,7 @@ import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
 import { AppState } from '../../base/app-state';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName, dmiZone } from '../../../cad-engine/index';
-import { FlatBuf } from '../../../cad-engine/cad-flat';   // 【追加 0.11972】
+import { FlatBuf } from '../../../cad-engine/common/flat';   // 【追加 0.11972】
 import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';

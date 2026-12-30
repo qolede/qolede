@@ -3,7 +3,7 @@
 //   ・図面のプロパティ (AcDb:SummaryInfo、R2004 から): 表題・件名・作成者・キーワード・コメント・最終保存者・改訂番号・カスタム
 //   ・作成日時・更新日時・編集時間 (R2004 からは SummaryInfo、R2000 以前はヘッダーの変数)
 //   ・保存したアプリ (AcDb:AppInfo) と図面の単位 ($INSUNITS、R2000 から)
-//   読み取りは cad-engine/dwg-info (LibreDWG の summaryinfo.spec・appinfo.spec の並び)。描く前 (preview-strategies) に呼ぶ
+//   読み取りは cad-engine/dwg/info (LibreDWG の summaryinfo.spec・appinfo.spec の並び)。描く前 (preview-strategies) に呼ぶ
 // =================================================================================================
 import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';

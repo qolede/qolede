@@ -26,8 +26,8 @@
 // =================================================================================================
 import { FormatError, UserError } from '../../../src/common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../../src/common/limits';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from '../../../src/cad-engine/model';
-import { JwwReader } from '../../../src/cad-engine/jww';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
+import { JwwReader } from '../../../src/cad-engine/jww/reader';
 import { checkSkips } from './jwc-9902-ts';   // 【追加 0.6211】【変更 0.9942】本体の jwc.ts から消したので控えから
 import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】
 

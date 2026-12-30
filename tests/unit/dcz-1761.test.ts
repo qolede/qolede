@@ -1,6 +1,6 @@
 // 【追加 0.1761】DynaCAD の図面の先頭近くの縮小画像 (8 ビットの DIB) を取り出す (大きな図面の一覧の縮小画像)
 import { expect, test } from 'vitest';
-import { dczThumbnail } from '../../src/cad-engine/dcz-thumb';
+import { dczThumbnail } from '../../src/cad-engine/dcz/thumb';
 import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, DCZ_EXPANDED_BYTES } from '../../src/common/limits';
 
 /** 署名のあとに 3×2 画素・2 色の DIB (下から上) を置いたもの */

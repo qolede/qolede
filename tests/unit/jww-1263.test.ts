@@ -2,8 +2,8 @@
 //   最後の WORD) が 0x20 で、書体名に「@」は付かなかった。始点・終点は横書きと同じ (角度の向きに文字列の長さ)。
 import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadText } from '../../src/cad-engine/common/model';
 import { ascii, buf, dw, text, w } from './jww-make';
 
 /** 属性のフラグを指定した CData の頭 */

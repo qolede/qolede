@@ -4,7 +4,7 @@
 
 Shapefile は Esri が仕様書を公開している形式です (ESRI Shapefile Technical Description、1998、https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf)。属性の .dbf は dBASE の表で、決まった仕様書が 1 つあるわけではなく、dBASE III・IV・FoxPro・Visual FoxPro で少しずつ違います (Visual FoxPro は Microsoft の「Table File Structure」が公開されている)。
 
-この文書は、Qolédé の読み取り (`src/cad-engine/shapefile.ts`・`src/app/formats/geo/shapefile-view.ts`、0.6171 時点) で分かった、**仕様書だけでは決まらない所・日本のソフトの書き出しの癖**をまとめたものです。
+この文書は、Qolédé の読み取り (`src/cad-engine/geo/shapefile.ts`・`src/app/formats/geo/shapefile-view.ts`、0.6171 時点) で分かった、**仕様書だけでは決まらない所・日本のソフトの書き出しの癖**をまとめたものです。
 
 ## 確かさと出典
 

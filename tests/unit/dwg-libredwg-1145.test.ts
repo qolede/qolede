@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 // 【追加 0.1145】LibreDWG 0.15 のセキュリティの直しと突き合わせた直しの試験 (0.1145〜0.1149)。壊れた・細工した入力で止まらない・落ちないこと
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
 import { FormatError } from '../../src/common/errors';
-import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
+import { readAcDsSolids } from '../../src/cad-engine/dwg/acds';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
-import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { ParseWarn } from '../../src/cad-engine/common/model';
+import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
 
 describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
   // 【変更 0.11331】DwgHelpers.objectSize を消したので、部品の object_size (dwg_obj_open の頭) で確かめる。返すのは [大きさ, 中身の始まり] か誤りの文

@@ -2,7 +2,7 @@
 // 【追加 0.1100】図形を押して SXF の属性 (SAF・$$ATRU$$) を出す: 属性のグループを集める・押した所から探す・文にする
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadInsert, CadLine, CadPolyline, EntityProperties, P21Reader, Point2D } from '../../src/cad-engine/index';
-import { SxfAttrPick } from '../../src/cad-engine/sxf-attr-pick';
+import { SxfAttrPick } from '../../src/cad-engine/sxf/attr-pick';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

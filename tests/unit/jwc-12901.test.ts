@@ -1,7 +1,7 @@
 // 【追加 0.12901】JWC の文字列の番地の起点と半径 0 の円弧、版 230 の JWS。入力はどれもこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadArc, CadCircle, CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadArc, CadCircle, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import { makeJwc } from './jwc-make';
 
 const ents = (doc: any) => (doc._paperLayouts.length ? doc._paperLayouts[0].entitiesArr : doc.entities()) as any[];

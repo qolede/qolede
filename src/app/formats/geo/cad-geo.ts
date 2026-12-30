@@ -10,7 +10,7 @@
 import { CadArc, CadCircle, CadEllipse, CadInsert, CadLine, CadPoint, CadPolyline, CadSpline, DocumentPostProcessor } from '../../../cad-engine/index';
 import type { CadDocument, CadEntity, CadGeoData } from '../../../cad-engine/index';
 import { PlaneCoords } from './plane-coords';
-import { FlatBuf } from '../../../cad-engine/cad-flat';   // 【追加 0.11944】
+import { FlatBuf } from '../../../cad-engine/common/flat';   // 【追加 0.11944】
 import { f64Bytes, kernelsF64, kernelsTextExact, takeF64, utf16Bytes, withKernels } from '../../../common/kernels';
 import type { GeoBox } from '../../../common/delivery-geo';   // 【追加 0.7901】
 

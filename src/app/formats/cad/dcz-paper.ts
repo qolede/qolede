@@ -3,7 +3,7 @@
    SXF は地の色を替えて描き直すだけ (印刷はもともと白い紙)。 */
 import { fileOf } from '../../base/file-rec';
 import { showToast } from '../../base/prelude';
-import type { CadDocument } from '../../../cad-engine/model';
+import type { CadDocument } from '../../../cad-engine/common/model';
 import { parseCadInWorker } from './cad-worker-pool';
 import type { CadRenderer } from './cad-renderer';
 

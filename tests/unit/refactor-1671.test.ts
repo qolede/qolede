@@ -3,9 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { p21ParamList } from '../../src/cad-engine/p21-text';
-import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
+import { p21ParamList } from '../../src/cad-engine/sxf/p21-text';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf/sfc';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
 import { htmlEl } from '../../src/common/html';
 
 const ROOT = path.resolve(__dirname, '../..');

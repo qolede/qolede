@@ -1,10 +1,10 @@
 // dwg-ent-body.test.ts を、並べて走らせるために分けたもの。説明はそちらの先頭。
 import { describe, expect, test } from 'vitest';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { has, pick, N, rng, show, make } from './dwg-ent-body-lib';
 
 // 【追加 0.10891】表のオブジェクトの共通の見出し (_objHead) を、乱数の位置・読み済みの印の組み合わせごとに凍結した TypeScript と比べる

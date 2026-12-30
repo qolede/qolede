@@ -2,7 +2,7 @@
 // Ver4.20 以降の続き (SXF のモード・補助線 2 本・点 4 つ) まで読み切ることを確かめる。見本の .jww に寸法データが無いための合成。
 import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 
 function bytes(parts: number[][]): ArrayBuffer {
   return new Uint8Array(parts.flat()).buffer;

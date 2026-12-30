@@ -3,9 +3,9 @@
 // 紙への変換は dwf.ts がする。決まりは ezdwf (MIT) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../../../src/common/errors';
 import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../../../src/common/limits';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 import { expandLz, expandZlib } from './w2d-inflate-ts';
-import { w2dDefaultColors } from '../../../src/cad-engine/w2d-dict';   // 【変更 0.1009】0.1008 までは inflate
+import { w2dDefaultColors } from '../../../src/cad-engine/dwf/w2d-dict';   // 【変更 0.1009】0.1008 までは inflate
 import { decodeShortText } from '../../../src/common/text-encoding';   // 【追加 0.2501】
 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }

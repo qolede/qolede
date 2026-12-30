@@ -11,8 +11,8 @@ import { buildPart, flatPart, resolvePath } from '../../src/app/formats/ebook/ep
 import { IfcModel, readIfc } from '../../src/app/formats/ifc/ifc-read';
 import { readStepHead } from '../../src/app/formats/step/step-read';
 import type { TreeDataNode } from '../../src/app/shell/tree-view';
-import { SortEnts, type SortTable } from '../../src/cad-engine/sortents';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { SortEnts, type SortTable } from '../../src/cad-engine/common/sortents';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 import { pairFiles } from '../../src/common/delivery-diff';
 import { pptxSlideText, xmlParagraphs } from '../../src/common/fulltext';
 import { parseCsvRows } from '../../src/common/inspect-marks';

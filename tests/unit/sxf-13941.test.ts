@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { CadLine, CadPolyline, EntityProperties, SfcReader } from '../../src/cad-engine/index';
 import { SxfAnnot } from './ref/sxf-10971/sxf-annot';
-import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf/sfc';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const sfc = (rows: string[]) => new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n' +

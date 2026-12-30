@@ -2,10 +2,10 @@
 //   rust/kernels の dwg_maps.rs に移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/dwg-heads-ts.ts) と乱数のファイルの頭で、
 //   区画を読む呼び出しの並び・文字コード・投げる誤りが同じか比べる (展開・ページの表の後ろは差し替えて記録だけ)。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test, vi } from 'vitest';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { generateMagicSequence, r2000HeaderTs, r2004HeaderTs } from './ref/dwg-heads-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

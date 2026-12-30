@@ -4,7 +4,7 @@
 // 回数は KERNELS_FUZZ (既定 1500)。KERNELS_BENCH=1 で時間も出す
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadColor, CadEllipse, CadEntity, CadLine, CadPoint, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { Jww25dBuilder, jww25dValues, type Jww25dLabel } from '../../src/cad-engine/jww-25d';
+import { Jww25dBuilder, jww25dValues, type Jww25dLabel } from '../../src/cad-engine/jww/solid25d';
 import { Jww25dBuilder as RefBuilder, jww25dValues as refValues } from './ref/jww25d-10991/jww-25d';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

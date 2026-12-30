@@ -1,9 +1,9 @@
 // 【追加 0.3401】Jw_cad の特殊文字 (^u 上付き・^d 下付き・^c 中付き・^o ^w ^n 重ね文字・末尾の ^1〜^9・^* ^^) を描く
 import { describe, expect, test } from 'vitest';
 import { jwwSpecialLayout } from './ref/jww-special-ts';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadText } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, buf, header, newClass, text, w } from './jww-make';
 import { makeJwc } from './jwc-make';

@@ -2,10 +2,10 @@
 //   rust/kernels の cad_dim.rs (cad_dim_dedupe) に移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/post-process-ts.ts) と乱数の文字の
 //   並びで、残った図形の並びが同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
 import { DocumentPostProcessor as Ref } from './ref/post-process-ts';
-import { CadColor, CadLine, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { CadColor, CadLine, CadText, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11842) >>> 0;

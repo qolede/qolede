@@ -4,10 +4,10 @@
 // コードは写さずに書いた。複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものをここに持つ。
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../../../src/common/limits';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../../../src/cad-engine/model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './dgn-v7-ts';
-import { cadCurvePoints, cadEllipseEntity } from '../../../src/cad-engine/cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
-import { inflateRaw } from '../../../src/cad-engine/inflate-raw';   // 【変更 0.1491】TypeScript の展開
+import { cadCurvePoints, cadEllipseEntity } from '../../../src/cad-engine/common/curves';   // 【変更 0.1010】0.1009 までは dgn-v7
+import { inflateRaw } from '../../../src/cad-engine/common/inflate-raw';   // 【変更 0.1491】TypeScript の展開
 import { decodeShortText } from '../../../src/common/text-encoding';   // 【追加 0.2501】
 import { trimEndChars } from '../../../src/common/text-clip';
 

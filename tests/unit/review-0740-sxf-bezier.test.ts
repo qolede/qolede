@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { SfcReader } from '../../src/cad-engine/index';
-import { SplineEvaluator } from '../../src/cad-engine/transform';
+import { SplineEvaluator } from '../../src/cad-engine/common/transform';
 
 const base = fs.readFileSync(path.resolve(__dirname, '../fixtures/min.sfc'), 'latin1');
 async function spline(xs: number[], ys: number[]) {

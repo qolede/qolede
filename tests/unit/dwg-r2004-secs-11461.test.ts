@@ -4,8 +4,8 @@
 //   途中で切れた圧縮・大きすぎる展開後の大きさ・表に無いページ・同じページ・同じ番号のページ・同じ名前の区画・暗号・切れた表) で、
 //   区画の中身・投げる誤り・知らせ (ParseWarn) が同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { takeResult, withKernels } from '../../src/common/kernels';
 import { readR2004DataSectionsTs } from './ref/dwg-r2004-secs-ts';
 

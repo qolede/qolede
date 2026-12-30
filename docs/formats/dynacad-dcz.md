@@ -6,11 +6,11 @@ DynaCAD の図面の形式は公開されておらず、仕様書はありませ
 
 | ファイル | 中身 |
 |---|---|
-| `src/cad-engine/dcz.ts` | 読み取りの入口、表、色、図形の生成 |
+| `src/cad-engine/dcz/reader.ts` | 読み取りの入口、表、色、図形の生成 |
 | `rust/kernels/src/cad/dcz/restore.rs`・`dcz_doc.rs` | 本体を戻す、壊れの直し、区分の表・まとまりの表・記録の並び、画像探し、縮小画像との見比べ |
 | `rust/kernels/src/cad/dcz/layout.rs` | レイヤ、部品、部分図、まとまりの辿り、画像の名前 |
 | `rust/kernels/src/cad/dcz/emit.rs` | 記録の種類ごとの読み方 |
-| `src/cad-engine/dcz-paper.ts`・`dcz-thumb.ts` | 開く範囲、縮小画像と用紙 |
+| `src/cad-engine/dcz/paper.ts`・`dcz-thumb.ts` | 開く範囲、縮小画像と用紙 |
 
 公開されている解き方は MIT の DCZ→DXF スクリプト 1 本 (線・円・円弧・折れ線のみ) だけで、始まりを決め打ちして XOR の元の値を推していますが、これは誤りです (5 章)。Qolédé はそのコードを使っていません。
 

@@ -1,9 +1,9 @@
 // 【追加 0.4301】拡張子 .jww で中身が DOS 版 JWC のファイルを開く (soul の jww-reader の実装メモ 6)
 // 【追加 0.4301】Jw_cad が図面に書く設定の文字 (Printer_ など) は (0, −1000) に置かれたものだけを隠す (soul の jww-reader の罠 9 の確かめ)
 import { describe, expect, test } from 'vitest';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadText } from '../../src/cad-engine/model';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadText } from '../../src/cad-engine/common/model';
 import { makeJwc } from './jwc-make';
 import { ascii, buf, header, newClass, text, w } from './jww-make';
 

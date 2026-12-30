@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'vitest';
-import { DwgReader } from '../../src/cad-engine/dwg';
+import { DwgReader } from '../../src/cad-engine/dwg/reader';
 
 const list = (() => {
   const out: string[] = [];

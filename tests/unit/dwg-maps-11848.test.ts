@@ -1,7 +1,7 @@
 // 【追加 0.11281】DWG の R2004 形式のページの表・区画の表の読みと、ページを区画に置くときの見分けを rust/kernels の dwg_maps.rs に移した答え合わせ。
 //   凍結した前の TypeScript (tests/unit/ref/dwg-maps-ts.ts) と乱数の表で、返すもの・投げる誤りが同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { DWG_SECTION_BYTES } from '../../src/common/limits';
 import { DwgMapsTs } from './ref/dwg-maps-ts';
 import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11461】ページを開いて置くのも部品 (dwg_r2004.rs)

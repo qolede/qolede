@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { constants, deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { inflateRaw } from '../../src/cad-engine/inflate-raw';
+import { inflateRaw } from '../../src/cad-engine/common/inflate-raw';
 import { inflate64 } from '../../src/common/inflate64';
 import { inflateRaw as inflateRawTs } from './ref/inflate-raw-ts';
 import { inflate64 as inflate64Ts } from './ref/inflate64-ts';

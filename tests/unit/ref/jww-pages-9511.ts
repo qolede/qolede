@@ -1,6 +1,6 @@
 // 0.9511 の用紙の割り付け (JwwReader.createPageLayouts とその下) をそのまま写したもの。0.9521 の範囲の使い回しと比べる試験用
 import { addOrigin, dropThin, originSheet } from './jww-pages-12481';   // 【追加 0.12481】
-import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/model';
+import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/common/model';
 export class JwwReader {
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
     // 【変更 0.12481】用紙の割り付けの新しい決まり (jww-pages-12481.ts)。隠したレイヤの図形は分け方を決めるのに使わない

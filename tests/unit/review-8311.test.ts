@@ -2,7 +2,7 @@
 //   正しい UTF-8 の DXF の ASCII でない字の見分けを正規表現で。結果が前と同じことを確かめる。
 import { describe, expect, test } from 'vitest';
 import { DxfReader, DxfBinCode } from '../../src/cad-engine/dxf';
-import { proxyBytesFromDxf } from '../../src/cad-engine/proxy-graphics';
+import { proxyBytesFromDxf } from '../../src/cad-engine/common/proxy-graphics';
 /** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
 const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 

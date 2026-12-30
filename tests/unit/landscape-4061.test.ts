@@ -2,7 +2,7 @@
 //   (DIMASZ 36) を使い、長さ 1.8 の線に長さ 36 の矢印を描いていた。AutoCAD は最初の線分が矢印の 2 倍より短いと矢印を描かない
 import { describe, expect, test } from 'vitest';
 import { CadSolid, DxfReader, Point2D } from '../../src/cad-engine/index';
-import { leaderArrow } from '../../src/cad-engine/annot';
+import { leaderArrow } from '../../src/cad-engine/common/annot';
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];

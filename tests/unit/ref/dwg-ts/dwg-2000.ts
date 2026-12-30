@@ -4,8 +4,8 @@
 // 図形の読み方は BaseDwgParser が版を見て切り替える。決まりは ODA の DWG 仕様書と、ezdwg (MIT) の CHANGELOG に書かれた失敗の型で確かめた。
 import { FormatError } from '../../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../../../src/common/limits';   // 【追加 0.948】
-import { CadBlock, ParseWarn, Point2D } from '../../../../src/cad-engine/model';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import { CadBlock, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';

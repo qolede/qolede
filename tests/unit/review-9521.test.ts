@@ -2,8 +2,8 @@
 //   1. CadColor.fromHex は読んだ文字を覚えるが、色は毎回新しく作り、読めない文字・3 桁・前後の空白は今までどおり
 //   2. JWW の用紙の割り付けで図形の範囲を 1 度だけ求めても、0.9511 の割り付けと同じ用紙・同じ図形・同じ順
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadCircle, CadColor, CadLine, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadCircle, CadColor, CadLine, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 import { JwwReader as Old } from './ref/jww-pages-9511';
 
 describe('CadColor.fromHex の覚え (0.9521)', () => {

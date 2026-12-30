@@ -9,7 +9,7 @@
 //   文字は DIMTXT × DIMSCALE の高さで 11 の点を真ん中に置き、DIMTAD が 0 (寸法線の上に載せない) で文字が寸法線に重なるときは、
 //   寸法線を文字の幅と DIMGAP の分だけ切る。値は DIMLFAC を掛け DIMRND で丸め、DIMDEC 桁 (角度は DIMADEC 桁) で、DIMZIN の 8 は
 //   末尾の 0 を、4 は先頭の 0 を省く。DIMDSEP は小数点の字、DIMPOST は前後に付ける字 (<> の所に値)。
-import { CadArc, CadColor, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadSolid, EntityProperties, Point2D } from '../../../../src/cad-engine/model';
+import { CadArc, CadColor, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadSolid, EntityProperties, Point2D } from '../../../../src/cad-engine/common/model';
 
 /** 寸法スタイルの値 (DXF の DIMSTYLE と拡張データの上書きから)。長さは DIMSCALE を掛ける前 */
 export interface DimStyleVars {

@@ -2,7 +2,7 @@
 //   凍結した前の TypeScript (tests/unit/ref/dwg-info-ts.ts) と乱数の区画で、読めた情報が同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';   // Node の TextDecoder は壊れた big5 などでブラウザーと違う
-import { readDwgAppInfo, readDwgSummaryInfo } from '../../src/cad-engine/dwg-info';
+import { readDwgAppInfo, readDwgSummaryInfo } from '../../src/cad-engine/dwg/info';
 import * as Ref from './ref/dwg-info-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

@@ -1,8 +1,8 @@
 // 【追加 0.1234】jww-tools (MIT) から: 均等割付の「・」、裏返した部分図の文字の向き、面積の無いソリッドを線で
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { CadLine, CadSolid, CadText } from '../../src/cad-engine/model';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { CadLine, CadSolid, CadText } from '../../src/cad-engine/common/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { ascii, base, buf, cs, d, dw, header, newClass, text, w } from './jww-make';
 
 const allEntities = (doc: any): any[] => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;

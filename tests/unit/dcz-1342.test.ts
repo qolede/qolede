@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1342】DynaCAD の図面 (.dcz) の読み取り (DczReader)
 //   見本はここで作る (作者の手元の見本ファイルはリポジトリに入れない)。作り: 先頭の署名・題名、0xFF の並び、
-//   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
+//   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz/reader の先頭の注釈)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadEllipse, CadHatch, CadLine, CadPolyline, CadText, CadWipeout, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 import * as Ref from './ref/dcz-ts';

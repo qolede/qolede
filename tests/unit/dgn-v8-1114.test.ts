@@ -1,8 +1,8 @@
 // 【追加 0.1114】DGN V8: 隠した要素 (0x0080)・レベルの表示の印・塗り (0x0041) と穴 (0x8000)・タグ (型 37) の値。
 //   形式の決まりは cadkit (MIT OR Apache-2.0) の docs/dgn/FORMAT_NOTES.md で確かめた。見本は tests/fixtures/dgn-v8-make.mjs の部品で組む
 import { describe, expect, test } from 'vitest';
-import { DgnReader } from '../../src/cad-engine/dgn-v8';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DgnReader } from '../../src/cad-engine/dgn/v8';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { buildDgnV8, gfx, levelObj, obj } from '../fixtures/dgn-v8-make.mjs';
 

@@ -2,7 +2,7 @@
 // 【追加 0.3441】DynaCAD の壊れた所の後ろを読み直す (dczRepair)
 import { describe, expect, test } from 'vitest';
 import { DczReader, ParseWarn } from '../../src/cad-engine/index';
-import { dczRepair } from '../../src/cad-engine/dcz';
+import { dczRepair } from '../../src/cad-engine/dcz/reader';
 
 // 見本の作り (tests/unit/dcz-1342.test.ts と同じ)
 const ROW = 32;

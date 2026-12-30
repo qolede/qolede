@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DwfReader } from '../../src/cad-engine/dwf';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { DwfReader as RefReader } from './ref/dwf-10989/dwf';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

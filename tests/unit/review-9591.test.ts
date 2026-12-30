@@ -1,8 +1,8 @@
 // 【追加 0.9591】壊れた・後ろが欠けた DWF 6 の包みも、W2D を展開できた所まで読む (common/zip の extractPrefix・salvageEntries の withPartial)
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DwfReader } from '../../src/cad-engine/dwf';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { ZipReader } from '../../src/common/zip';
 
 function crc32(u8: Uint8Array) {
@@ -86,7 +86,7 @@ describe('0.9591 壊れた DWF の W2D', () => {
   });
 });
 
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 describe('0.9591 DWG の図形の区画の壊れたページ', () => {
   const map = (name: string) => {
     const m = new Uint8Array(20 + 96 + 16);

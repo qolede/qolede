@@ -1,6 +1,6 @@
 // 【追加 0.11531】押し出しの向き (OCS) の試験の道具 (乱数の図形と、値を並べた文字)。0.11481 の ocs-11481.test.ts から分けた (中身は同じ)。
 //   種は ocsSeed で置く (ocs-11481・flip-codes-11531 が使う)
-import { CadArc, CadCircle, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadArc, CadCircle, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 let seed = 0;
 export function ocsSeed(s: number) { seed = s >>> 0; }

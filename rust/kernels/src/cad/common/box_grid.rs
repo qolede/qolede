@@ -1,5 +1,5 @@
 // 【追加 0.10712】外接矩形の格子の索引。描くときの CadGrid (src/app/formats/cad/cad-grid.ts) と、図面で測るときの BoxGrid
-// (src/cad-engine/box-grid.ts) の計算をここに移した。0.10711 までの TypeScript は tests/unit/ref/cad-grid-ts.ts・box-grid-ts.ts。
+// (src/cad-engine/common/box-grid.ts) の計算をここに移した。0.10711 までの TypeScript は tests/unit/ref/cad-grid-ts.ts・box-grid-ts.ts。
 // 考え方は ezpzfile-cad (MIT) の draw2d.ts の prepare・query に従った自前のもの (升 1 つに平均 perCell 個、bigCells を超える升に
 // またがる図形は升に入れず毎回比べる)。部品 1 つ (openKernels) に索引 1 つを置いたままにし、query は JS から矩形だけを受け取る。
 //   mode 0 (CadGrid): 外接矩形の x0 が NaN の図形 (外接矩形が無い図形は 4 つとも NaN で渡る) はいつも当たる。全体の範囲は NaN の値を除いて広げる。結果は番号の小さい順。

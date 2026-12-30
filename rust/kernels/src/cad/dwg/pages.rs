@@ -1,5 +1,5 @@
 // 【追加 0.6341】DWG の区画のページの展開 (R2004〜R2018 の LZ77、R2007 の並べ替え (RS) と LZ77)。TypeScript の
-// cad-engine/dwg-bits.ts の DwgDecompressor.decompress と dwg-2007.ts の decodeRs・decompressR2007 (0.6340 まで) をそのまま写した
+// cad-engine/dwg/bits.ts の DwgDecompressor.decompress と dwg-2007.ts の decodeRs・decompressR2007 (0.6340 まで) をそのまま写した
 // (TS の版は tests/unit/ref/dwg-pages-ts.ts に凍結)。壊れたデータでの止まり方も同じ。大きさの記録の確かめは呼ぶ側 (TS) が先に行う。
 // TS の配列の外を読むと undefined になり、ビット演算では 0、足し算では NaN になる (R2007 の写す元の位置)。その振る舞いも写した。
 use crate::{bytes, set_result, CONSUMED};
@@ -234,7 +234,7 @@ pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize)
 }}
 
 /// 【追加 0.6991】DWG の AcDb:Handles (オブジェクトの表。ハンドルと位置の差分を 7 ビットずつの可変長で積み上げた塊の列) を読む
-/// (src/cad-engine/dwg-helpers.ts の DwgHelpers.parseHandlesSection。0.6990 までの TypeScript は同じファイルの parseHandlesSectionTs に残した)。
+/// (src/cad-engine/dwg/helpers.ts の DwgHelpers.parseHandlesSection。0.6990 までの TypeScript は同じファイルの parseHandlesSectionTs に残した)。
 /// 打ち切りの条件・位置の計算 (JS の数と同じ f64、データの外は 0) は同じ。結果は f64 の置き場 (f64_ptr・f64_len) に 1 件 3 つ: ハンドルの下 48 ビット、その上 (1 つの塊は 2^85 未満なので f64 で正確)、位置。
 /// 同じハンドルが 2 度出ればそのまま 2 件 (JS の Map が後の値で上書きする)
 #[unsafe(no_mangle)]

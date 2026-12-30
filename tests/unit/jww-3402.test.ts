@@ -1,10 +1,10 @@
 // 【追加 0.3402】JWW・JWC の表示のみレイヤ・補助線種・カラー印刷・交わるソリッド・扁平率 1 超えの楕円の欄・JWC の画像の文字
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadColor, CadEllipse, CadLine, CadPolyline, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { describeEntity } from '../../src/cad-engine/cad-pick';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadColor, CadEllipse, CadLine, CadPolyline, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { describeEntity } from '../../src/cad-engine/common/pick';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, base, buf, d, dw, fullHeader, line, newClass, w } from './jww-make';
 import { makeJwc } from './jwc-make';

@@ -1,7 +1,7 @@
 // 【追加 0.4142】DWG の折り曲げ半径寸法 (LARGE_RADIAL_DIMENSION) を読み、寸法のブロックで描く。DXF は前から描いていた
 import { describe, test, expect } from 'vitest';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgBitReader as RefBits } from './ref/dwg-ts/dwg-bits';   // 【追加 0.11001】読み切った所の後ろを読むのは凍結した写しで (本体から DwgBitReader は外した)
 import { CadDimension } from '../../src/cad-engine/index';
 import { DwgBitWriter } from './dwg-bitwriter';

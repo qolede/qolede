@@ -2,7 +2,7 @@
 // 読み込みの記録 (問題) に出さない。文字は今までどおり読む。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { CadText, ParseWarn } from '../../src/cad-engine/model';
+import { CadText, ParseWarn } from '../../src/cad-engine/common/model';
 
 const sjis: Record<string, number[]> = { 'あ': [0x82, 0xa0], '図': [0x90, 0x7d] };
 const bytes = (parts: (string | number[])[]) => new Uint8Array(parts.flatMap(p => typeof p === 'string' ? [...Buffer.from(p, 'latin1')] : p)).buffer;

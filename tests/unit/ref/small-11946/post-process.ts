@@ -1,6 +1,6 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../../../../src/common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from '../../../../src/cad-engine/cad-geom';   // 【追加 0.11051】(place は 0.11052)
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from '../../../../src/cad-engine/model';
+import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from '../../../../src/cad-engine/common/geom';   // 【追加 0.11051】(place は 0.11052)
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from '../../../../src/cad-engine/common/model';
 // =================================================================================================
 /**
  * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。

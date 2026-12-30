@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { base, buf, dw, fullHeader, line, newClass, w } from './jww-make';
 
 const all = (doc: any) => [...(doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities)];

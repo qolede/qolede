@@ -1,9 +1,9 @@
 // 【追加 0.9541】速さ 17 巡目の 6 回目の試験。W2D の読みで同じ書式で続く線を 1 つの形 (lines) にまとめても、図形にした結果は
 //   前の読み (tests/unit/ref/dwf-w2d-ts.ts に控えた TypeScript の、線 1 本ごとの形) と同じ (順・座標・属性の分け合い)
 import { describe, expect, test } from 'vitest';
-import { Builder, shapesToEntities } from '../../src/cad-engine/dwf';
-import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
-import type { W2dShape } from '../../src/cad-engine/dwf-w2d';
+import { Builder, shapesToEntities } from '../../src/cad-engine/dwf/reader';
+import { decodeW2d } from '../../src/cad-engine/dwf/w2d';
+import type { W2dShape } from '../../src/cad-engine/dwf/w2d';
 import { decodeW2d as decodeOld } from './ref/dwf-w2d-ts';
 
 let seed = 5;

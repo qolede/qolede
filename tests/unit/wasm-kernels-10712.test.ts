@@ -4,7 +4,7 @@
 // 回数は KERNELS_FUZZ (既定 3000)、種は KERNELS_SEED。
 import { describe, expect, test } from 'vitest';
 import { CadGrid, type Box4 } from '../../src/app/formats/cad/cad-grid';
-import { BoxGrid } from '../../src/cad-engine/box-grid';
+import { BoxGrid } from '../../src/cad-engine/common/box-grid';
 import { CadGrid as RefCad } from './ref/cad-grid-ts';
 import { BoxGrid as RefBox } from './ref/box-grid-ts';
 

@@ -6,8 +6,8 @@
 //    そのため図形の属性に置き場所 (fixAt) を持たせ、部分図を展開するとき (post-process) は回転と移動だけを掛ける
 //  ・矢印は寸法線などの線種によらず実線 (実装規約 1-6 (2))
 //  ・矢印の大きさは図 19 の大きさ (矢じりは長さ 7.5・幅 2.5、四角と丸は 2.5) に、フィーチャの矢印寸法値 (倍率) を掛けたもの
-import { CadArc, CadCircle, CadHatch, CadLine, CadPoint, CadPolyline, CadSolid, CadText, CadWipeout, EntityProperties, Point2D } from '../../../../src/cad-engine/model';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadHatch, CadLine, CadPoint, CadPolyline, CadSolid, CadText, CadWipeout, EntityProperties, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 
 /** 用紙に固定する記号の属性 (実線・置き場所つき) */
 export function sxfFixedProps(p: EntityProperties, x: number, y: number): EntityProperties {

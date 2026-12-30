@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.13681】Shift-JIS の図面に混じる UTF-8 の文字列は UTF-8 で読み、終点まで広げない。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { ascii, buf, header, newClass, text, w } from './jww-make';
 
 const all = (doc: any): any[] => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;

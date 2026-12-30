@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DwfReader } from '../../src/cad-engine/dwf';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
 import { parseXpsData, xmlTags, xpsColor } from './ref/dwf-10989/dwf';   // 【変更 0.10989】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-10989 で比べる)
 import { adler32, expandLz, expandZlib } from './ref/w2d-inflate-ts';
-import { inflateRaw } from '../../src/cad-engine/inflate-raw';
-import { w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/w2d-dict';
-import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { inflateRaw } from '../../src/cad-engine/common/inflate-raw';
+import { w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/dwf/w2d-dict';
+import { decodeW2d } from '../../src/cad-engine/dwf/w2d';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const DIR = path.resolve(__dirname, '../fixtures/dwf');
 const ab = (name: string) => { const u = fs.readFileSync(path.join(DIR, name)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

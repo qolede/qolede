@@ -3,9 +3,9 @@
 //   乱数の入力 (同じ点・-0・NaN・負の番号・範囲の外の番号・閉じる旗・四角の切り抜き・四角でない切り抜き・相対の道) で、答えの図形・ラスタの表が
 //   同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { EntityProperties } from '../../src/cad-engine/model';
-import type { SxfRaster } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { EntityProperties } from '../../src/cad-engine/common/model';
+import type { SxfRaster } from '../../src/cad-engine/common/model';
 import { buildMeshEntitiesTs, faceEdgesTs, imageEntitiesTs, imageOutlineTs } from './ref/mesh-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

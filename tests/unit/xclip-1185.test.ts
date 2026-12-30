@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadBlock, CadInsert, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { CadBlock, CadInsert, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
 /** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
 const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 

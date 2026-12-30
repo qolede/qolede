@@ -1,7 +1,7 @@
 // 【追加 0.9641】切れた JWW は状態の欄に「途中で切れている」を出す (ParseWarn.cut)。壊れた所で止まったときは今までどおり
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadLine, ParseWarn } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadLine, ParseWarn } from '../../src/cad-engine/common/model';
 import { buf, header, line, newClass, w } from './jww-make';
 
 const lines = (n: number) => {

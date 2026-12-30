@@ -2,8 +2,8 @@
 //   凍結した前の TypeScript (tests/unit/ref/mtext-ts.ts) と乱数の文字で、段落・字・書式の物とその分け合いが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { parseMtext } from '../../src/cad-engine/mtext';
-import { decodeCadTextCodes } from '../../src/cad-engine/model';
+import { parseMtext } from '../../src/cad-engine/common/mtext';
+import { decodeCadTextCodes } from '../../src/cad-engine/common/model';
 import { parseMtext as ref } from './ref/mtext-ts';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
 

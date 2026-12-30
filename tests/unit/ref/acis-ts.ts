@@ -10,7 +10,7 @@
 // 並びは acadrust 0.6.9 (MPL-2.0) の src/entities/acis (sab.rs の札の表・parser.rs の頭の行) と acad-ts 3.10 (MIT) の
 // DwgObjectReader._readModelerGeometry、ODA の DWG 仕様書 5.4.1 の 3DSOLID で確かめた。コードは写していない。
 import { CAD_ACIS_BYTES, CAD_ACIS_EDGES, CAD_ACIS_RECORDS, CAD_ACIS_SPLINE_CTRL, CAD_ACIS_SPLINE_KNOTS } from '../../../src/common/limits';
-import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, Point2D } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, Point2D } from '../../../src/cad-engine/common/model';
 
 /** 記録の値: p = 指す番号、n = 数、i = 名前 (forward・I・{ など)、s = 文字 */
 type AcisTok = { k: 'p'; v: number } | { k: 'n'; v: number } | { k: 'i'; v: string } | { k: 's'; v: string };

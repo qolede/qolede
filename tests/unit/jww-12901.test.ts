@@ -1,8 +1,8 @@
 // 【追加 0.12901】版 230 の JWS と、負の倍率の部分図の中の文字 (Jw_cad)。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
-import { CadBlock, CadInsert, CadLine, CadText, EntityProperties, CadColor } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
+import { CadBlock, CadInsert, CadLine, CadText, EntityProperties, CadColor } from '../../src/cad-engine/common/model';
 import { ascii, buf, d, dw, newClass, w } from './jww-make';
 
 const jws = (ver: number, body: number[]) => {

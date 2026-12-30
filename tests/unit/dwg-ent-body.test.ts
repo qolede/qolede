@@ -3,11 +3,11 @@
 // 作った図形・読み手の位置・止まったときの文が同じかを版ごとに比べる (R13・R14・R2000・R2004・R2007・R2010・R2013・R2018)。
 // 段ごとに、移した種類を dwg-ent-body-lib.ts の KINDS に足す。このファイルは時間がかかるので、並びの比べは -hatch・-note・-etc・-tblhead に分けた。実物での比べは dwg-ref-compare.test.ts (環境変数 QD_DWG_SAMPLES)。
 import { describe, expect, test } from 'vitest';
-import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
-import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
-import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
-import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
+import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
+import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
+import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { has, pick, N, ONLY, KINDS, rng, show, make, run, W, splineBits, hatchBits, hatchEdgeBits } from './dwg-ent-body-lib';
 
 describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', () => {

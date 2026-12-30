@@ -2,10 +2,10 @@
 //   凍結した前の TypeScript (tests/unit/ref/mtext-layout-ts.ts) と乱数の段落で、置いた字の並び (物の分け合いも)・幅・高さ・行の数と、
 //   字の幅を測る関数の呼ばれ方 (順と引数) が同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { estimateMeasure, layoutMtext } from '../../src/cad-engine/mtext-layout';
+import { estimateMeasure, layoutMtext } from '../../src/cad-engine/common/mtext-layout';
 import { layoutMtext as ref } from './ref/mtext-layout-ts';
-import type { MtItem, MtPara, MtStyle } from '../../src/cad-engine/mtext';
-import { parseMtext } from '../../src/cad-engine/mtext';
+import type { MtItem, MtPara, MtStyle } from '../../src/cad-engine/common/mtext';
+import { parseMtext } from '../../src/cad-engine/common/mtext';
 
 const N = Number(process.env.KERNELS_FUZZ || 4000);
 let seed = Number(process.env.KERNELS_SEED || 11839) >>> 0;

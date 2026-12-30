@@ -2,9 +2,9 @@
 // 0.10972 の道 (tests/unit/ref/sxf-10971/sxf-annot.ts の SxfAnnot.arrow・marker) と同じ図形を作るかを比べる。
 // 乱数のコード (範囲の外・小数も)・位置 (NaN・無限も)・向き・回転・倍率 (0・負・NaN も) で、図形の種類と持ち物 (属性の共有も) を比べる。回数は KERNELS_FUZZ (既定 3000)
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadColor, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadColor, CadPoint, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 import { SxfAnnot } from './ref/sxf-10971/sxf-annot';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

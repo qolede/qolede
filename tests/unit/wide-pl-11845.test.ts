@@ -2,10 +2,10 @@
 //   移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/wide-polyline-ts.ts) と乱数の頂点の列で、できた図形が同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import { expandWidePolyline } from '../../src/cad-engine/wide-polyline';
+import { expandWidePolyline } from '../../src/cad-engine/common/wide-polyline';
 import { expandWidePolyline as Ref } from './ref/wide-polyline-ts';
-import { CadColor, CadPolyline, CadSolid, EntityProperties } from '../../src/cad-engine/model';
-import type { CadEntity } from '../../src/cad-engine/model';
+import { CadColor, CadPolyline, CadSolid, EntityProperties } from '../../src/cad-engine/common/model';
+import type { CadEntity } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11845) >>> 0;

@@ -1,9 +1,9 @@
 // 【追加 0.4161】多重線 (MLINE) を多重線スタイルどおりに描く (DXF の図形の網羅の調べ dxf-oss-1212 の B1)
 import { expect, test } from 'vitest';
 import { CadArc, CadHatch, CadLine, CadPolyline, DxfReader } from '../../src/cad-engine/index';
-import { buildMline } from '../../src/cad-engine/mline';
+import { buildMline } from '../../src/cad-engine/common/mline';
 import { mlineFlagsFromDwg } from './ref/mline-ts';   // 【変更 0.11113】本体は dwg_tbl.rs で入れ替える
-import { EntityProperties, CadColor, Point2D } from '../../src/cad-engine/model';
+import { EntityProperties, CadColor, Point2D } from '../../src/cad-engine/common/model';
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const style = (flags: number) => `0\nMLINESTYLE\n5\nA1\n2\nWALL\n70\n${flags}\n62\n3\n51\n90\n52\n90\n71\n3\n49\n1\n62\n1\n6\nBYLAYER\n49\n0\n62\n0\n6\nDASHED\n49\n-1\n62\n256\n6\nBYLAYER\n`;

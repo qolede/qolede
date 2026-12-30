@@ -1,11 +1,11 @@
 // 【試験のため 0.10972】0.10971 の src/cad-engine/sxf-p21.ts の写し (AP202 の図形を作る所を部品 rust/kernels/src/sxf_ap202/doc.rs に移す前)。
 //   import の先だけ変えた (色・線種・矢印・ハッチングは 0.10815 の写し tests/unit/ref/sxf-10971/、図面確認は同じ版の写し ./sxf-check.ts)
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../../../src/cad-engine/post-process';
-import { SxfFeatureParser, sxfFeatDoc, sxfNoteCut } from '../../../../src/cad-engine/sxf-sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.10971】sxfFeatDoc
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../../../src/cad-engine/common/post-process';
+import { SxfFeatureParser, sxfFeatDoc, sxfNoteCut } from '../../../../src/cad-engine/sxf/sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.10971】sxfFeatDoc
 import { SxfConstants } from '../sxf-10971/sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote } from '../cad-11944/p21-text'; import { sxfCut } from '../../../../src/cad-engine/p21-text';   // 【変更 0.1671】p21ParamList
+import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote } from '../cad-11944/p21-text'; import { sxfCut } from '../../../../src/cad-engine/sxf/p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from '../sxf-10971/sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from '../sxf-10971/sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形

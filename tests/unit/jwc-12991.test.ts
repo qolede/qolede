@@ -1,7 +1,7 @@
 // 【追加 0.12991】JWC の文字は本来の大きさのまま、始点と終点の中央に置く
 import { describe, expect, test } from 'vitest';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadText } from '../../src/cad-engine/model';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadText } from '../../src/cad-engine/common/model';
 import { makeJwc } from './jwc-make';
 
 const read = async (s: [number, number], e: [number, number], bytes: number[], flags = 0) => {

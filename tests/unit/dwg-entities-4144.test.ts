@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test, expect } from 'vitest';
-import { buildShapeMark } from '../../src/cad-engine/annot';
+import { buildShapeMark } from '../../src/cad-engine/common/annot';
 import { CadPolyline, DwgReader, DxfReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 
 const P = EntityProperties.of('0', '0', '#000000', 'CONTINUOUS', 0.25);

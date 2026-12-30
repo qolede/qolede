@@ -1,6 +1,6 @@
 // 【凍結 0.11004】0.11003 (32a3f0d) の src/cad-engine/xclip.ts の xclipPolygon の写し (import の置き場以外そのまま)。本体からは使わず、直さない。
 // 本体は rust/kernels の cad_geom.rs の xclip_polygon。
-import { Point2D } from '../../../src/cad-engine/model';
+import { Point2D } from '../../../src/cad-engine/common/model';
 
 /** 境界の点 (切り抜いたときの図面の座標) と、図面 → ブロックの座標の 4×3 の行列 (行ごと) から、ブロックの座標の多角形を作る */
 export function xclipPolygon(pts: Array<[number, number]>, inv: number[]): Point2D[] | null {

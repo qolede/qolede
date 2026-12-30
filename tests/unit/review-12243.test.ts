@@ -3,8 +3,8 @@
 //   2. 展開した図形 → ブロックの名前 (BlockRuns) は、先に展開した方を返す
 import { describe, expect, test } from 'vitest';
 import { CadLine, CadText, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { textFrame, textFrames } from '../../src/cad-engine/cad-measure';
-import { addEntityPieces, PieceSet, withTextBoxes } from '../../src/cad-engine/cad-pick';
+import { textFrame, textFrames } from '../../src/cad-engine/common/measure';
+import { addEntityPieces, PieceSet, withTextBoxes } from '../../src/cad-engine/common/pick';
 import { BlockRuns } from '../../src/app/formats/cad/cad-renderer';
 
 async function texts() {

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadPolyline, CadText } from '../../src/cad-engine/model';
+import { CadPolyline, CadText } from '../../src/cad-engine/common/model';
 
 const dir = process.env.QD_LIBREDWG_TESTDATA || '';
 const has = !!dir && fs.existsSync(path.join(dir, '2000', 'Leader.dwg'));

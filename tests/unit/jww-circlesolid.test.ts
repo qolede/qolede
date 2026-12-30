@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { CadCircle, CadHatch, CadSolid } from '../../src/cad-engine/model';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { CadCircle, CadHatch, CadSolid } from '../../src/cad-engine/common/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];
 const d = (v: number) => Array.from(new Uint8Array(new Float64Array([v]).buffer));

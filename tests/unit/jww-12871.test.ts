@@ -1,8 +1,8 @@
 // 【追加 0.12871】縦字 (半角の字も立てる) と、部分図の参照のレイヤ (線種番号の 0x40)。図面はどれもここで組み立てる
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import { ascii, base, buf, cs, d, dw, header, line, newClass, text, w } from './jww-make';
 import { makeJwc } from './jwc-make';
 

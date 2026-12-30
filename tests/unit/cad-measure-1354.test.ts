@@ -1,7 +1,7 @@
 // 【追加 0.1354】吸い付く点を増やし、格子の索引で引く (dxf-viewer の案 4)
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadLine, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { collectSnaps, nearestSnap, nearestSnapIn, snapGrid, SNAP_LABEL } from '../../src/cad-engine/cad-measure';
+import { collectSnaps, nearestSnap, nearestSnapIn, snapGrid, SNAP_LABEL } from '../../src/cad-engine/common/measure';
 
 const P = () => new EntityProperties('0');
 const r2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);

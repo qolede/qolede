@@ -1,7 +1,7 @@
 // 【凍結 0.11511】0.11481 の src/cad-engine/dwg-helpers.ts の faceEdges・imageOutline・imageEntities・buildMeshEntities の写し
 //   (関数にし、名前に Ts を付けた。import の位置だけ直した)。本体からは使わず、直さない。計算は rust/kernels の cad_geom.rs (cad_mesh)
-import { CadEntity, CadPolyline, CadText, EntityProperties, Point2D } from '../../../src/cad-engine/model';
-import type { SxfRaster } from '../../../src/cad-engine/model';
+import { CadEntity, CadPolyline, CadText, EntityProperties, Point2D } from '../../../src/cad-engine/common/model';
+import type { SxfRaster } from '../../../src/cad-engine/common/model';
 
 // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
 export function faceEdgesTs(p: number[][], inv: number, props: EntityProperties) {

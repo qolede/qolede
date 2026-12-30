@@ -1,7 +1,7 @@
 // 【追加 0.10971】0.10815 の src/cad-engine/sxf-hatch.ts を凍結した写し (SXF のフィーチャの形の図面の組み立てを rust/kernels/src/sxf_feat.rs に移す前)。
 // tests/unit/wasm-kernels-10971.test.ts が、部品で組み立てた図面と同じになることを確かめる。中身は変えない (import の置き場だけ直した)
-import { Bounds2D, CadHatch, CadLine, CadPolyline, Point2D } from '../../../../src/cad-engine/model';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import { Bounds2D, CadHatch, CadLine, CadPolyline, Point2D } from '../../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21RefList, p21Unquote } from '../cad-11944/p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
 // =================================================================================================

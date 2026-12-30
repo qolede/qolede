@@ -1,7 +1,7 @@
 // 【凍結 0.11331】0.11281 の src/cad-engine/dwg-base.ts の readClasses・_readClassItems と dwg-helpers.ts の stringStreamRange の写し
 //   (BaseDwgParser の代わりに小さな入れ物にし、import の位置だけ直した)。本体からは使わず、直さない。読みは rust/kernels の dwg_tbl.rs (dwg_classes_all)
-import { DwgKernel, DwgPos } from '../../../src/cad-engine/dwg-kernel';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { DwgKernel, DwgPos } from '../../../src/cad-engine/dwg/kernel';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 
 const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014, POSITIONMARKER: 1015 };   // 【追加 0.4146】1015 地理位置の印   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
 

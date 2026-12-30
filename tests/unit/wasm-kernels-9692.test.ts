@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 // 【変更 0.10971】組み立ては部品 (sxf_feat.rs) に移したので、0.9692〜0.10815 の JS (ref/sxf-10971) を 0.9691 と比べる (部品の側は wasm-kernels-10971)
 import { SfcReader, SxfFeatureParser, refP21Instances } from './ref/sxf-10971/sxf-sfc';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
-import { ParseWarn } from '../../src/cad-engine/model';
-import { sxfCutTuning } from '../../src/cad-engine/p21-text';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
+import { ParseWarn } from '../../src/cad-engine/common/model';
+import { sxfCutTuning } from '../../src/cad-engine/sxf/p21-text';
 import * as R from './ref/sxf-sfc-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);

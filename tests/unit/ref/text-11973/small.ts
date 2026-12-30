@@ -2,7 +2,7 @@
 import { specRoots } from '../../../../src/common/spec-check';
 import { parseIfcArgs, ifcValueText } from './ifc-read';
 import type { DiffPairs } from '../../../../src/common/delivery-diff';
-import type { CadEntity } from '../../../../src/cad-engine/model';
+import type { CadEntity } from '../../../../src/cad-engine/common/model';
 export function parseCsvRows(text: string): string[][] {
   const s = String(text || '').replace(/^﻿/, '');
   const rows: string[][] = [];

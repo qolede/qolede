@@ -1,9 +1,9 @@
 // 【追加 0.1233】JWW の保存時の表示・マークジャンプ、ランダム線の波、測る道具の面積の坪 (JwwExchange・jwwkit・jww-cad-specs-jp との突き合わせ)
 import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { fmtArea } from '../../src/cad-engine/cad-measure';
+import { fmtArea } from '../../src/cad-engine/common/measure';
 import { buf, fullHeader, w, dw } from './jww-make';
 
 const LT = { 2: [0x99999999, 4, 5, 5] as [number, number, number, number] };

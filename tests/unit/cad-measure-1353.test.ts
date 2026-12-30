@@ -1,6 +1,6 @@
 // 【追加 0.1353】距離の向きつきの ΔX・ΔY と角度 (dxf-viewer の案 3)
 import { describe, expect, test } from 'vitest';
-import { fmtAngle, fmtSigned } from '../../src/cad-engine/cad-measure';
+import { fmtAngle, fmtSigned } from '../../src/cad-engine/common/measure';
 
 describe('向きつきの長さと角度', () => {
   test('ΔX・ΔY', () => {

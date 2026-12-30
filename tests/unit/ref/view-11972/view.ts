@@ -2,7 +2,7 @@
 //   sxf-raster.ts の maskFrom、thumbnails.ts の CadEarlyThumb.fit、landxml-draw.ts の toGl・小さな面の辺と頂点・scene、landxml-gl.ts の格子と補間、
 //   shapefile-view.ts の scene3d、geo-map.ts の fromGeoJson の toLL、geo-overlay.ts の drawDm の形作り、dm-view.ts の pick、sxf-attr-pick.ts の pick。ios/convert.ts は ios-convert.ts
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText } from '../../../../src/cad-engine/index';
-import { segDist } from '../../../../src/cad-engine/cad-pick';
+import { segDist } from '../../../../src/cad-engine/common/pick';
 import { PlaneCoords } from '../../../../src/app/formats/geo/plane-coords';
 import { LANDXML_TIN_EDGES, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../../../../src/common/limits';
 import type { GlTin, Scene, SceneLine } from '../../../../src/app/formats/landxml/landxml-gl';

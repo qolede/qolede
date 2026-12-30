@@ -4,7 +4,7 @@
 //   3. \0 の混じった文字が 1 つあっても、図面の文字を探す並びがずれない
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader, SxfCheck } from '../../src/cad-engine/index';
-import { collectTexts, findTexts } from '../../src/cad-engine/cad-measure';
+import { collectTexts, findTexts } from '../../src/cad-engine/common/measure';
 import { errorKind } from '../../src/common/errors';
 
 const ascii = (s: string) => [...s].map(c => c.charCodeAt(0));

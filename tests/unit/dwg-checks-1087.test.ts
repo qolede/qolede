@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { CadEmpty } from '../../src/app/formats/cad/cad-empty';
 
 const dxf = (lines: string[]) => new TextEncoder().encode(lines.join('\n') + '\n').buffer;

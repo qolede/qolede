@@ -2,7 +2,7 @@
 // dwg-2007.ts の Dwg2007Parser.decodeRs・decompressR2007) を凍結したもの。rust/kernels の dwg.rs と同じ結果かを
 // wasm-kernels-6341.test.ts が比べる。中身は字下げと static を外した以外そのまま。
 import { FormatError } from '../../../src/common/errors';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 import { DWG_SECTION_BYTES } from '../../../src/common/limits';
 export function decompress(comp: Uint8Array, decSize: number) {
   // 【追加 0.760】展開後の大きさの記録を確かめる。0.755 までは記録のまま確保し、数十 KB の細工した DWG が 1 ページで 2 GB 近くを確保した。

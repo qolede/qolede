@@ -2,9 +2,9 @@
 //   移した答え合わせ。凍結した前の TypeScript (tests/unit/ref/annot-ts.ts) と乱数の入力で、図形の並びと点の物の分け合いが同じか比べる。
 //   KERNELS_FUZZ で回数、KERNELS_SEED で乱数の種
 import { describe, expect, test } from 'vitest';
-import * as Now from '../../src/cad-engine/annot';
+import * as Now from '../../src/cad-engine/common/annot';
 import * as Ref from './ref/annot-ts';
-import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11833) >>> 0;

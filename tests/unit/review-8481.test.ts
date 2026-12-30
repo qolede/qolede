@@ -4,10 +4,10 @@
 //   S2 DXF の知らない名前の節 (壊れて ENT{TIES になったものなど) を黙って捨てず、読んでいないと知らせる
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
+import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import { DwgReader } from '../../src/cad-engine/index';
-import { CadLine, ParseWarn, Point2D, EntityProperties } from '../../src/cad-engine/model';
+import { CadLine, ParseWarn, Point2D, EntityProperties } from '../../src/cad-engine/common/model';
 
 describe('0.8481 S1 DWG のモデル空間の図形を表から拾う', () => {
   // 読み手の部品を差し替えた偽の読み手: 1・2 は線 (モデル空間)、3 はブロックの中、4 は線でない物、5 は読めない

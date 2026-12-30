@@ -31,7 +31,7 @@
 import { FormatError, UserError } from '../../../src/common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../../src/common/limits';
 import { takeResult, withKernels } from '../../../src/common/kernels';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
 import { JwwReader } from './jww-9851-ts';
 import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】
 

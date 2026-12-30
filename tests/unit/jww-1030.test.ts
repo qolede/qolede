@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { JwwBinaryReader, MfcClassTracker, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadLine, CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadLine, CadText } from '../../src/cad-engine/common/model';
 import { ascii, base, buf, count, cs, d, dw, header, line, newClass, text, w } from './jww-make';
 
 /** 線 1 本と、部分図 n 個 (どれも線 1 本) の図面。部分図の件数は MFC の書き方 (FFFF + DWORD) */

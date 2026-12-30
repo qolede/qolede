@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 const has = fs.existsSync(REF);
@@ -28,7 +28,7 @@ describe.skipIf(!has)('クラスの表 (0.10953)', () => {
     // 【変更 0.11331】本体の _readClassItems は消した (readClasses ごと dwg_tbl.rs の dwg_classes_all)。項目の読みの部品 dwg_classes は、それを呼ぶ
     //   凍結した写し (tests/unit/ref/dwg-classes-ts.ts) で引き続き確かめる。readClasses の全部は dwg-classes-11849.test.ts
     const { ClassesTs } = await import('./ref/dwg-classes-ts');
-    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg/kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const pick = (m: any, v: number) => v <= 15 ? m.Dwg2000Parser : v === 18 ? m.Dwg2004Parser : m.Dwg2010Parser;
     const warns: string[] = [];
     const spy = vi.spyOn(ParseWarn, 'skip').mockImplementation(((w: string, e: unknown) => { warns.push(w + ':' + (e as Error)?.constructor?.name + ':' + (e as Error)?.message); }) as any);

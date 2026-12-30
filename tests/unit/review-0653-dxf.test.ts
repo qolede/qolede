@@ -2,7 +2,7 @@
 // 入力はレビューの台本 (reports/review-0653-dxf-mtext-whitespace-check.cjs・dxf-layer-true-color-check.cjs・dxf-visibility-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
-import { CadLine, CadMtext } from '../../src/cad-engine/model';
+import { CadLine, CadMtext } from '../../src/cad-engine/common/model';
 
 /** [群コード, 値] の並びから ASCII DXF を作る */
 const dxf = (pairs: [number, string][]) => {

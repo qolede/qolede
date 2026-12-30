@@ -1,8 +1,8 @@
 // 【追加 0.3351】DynaCAD の貼り付けた物 (OLE): 最初の物の型の名前・番号は並びの順・EMF を包んだ注釈 (WMFC) を外す
 import { expect, test } from 'vitest';
-import { DczReader } from '../../src/cad-engine/dcz';
-import { dczPickPaper } from '../../src/cad-engine/dcz-paper';
-import { Bounds2D } from '../../src/cad-engine/model';
+import { DczReader } from '../../src/cad-engine/dcz/reader';
+import { dczPickPaper } from '../../src/cad-engine/dcz/paper';
+import { Bounds2D } from '../../src/cad-engine/common/model';
 
 const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];

@@ -3,7 +3,7 @@
 //   描く順はファイルの順、明るい色は白い地でも暗くしない、版 21 の置く記録の無い部分図 (表題欄) を描く。見本はここで作る
 import { describe, expect, test } from 'vitest';
 import { CadColor, CadHatch, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DczReader, dczLayout } from '../../src/cad-engine/dcz';
+import { DczReader, dczLayout } from '../../src/cad-engine/dcz/reader';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { dropTiffAlpha } from '../../src/app/formats/image/tiff-queue';
 

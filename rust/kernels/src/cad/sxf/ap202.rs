@@ -874,7 +874,7 @@ pub extern "C" fn sxf_ap202_finish() -> u32 {
     styles_and_curves();
     placed();
     if s().failed { return 1; }
-    // 表を f64 の並びにする (並べ方は src/cad-engine/sxf-p21.ts の _ap202FromKernels)
+    // 表を f64 の並びにする (並べ方は src/cad-engine/sxf/p21.ts の _ap202FromKernels)
     let t = tb();
     let o = of();
     o.clear();

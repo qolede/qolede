@@ -1,5 +1,5 @@
 // 【試験のため 0.11944】0.11943 の src/cad-engine/transform.ts を凍結したもの (読み込みの道だけ直した)。計算は rust/kernels の cad_flat.rs に移した
-import { Bounds2D, CadSpline, CadViewport, Point2D } from '../../../../src/cad-engine/model';
+import { Bounds2D, CadSpline, CadViewport, Point2D } from '../../../../src/cad-engine/common/model';
 import { kernelsF64, openKernels } from '../../../../src/common/kernels';
 import type { KernelsExports } from '../../../../src/common/kernels';
 let fitK: KernelsExports | null = null;   // 【追加 0.11111】通過点のスプラインの部品

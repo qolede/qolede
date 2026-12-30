@@ -13,7 +13,7 @@
 // 画面に触らない部分 (diffEntities) は試験 (tests/unit/cad-diff-3345.test.ts) から直に呼ぶ。
 // =================================================================================================
 import type { CadEntity } from '../../../cad-engine/index';
-import { FlatBuf } from '../../../cad-engine/cad-flat';
+import { FlatBuf } from '../../../cad-engine/common/flat';
 import { takeF64, withKernels } from '../../../common/kernels';
 
 type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び

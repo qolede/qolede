@@ -1,9 +1,9 @@
 // 【追加 0.11260】DWF の形 → 図形・範囲 (rust/kernels/src/w2d_emit.rs) を、0.11259 までの TypeScript (tests/unit/ref/dwf-11260-ts.ts) と、
 // 乱数の形 (線・複数の線・折れ線・ベジエ・点・三角・塗り・楕円・文字・画像、白い書式・倍率の違う変換・NaN・奇数の長さ) で比べる。図形は順・属性の分け合い・座標まで同じ
 import { describe, expect, test } from 'vitest';
-import * as N from '../../src/cad-engine/dwf';
+import * as N from '../../src/cad-engine/dwf/reader';
 import * as R from './ref/dwf-11260-ts';
-import type { W2dShape, W2dStyle } from '../../src/cad-engine/dwf-w2d';
+import type { W2dShape, W2dStyle } from '../../src/cad-engine/dwf/w2d';
 
 let seed = Number(process.env.KERNELS_SEED || 20261230);
 const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;

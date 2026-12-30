@@ -1,5 +1,5 @@
 // 【追加 0.9741】SIMA (測量データ共通フォーマット) の読み取り。作者の依頼「DM・SIMA の読みを Rust/WebAssembly に移す」(2026-12-18) と
-// 作者の方針 (読み・計算は Rust の 1 か所、TS は図形を作るだけ) で、0.9731 までの src/cad-engine/sima.ts の
+// 作者の方針 (読み・計算は Rust の 1 か所、TS は図形を作るだけ) で、0.9731 までの src/cad-engine/geo/sima.ts の
 // simaDecode (文字コードの見分け)・looksLikeSima・SimaReader.read (記録を読む)・parse (図の並べ方)・simaArea・simaProfileK をここに移した。
 // 0.9731 の TS は tests/unit/ref/sima-ts.ts に凍結し、wasm-kernels-9741.test.ts が同じ結果かを比べる。
 // 記録の説明 (G00・A01・D00〜D99・B01・F00〜F99・H00〜H99・I00〜I99 など) は sima.ts の頭を見る。

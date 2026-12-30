@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadBlock, CadColor, CadInsert, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { CadBlock, CadColor, CadInsert, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/common/post-process';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const enc = (lines: (string | number)[]) => new TextEncoder().encode(lines.join('\n') + '\n').buffer;

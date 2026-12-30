@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
-import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/model';
+import { JwcReader } from '../../src/cad-engine/jww/jwc';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import { makeJwc } from './jwc-make';   // 【変更 0.1600】組み立ては jwc-make.ts に移した
 import { JwcReader as JwcRef } from './ref/jwc-9902-ts';   // 【変更 0.9942】見出し・記録・用紙の mm の中身は 0.9941 の読みで確かめる (本体は jwc_doc.rs)
 

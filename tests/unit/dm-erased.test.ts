@@ -1,7 +1,7 @@
 // DM の消去年月: 追加形式の更新で無くなった要素は描かない (作業規程の準則 付録 7 の要素レコード)
 import { describe, expect, test } from 'vitest';
-import { DmReader } from '../../src/cad-engine/dm';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DmReader } from '../../src/cad-engine/geo/dm';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const rec = (parts: [number, string][]) => { const a = new Array<string>(84).fill(' '); for (const [at, s] of parts) for (let i = 0; i < s.length; i++) a[at + i] = s[i]!; return a.join(''); };
 const i7 = (v: number) => String(v).padStart(7);

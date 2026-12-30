@@ -1,7 +1,7 @@
 // 【追加 0.6951】0.6950 までの SXF の文字の切り分け (TypeScript) を凍結したもの。rust/kernels/src/sxf_text.rs (p21-text.ts の sxfCut) と
 // 同じ結果になるかを tests/unit/wasm-kernels-6951.test.ts で比べる。中身は 0.6950 のまま (import の道だけ直した)
 import { FormatError } from '../../../src/common/errors';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 // 【追加 0.446】P21 (STEP) の値の文字の読み方: 引用符を外す・\X2\ などの符号を戻す・参照の並び (#1,#2) を数にする。
 // P21 の読み取り (03-p21) と SXF のハッチ (04-sxf-hatch) が使う。0.445 までは P21Reader・P21Ap202Parser の中にあり、
 // ハッチはこのために P21 の読み取りを丸ごと読んでいた。中身は変えずに移した (P21Reader などには渡す口を残した)。

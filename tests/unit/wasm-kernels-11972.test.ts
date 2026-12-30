@@ -4,7 +4,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { Bounds2D, CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import type { CadEntity } from '../../src/cad-engine/index';
-import { SxfAttrPick, type SxfAttrGroup } from '../../src/cad-engine/sxf-attr-pick';
+import { SxfAttrPick, type SxfAttrGroup } from '../../src/cad-engine/sxf/attr-pick';
 import { SxfRasterView } from '../../src/app/formats/cad/sxf-raster';
 import { CadEarlyThumb } from '../../src/app/shell/thumbnails';
 import { wavCols, waveColumns } from '../../src/app/shell/thumb-extra';

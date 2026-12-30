@@ -3,8 +3,8 @@
 //   文字 (合わせ点・鏡像)・ハッチング (グラデーション・模様の線の組・用紙の破線)) と押し出し (真上・真下・傾き・0・NaN・大きな値) で、
 //   答えの図形 (種類と値、-0 と NaN も) が同じか比べる。KERNELS_FUZZ で回数、KERNELS_SEED で種
 import { describe, expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadArc, CadEntity, CadHatch, CadPolyline, CadText, Point2D } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadArc, CadEntity, CadHatch, CadPolyline, CadText, Point2D } from '../../src/cad-engine/common/model';
 import { applyOcsTs, ellipseParamsTs, flipOcsTs, ocsApplyTs, ocsMatrixTs } from './ref/ocs-ts';
 import { fr, maker, num, ocsSeed, pick, props, rnd, ser } from './ocs-make';   // 【変更 0.11531】道具を分けた
 

@@ -16,8 +16,8 @@
 // =================================================================================================
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../../../src/common/limits';
-import { CadColor, CadDocument, CadHeader, CadLayer, CadPoint, CadPolyline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { CadColor, CadDocument, CadHeader, CadLayer, CadPoint, CadPolyline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 
 export interface ShpMeta {
   shapeType: number;      // ヘッダーの図形の種類

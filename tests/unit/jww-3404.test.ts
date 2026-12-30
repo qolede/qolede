@@ -1,8 +1,8 @@
 // 【追加 0.3404】Jw_cad の文字の途中で書体を変える印 (^! ^/ ^_ ^- ^$1〜9 ^# ^\ ^& ^%)
 import { describe, expect, test } from 'vitest';
 import { jwwSpecialLayout } from './ref/jww-special-ts';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadText } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadText } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, buf, header, newClass, text, w } from './jww-make';
 
@@ -72,7 +72,7 @@ describe('画像のトリミング', () => {
     expect(jwwImageTrim(parse('^@BM%temp%a.bmp,50,20,0.25,0.1,0.5,0,255,255,255'))).toEqual({ left: 0.25, bottom: 0.1, width: 0.5, aspect: 0.4 });
   });
   test('切り出す画素の範囲 (どれも画像の幅に対する割合、y は上から)', async () => {
-    const { jwwTrimPixelRect } = await import('../../src/cad-engine/jww-image');
+    const { jwwTrimPixelRect } = await import('../../src/cad-engine/jww/image');
     // 画像 200×100 画素、左 25 %・下 10 % (20 画素)・幅 50 % (100 画素)、高さは 100 × 0.4 = 40 画素
     expect(jwwTrimPixelRect({ left: 0.25, bottom: 0.1, width: 0.5, aspect: 0.4 }, 200, 100)).toEqual({ x: 50, y: 40, w: 100, h: 40, cw: 100, ch: 40 });
     expect(jwwTrimPixelRect({ left: 1.2, bottom: 0, width: 0.5, aspect: 1 }, 200, 100)).toBeNull();

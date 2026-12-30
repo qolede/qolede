@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DgnReader } from '../../src/cad-engine/dgn-v8';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { DgnReader } from '../../src/cad-engine/dgn/v8';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/dgn-v8-ts';
 import { buildDgnV8, gfx, levelObj, nameAttr, obj } from '../fixtures/dgn-v8-make.mjs';
 

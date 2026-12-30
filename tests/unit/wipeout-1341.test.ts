@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { CadWipeout } from '../../src/cad-engine/model';
+import { CadWipeout } from '../../src/cad-engine/common/model';
 
 const dir = process.env.QD_WIPEOUT_SAMPLES || '';
 const frames = async (f: string) => {

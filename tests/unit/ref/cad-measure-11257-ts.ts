@@ -7,10 +7,10 @@
 // 実寸: 図形ごとに「図面の 1 単位が実寸で何 mm か」(f) を持たせる。図面の単位 (DXF の $INSUNITS など) の mm に、
 //   SXF の部分図の倍率 (用紙の mm ÷ 実寸の mm) の逆数を掛けたもの。DXF のブロックの倍率は図形そのものの大きさなので掛けない。
 // =================================================================================================
-import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText } from '../../../src/cad-engine/model';
-import { SplineEvaluator } from '../../../src/cad-engine/transform';
-import { BoxGrid } from '../../../src/cad-engine/box-grid';
-import type { CadEntity } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText } from '../../../src/cad-engine/common/model';
+import { SplineEvaluator } from '../../../src/cad-engine/common/transform';
+import { BoxGrid } from '../../../src/cad-engine/common/box-grid';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
 
 export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross' | 'quad' | 'ins' | 'base' | 'dim';   // quad・ins・base・dim: 【追加 0.1354】   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
 export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }

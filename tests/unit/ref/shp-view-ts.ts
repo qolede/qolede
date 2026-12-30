@@ -2,9 +2,9 @@
 // 地物の選び方 (ShpView.pick) を凍結したもの (src/app/formats/geo/shapefile-view.ts)。rust/kernels の shp_view.rs と結果を比べる
 // (wasm-kernels-9721-shp-view.test.ts)。直さない
 import { sniffTextEncoding } from '../../../src/common/text-encoding';
-import { CadPoint, CadPolyline } from '../../../src/cad-engine/model';
-import type { CadEntity } from '../../../src/cad-engine/model';
-import { segDist } from '../../../src/cad-engine/cad-pick';
+import { CadPoint, CadPolyline } from '../../../src/cad-engine/common/model';
+import type { CadEntity } from '../../../src/cad-engine/common/model';
+import { segDist } from '../../../src/cad-engine/common/pick';
 import { PlaneCoords, zoneOfEpsg } from './plane-coords-ts';
 
 export const ShpEncoding = {

@@ -3,7 +3,7 @@
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
 import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6341】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.760】
-import { ParseWarn } from '../../../../src/cad-engine/model';
+import { ParseWarn } from '../../../../src/cad-engine/common/model';
 import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';

@@ -2,8 +2,8 @@
 //   R1 代理図形の 3 点の円弧 (ARC3PT・CIRCLE3PT) で、ほぼ一直線の 3 点は折れ線にする (桁外れの半径の円弧を作らない)。
 //   項目の並びは手で組み立てる (見本の図面はリポジトリに入れない)
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadColor, CadPolyline, EntityProperties } from '../../src/cad-engine/model';
-import { ProxyGfxType, proxyGraphicsEntities } from '../../src/cad-engine/proxy-graphics';
+import { CadArc, CadColor, CadPolyline, EntityProperties } from '../../src/cad-engine/common/model';
+import { ProxyGfxType, proxyGraphicsEntities } from '../../src/cad-engine/common/proxy-graphics';
 
 class W {
   a: number[] = [];

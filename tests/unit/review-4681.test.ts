@@ -2,7 +2,7 @@
 // 0.4681 (77 回目のコード全体レビュー、誤り・安定 1/2) の試験
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadColor, CadInsert, CadLine, CadViewport, DocumentPostProcessor, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const P = (layer = '0') => EntityProperties.of('1', layer, CadColor.byIndex(7), 'CONTINUOUS', 0.25);

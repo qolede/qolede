@@ -2,7 +2,7 @@
 //   長軸 10・比 0.5 の楕円の 0° から 45° の弧の終わりは、45° の向きの楕円の上の点 (x = y)
 import { describe, expect, it } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
-import { CadHatch } from '../../src/cad-engine/model';
+import { CadHatch } from '../../src/cad-engine/common/model';
 const dxfText = (p: Array<[number, string | number]>) => new TextEncoder().encode(p.map(([c, v]) => c + '\n' + v).join('\n') + '\n').buffer as ArrayBuffer;
 
 describe('ハッチの楕円弧の辺の角度', () => {

@@ -1,5 +1,5 @@
 //! 【追加 0.11054】寸法のブロック (*D…) を持たない DIMENSION を、寸法スタイルどおりに線・矢印・文字に組み立てる (CAD の共通の後始末)。
-//!   0.11053 までの src/cad-engine/dim-build.ts の buildDimension・formatDimValue・dimDisplayText の計算をそのまま写した
+//!   0.11053 までの src/cad-engine/common/dim-build.ts の buildDimension・formatDimValue・dimDisplayText の計算をそのまま写した
 //!   (凍結した写しは tests/unit/ref/dxf-ts/dim-build.ts)。TypeScript (dim-build.ts) は答えの並びから図形を作るだけ。
 //!   組み立て方 (DXF Reference の DIMENSION・DIMSTYLE と ezdxf の矢印の向き) の説明は dim-build.ts の頭の注釈。
 //!   三角関数・hypot は JS の Math を呼ぶ (acis.rs の部品) ので、答えは前の TypeScript と同じ数になる。

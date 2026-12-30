@@ -17,10 +17,10 @@
 //   3DLINE の Z は有無の旗ごと・寸法の点も 2 次元・種類 18 は POLYLINE・REPEAT〜ENDREP (AutoCAD 2.x の並べ写し) がある。
 //   AutoCAD 1.x は記録に大きさも旗も無く (種類 RS・画層の番号 RS の後に中身)、ブロックも図形の列の中にある (readR1)。
 import { DWG_ITEM_COUNT } from '../../../src/common/limits';
-import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
 import { DxfReader } from '../../../src/cad-engine/dxf';
 import type { DxfCode } from '../../../src/cad-engine/dxf';
-import { ParseWarn } from '../../../src/cad-engine/model';
+import { ParseWarn } from '../../../src/cad-engine/common/model';
 
 type Rec = DxfCode[];
 interface Row { name: string; flag: number; raw: Uint8Array; deleted: boolean }

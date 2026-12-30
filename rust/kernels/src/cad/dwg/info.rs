@@ -1,5 +1,5 @@
 // 【追加 0.11271】DWG のファイルの情報 (R2004 からの区画 AcDb:SummaryInfo・AcDb:AppInfo) の読み。0.11262 までの
-//   src/cad-engine/dwg-info.ts (InfoReader・readDwgSummaryInfo・readDwgAppInfo) を写した (写しは tests/unit/ref/dwg-info-ts.ts)。
+//   src/cad-engine/dwg/info.ts (InfoReader・readDwgSummaryInfo・readDwgAppInfo) を写した (写しは tests/unit/ref/dwg-info-ts.ts)。
 //   並びは LibreDWG の summaryinfo.spec・appinfo.spec (GPLv3 以降、Copyright (C) 2019, 2020, 2023 Free Software Foundation, Inc.):
 //   SummaryInfo: 文字 8 つ (T16)、編集時間・作成日時・更新日時 (日 RL・ミリ秒 RL)、カスタムの数 RS と (名前 T16・値 T16) の組
 //   AppInfo (R2004): 名前 T16・数 RL・コメント T16・製品の情報 T16・版 T16

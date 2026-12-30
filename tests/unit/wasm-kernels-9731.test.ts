@@ -6,11 +6,11 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DwgR12Reader } from '../../src/cad-engine/dwg-r12';
+import { DwgR12Reader } from '../../src/cad-engine/dwg/r12';
 import { DwgR12Reader as DwgR12Ts } from './ref/dwg-r12-ts';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import type { DxfCode } from '../../src/cad-engine/dxf';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 9731);

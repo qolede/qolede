@@ -6,19 +6,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
-import { decodeW2d, w2dKernelTuning } from '../../src/cad-engine/dwf-w2d';
+import { decodeW2d, w2dKernelTuning } from '../../src/cad-engine/dwf/w2d';
 import { decodeW2d as decodeW2dRef } from './ref/dwf-w2d-ts';
 
 // 実物の DWF の比べで、図面の読み取り (dwf.ts) が呼ぶ decodeW2d を前の TS に差し替えられるようにする
 const useRef = vi.hoisted(() => ({ on: false }));
-vi.mock('../../src/cad-engine/dwf-w2d', async (orig) => {
-  const m = await orig<typeof import('../../src/cad-engine/dwf-w2d')>();
+vi.mock('../../src/cad-engine/dwf/w2d', async (orig) => {
+  const m = await orig<typeof import('../../src/cad-engine/dwf/w2d')>();
   const r = await import('./ref/dwf-w2d-ts');
   return { ...m, decodeW2d: (...a: Parameters<typeof m.decodeW2d>) => (useRef.on ? r.decodeW2d(...a) : m.decodeW2d(...a)) };
 });
-import { w2dZlibDictionary } from '../../src/cad-engine/w2d-dict';
-import { DwfReader } from '../../src/cad-engine/dwf';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { w2dZlibDictionary } from '../../src/cad-engine/dwf/w2d-dict';
+import { DwfReader } from '../../src/cad-engine/dwf/reader';
+import { ParseWarn } from '../../src/cad-engine/common/model';
 import { W2D_ASCII_DEPTH, W2D_NEST } from '../../src/common/limits';
 import { afterAll, beforeAll } from 'vitest';
 import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';

@@ -4,7 +4,7 @@
 //   R2 データの木で 800 段ほどの枝を開くと Chrome がタブごと落ちた。DATA_TREE_OPEN_DEPTH 段より深い枝は開かない
 import { describe, expect, test } from 'vitest';
 import { Bounds2D, CadColor, CadLine, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { DATA_TREE_OPEN_DEPTH } from '../../src/common/limits';
 import { DataOpen } from '../../src/app/formats/data/data-open';

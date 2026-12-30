@@ -1,7 +1,7 @@
 // 【試験のため 0.11944】0.11943 の src/cad-engine/cad-curves.ts を凍結したもの (読み込みの道だけ直した)。計算は rust/kernels の cad_flat.rs に移した
 // 【移動 0.1010】CAD の曲線と楕円を図形にする小道具。0.1009 までは cad-engine/dgn-v7.ts にあった (中身は同じ)。
 // DGN V7・V8 と DWF が使う (どれかの形式の読み取りに置くと、ほかの形式がその読み取りを丸ごと読むことになるため分けた)。
-import { CadArc, CadCircle, CadEllipse, CadEntity, CadPolyline, EntityProperties, Point2D } from '../../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadEllipse, CadEntity, CadPolyline, EntityProperties, Point2D } from '../../../../src/cad-engine/common/model';
 
 type Xy = [number, number];
 const TAU = Math.PI * 2;

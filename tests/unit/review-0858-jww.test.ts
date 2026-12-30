@@ -1,7 +1,7 @@
 // 【追加 0.858】0.802 のレビューの C2: MFC の大きいクラス番号 (WORD 0x7FFF + DWORD)。
 import { JwwBinaryReader, MfcClassTracker, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 
 describe('JWW のクラスの印', () => {
   test('通し番号が 0x7FFF 以上のクラスは WORD 0x7FFF + DWORD で読む', () => {

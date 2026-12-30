@@ -1,9 +1,9 @@
 // 【凍結 0.11361】0.11332 の DWG の版ごとの頭の読みの写し (関数にして this を受け、import の位置と呼び名だけ直した)。本体からは使わず、直さない。
-//   src/cad-engine/dwg-2000.ts の readFileHeader、dwg-container.ts の readContainerMaps・readSystemSection、dwg-2004.ts の readFileHeader、
+//   src/cad-engine/dwg/r2000.ts の readFileHeader、dwg-container.ts の readContainerMaps・readSystemSection、dwg-2004.ts の readFileHeader、
 //   dwg-helpers.ts の generateMagicSequence。読みは rust/kernels の dwg_maps.rs (dwg_r2000_locs・dwg_r2004_head・dwg_r2004_sys)
 import { FormatError } from '../../../src/common/errors';
-import { DwgDecompressor } from '../../../src/cad-engine/dwg-bits';
-import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
+import { DwgDecompressor } from '../../../src/cad-engine/dwg/bits';
+import { DwgHelpers } from '../../../src/cad-engine/dwg/helpers';
 
 export function generateMagicSequence(len: number) {
   const m = new Uint8Array(len);

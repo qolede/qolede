@@ -6,7 +6,7 @@ import { FormatError } from '../../../../src/common/errors';
 import { BaseDwgParser } from './dwg-base';
 import { DwgDecompressor } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
-import { ParseWarn } from '../../../../src/cad-engine/model';
+import { ParseWarn } from '../../../../src/cad-engine/common/model';
 
 // R2004 からの DWG の器 (隠した頭・ページの表・区画の表・圧縮したページ) を読み、区画のバイト列を取り出す
 export class DwgR2004Container extends BaseDwgParser {

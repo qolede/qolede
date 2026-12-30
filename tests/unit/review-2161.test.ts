@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { SvgPrintContext } from '../../src/app/shell/print';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { CadColor } from '../../src/cad-engine/model';
+import { CadColor } from '../../src/cad-engine/common/model';
 import { countLines } from '../../src/app/formats/text/text-view';
 import { SCAN_OPEN_PARALLEL } from '../../src/common/limits';
 

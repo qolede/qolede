@@ -1,7 +1,7 @@
 // 【追加 0.4101】JWW の点の矢印・点マーカー (点コード) と、文字の書体名
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadCircle, CadLine, CadPoint, CadSolid, CadText, CadWipeout } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadCircle, CadLine, CadPoint, CadSolid, CadText, CadWipeout } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ascii, base, buf, d, dw, header, newClass, text, w } from './jww-make';
 

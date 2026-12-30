@@ -2,8 +2,8 @@
 // 【追加 0.12132】速さと安定のレビュー: 押し出しが上向きの図形は部品 (cad_ocs) を呼ばずに返す。呼んだときと同じ結果 (変えない) であることと、
 // 下向き・傾いた向きは今までどおり写すことを確かめる
 import { expect, test } from 'vitest';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { CadCircle, CadColor, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
+import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
+import { CadCircle, CadColor, CadLine, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
 
 const line = () => new CadLine(new Point2D(1, 2), new Point2D(3, 4), EntityProperties.of('0', '0', CadColor.byIndex(7), '', 0));
 

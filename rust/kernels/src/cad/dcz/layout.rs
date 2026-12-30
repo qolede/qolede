@@ -1,5 +1,5 @@
 // 【追加 0.10941】DynaCAD の図面 (.dcz) のうち、戻した本体の表から「どの記録をどこに描くか」を決める所
-// (src/cad-engine/dcz.ts の readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames。
+// (src/cad-engine/dcz/reader.ts の readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames。
 // 0.10871 までは TypeScript。tests/unit/ref/dcz-ts.ts に凍結したものと同じ結果にする)。
 // dcz_tables (dcz_doc.rs) の後に呼ぶ。結果は JSON で、JS はそれで部品の表・まとまりの辿り・画像の名前を作り、記録に印を付けるだけ。
 // 文字は Shift_JIS (TextDecoder('shift_jis') と同じ)、正規表現は UTF-16 の字で見る (Shift_JIS の字はみな BMP)。

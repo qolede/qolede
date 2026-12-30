@@ -1,8 +1,8 @@
 // 【追加 0.12451】JWW の表示の直しの試験 (図面はどれもここで組み立てる)。
 //   部分図の 64 ビットの時刻、SXF 対応線種の使っていない欄、図形の無い版 4.20・6.00、名前に「,」のある画像、用紙の割り付け (原点の用紙。0.12481)
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
-import { CadLine, CadPoint, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadLine, CadPoint, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
 import { ascii, base, buf, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
 const ents = (doc: any) => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;

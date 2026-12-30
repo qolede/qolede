@@ -84,8 +84,8 @@ describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
   test('形の印 (1 つ目) と縦書きの印 (2 つ目) の順', async () => {
     // LibreDWG の dwg.spec の注 (「ODA の文書は誤り」) どおり、形の印が先。見本 (R14〜R2018 の Leader) の ltypeshp.shx のスタイルで確かめた
     // 【変更 0.10894】読みは rust/kernels (dwg_tbl の 53) なので、R2000 の並びどおりのビット列を書いて読ませる
-    const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
-    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
+    const { BaseDwgParser } = await import('../../src/cad-engine/dwg/base');
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg/kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const bits: number[] = [];
     const n = (v: number, c: number) => { for (let i = c - 1; i >= 0; i--) bits.push((v >> i) & 1); };
     const rc = (v: number) => n(v & 255, 8);
@@ -106,7 +106,7 @@ describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
     expect(fake.resolveTextStyle(1n)).toEqual({ name: 'TATE', vertical: true });
   });
   test.skipIf(!has('example_2000'))('縦書きの文字スタイルの文字は縦に組む', async () => {
-    const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
+    const { BaseDwgParser } = await import('../../src/cad-engine/dwg/base');
     const spy = vi.spyOn(BaseDwgParser.prototype, 'resolveTextStyle').mockReturnValue({ name: 'TATE', vertical: true });
     try {
       const a: any = await DwgReader.parse(rd(path.join(DIR, 'example_2000.dwg')), 'x');
@@ -176,7 +176,7 @@ describe('0.1215 DWG のファイルの情報 (SummaryInfo・AppInfo)', () => {
   const t16 = (s: string) => { const b: number[] = []; for (const ch of s) b.push(...le16(ch.charCodeAt(0))); return [...le16(s.length), ...b]; };
   const sjis = (s: string) => [...Buffer.from(s, 'latin1')];
   test('R2004 の SummaryInfo は図面の文字コード、R2007 からは UTF-16', async () => {
-    const { readDwgSummaryInfo } = await import('../../src/cad-engine/dwg-info');
+    const { readDwgSummaryInfo } = await import('../../src/cad-engine/dwg/info');
     const time = (d: number, ms: number) => [...le32(d), ...le32(ms)];
     // 「図面」= Shift_JIS 0x90 0x7D 0x96 0xCA
     const a = new Uint8Array([...t8([0x90, 0x7d, 0x96, 0xca]), ...t8([]), ...t8(sjis('author')), ...t8([]), ...t8([]), ...t8(sjis('me')), ...t8(sjis('3')), ...t8([]),
@@ -186,7 +186,7 @@ describe('0.1215 DWG のファイルの情報 (SummaryInfo・AppInfo)', () => {
     expect(readDwgSummaryInfo(b, 21, null)).toEqual({ title: '表題', editDays: 0 });
   });
   test('AppInfo: 古い並び・新しい並び・製品の情報が先の並び', async () => {
-    const { readDwgAppInfo } = await import('../../src/cad-engine/dwg-info');
+    const { readDwgAppInfo } = await import('../../src/cad-engine/dwg/info');
     const chk = new Array(16).fill(0);
     const xml = '<ProductInformation name ="AutoCAD" build_version="U.1.0"/>';
     const oldR2004 = new Uint8Array([...t8(sjis('AppInfoDataList')), ...le32(3), ...t8(sjis('c')), ...t8(sjis(xml)), ...t8(sjis('18.0.0'))]);

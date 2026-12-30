@@ -1,5 +1,5 @@
 // 【追加 0.9481】代理図形 (proxy entity graphics) の項目を読み、描く図形の数の並びにする所。DWG と DXF で共通。
-// 0.9480 までの TypeScript (src/cad-engine/proxy-graphics.ts、tests/unit/ref/proxy-graphics-ts.ts に凍結) をそのまま写した。
+// 0.9480 までの TypeScript (src/cad-engine/common/proxy-graphics.ts、tests/unit/ref/proxy-graphics-ts.ts に凍結) をそのまま写した。
 // 項目の読み・変換の行列の積み重ね・円と円弧 (3 点の円も)・面の組 (SHELL) の辺・格子 (MESH)・文字の置き方まで全部ここで行う。
 // 型 33 (LWPOLYLINE のビットの並び) もここで読む (DwgBitReader は使わない。要る形だけを Bits に書いた)。
 // JS に残したもの: 文字の解読 (TextDecoder。Shift_JIS など)、図形を作ること・図形の数の上限 (CAD_PROXY_GFX_PRIMS) と知らせ。

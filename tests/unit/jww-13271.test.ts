@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.13271】画面で確かめた文字の描き方 (%%c・縦書きの半角・負の字間・Shift_JIS として正しくないバイト)
 import { describe, expect, test } from 'vitest';
-import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
 import { ascii, base, buf, header, line, newClass, text, w } from './jww-make';

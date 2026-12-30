@@ -6,10 +6,10 @@ import crypto from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { SfcReader } from '../../src/cad-engine/sxf-sfc';
-import { P21Reader } from '../../src/cad-engine/sxf-p21';
-import { ParseWarn } from '../../src/cad-engine/model';
-import { sxfCutTuning } from '../../src/cad-engine/p21-text';
+import { SfcReader } from '../../src/cad-engine/sxf/sfc';
+import { P21Reader } from '../../src/cad-engine/sxf/p21';
+import { ParseWarn } from '../../src/cad-engine/common/model';
+import { sxfCutTuning } from '../../src/cad-engine/sxf/p21-text';
 import * as R from './ref/sxf-10971/sxf-sfc';
 import { sxfDrawing, sxfSeed } from './sxf-make';
 
