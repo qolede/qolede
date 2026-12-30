@@ -128,33 +128,25 @@ pub(crate) fn fill(no: i64, id: i64, c1: &str, c2: &str, ground: Ground) -> (Str
     (defs, paint)
 }
 
-/// "#rrggbb" を色相 (度)・鮮やかさ・明るさにする
-fn hsv(c: &str) -> Option<(f64, f64, f64)> {
-    let v = u32::from_str_radix(c.strip_prefix('#')?, 16).ok()?;
-    let [_, r, g, b] = v.to_be_bytes().map(|x| x as f64 / 255.0);
-    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
-    let d = hi - lo;
-    let h = if d == 0.0 { 0.0 } else if hi == r { (g - b) / d } else if hi == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 };
-    Some(((h * 60.0 + 360.0) % 360.0, if hi == 0.0 { 0.0 } else { d / hi }, hi))
+/// 2 色の間の中ほどの色: R・G・B それぞれの平均を、いちばん大きい成分が「2 色のいちばん大きい成分の平均」になるまで持ち上げる
+/// (花子の画面の色と合う式。赤と青の間は明るい赤紫)。"#rrggbb" でなければ None
+fn middle(c0: &str, c1: &str) -> Option<String> {
+    let rgb = |c: &str| u32::from_str_radix(c.strip_prefix('#')?, 16).ok().map(|v| [16, 8, 0].map(|k| (v >> k & 0xFF) as f64));
+    let (a, b) = (rgb(c0)?, rgb(c1)?);
+    let top = |c: [f64; 3]| c[0].max(c[1]).max(c[2]);
+    let mean = [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
+    let (want, have) = ((top(a) + top(b)) / 2.0, top(mean));
+    let [r, g, b] = mean.map(|v| if have > 0.0 { (v * want / have + 1e-6) as u8 } else { 0 });
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
 }
-/// 色の並びを stop にする。色どうしの間は、花子は色相を回して作る (赤と青の間が明るい赤紫になる)。近い側に回すとみて、
-/// 間に 3 つ置く。白・黒・灰色との間の作り方は分かっていないので、そのまま直線で混ぜる
+/// 色の並びを stop にする。隣り合う色の間の真ん中に中ほどの色を置き、その前後は RGB を直線で混ぜる
+/// (途中の色がある塗りでも、区間ごとに同じとみなす)
 fn stops_of(marks: &[(f64, String)]) -> String {
     let stop = |o: f64, c: &str| format!("<stop offset=\"{o}\" stop-color=\"{c}\"/>");
     let mut s = marks.first().map_or_else(String::new, |m| stop(m.0, &m.1));
     for w in marks.windows(2) {
         let ((o0, c0), (o1, c1)) = (&w[0], &w[1]);
-        if let (Some(a), Some(b)) = (hsv(c0), hsv(c1)) && a.1 > 0.0 && b.1 > 0.0 {
-            let turn = (b.0 - a.0 + 540.0) % 360.0 - 180.0;
-            if turn.abs() >= 30.0 {
-                for i in 1..4 {
-                    let t = i as f64 / 4.0;
-                    let (h, sat, v) = ((a.0 + turn * t + 360.0) % 360.0, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t);
-                    let ch = |n: f64| { let k = (n + h / 60.0) % 6.0; ((v - v * sat * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8 };
-                    s.push_str(&stop(o0 + (o1 - o0) * t, &format!("#{:02x}{:02x}{:02x}", ch(5.0), ch(3.0), ch(1.0))));
-                }
-            }
-        }
+        if let Some(m) = middle(c0, c1) { s.push_str(&stop((o0 + o1) / 2.0, &m)); }
         s.push_str(&stop(*o1, c1));
     }
     s

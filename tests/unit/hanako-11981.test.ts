@@ -225,15 +225,20 @@ describe('花子の図面', () => {
     expect(area(0x24).match(/<linearGradient /g)).toHaveLength(4);
     expect(area(0x22, [...b16(40), 0, 0, 128, 0])).toContain('offset="0.4" stop-color="#008000"');
   });
-  test('色の変わる塗りの間の色は色相を回し、0x2a は頂点が P1 の正方形。模様 512 は記録の中の絵', () => {
+  test('色の変わる塗りの中ほどは平均を明るさまで持ち上げた色、0x2a は頂点が P1 の正方形。模様 512 は記録の中の絵', () => {
     const area = (pat: number, shape: number, c1: number[], c2: number[], tail: number[]) => {
       const e = arc(0, 0, 100, 0, 0).bytes;
       return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length + tail.length, 0), 0, 0, 0, 0, ...l32(pat), 8, 0, shape, 0, ...b32(-100, -100, 100, 100), ...c1, ...c2, ...b16(46), ...e, ...tail] }]]));
     };
     const spec = [...b16(1, 32), ...b32(100, 100, 150, 100, 0, 0), 0, 0, 0, 0];
-    // 赤と青の中ほどは、明るい赤紫
-    expect(area(256, 0x22, [0, 0, 0, 255], [0, 255, 0, 0], spec)).toContain('<stop offset="0.5" stop-color="#ff00ff"/>');
-    expect(area(256, 0x22, [0, 0, 0, 255], [0, 255, 255, 255], spec)).not.toContain('offset="0.5"');
+    // 中ほどの色 (色は 00 青 緑 赤)。赤と青・橙と赤紫の値は花子の画面で確かめた物。ほかは同じ式の値
+    const mid = (a: number[], b: number[]) => /<stop offset="0.5" stop-color="(#[0-9a-f]{6})"/.exec(area(256, 0x22, a, b, spec))?.[1];
+    const red = [0, 0, 0, 255], blue = [0, 255, 0, 0], white = [0, 255, 255, 255];
+    expect(mid(red, blue)).toBe('#ff00ff');
+    expect(mid([0, 0, 153, 255], [0, 204, 0, 255])).toBe('#ff4c66');   // 橙 (255,153,0) と赤紫 (255,0,204)
+    expect(mid(red, [0, 0, 255, 0])).toBe('#ffff00');
+    expect(mid(white, blue)).toBe('#7f7fff');   // 直線で混ぜた色と同じ
+    expect(mid([0, 0, 0, 0], [0, 0, 0, 0])).toBe('#000000');
     // 中心 (100, 100)、頂点 (150, 100): 辺の中ほどは (125, 125) など
     expect(area(256, 0x2a, [0, 0, 0, 255], [0, 255, 255, 255], spec)).toContain('x1="100" y1="100" x2="125" y2="125"');
     const bits = [0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01];
