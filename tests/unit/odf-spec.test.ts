@@ -188,6 +188,18 @@ describe('数式 (MathML)', () => {
     const x = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><maction actiontype="toggle" selection="2"><mi>a</mi><mi>b</mi></maction></mrow></math>';
     expect(mathString(cleanMath(new DOMParser().parseFromString(x, 'text/xml').documentElement)!)).toBe('<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>b</mi></mrow></math>');
   });
+  test('10.9.3・20.219 ページ番号の欄はスライドの番号、フッターと日付は指定したスライドに宣言の文字を出す', async () => {
+    const wh = 'svg:width="100px" svg:height="20px"';
+    const frame = (cls: string, inner: string) => `<draw:frame${cls && ` presentation:class="${cls}"`} ${wh}><draw:text-box><text:p>${inner}</text:p></draw:text-box></draw:frame>`;
+    const master = '<style:master-page style:name="M">' + frame('footer', '<presentation:footer/>') + frame('date-time', '<presentation:date-time/>')
+      + frame('', 'No <text:page-number>&lt;number></text:page-number>') + '</style:master-page>';
+    const auto = style('on', 'drawing-page', '<style:drawing-page-properties presentation:display-footer="true"/>');
+    const pg = (a: string) => `<draw:page draw:master-page-name="M" presentation:use-footer-name="f" presentation:use-date-time-name="d"${a}>${frame('', 'p<text:page-number style:num-format="i">0</text:page-number>')}</draw:page>`;
+    const decls = '<presentation:footer-decl presentation:name="f">FOOT</presentation:footer-decl><presentation:date-time-decl presentation:name="d">DATE</presentation:date-time-decl>';
+    const m = await odp(decls + pg(' draw:style-name="on"') + pg(''), auto, master);
+    const all = m.slides.map(s => JSON.stringify(s.shapes).match(/"t(ext)?":"[^"]*"/g)!.map(x => x.split('"')[3]).join(''));
+    expect(all).toEqual(['No 1FOOTpi', 'No 2pii']);
+  });
 });
 
 describe('表示用ライブラリへ渡す odp', () => {
@@ -228,6 +240,11 @@ describe('表示用ライブラリへ渡す ods・odt', () => {
     const out = await read(await odfLibHiddenZip(zip('spreadsheet', c), 'ods'));
     expect(out).toMatch(/<office:annotation[^>]*><text:p[^>]*>memo</);
     expect(out).not.toContain('text:list');
+  });
+  test('7 章 text:script の中身は出さない (簡易表示と、ライブラリへ渡す前)', async () => {
+    const body = '<text:p>a<text:script>secret</text:script>b</text:p>';
+    expect(texts(await odt(body))).toEqual(['ab']);
+    expect(await read(await odfLibHiddenZip(zip('text', wrap('text', body)), 'odt'))).not.toContain('secret');
   });
   test('odt: 畳んだ行と隠した段落を除く。何も無ければそのまま', async () => {
     const c = wrap('text', '<table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>secret</text:p></table:table-cell></table:table-row></table:table><text:p><text:hidden-paragraph text:is-hidden="true"/>secret</text:p><text:p>a</text:p>');
