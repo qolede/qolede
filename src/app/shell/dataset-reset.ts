@@ -100,7 +100,7 @@ export function resetAppState() {
   PhotoAhead.drop();   // 【追加 0.2101】先に展開した隣の写真を手放す
   SvgParse.clear();   // 【追加 0.3421】分け合うために控えた SVG の文書を手放す
   PhotoAhead.release();
-  // 追加: 追跡している全URLを一括で確実に破棄する
+  // 追跡している全URLを一括で確実に破棄する
   if (AppState.activeUrls) {
     AppState.activeUrls.forEach(url => URL.revokeObjectURL(url));
     AppState.activeUrls = [];
@@ -129,7 +129,6 @@ export function resetAppState() {
   AppState.refReturn = null;   // 【追加 0.149】
   // 【追加 0.150】関連の帯も捨てる。畳んだ/開いたの設定だけは残す。
   if (RefStrip.el) RefStrip.reset();   // 【変更 0.245】基準・札もまとめて捨てる
-  // AppState.thumbQueue = []; // ← 重複リセットを削除
   // 実行中ループの所有フラグは、そのループの finally で解除する。
   AppState.isThumbPaused = true;
   ThumbProgress.update(true);   // 【追加 0.1772】縮小画像の進み具合を消す

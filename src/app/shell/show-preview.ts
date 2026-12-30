@@ -192,7 +192,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   processThumbQueue();
   // 【追加 0.955】写真地図 (ワールドファイル・GeoTIFF)・.shp なら、操作盤に「地図」を出す (GeoTIFF のタグは読んでから)
   if (fileData.file) GeoOverlay.offer(fileData, () => isPreviewStale(token));
-  const attrEl = pageEl('overlay-attr');   // 【変更 0.463】中身は描く前に入れた (下の「属性を先に」)
+  const attrEl = pageEl('overlay-attr');   // 【変更 0.463】中身は描く前に入れた (上の 0.463 の注)
   // 【追加 v0.89】XML由来の属性に続けて、ファイル自身の属性(形式・バージョン・
   // 文字コード等)と EXIF を非同期で追記する。表示中のファイルが切り替わって
   // いたら破棄する(遅延して古い情報が出るのを防ぐ)。

@@ -153,9 +153,6 @@ export const NavScope = {
   }
 };
 // -------------------------------------------------------------------------------------------------
-// ツリーがまだ無いときの保険。ここも 0.138 でフォルダを飛ばさなくした。
-// 【変更 0.202】送る範囲が「同じフォルダ」のときは NavScope に従い、端では知らせて止まる。
-// 【追加 0.461】「ファイルだけ」で別のフォルダへ入るときに、その名前を覚える (TouchUi.updateFilePos が出す)
 // 【追加 0.462】送りの端の知らせ。押しっぱなしで同じ知らせが続かないよう、1.5 秒に 1 回だけ出す
 let lastEndToast = 0;
 function endToast(msg: string) {   // 先頭・末尾に着いたことを知らせる (1.5 秒以内に続けては出さない)
@@ -175,6 +172,7 @@ function noteGroupCross(to: number) {
   NavScope.cross = (di !== undefined && AppState.files[di] ? AppState.files[di].name : '') || (n && n.text) || '';
   NavScope.crossUntil = Date.now() + 1500;
 }
+// 【追加 0.461】「ファイルだけ」で別のフォルダへ入るときに、その名前を覚える (TouchUi.updateFilePos が出す)
 function noteCross(to: number) {   // 移る先が別のフォルダなら、その名前をしばらく (1.5 秒) 出すよう控える
   if (NavScope.mode !== 'files' || !TreeMode.parentIds) return;
   const a = AppState.files[AppState.currentIndex], b = AppState.files[to];
@@ -189,6 +187,8 @@ function noteCross(to: number) {   // 移る先が別のフォルダなら、そ
 }
 // 【変更 0.464】移る先を開く showPreview の約束 (Promise) を返す。押しっぱなしで「表示しながら送る」(NavHold) が、描き終えるのを待つため。
 //   opts.noSettle … 続けて押されても間引かずに開く (NavHold の 'show')
+// 送る範囲が「同じフォルダ」のときは NavScope に従い、端では知らせて止まる (0.202)。
+// ツリーがまだ無いときは AppState.files の順で送る (0.138 からフォルダも飛ばさない)
 function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
   PhotoAhead.dir = dir;   // 【追加 0.2101】先に展開する隣の向き
   const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});   // i 番目のファイルを開く

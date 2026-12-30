@@ -25,12 +25,6 @@ export function handleDynamicClicks(e: MouseEvent & { target: HTMLElement }) {
   }
 }
 // -------------------------------------------------------------------------------------------------
-// 親コンテナに対して1度だけイベントリスナーを登録する
+// クリックを受ける親の要素。受け口は shell/start が 1 度だけ付ける
 export const folderAttrContainer = document.getElementById('folder-attr-container');
 export const overlayAttr = document.getElementById('overlay-attr');
-// =================================================================================================
-// 【変更 0.107】HTML 側に残っていた唯一の onclick="toggleHelp()" を
-// id 指定の登録に置き換えたので、そのためのグローバル公開も撤去した。
-// グローバル空間に出るのは EDelivViewer だけになる。
-// =================================================================================================
-// 【変更 0.298】ここで即時実行関数を閉じていた (})(window);)。
