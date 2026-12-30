@@ -28,3 +28,4 @@ export { TransferShare, TransferPack } from './transfer-share';   // 【追加 0
 export * from './mtext';                // 【追加 0.3431】MTEXT の書式の読み取り
 export * from './dim-build';             // 【追加 0.3432】寸法のブロックの無い寸法の組み立て
 export * from './mtext-layout';         // 【追加 0.3434】MTEXT の組み版
+export * from './sxf-redline';
