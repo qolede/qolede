@@ -108,11 +108,14 @@ export function tcPrInto(st: TcState, P: TcProps | null) {
   if ('dir' in P) st.dirV = P.dir!;
   for (const [k, n] of P.mar) st.mar[k] = n;
 }
+/* 【追加 0.14381】ページの罫線 (w:pgBorders)。from は用紙の端か本文の端、show は出すページ。space は pt */
+export interface PageBorders { from: string; show: string; top?: WBorder; left?: WBorder; bottom?: WBorder; right?: WBorder; }
 /* セクションの設定 (w:sectPr) を読んだもの (長さは twip、ヘッダーとフッターは [種類, 関係 Id] の並び) */
 export interface SectProps {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
   type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string;
   fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number;
+  va?: 'center' | 'bottom'; pgb?: PageBorders;
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
 export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }   // 節の設定 (w:sectPr) を読む

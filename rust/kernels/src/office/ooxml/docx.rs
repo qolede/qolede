@@ -69,6 +69,14 @@ pub(crate) fn shd_fill(d: &Doc, c: usize) -> Option<S> {
     fill
 }
 /// 罫線 (docx.ts の readBorder)
+/// 【追加 0.14381】mc:AlternateContent の Choice (ECMA-376 Part 3)。Requires が簡易表示で描けない拡張 (新しいグラフの cx・3D モデル・手書き) で
+/// 代わりの中身 (Fallback) があれば、無いことにして代わりを使う
+fn choice(d: &Doc, el: usize) -> Option<usize> {
+    let c = kid(d, Some(el), "Choice")?;
+    let cannot = attr(d, c, "Requires").is_some_and(|v| String::from_utf16_lossy(v).split_whitespace()
+        .any(|p| p == "am3d" || p == "aink" || p.strip_prefix("cx").is_some_and(|n| n.chars().all(|x| x.is_ascii_digit()))));
+    if cannot && kid(d, Some(el), "Fallback").is_some() { None } else { Some(c) }
+}
 pub(crate) fn border_json(s: &mut String, d: &Doc, e: usize) {
     let v = attr(d, e, "val");
     match truthy(v) {
@@ -361,6 +369,18 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
         if let Some(f) = kid(d, Some(pr), "numFmt").and_then(|e| truthy(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(fk); s.push_str("\":"); json_str(s, f); }
         if let Some(v) = kid(d, Some(pr), "numStart").and_then(|e| onum(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(sk); s.push_str("\":"); json_num(s, v); }
     }
+    // 【追加 0.14381】本文の上下の位置 (w:vAlign。17.6.23) とページの罫線 (w:pgBorders。17.6.10)。指定があるときだけ
+    if let Some(v) = c("vAlign").and_then(|e| attr(d, e, "val")).filter(|v| eq(v, "center") || eq(v, "bottom")) { s.push_str(",\"va\":"); json_str(s, v); }
+    if let Some(pb) = c("pgBorders") {
+        let a = |n: &str, def: &str| truthy(attr(d, pb, n)).map_or_else(|| u(def), |x| x.to_vec());
+        s.push_str(",\"pgb\":{\"from\":"); json_str(s, &a("offsetFrom", "text"));
+        s.push_str(",\"show\":"); json_str(s, &a("display", "allPages"));
+        for side in ["top", "left", "bottom", "right"] {
+            let start = if side == "left" { "start" } else if side == "right" { "end" } else { side };
+            if let Some(e) = kid(d, Some(pb), side).or_else(|| kid(d, Some(pb), start)) { s.push_str(",\""); s.push_str(side); s.push_str("\":"); border_json(s, d, e); }
+        }
+        s.push('}');
+    }
     for (key, name) in [("hdrs", "headerReference"), ("ftrs", "footerReference")] {
         s.push_str(",\""); s.push_str(key); s.push_str("\":[");
         for (i, r) in kids(d, Some(sp), Some(name)).into_iter().enumerate() {
@@ -428,7 +448,7 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
         else if eq(ln, "drawing") { it(s, "d"); s.push(','); json_num(s, pre.at(c) as f64); }
         else if eq(ln, "pict") || eq(ln, "object") { it(s, "v"); s.push(','); json_num(s, pre.at(c) as f64); }
         else if eq(ln, "AlternateContent") {
-            let dr = kid(d, Some(c), "Choice").and_then(|ch| kids(d, Some(ch), None).into_iter().find(|&k| eq(&d.els[k].local, "drawing")));
+            let dr = choice(d, c).and_then(|ch| kids(d, Some(ch), None).into_iter().find(|&k| eq(&d.els[k].local, "drawing")));
             if let Some(k) = dr { it(s, "d"); s.push(','); json_num(s, pre.at(k) as f64); s.push(']'); continue; }
             for k in kids(d, kid(d, Some(c), "Fallback"), None) {
                 let kl = &d.els[k].local;
@@ -488,7 +508,7 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
             let ln = &d.els[c].local[..];
             if eq(ln, "ins") || eq(ln, "moveTo") || eq(ln, "smartTag") || eq(ln, "customXml") || eq(ln, "dir") || eq(ln, "bdo") { st.push((kids(d, Some(c), None), 0)); continue; }
             if eq(ln, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); continue; }
-            if eq(ln, "AlternateContent") { let k = kid(d, Some(c), "Choice").or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); continue; }
+            if eq(ln, "AlternateContent") { let k = choice(d, c).or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); continue; }
             let mut o = String::new();
             if eq(ln, "r") { o.push_str("[\"r\","); json_num(&mut o, pre.at(c) as f64); o.push(']'); ops.push(o); }
             else if eq(ln, "hyperlink") || eq(ln, "fldSimple") {
@@ -948,7 +968,7 @@ fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
             if is(c, "p") || is(c, "tbl") { out.push(c); }
             else if is(c, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); }
             else if is(c, "customXml") || is(c, "ins") || is(c, "moveTo") { st.push((kids(d, Some(c), None), 0)); }
-            else if is(c, "AlternateContent") { let k = kid(d, Some(c), "Choice").or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); }
+            else if is(c, "AlternateContent") { let k = choice(d, c).or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); }
         }
     };
     if flat { flatten(&mut st, &mut out, Some(e)); }
@@ -956,7 +976,7 @@ fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
         for n in kids(d, Some(e), None) {
             if is(n, "p") || is(n, "tbl") { out.push(n); }
             else if is(n, "sdt") { let k = kid(d, Some(n), "sdtContent"); flatten(&mut st, &mut out, k); }
-            else if is(n, "AlternateContent") { let k = kid(d, Some(n), "Choice").or_else(|| kid(d, Some(n), "Fallback")); flatten(&mut st, &mut out, k); }
+            else if is(n, "AlternateContent") { let k = choice(d, n).or_else(|| kid(d, Some(n), "Fallback")); flatten(&mut st, &mut out, k); }
             else if is(n, "customXml") || is(n, "ins") || is(n, "moveTo") { flatten(&mut st, &mut out, Some(n)); }   // 【変更 0.14171】移動先 (moveTo) はセル・ヘッダーの中でも開く
         }
     }
@@ -1100,6 +1120,13 @@ pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
             cat(num_s(n), suf)
         }
         "decimalFullWidth" | "decimalFullWidth2" => map_digits(n, |d| vec![0xFF10 + d]),
+        // 【追加 0.14381】ST_NumberFormat (17.18.59) のうち、数字のまま出していたもの
+        "numberInDash" => { let mut o = u("- "); o.extend(num_s(n)); o.extend(u(" -")); o }
+        "hex" => if n >= 0.0 && n.fract() == 0.0 && n <= 4294967295.0 { u(&format!("{:X}", n as u32)) } else { num_s(n) },
+        "chicago" => if n >= 1.0 && n.fract() == 0.0 { vec![or_empty(char_at("*†‡§", (n - 1.0) % 4.0))[0]; (((n - 1.0) / 4.0).floor() as usize + 1).min(30)] } else { num_s(n) },
+        "ideographEnclosedCircle" => if (1.0..=10.0).contains(&n) && n.fract() == 0.0 { vec![from_char_code(12928.0 + n - 1.0)] } else { num_s(n) },
+        "ganada" => idx("가나다라마바사아자차카타파하", 14.0),
+        "chosung" => idx("ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ", 14.0),
         "decimalEnclosedCircle" | "decimalEnclosedCircleChinese" => {
             if (1.0..=20.0).contains(&n) { vec![from_char_code(9312.0 + n - 1.0)] }
             else if (21.0..=35.0).contains(&n) { vec![from_char_code(12881.0 + n - 21.0)] }
@@ -1114,7 +1141,7 @@ pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
         "irohaFullWidth" => idx(IROHA, 47.0),
         "ideographTraditional" => idx("甲乙丙丁戊己庚辛壬癸", 10.0),
         "ideographZodiac" | "ideographZodiacTraditional" => idx("子丑寅卯辰巳午未申酉戌亥", 12.0),
-        "japaneseCounting" | "chineseCounting" | "chineseCountingThousand" | "taiwaneseCounting" | "taiwaneseCountingThousand" | "ideographEnclosedCircle"
+        "japaneseCounting" | "chineseCounting" | "chineseCountingThousand" | "taiwaneseCounting" | "taiwaneseCountingThousand"
             | "japaneseDigitalTenThousand" => kanji_num(n, false),
         "japaneseLegal" | "chineseLegalSimplified" => kanji_num(n, true),
         "ideographDigital" | "taiwaneseDigital" => map_digits(n, |d| or_empty(char_at("〇一二三四五六七八九", d as f64))),
