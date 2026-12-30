@@ -7,10 +7,11 @@ import type { Cfb } from '../cfb';
 import { takeResult, withKernels } from '../../common/kernels';
 import { OfficeError } from '../prelude';
 import type { MppProject, TaskExtra } from './model';
+import { mppCalendar, rtfPlain } from './extra';
 
 // rust/kernels/src/mpp.rs の流れの番号と同じ順
 const KLASS = ['FixedMeta', 'FixedData', 'Fixed2Meta', 'Fixed2Data', 'VarMeta', 'Var2Data'];
-const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].flatMap(s => KLASS.map(n => [s, n])), ['TBkndCons', 'FixedMeta'], ['TBkndCons', 'FixedData']];
+const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].flatMap(s => KLASS.map(n => [s, n])), ['TBkndCons', 'FixedMeta'], ['TBkndCons', 'FixedData'], ...['FixedMeta', 'FixedData', 'VarMeta', 'Var2Data'].map(n => ['TBkndCal', n])];
 const UNITS = ['m', 'h', 'd', 'w', 'mo', 'em', 'eh', 'ed', 'ew', 'emo'];
 /* 中身のフォルダーの名前と形式の番号 (Project 2010 以降・2007・2000〜2003) */
 const VERSIONS: [string, number][] = [['   114', 14], ['   112', 12], ['   19', 9]];
@@ -54,6 +55,24 @@ export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; ex
     for (let r = 0; r < nR; r++) project.resources.push({ uid: num(), name: str(), initials: str(), maxUnits: num() });
     for (let a = 0; a < nA; a++) project.assignments.push({ taskUid: num(), resourceUid: num(), units: num() });
     for (let l = 0; l < nL; l++) project.relations.push({ predUid: num(), succUid: num(), type: LINKS[num()], lagDays: num() });
+    // 追加の項目 (作業ごと・リソースごと・割り当てごと・カレンダー)
+    const opt = (x: number) => (Number.isNaN(x) ? undefined : x);
+    const bytes = () => Uint8Array.from(str(), c => c.charCodeAt(0));
+    const memo = () => rtfPlain(bytes());
+    for (const t of project.tasks) {
+      const wbs = str(), notes = memo(), priority = opt(num()), ctype = opt(num()), cdate = date(), deadline = date(), cal = opt(num()), bs = date(), bf = date();
+      Object.assign(t, { wbs, notes, priority, constraint: ctype, constraintDate: cdate, deadline, calendarUid: cal, baselineStart: bs, baselineFinish: bf });
+    }
+    for (const r of project.resources) r.notes = memo();
+    for (const a of project.assignments) a.notes = memo();
+    num();   // 2013 以降の順かの印
+    const defName = str(), baseData = bytes();
+    project.calendars = [];
+    for (let c = num(); c > 0; c--) {
+      const uid = num(), base = num(), resourceUid = num(), name = str(), data = bytes();
+      project.calendars.push(mppCalendar(uid, base, resourceUid, name, data.length ? data : base <= 0 || base === uid ? baseData : data, ver[1]));
+    }
+    project.calendarName = defName;
     return { project, extras };
   });
 }

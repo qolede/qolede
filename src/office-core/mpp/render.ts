@@ -8,15 +8,32 @@ import { htmlEl } from '../../common/html';
 import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../prelude';
 import type { PDoc, PTask } from './model';
+import { dayOff } from './extra';
+import type { PCalendar, PException } from './extra';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const DAY = 86400000;
 const ROW = 22, HEAD = 40, FONT = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
-const COLS: { key: keyof PTask | 'idText'; title: string; w: number; align?: 'end' }[] = [
-  { key: 'idText', title: 'ID', w: 40, align: 'end' }, { key: 'name', title: '作業名', w: 280 }, { key: 'duration', title: '期間', w: 70, align: 'end' },
-  { key: 'start', title: '開始日', w: 86 }, { key: 'finish', title: '終了日', w: 86 }, { key: 'preds', title: '先行作業', w: 70 }, { key: 'resources', title: 'リソース名', w: 120 },
-];
-const TABLE_W = COLS.reduce((a, c) => a + c.w, 0);
+type Col = { key: keyof PTask | 'idText' | 'mark'; title: string; w: number; align?: 'end' };
+/* 期限より後に終わる作業 */
+const late = (t: PTask) => !!t.deadline && !!t.finish && t.finish.getTime() > t.deadline.getTime();
+/* 表の列。追加の項目の列は、値のある作業があるときだけ */
+function columns(doc: PDoc): Col[] {
+  const has = (f: (t: PTask) => unknown) => doc.tasks.some(t => f(t) !== undefined && f(t) !== '');
+  const opt = (on: boolean, c: Col): Col[] => (on ? [c] : []);
+  return [
+    { key: 'idText', title: 'ID', w: 40, align: 'end' },
+    ...opt(doc.tasks.some(t => t.notes || late(t)), { key: 'mark', title: '印', w: 28 }),
+    ...opt(has(t => t.wbs), { key: 'wbs', title: 'WBS', w: 60 }),
+    { key: 'name', title: '作業名', w: 280 }, { key: 'duration', title: '期間', w: 70, align: 'end' },
+    { key: 'start', title: '開始日', w: 86 }, { key: 'finish', title: '終了日', w: 86 },
+    ...opt(has(t => t.deadline), { key: 'deadline', title: '期限', w: 86 }),
+    ...opt(has(t => t.constraintText), { key: 'constraintText', title: '制約', w: 180 }),
+    ...opt(has(t => t.priority), { key: 'priority', title: '優先度', w: 50, align: 'end' }),
+    { key: 'preds', title: '先行作業', w: 70 }, { key: 'resources', title: 'リソース名', w: 120 },
+    ...opt(has(t => t.calendar), { key: 'calendar', title: 'カレンダー', w: 100 }),
+  ];
+}
 const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
 const ymd = (d: Date | null) => (d ? String(d.getUTCFullYear()).padStart(4, '0') + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');   // 年/月/日の字 (無ければ空)
 const WD = '日月火水木金土';
@@ -45,6 +62,10 @@ function text(svg: Element, x: number, y: number, s: string, o: { size?: number;
 /* 1 ページの SVG */
 function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof ganttScale>, pageNo: number) {
   const n = to - from;
+  const COLS = columns(doc);
+  const TABLE_W = COLS.reduce((a, c) => a + c.w, 0);
+  const cals = doc.calendars || [];
+  const projectCal = cals.find(c => c.uid === doc.calendar);
   const W = TABLE_W + sc.width + 1, H = HEAD + n * ROW + 1;
   const svg = svgEl('svg', { width: String(W), height: String(H), viewBox: '0 0 ' + W + ' ' + H });
   const defs = svgEl('defs', {});
@@ -90,7 +111,8 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
       if (step === 7 && d.getUTCDay() !== 1) continue;
       const x = xOf(t);
       // 土日を薄く塗る (1 日ずつのとき)
-      if (step === 1 && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) svg.appendChild(svgEl('rect', { x: x.toFixed(1), y: String(HEAD), width: sc.perDay.toFixed(1), height: String(n * ROW), fill: '#F4F4F4' }));
+      // プロジェクトのカレンダーがあれば、その休みの日
+      if (step === 1 && (projectCal ? dayOff(cals, projectCal, t) : d.getUTCDay() === 0 || d.getUTCDay() === 6)) svg.appendChild(svgEl('rect', { x: x.toFixed(1), y: String(HEAD), width: sc.perDay.toFixed(1), height: String(n * ROW), fill: '#F4F4F4' }));
       svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: String(HEAD / 2), x2: x.toFixed(1), y2: String(HEAD), stroke: '#D0D0D0' }));
       text(svg, x + 2, HEAD - 8, step === 1 ? d.getUTCDate() + WD[d.getUTCDay()] : (d.getUTCMonth() + 1) + '/' + d.getUTCDate(), { size: 9 });
     }
@@ -110,12 +132,23 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
     COLS.forEach((c, ci) => {
       let v = '';
       if (c.key === 'idText') v = String(t.id);
-      else if (c.key === 'start' || c.key === 'finish') v = ymd(t[c.key]);
+      else if (c.key === 'mark') {   // メモの印 (乗せると本文) と、期限より後に終わる印
+        if (t.notes) { text(svg, cx + 4, base, '✎', { fill: '#2E75B6' }); (svg.lastChild as Element).appendChild(svgEl('title', {})).textContent = t.notes; }
+        if (late(t)) text(svg, cx + 17, base, '!', { bold: true, fill: '#C00000' });
+      } else if (c.key === 'start' || c.key === 'finish' || c.key === 'deadline') v = ymd(t[c.key] ?? null);
       else v = String(t[c.key] ?? '');
       const indent = c.key === 'name' ? Math.min(10, t.level - 1) * 14 : 0;
       if (v) text(svg, c.align ? cx + c.w - 4 : cx + 4 + indent, base, v, { anchor: c.align ? 'end' : 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci });
       cx += c.w;
     });
+    if (t.deadline) {   // 期限の日の、下向きの白抜きの矢印
+      const x = xOf(t.deadline.getTime());
+      if (x >= gx && x <= W) svg.appendChild(svgEl('path', { d: 'M' + x.toFixed(1) + ' ' + (y + 5) + 'v11M' + (x - 4).toFixed(1) + ' ' + (y + 11) + 'l4 5l4 -5', fill: 'none', stroke: '#2E7D32', 'stroke-width': '1.5' }));
+    }
+    if (t.baselineStart && t.baselineFinish) {   // 基準計画の細い灰色の棒
+      const a = xOf(t.baselineStart.getTime());
+      svg.appendChild(svgEl('rect', { x: a.toFixed(1), y: String(y + ROW - 4), width: Math.max(2, xOf(t.baselineFinish.getTime()) - a).toFixed(1), height: '3', fill: '#A6A6A6' }));
+    }
     if (!t.start || !t.finish) continue;
     const x1 = xOf(t.start.getTime()), x2 = Math.max(x1, xOf(t.finish.getTime()));
     const cy = y + ROW / 2;
@@ -152,6 +185,32 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
   return { svg, W, H };
 }
 
+const hm = (m: number) => Math.floor(m / 60) + ':' + p2(Math.round(m % 60));
+const timesText = (t: [number, number][] | null) => (t === null ? '既定' : t.length ? t.map(([a, b]) => hm(a) + '〜' + hm(b)).join('、') : '休み');
+function repeatText(e: PException) {
+  const wd = (n: number) => WD[n] ?? '?', nth = (n: number) => (n >= 4 ? '最後の' : '第 ' + (n + 1) + ' ');
+  switch (e.kind) {
+    case 2: return '毎年 ' + (e.a + 1) + ' 月 ' + e.b + ' 日';
+    case 3: return '毎年 ' + (e.a + 1) + ' 月の' + nth(e.b) + wd(e.c - 3) + '曜日';
+    case 4: return (e.b > 1 ? e.b + ' か月ごと ' : '毎月 ') + e.a + ' 日';
+    case 5: return (e.c > 1 ? e.c + ' か月ごと ' : '毎月') + nth(e.a) + wd(e.b - 3) + '曜日';
+    case 6: return (e.b > 1 ? e.b + ' 週ごと ' : '毎週 ') + [...WD].filter((_, i) => e.a & (1 << i)).join('・');
+    case 7: return e.a + ' 日ごと';
+    default: return '';
+  }
+}
+/* カレンダーのページの表。名前も中身も無いカレンダー (リソースの持つだけのもの) は出さない */
+function calendarTables(cals: PCalendar[], project: number | undefined) {
+  const own = (c: PCalendar) => c.week.some(d => d !== null) || c.exceptions.length || c.weeks.length;
+  return cals.filter(c => c.name || own(c)).slice(0, 200).map(c => {
+    const base = cals.find(x => x.uid === c.base && x !== c)?.name;
+    const rows = [...WD].map((w, i) => [w + '曜日', timesText(c.week[i]), '']);
+    for (const e of c.exceptions) rows.push(['例外' + (e.name ? ' ' + e.name : ''), timesText(e.times), ymd(e.from) + (e.to.getTime() !== e.from.getTime() ? ' 〜 ' + ymd(e.to) : '') + (repeatText(e) ? ' (' + repeatText(e) + ')' : '')]);
+    for (const w of c.weeks) rows.push(['勤務週' + (w.name ? ' ' + w.name : ''), [...WD].map((d, i) => d + ' ' + timesText(w.week[i])).join('\n'), ymd(w.from) + ' 〜 ' + ymd(w.to)]);
+    return { caption: (c.name || '(名前なし)') + (c.uid === project ? ' (プロジェクトのカレンダー)' : '') + (base ? '　元: ' + base : ''), head: ['曜日・例外', '稼働時間', '期間'], rows };
+  });
+}
+
 /* 計画を描く (ガントチャートのページ、リソースがあればその表) */
 export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
@@ -178,22 +237,39 @@ export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[
     out.push({ el: pg });
     if (out.length % 4 === 0) await yieldToMain();
   }
-  if (doc.resources.length && !(stale && stale())) {
+  // 表だけのページ (見出しと表の並び)
+  const tablePage = (title: string, tables: { caption?: string; head: string[]; rows: string[][] }[]) => {
     const pg = htmlEl('section', 'ofd-page');
     pg.style.cssText = 'padding:16px;background:#FFFFFF';
-    pg.setAttribute('aria-label', 'リソース');
-    pg.appendChild(htmlEl('div', '', 'リソース')).setAttribute('style', 'font:bold 15px ' + FONT + ';margin:0 0 8px');
-    const tb = htmlEl('table', '');
-    tb.style.cssText = 'border-collapse:collapse;font:12px ' + FONT;
-    const tr0 = tb.appendChild(htmlEl('tr', ''));
-    for (const h of ['ID', 'リソース名', '略称', '最大単位']) { const th = tr0.appendChild(htmlEl('th', '', h)); th.style.cssText = 'border:1px solid #C8C8C8;background:#F2F2F2;padding:2px 8px'; }
-    for (const r of doc.resources) {
-      const tr = tb.appendChild(htmlEl('tr', ''));
-      for (const v of [String(r.id), r.name, r.initials, r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%']) { const td = tr.appendChild(htmlEl('td', '', v)); td.style.cssText = 'border:1px solid #DDD;padding:2px 8px'; }
+    pg.setAttribute('aria-label', title);
+    pg.appendChild(htmlEl('div', '', title)).setAttribute('style', 'font:bold 15px ' + FONT + ';margin:0 0 8px');
+    for (const t of tables) {
+      if (t.caption) pg.appendChild(htmlEl('div', '', t.caption)).setAttribute('style', 'font:bold 12px ' + FONT + ';margin:12px 0 4px');
+      const tb = htmlEl('table', '');
+      tb.style.cssText = 'border-collapse:collapse;font:12px ' + FONT;
+      const tr0 = tb.appendChild(htmlEl('tr', ''));
+      for (const h of t.head) { const th = tr0.appendChild(htmlEl('th', '', h)); th.style.cssText = 'border:1px solid #C8C8C8;background:#F2F2F2;padding:2px 8px'; }
+      for (const r of t.rows) {
+        const tr = tb.appendChild(htmlEl('tr', ''));
+        for (const v of r) { const td = tr.appendChild(htmlEl('td', '', v)); td.style.cssText = 'border:1px solid #DDD;padding:2px 8px;white-space:pre-wrap;vertical-align:top;max-width:640px'; }
+      }
+      pg.appendChild(tb);
     }
-    pg.appendChild(tb);
     host.appendChild(pg);
     out.push({ el: pg });
+  };
+  if (doc.resources.length && !(stale && stale())) {
+    tablePage('リソース', [{ head: ['ID', 'リソース名', '略称', '最大単位'], rows: doc.resources.map(r => [String(r.id), r.name, r.initials, r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%']) }]);
+  }
+  const memos = [
+    ...doc.tasks.filter(t => t.notes).map(t => [String(t.id), t.name, t.notes!]),
+    ...doc.resources.filter(r => r.notes).map(r => [String(r.id), 'リソース: ' + r.name, r.notes!]),
+    ...(doc.assignmentNotes || []).map(a => [String(a.id), '割り当て: ' + a.name, a.text]),
+  ];
+  if (memos.length && !(stale && stale())) tablePage('メモ', [{ head: ['ID', '名前', '本文'], rows: memos }]);
+  if (doc.calendars && !(stale && stale())) {
+    const tables = calendarTables(doc.calendars, doc.calendar);
+    if (tables.length) tablePage('カレンダー', tables);
   }
   return out;
 }
