@@ -957,7 +957,7 @@ fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
             if is(n, "p") || is(n, "tbl") { out.push(n); }
             else if is(n, "sdt") { let k = kid(d, Some(n), "sdtContent"); flatten(&mut st, &mut out, k); }
             else if is(n, "AlternateContent") { let k = kid(d, Some(n), "Choice").or_else(|| kid(d, Some(n), "Fallback")); flatten(&mut st, &mut out, k); }
-            else if is(n, "customXml") || is(n, "ins") { flatten(&mut st, &mut out, Some(n)); }
+            else if is(n, "customXml") || is(n, "ins") || is(n, "moveTo") { flatten(&mut st, &mut out, Some(n)); }   // 【変更 0.17751】移動先 (moveTo) はセル・ヘッダーの中でも開く
         }
     }
     s.push('[');

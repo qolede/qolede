@@ -21,7 +21,7 @@ export function refBlocks(nodes: Element[]): Element[] {
   const blocks: Element[] = [];
   for (const n of nodes) {
     if (n.localName === 'p' || n.localName === 'tbl') blocks.push(n);
-    else if (['sdt', 'customXml', 'AlternateContent', 'ins'].includes(n.localName)) {
+    else if (['sdt', 'customXml', 'AlternateContent', 'ins', 'moveTo'].includes(n.localName)) {
       const tmp: Element[] = [];
       refFlatten(n.localName === 'sdt' ? ooxmlChild(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (ooxmlChild(n, 'Choice') || ooxmlChild(n, 'Fallback')) : n), tmp);
       for (const b of tmp) blocks.push(b);
