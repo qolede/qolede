@@ -853,6 +853,22 @@ pub(crate) fn meta_json(d: &Doc) -> String {
             first = false;
             jstr(&mut s, n); s.push(':'); json_str(&mut s, trim(&t));
         }
+        // キーワード (いくつでも)・説明・最終印刷・改訂の回数・編集の時間・利用者の定めた項目 (ODF 1.4 Part 3 の 4)
+        let mut put = |key: &str, val: String| {
+            if val.is_empty() { return; }
+            if !first { s.push(','); }
+            first = false;
+            jstr(&mut s, key); s.push(':'); jstr(&mut s, &val);
+        };
+        let text_of = |e: usize| String::from_utf16_lossy(trim(&d.text(e)));
+        put("keywords", kids_n(d, Some(meta), "keyword").into_iter().map(text_of).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "));
+        for n in ["description", "print-date", "editing-cycles", "editing-duration"] {
+            if let Some(e) = kid(d, Some(meta), n) { put(n, text_of(e)); }
+        }
+        // 利用者の項目は「名前 タブ 値」を 1 行ずつ
+        let custom: Vec<String> = kids_n(d, Some(meta), "user-defined").into_iter().take(64)
+            .map(|e| format!("{}\t{}", oas(d, Some(e), "name").unwrap_or_default().replace(['\t', '\n'], " "), text_of(e).replace(['\t', '\n'], " "))).collect();
+        put("user-defined", custom.join("\n"));
     }
     s.push('}');
     s

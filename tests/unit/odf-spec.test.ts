@@ -4,7 +4,7 @@
 // 節の番号は Part 3 (スキーマ)。
 import { describe, expect, test } from 'vitest';
 import { readFlatOdt } from '../../src/office-core/odt';
-import { readFlatOds } from '../../src/office-core/ods';
+import { readFlatOds, readOdfMeta } from '../../src/office-core/ods';
 import { readFlatOdp } from '../../src/office-core/odp';
 import { odfLibHiddenZip } from '../../src/office-core/odf-lib-hidden';
 import { openZip } from '../../src/office-core/prelude';
@@ -26,6 +26,11 @@ type Odt = Awaited<ReturnType<typeof odt>>;
 const texts = (d: Odt) => d.blocks.flatMap(b => 'para' in b && b.para ? [b.para.items.map(i => 'text' in i ? i.text : '').join('')] : []);
 
 describe('ODT (ODF 1.4)', () => {
+  test('20.182 fo:break-after="page" は次の段落の前の改ページ', async () => {
+    const d = await odt('<text:p text:style-name="B">a</text:p><text:p>b</text:p><text:p>c</text:p>',
+      style('B', 'paragraph', '<style:paragraph-properties fo:break-after="page"/>'));
+    expect(d.blocks.map(b => 'para' in b && b.para ? !!b.para.P.pbb : null)).toEqual([false, true, false]);
+  });
   test('6.1.2 空白の扱い: 続く空白は 1 つ、段落の頭と終わりは除く、text:s・tab は残る', async () => {
     const d = await odt('<text:p>\n  a \t\n b <text:span> c</text:span>\n </text:p><text:p><text:s text:c="2"/>x<text:s/> y</text:p>');
     expect(texts(d)).toEqual(['a b c', '  x  y']);
@@ -142,6 +147,17 @@ describe('ODP の扇形・弧・透明度', () => {
     expect(s[0]!.d).toBe('M50 25 L100 25 A50 25 0 0 0 50 0 Z');
     expect(s[0]!.fill).toEqual({ kind: 'solid', color: '#FF000080' });
     expect(s[1]!.fill).toEqual({ kind: 'none' });
+  });
+});
+
+describe('文書の情報 (Part 3 の 4)', () => {
+  test('キーワード・説明・改訂・編集の時間・利用者の項目', async () => {
+    const meta = '<office:meta><meta:keyword>k1</meta:keyword><meta:keyword>k2</meta:keyword><dc:description>d</dc:description><meta:editing-cycles>3</meta:editing-cycles>'
+      + '<meta:editing-duration>PT1H30M5S</meta:editing-duration><meta:user-defined meta:name="番号">12</meta:user-defined></office:meta>';
+    const x = `<office:document${NS} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:mimetype="application/vnd.oasis.opendocument.text">${meta}<office:body><office:text/></office:body></office:document>`;
+    const want = { keywords: 'k1, k2', description: 'd', revision: '3', totalTime: 90, custom: [['番号', '12']] };
+    expect((await readFlatOdt(x, [], [])).info).toMatchObject(want);
+    expect(readOdfMeta(new DOMParser().parseFromString(x, 'text/xml'))).toMatchObject(want);
   });
 });
 

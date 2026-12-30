@@ -194,7 +194,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t
 
 // ---- 段落の書式 ----
 #[derive(Clone, Default)]
-pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool }
+pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool, pub(crate) pba: bool }
 fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }   // 0 でも NaN でもない数だけ残す
 pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下げ・行間・前後の間隔・罫線・塗りなど) から段落の書式 Pap を作る
     let mut pp = Pap::default();
@@ -214,6 +214,7 @@ pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下�
     else if let Some(lh) = lh.filter(|l| *l != "normal") { if let Some(t) = nz(len_tw(Some(lh))) { pp.line = Some(-t); pp.mult = Some(false); } }
     else if tro(rget(p, "line-height-at-least")).is_some() && let Some(t) = nz(len_tw(rget(p, "line-height-at-least"))) { pp.line = Some(t); pp.mult = Some(false); }
     if rget(p, "break-before") == Some("page") { pp.pbb = true; }
+    pp.pba = rget(p, "break-after") == Some("page");
     pp
 }
 
@@ -403,6 +404,7 @@ struct ListCtx { style: Option<String>, level: f64, cont: bool }   // 今の箇�
 struct PS { r: usize, pap: Pap, master: Option<String>, list: Option<String> }   // 段落のスタイルを重ねた結果 (文字の書式・段落の書式・ページと箇条書きのスタイル)
 
 struct Ctx<'a> {   // 本文を読む作業の状態
+    break_next: bool,
     d: &'a Doc, st: St, lim: Lim,
     chps: Vec<Chp>, paras: Vec<Para>, blocks: Vec<Block>, sects: Vec<Sect>, notes: Vec<S>, txbx: Vec<S>, frames: Vec<Frame>,
     para_count: f64, chars: f64, rows: f64, tables: f64, sub_docs: f64, cell_work: f64, nest_chars: usize,
@@ -670,7 +672,10 @@ impl<'a> Ctx<'a> {
         out.extend(lv.suffix.iter().copied());
         Ok(out)
     }
-    fn push_para(&mut self, p: Para) {   // 段落を足す
+    fn push_para(&mut self, mut p: Para) {   // 段落を足す
+        // 前の段落の fo:break-after="page" は、次の段落の前の改ページにする
+        if self.break_next { p.pap.pbb = true; }
+        self.break_next = p.pap.pba;
         self.paras.push(p);
         if self.blocks.len() as f64 > self.lim.blocks { return; }
         self.blocks.push(Block::P(self.paras.len() - 1, self.para_count));
@@ -1041,7 +1046,7 @@ pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     collect_styles(d, &mut st, croot);
     let Some(text_el) = kid(d, kid(d, Some(croot), "body"), "text") else { return -2 };
     let first = sect_of(d, &st, None);
-    let mut x = Ctx {
+    let mut x = Ctx { break_next: false,
         d, st, lim, chps: Vec::new(), paras: Vec::new(), blocks: Vec::new(), sects: Vec::new(), notes: Vec::new(), txbx: Vec::new(), frames: Vec::new(),
         para_count: 0.0, chars: 0.0, rows: 0.0, tables: 0.0, sub_docs: 0.0, cell_work: 0.0, nest_chars: 0, para_cache: HashMap::new(), text_cache: HashMap::new(),
         cur_sect: first, first_seen: false, counters: HashMap::new(), list_ids: HashMap::new(),
