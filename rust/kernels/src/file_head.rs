@@ -11,8 +11,8 @@ fn latin1(b: &[u8], from: usize, len: usize) -> Vec<u16> { let e = b.len().min(f
 fn sjis16(b: &[u8]) -> Vec<u16> { crate::textdec::td(b, &u("shift_jis"), false).unwrap_or_default() }   // バイト列を Shift_JIS として UTF-16 にする (失敗したら空)
 fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }   // ASCII の大文字を小文字にする
-fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && (0..w.len()).all(|k| lower(s[i + k]) == lower(w[k])) }   // s の位置 i が w と (大文字小文字を区別せず) 一致するか
-fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }   // s の位置 i が w と一致するか
+fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = w.as_bytes(); i + w.len() <= s.len() && w.iter().enumerate().all(|(k, &c)| lower(s[i + k]) == lower(c as u16)) }   // s の位置 i が w (ASCII) と (大文字小文字を区別せず) 一致するか (0.14101: 位置ごとに w の写しを作らない)
+fn at(s: &[u16], i: usize, w: &str) -> bool { let w = w.as_bytes(); i + w.len() <= s.len() && w.iter().enumerate().all(|(k, &c)| s[i + k] == c as u16) }   // s の位置 i が w (ASCII) と一致するか
 fn ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
 fn jstr(o: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(o, v), None => o.push_str("null") } }   // 文字か null を JSON で足す
 
