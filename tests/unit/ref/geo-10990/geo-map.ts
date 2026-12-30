@@ -424,23 +424,38 @@ export const GeoMap = {
     // 【追加 0.691】描き方 (Style・styleUrl・StyleMap の normal) の PolyStyle の fill・outline と色。0.680 までは塗りなしの面も塗っていた (0.680 のレビューの KML ポリゴンの塗り)
     const styles = new Map<string, Element>();
     for (const st of byLocal(doc, 'Style')) { const id = st.getAttribute('id'); if (id) styles.set(id, st); }
-    const maps = new Map<string, string>();
+    const normalPair = (sm: Element) => kidsByName(sm, 'Pair').find(pr => textOf(kidsByName(pr, 'key')[0] || null).trim() === 'normal');
+    const maps = new Map<string, Element>();
     for (const sm of byLocal(doc, 'StyleMap')) {
-      const id = sm.getAttribute('id');
-      const normal = kidsByName(sm, 'Pair').find(pr => textOf(kidsByName(pr, 'key')[0] || null).trim() === 'normal');
-      const u = normal ? textOf(kidsByName(normal, 'styleUrl')[0] || null).trim() : '';
-      if (id && u) maps.set(id, u);
+      const id = sm.getAttribute('id'), pr = normalPair(sm);
+      if (id && pr) maps.set(id, pr);
     }
-    const styleOf = (pm: Element): Element | null => {
-      const inline = kidsByName(pm, 'Style')[0];
-      if (inline) return inline;
-      let u = textOf(kidsByName(pm, 'styleUrl')[0] || null).trim();
+    const urlOf = (el: Element) => textOf(kidsByName(el, 'styleUrl')[0] || null).trim();
+    const follow = (u: string, v: Element[]) => {
       for (let i = 0; i < 3 && u.startsWith('#'); i++) {
         const id = u.slice(1);
-        if (styles.has(id)) return styles.get(id) || null;
-        u = maps.get(id) || '';
+        const st = styles.get(id);
+        if (st) { v.push(st); break; }
+        const pr = maps.get(id);
+        if (!pr) break;
+        const inner = kidsByName(pr, 'Style')[0];
+        if (inner) v.push(inner);
+        u = urlOf(pr);
       }
-      return null;
+    };
+    const stylesOf = (pm: Element): Element[] => {
+      const v: Element[] = [];
+      const inline = kidsByName(pm, 'Style')[0];
+      if (inline) v.push(inline);
+      const sm = kidsByName(pm, 'StyleMap')[0];
+      const pr = sm ? normalPair(sm) : undefined;
+      if (pr) {
+        const inner = kidsByName(pr, 'Style')[0];
+        if (inner) v.push(inner);
+        follow(urlOf(pr), v);
+      }
+      follow(urlOf(pm), v);
+      return v;
     };
     const kmlColor = (el: Element | undefined) => {   // aabbggrr
       const t = el ? textOf(el).trim() : '';
@@ -448,23 +463,26 @@ export const GeoMap = {
       return { css: '#' + t.slice(6, 8) + t.slice(4, 6) + t.slice(2, 4), a: parseInt(t.slice(0, 2), 16) / 255 };
     };
     const featStyle = (pm: Element): FeatStyle | undefined => {
-      const st = styleOf(pm);
-      if (!st) return undefined;
+      const sts = stylesOf(pm);
+      if (!sts.length) return undefined;
+      const item = (group: string, name: string): Element | undefined => {
+        for (const st of sts) {
+          const g = kidsByName(st, group)[0];
+          const e = g ? kidsByName(g, name)[0] : undefined;
+          if (e) return e;
+        }
+        return undefined;
+      };
       const out: FeatStyle = {};
-      const ps = kidsByName(st, 'PolyStyle')[0], ls = kidsByName(st, 'LineStyle')[0];
-      if (ps) {
-        const f = kidsByName(ps, 'fill')[0], o = kidsByName(ps, 'outline')[0];
-        if (f) out.fill = !/^(0|false)$/i.test(textOf(f).trim());
-        if (o) out.stroke = !/^(0|false)$/i.test(textOf(o).trim());
-        const c = kmlColor(kidsByName(ps, 'color')[0]);
-        if (c) { out.fillColor = c.css; out.fillOpacity = c.a; }
-      }
-      if (ls) {
-        const c = kmlColor(kidsByName(ls, 'color')[0]);
-        if (c) { out.color = c.css; out.opacity = c.a; }
-        const w = Number(textOf(kidsByName(ls, 'width')[0] || null));
-        if (w > 0) out.weight = w;
-      }
+      const f = item('PolyStyle', 'fill'), o = item('PolyStyle', 'outline');
+      if (f) out.fill = !/^(0|false)$/i.test(textOf(f).trim());
+      if (o) out.stroke = !/^(0|false)$/i.test(textOf(o).trim());
+      const pc = kmlColor(item('PolyStyle', 'color'));
+      if (pc) { out.fillColor = pc.css; out.fillOpacity = pc.a; }
+      const lc = kmlColor(item('LineStyle', 'color'));
+      if (lc) { out.color = lc.css; out.opacity = lc.a; }
+      const w = Number(textOf(item('LineStyle', 'width') || null));
+      if (w > 0) out.weight = w;
       return Object.keys(out).length ? out : undefined;
     };
     const features: Feat[] = [];
