@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CELL_OVERFLOW, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, applyXlsSmooth, applyBuiltinNumFmt, applyCellOverflow, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -69,7 +69,7 @@ describe('ビルド時の書き換えと埋め込み', () => {
       expect(r.stderr).toContain('ooxml-worker-file 2 (台帳は 7)');
       expect(r.stderr).toContain('ooxml-config-length 2 (台帳は 4)');
       expect(r.stderr).toContain('ooxml-config-data 2 (台帳は 8)');
-      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 788)');
+      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 873)');
       expect(fs.existsSync(out)).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
@@ -109,11 +109,12 @@ describe('実行時の書き換え', () => {
     expect(applyBuiltinNumFmt(parts[BUILTIN_NUMFMT.part], BUILTIN_NUMFMT.part)).toContain('36:"[$-411]ge.m.d"}[t]');
     expect(() => applyBuiltinNumFmt('const a = 1;', BUILTIN_NUMFMT.part)).toThrow(/0 か所/);
   });
-  // 【追加 0.13091】
-  test('列に入らない数を ### にする所は、対象の部品に 1 か所だけある', () => {
-    expect(Object.entries(parts).filter(([, s]) => s.includes(CELL_OVERFLOW.find)).map(([n]) => n)).toEqual([CELL_OVERFLOW.part]);
-    expect(applyCellOverflow(parts[CELL_OVERFLOW.part], CELL_OVERFLOW.part)).toContain('{...q,fill:!0}');
-    expect(() => applyCellOverflow('const a = 1;', CELL_OVERFLOW.part)).toThrow(/0 か所/);
+  // 【追加 0.14241】
+  test('取り消し線の高さを直す所は、対象の部品に 1 か所ずつある', () => {
+    for (const e of XLSX_STRIKE.edits) expect(Object.entries(parts).filter(([, s]) => s.includes(e.find)).map(([n]) => n)).toEqual([XLSX_STRIKE.part]);
+    const out = applyXlsxStrike(parts[XLSX_STRIKE.part], XLSX_STRIKE.part);
+    for (const e of XLSX_STRIKE.edits) expect(out).toContain(e.replace);
+    expect(() => applyXlsxStrike('const a = 1;', XLSX_STRIKE.part)).toThrow(/0 か所/);
   });
   test('使う側が渡す部品 (数式・新しいグラフ・3-D・地図・TIFF) は同梱していて、それぞれの名前で出す', () => {
     for (const [key, part] of [['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs']]) {

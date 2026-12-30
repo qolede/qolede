@@ -6,11 +6,15 @@
 // tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
 // ほかの分野を import しない (Worker のバンドルからも読む)。
 //
-// 【注記】OoxmlLib.DIR (qolede-ooxml-0.91.2.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
+// 【注記】OoxmlLib.DIR (qolede-ooxml-0.92.0.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
 // (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
-// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に、0.1166 で 0.91.2 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
+// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に、0.1166 で 0.91.2 に、0.14241 で 0.92.0 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.91.2' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.92.0' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
+// 【追加 0.14241】グラフを描く部品だけは 0.91.2 のものを使う (tools/ooxml-pack.mjs の --charts)。グラフを Excel に合わせた直し (CHART_CLIP・CHART_TITLE) は
+// この版の描き手に当てるもので、0.92.0 は描き手を作り替えたため当たらない。entry は描き手の入口 (名前の頭)、roots は本体が名前で読む部品、
+// replaced は今の版のうち使わなくなれば入れない部品 (名前の頭)
+export const CHART_ENGINE = { name: '@silurus/ooxml', version: '0.91.2', entry: 'classic-chart-module-', roots: ['chart-ex.mjs', 'three-d.mjs', 'region-map.mjs'], replaced: ['renderer-', 'plot-area-frame-', 'material-color-'] };
 // 【削除 0.1481】EZJWW (ezjww 0.7.14 の WASM と接続部)。JWC は TypeScript の読み取り (src/cad-engine/jwc.ts) になった
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
@@ -45,21 +49,24 @@ export const MATH_ENGINE_URL = {
   onMismatch: '実行時に例外 (数式の部品を読まない。文書は数式なしで描く)。埋め込みは試験が先に確かめる',
 };
 
-// 【追加 0.13091】描き手の表に無い内蔵の表示形式の番号 (分数 12・13、日本語の時刻と日付 32〜36) に書式記号を渡す。文書が自分の書式記号を持つ番号はそのまま
+// 【追加 0.13091】描き手の表に無い内蔵の表示形式の番号 (日本語の時刻と日付 32〜36。分数 12・13 は 0.92.0 の表にある) に書式記号を渡す。文書が自分の書式記号を持つ番号はそのまま
 export const BUILTIN_NUMFMT = {
-  id: 'ooxml-builtin-numfmt', lib: OOXML, part: 'number-format-DSdNrlpy.js',
-  find: 'function K(e,t,n,r,i,a,o){',
-  replace: 'function K(e,t,n,r,i,a,o){n||(n={12:"# ?/?",13:"# ??/??",32:\'h"時"mm"分"\',33:\'h"時"mm"分"ss"秒"\',34:\'yyyy"年"m"月"\',35:\'m"月"d"日"\',36:"[$-411]ge.m.d"}[t]||n);',
+  id: 'ooxml-builtin-numfmt', lib: OOXML, part: 'number-format-Ciuat1lt.js',
+  find: 'function ge(e,t,n,r,i,a,o){',
+  replace: 'function ge(e,t,n,r,i,a,o){n||(n={32:\'h"時"mm"分"\',33:\'h"時"mm"分"ss"秒"\',34:\'yyyy"年"m"月"\',35:\'m"月"d"日"\',36:"[$-411]ge.m.d"}[t]||n);',
   expected: 1,
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
-// 【追加 0.13091】数と日付が列の幅を超えて桁が切れるときは ### にする (左の桁が切れて別の数に見えないように。Excel と同じ)。
-// 縮小して全体を表示・折り返し・回転・選択範囲内で中央は対象外。標準の形式は桁を減らしても収まらないときだけ。余白が足りないだけ (字は見える) では ### にしない
-export const CELL_OVERFLOW = {
-  id: 'ooxml-cell-overflow', lib: OOXML, part: 'renderer-Dv4voDcZ.js',
-  find: 'function mo(e,t,n,r,i,a,o=t=>e.measureText(t).width,s){if(r.shrinkToFit||r.textRotation||r.wrapText)return n;let c=i-a-po;return Qe(t,n,e=>o(e)<=c,s)}',
-  replace: 'function mo(e,t,n,r,i,a,o=t=>e.measureText(t).width,s){if(r.shrinkToFit||r.textRotation||r.wrapText)return n;let c=i-a-po;let q=Qe(t,n,e=>o(e)<=c,s);return t.value.type!=="number"||q.fill||!q.text||r.alignH==="centerContinuous"||o(q.text.trimStart())<=i-a-2?q:{...q,fill:!0}}',
+// 【追加 0.14241】下揃えのセルの取り消し線は、下の端から字の大きさの半分の所 (字の中ほど) に引く (元は 0.35 で、下線の高さに見えた)。
+// セルの全体の書式と、書式の混ざった字の 2 か所
+export const XLSX_STRIKE = {
+  id: 'ooxml-xlsx-strike', lib: OOXML, part: 'renderer-DTMCjw7z.js',
+  find: '(下の edits の 2 か所)', replace: '(下の edits)',
+  edits: [
+    { find: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.35)}', replace: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.5)}' },
+    { find: 'c+H-2-Math.round(_*.35))+s', replace: 'c+H-2-Math.round(_*.5))+s' },
+  ],
   expected: 1,
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
@@ -67,11 +74,11 @@ export const CELL_OVERFLOW = {
 // 【追加 0.13191】時刻の「分」と秒の丸めを Excel に合わせる。m・mm は、前の日時の記号が h か、後の日時の記号が s なら分 (間の字は数えない)。
 // 元は h"時"mm"分" の mm が月になる (13:36 が「13時03分」)。秒の小数を出さない書式は秒に四捨五入する (元は切り捨て)
 export const TIME_FORMAT = {
-  id: 'ooxml-time-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  id: 'ooxml-time-format', lib: OOXML, part: 'chart-number-format-CvU_zRHy.js',
   find: '(下の edits の 3 か所)', replace: '(下の edits)',
   edits: [
-    { find: String.raw`let n=t.slice(M).replace(/\[[^\]]*\]/g,"");if(F||/^:s/i.test(n))`,
-      replace: String.raw`let n=t.slice(M),qd=q=>q.replace(/"[^"]*"?|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]|am\/pm|a\/p/gi,"");if(e<3&&(/h[^ymdhsgera]*$/i.test(qd(t.slice(0,M-e)))||/^[^ymdhsgera]*s/i.test(qd(n))))` },
+    { find: String.raw`let t=n.slice(M).replace(/\[[^\]]*\]/g,"");if(P||/^:s/i.test(t))`,
+      replace: String.raw`let t=n.slice(M),qd=q=>q.replace(/"[^"]*"?|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]|am\/pm|a\/p/gi,"");if(e<3&&(/h[^ymdhsgera]*$/i.test(qd(n.slice(0,M-e)))||/^[^ymdhsgera]*s/i.test(qd(t))))` },
     { find: 'f=10**(3-(u||3)),', replace: 'f=10**(3-u),' },
     { find: 'h=c(u&&(!d||o(m,r))?m:e,r)', replace: 'h=c(!d||o(m,r)?m:e,r)' },
   ],
@@ -82,7 +89,43 @@ export const TIME_FORMAT = {
 // 【追加 0.13231】日付の表示を Excel に合わせる。1900 年起点の 1 未満の値は 1900/1/0 (元は 1899/12/31)。
 // 地域の指定の無い書式の mmm・mmmm は Excel と同じ英語の月名 (元は画面の言語で「3月」)。TIME_FORMAT の後に当てる
 export const DATE_FORMAT = {
-  id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-CvU_zRHy.js',
+  find: '(下の edits の 8 か所)', replace: '(下の edits)',
+  edits: [
+    { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
+      replace: 'z1=!r&&d?Math.floor(o(m,r)?m:e):-1,z0=z1===0,_=z0?1900:h.getUTCFullYear(),v=z0?1:h.getUTCMonth()+1,y=z0?0:h.getUTCDate(),b=z1>=0?(z1+6)%7:h.getUTCDay(),' },
+    { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T?O().shortMonths[v-1]:"JanFebMarAprMayJunJulAugSepOctNovDec".substr(3*v-3,3):' },
+    { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T?O().longMonths[v-1]:["January","February","March","April","May","June","July","August","September","October","November","December"][v-1]:' },
+    // 【追加 0.13251】地域の指定の無い ddd・dddd は英語の曜日 (aaa・aaaa は変えない)。【変更 0.13261】日本語の地域の指定 (411・ja-…) があれば日本語
+    { find: 'e===3?j+=O().shortWeekdays[b]:j+=O().longWeekdays[b]', replace: 'e===3?j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?N[b]:T?O().shortWeekdays[b]:"SunMonTueWedThuFriSat".substr(3*b,3):j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?ee[b]:T?O().longWeekdays[b]:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][b]' },
+    // 【追加 0.13251】和暦の 1900/1/0 は明治 33 年 (1899 年の日付として数えない)
+    { find: 'A=()=>k??=te(h),', replace: 'A=()=>k??=te(z0?new Date(Date.UTC(1900,0,1)):h),' },
+    // 【追加 0.13251】[$-F800] の長い日付の 1900/1/0 (1900/1/6 は土曜。日の数だけを 0 にする)
+    { find: 'return d?z(T.system,i).format(h):"#"', replace: 'return d?z1>=0&&z1<61&&T.system==="longDate"?z(T.system,i).formatToParts(z0?Date.UTC(1900,0,6):h).map(x=>z0&&x.type==="day"?"0":x.type==="weekday"?z(T.system,i).formatToParts(Date.UTC(2000,0,2+b)).find(y=>y.type==="weekday").value:x.value).join(""):z(T.system,i).format(h):"#"' },
+    // 【追加 0.13261】r は和暦の年 (2 桁)、rr は元号と年。日本語か地域の指定の無い書式
+    { find: 'if(E){let t=A();j+=(e>=2?t.long:"")', replace: 'if(E||!T||/^ja/i.test(T.tag??"")){let t=A();j+=(e>=2?t.long:"")' },
+    // 【追加 0.13251】内蔵の番号 14・22 の 1900/1/0
+    { find: 'W.set(i,a)),a.format(c(e,n))}', replace: 'W.set(i,a)),!n&&Math.floor(e)===0?a.formatToParts(Date.UTC(1900,0,1)).map(x=>x.type==="day"?"0":x.value).join(""):a.format(c(e,n))}' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
+// 【追加 0.14241】グラフの描き手 (CHART_ENGINE) が使う 0.91.2 の書式の部品にも、TIME_FORMAT・DATE_FORMAT と同じ直しを当てる
+export const CHART_TIME_FORMAT = {
+  id: 'ooxml-time-format-chart', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  find: '(下の edits の 3 か所)', replace: '(下の edits)',
+  edits: [
+    { find: String.raw`let n=t.slice(M).replace(/\[[^\]]*\]/g,"");if(F||/^:s/i.test(n))`,
+      replace: String.raw`let n=t.slice(M),qd=q=>q.replace(/"[^"]*"?|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]|am\/pm|a\/p/gi,"");if(e<3&&(/h[^ymdhsgera]*$/i.test(qd(t.slice(0,M-e)))||/^[^ymdhsgera]*s/i.test(qd(n))))` },
+    { find: 'f=10**(3-(u||3)),', replace: 'f=10**(3-u),' },
+    { find: 'h=c(u&&(!d||o(m,r))?m:e,r)', replace: 'h=c(!d||o(m,r)?m:e,r)' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (グラフの書式の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+export const CHART_DATE_FORMAT = {
+  id: 'ooxml-date-format-chart', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
   find: '(下の edits の 8 か所)', replace: '(下の edits)',
   edits: [
     { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
@@ -101,7 +144,7 @@ export const DATE_FORMAT = {
     { find: 'q.set(i,a)),a.format(c(e,t))}', replace: 'q.set(i,a)),!t&&Math.floor(e)===0?a.formatToParts(Date.UTC(1900,0,1)).map(x=>x.type==="day"?"0":x.value).join(""):a.format(c(e,t))}' },
   ],
   expected: 1,
-  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+  onMismatch: '実行時に例外 (グラフの書式の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
 // 【追加 0.13631】折れ線・散布図の線は、Excel と同じようにプロットの枠で切る (元は最小・最大の外の値の線が表題や上のグラフに重なる)。
@@ -252,12 +295,13 @@ export const CHART_TITLE = {
   onMismatch: '実行時に例外 (グラフを描く部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.14241】0.92.0 の読みは日付の横軸に catAxisIsDate を付けるが、グラフの描き手 (CHART_ENGINE) では日付の札が 1 つも出なくなるので外す (0.91.2 と同じ項目の軸)
 export const XLS_SMOOTH = {
   id: 'ooxml-xls-smooth', lib: OOXML, part: 'legacy-xls-source-module.mjs',
-  find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
-  replace: 'let q=qdAxes(e);let a=await G.open(q?q.bytes:e,r,n);return Object.freeze({archive:qdSmooth(a.archive,q&&q.axes),close:()=>a.closeArchive()})',
+  find: 'let a=await K.open(e,r,n);return Object.freeze({archive:a.archive,close:()=>a.closeArchive()})',
+  replace: 'let q=qdAxes(e);let a=await K.open(q?q.bytes:e,r,n);return Object.freeze({archive:qdSmooth(a.archive,q&&q.axes),close:()=>a.closeArchive()})',
   helpers: `function qdAxes(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==88||u[L-1]!==65)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;return{bytes:u.slice(0,L-8-n),axes:JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8)))}}catch{return null}}
-function qdMarkSmooth(b,max,axes){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"chartType"')&&!(axes&&axes["*w"]))return b;let j=JSON.parse(t),hit=!1,list=j.worksheet?.charts??[],ax=axes&&Object.hasOwn(axes,j.worksheet?.name)?axes[j.worksheet.name]:null;if(ax&&ax.length!==list.length)ax=null;let ws=j.worksheet,cw=ws&&axes?.["*w"]&&Object.hasOwn(axes["*w"],ws.name)?axes["*w"][ws.name]:null;if(cw){if(cw.std!=null){ws.defaultColWidth=cw.std;delete ws.baseColWidth;delete ws.defaultColWidthIsUi;hit=!0}else if(cw.base!=null){ws.baseColWidth=cw.base;hit=!0}for(let[a,z,v]of cw.cols??[])for(let k=a;k<=z;k++){ws.colWidths??={};if(!Object.hasOwn(ws.colWidths,k)){ws.colWidths[k]=v;hit=!0}}}list.forEach((c,i)=>{for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}let x=ax&&ax[i];if(x&&(c.chart.chartType==="scatter"||c.chart.chartType==="bubble")){if(x.min!=null)c.chart.catAxisMin=x.min;if(x.max!=null)c.chart.catAxisMax=x.max;if(x.major!=null)c.chart.catAxisMajorUnit=x.major;if(x.rev)c.chart.catAxisOrientation="maxMin";if(x.xCrossAt!=null)c.chart.valAxisCrossesAt=x.xCrossAt;hit=!0}if(x&&(x.catRev||x.xMaxCross||x.yMaxCross||x.yCrossAt!=null)){if(x.yCrossAt!=null)c.chart.catAxisCrossesAt=x.yCrossAt;if(x.catRev)c.chart.catAxisOrientation="maxMin";if(x.xMaxCross)c.chart.valAxisCrosses="max";if(x.yMaxCross)c.chart.catAxisCrosses="max";hit=!0}if(x&&x.labelPos&&/bar/i.test(c.chart.chartType)){let ss=c.chart.series??[],ps=new Set;for(let[k,v]of x.labelPos)if(ss[k]){ss[k].seriesDataLabels&&(ss[k].seriesDataLabels.position=v);ps.add(v)}if(ps.size===1)c.chart.dataLabelPosition=[...ps][0];hit=!0}if(x&&x.legend){c.chart.legendPos=x.legend;hit=!0}if(x&&(x.catPos||x.valPos)){if(x.catPos)c.chart.catAxisTickLabelPos=x.catPos;if(x.valPos)c.chart.valAxisTickLabelPos=x.valPos;hit=!0}if(x&&x.sec&&c.chart.chartType!=="scatter"&&c.chart.chartType!=="bubble"&&!c.chart.chartType.endsWith("H")){let ss=c.chart.series??[],ty=k=>ss[k]?.seriesType??c.chart.chartType;if(x.sec.every(k=>ty(k)==="line")&&ss.every((s,k)=>x.sec.includes(k)||ty(k)!=="line")){let v=x.y2??{};for(let k of x.sec)ss[k].useSecondaryAxis=!0;c.chart.secondaryValAxis={min:v.min??null,max:v.max??null,majorUnit:v.major??null,title:null,hidden:!1,orientation:v.rev?"maxMin":"minMax",tickLabelPos:"nextTo",majorTickMark:c.chart.valAxisMajorTickMark??"out",minorTickMark:"none",crosses:"max",crossBetween:"between",lineHidden:!1};c.chart.secondaryCatAxis={hidden:!0,orientation:"minMax",title:null};hit=!0}}});if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
+function qdMarkSmooth(b,max,axes){try{let t=new TextDecoder().decode(b);if(!t.startsWith('{"kind":"finished"')||!t.includes('"chartType"')&&!(axes&&axes["*w"]))return b;let j=JSON.parse(t),hit=!1,list=j.worksheet?.charts??[],ax=axes&&Object.hasOwn(axes,j.worksheet?.name)?axes[j.worksheet.name]:null;if(ax&&ax.length!==list.length)ax=null;let ws=j.worksheet,cw=ws&&axes?.["*w"]&&Object.hasOwn(axes["*w"],ws.name)?axes["*w"][ws.name]:null;if(cw){if(cw.std!=null){ws.defaultColWidth=cw.std;delete ws.baseColWidth;delete ws.defaultColWidthIsUi;hit=!0}else if(cw.base!=null){ws.baseColWidth=cw.base;hit=!0}for(let[a,z,v]of cw.cols??[])for(let k=a;k<=z;k++){ws.colWidths??={};if(!Object.hasOwn(ws.colWidths,k)){ws.colWidths[k]=v;hit=!0}}}list.forEach((c,i)=>{if(c.chart?.catAxisIsDate){delete c.chart.catAxisIsDate;hit=!0}for(let s of c.chart?.series??[])if((s.seriesType??c.chart.chartType)==="scatter"&&s.smooth!==!0){s.smooth=0;hit=!0}let x=ax&&ax[i];if(x&&(c.chart.chartType==="scatter"||c.chart.chartType==="bubble")){if(x.min!=null)c.chart.catAxisMin=x.min;if(x.max!=null)c.chart.catAxisMax=x.max;if(x.major!=null)c.chart.catAxisMajorUnit=x.major;if(x.rev)c.chart.catAxisOrientation="maxMin";if(x.xCrossAt!=null)c.chart.valAxisCrossesAt=x.xCrossAt;hit=!0}if(x&&(x.catRev||x.xMaxCross||x.yMaxCross||x.yCrossAt!=null)){if(x.yCrossAt!=null)c.chart.catAxisCrossesAt=x.yCrossAt;if(x.catRev)c.chart.catAxisOrientation="maxMin";if(x.xMaxCross)c.chart.valAxisCrosses="max";if(x.yMaxCross)c.chart.catAxisCrosses="max";hit=!0}if(x&&x.labelPos&&/bar/i.test(c.chart.chartType)){let ss=c.chart.series??[],ps=new Set;for(let[k,v]of x.labelPos)if(ss[k]){ss[k].seriesDataLabels&&(ss[k].seriesDataLabels.position=v);ps.add(v)}if(ps.size===1)c.chart.dataLabelPosition=[...ps][0];hit=!0}if(x&&x.legend){c.chart.legendPos=x.legend;hit=!0}if(x&&(x.catPos||x.valPos)){if(x.catPos)c.chart.catAxisTickLabelPos=x.catPos;if(x.valPos)c.chart.valAxisTickLabelPos=x.valPos;hit=!0}if(x&&x.sec&&c.chart.chartType!=="scatter"&&c.chart.chartType!=="bubble"&&!c.chart.chartType.endsWith("H")){let ss=c.chart.series??[],ty=k=>ss[k]?.seriesType??c.chart.chartType;if(x.sec.every(k=>ty(k)==="line")&&ss.every((s,k)=>x.sec.includes(k)||ty(k)!=="line")){let v=x.y2??{};for(let k of x.sec)ss[k].useSecondaryAxis=!0;c.chart.secondaryValAxis={min:v.min??null,max:v.max??null,majorUnit:v.major??null,title:null,hidden:!1,orientation:v.rev?"maxMin":"minMax",tickLabelPos:"nextTo",majorTickMark:c.chart.valAxisMajorTickMark??"out",minorTickMark:"none",crosses:"max",crossBetween:"between",lineHidden:!1};c.chart.secondaryCatAxis={hidden:!0,orientation:"minMax",title:null};hit=!0}}});if(!hit)return b;let o=new TextEncoder().encode(JSON.stringify(j));return typeof max==="number"&&b.length<=max&&o.length>max?b:o}catch{return b}}
 function qdSmooth(x,axes){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if(typeof v!=="function")return v;return k==="pull_sheet_cursor"?(...a)=>qdMarkSmooth(v.apply(t,a),a[0],axes):v.bind(t)}})}
 `,
   expected: 1,
@@ -268,8 +312,8 @@ function qdSmooth(x,axes){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if
 // ([JSON][長さ u32]"QDPS") を外してから変換に渡し、返るスライドの型 (JSON) の段落を、文字が同じ所で分けて baseline を付ける
 export const PPT_SCRIPT = {
   id: 'ooxml-ppt-script', lib: OOXML, part: 'legacy-ppt-source-module.mjs',
-  find: 'let a=await W.open(e,r,n);return Object.freeze({archive:a.archive,',
-  replace: 'let q=qdMarks(e);let a=await W.open(q?q.bytes:e,r,n);return Object.freeze({archive:q?qdWrap(a.archive,q.map):a.archive,',
+  find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,',
+  replace: 'let q=qdMarks(e);let a=await G.open(q?q.bytes:e,r,n);return Object.freeze({archive:q?qdWrap(a.archive,q.map):a.archive,',
   helpers: `function qdMarks(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==80||u[L-1]!==83)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;let map=new Map(Object.entries(JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8))))),b=u.subarray(0,L-8-n);return{bytes:e instanceof Uint8Array?b:b.slice().buffer,map}}catch{return null}}
 function qdSplit(p,map){let t=p.runs.map(r=>r.type===\`text\`?r.text:\`\`).join(\`\`),v=map.get(t);if(!v)return!1;let at=0,out=[];for(let r of p.runs){if(r.type!==\`text\`){out.push(r);continue}let a=at,z=a+r.text.length,i=a;at=z;for(let[s,e,pos]of v){if(e<=i||s>=z)continue;if(s>i)out.push({...r,text:r.text.slice(i-a,s-a)}),i=s;let m=Math.min(e,z);out.push({...r,text:r.text.slice(i-a,m-a),baseline:pos*1000}),i=m}if(i<z)out.push({...r,text:r.text.slice(i-a)})}p.runs=out;return!0}
 function qdWalk(o,map){let hit=!1;if(Array.isArray(o))for(let v of o)hit=qdWalk(v,map)||hit;else if(o&&typeof o===\`object\`){if(Array.isArray(o.runs))return qdSplit(o,map);for(let k in o)hit=qdWalk(o[k],map)||hit}return hit}
@@ -294,9 +338,11 @@ export const RUNTIME_PATCHES = [
   LINK_GUARD,
   MATH_ENGINE_URL,
   BUILTIN_NUMFMT,
-  CELL_OVERFLOW,
   TIME_FORMAT,
   DATE_FORMAT,
+  CHART_TIME_FORMAT,
+  CHART_DATE_FORMAT,
+  XLSX_STRIKE,
   CHART_CLIP,
   CHART_TITLE,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
@@ -434,9 +480,10 @@ export function occtScriptSource(glue) {
 // 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
 // 【変更 0.949】0.91.0 で部品の多くが詰めて書かれる (空白なし) ようになり、変数の名前も変わったので、空白と名前を問わない形にした
 const CONFIG_CHECK = /config string is too long|moduleUrl:\s*(?:\/\*[^*]*\*\/\s*)?new Set/;   // 【変更 0.1115】OpenDocument の部品は「moduleUrl: /* @__PURE__ */ new Set」
+// 【変更 0.14241】グラフの描き手を 0.91.2 のまま足して 873
 // 【変更 0.1115】ooxml-refs は 778 → 788 (OpenDocument の odt・ods・odp.mjs が 3 つずつ、odf-source が companion を 1 つ)
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 788, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 873, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
@@ -490,34 +537,37 @@ export function applyBuiltinNumFmt(src, name) {
 }
 
 /**
- * 【追加 0.13091】列に入らない数・日付を ### にする。対象の部品 (CELL_OVERFLOW.part) で 1 か所でないときは例外にする
- * @param {string} src
- * @param {string} [name] 部品の名前
- * @returns {string}
- */
-export function applyCellOverflow(src, name) {
-  if (name !== CELL_OVERFLOW.part) return src;
-  const n = src.split(CELL_OVERFLOW.find).length - 1;
-  if (n !== CELL_OVERFLOW.expected) throw new Error('列に入らない数を ### にする所が ' + n + ' か所あります (部品 ' + name + ')。');
-  return src.replace(CELL_OVERFLOW.find, () => CELL_OVERFLOW.replace);
-}
-
-/**
  * 【追加 0.13191】時刻の「分」と秒の丸めを直す。対象の部品 (TIME_FORMAT.part) で、各所が 1 か所でないときは例外にする
  * @param {string} src
  * @param {string} [name] 部品の名前
  * @returns {string}
  */
 export function applyTimeFormat(src, name) {
-  if (name !== TIME_FORMAT.part) return src;
-  for (const e of TIME_FORMAT.edits) {
+  const p = [TIME_FORMAT, CHART_TIME_FORMAT].find((x) => x.part === name);   // 【変更 0.14241】グラフの描き手が使う 0.91.2 の書式の部品にも
+  if (!p) return src;
+  for (const e of p.edits) {
     const n = src.split(e.find).length - 1;
-    if (n !== TIME_FORMAT.expected) throw new Error('時刻の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    if (n !== p.expected) throw new Error('時刻の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
     src = src.replace(e.find, () => e.replace);
   }
   return src;
 }
 
+/**
+ * 【追加 0.14241】下揃えのセルの取り消し線の高さを直す。対象の部品 (XLSX_STRIKE.part) で、各所が 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyXlsxStrike(src, name) {
+  if (name !== XLSX_STRIKE.part) return src;
+  for (const e of XLSX_STRIKE.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== XLSX_STRIKE.expected) throw new Error('取り消し線の高さを直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
+}
 /**
  * 【追加 0.13281】.ppt の上付き・下付きの控えを読む所を足す。対象の部品 (PPT_SCRIPT.part) で 1 か所でないときは例外にする
  * @param {string} src
@@ -551,10 +601,11 @@ export function applyXlsSmooth(src, name) {
  * @returns {string}
  */
 export function applyDateFormat(src, name) {
-  if (name !== DATE_FORMAT.part) return src;
-  for (const e of DATE_FORMAT.edits) {
+  const p = [DATE_FORMAT, CHART_DATE_FORMAT].find((x) => x.part === name);   // 【変更 0.14241】グラフの描き手が使う 0.91.2 の書式の部品にも
+  if (!p) return src;
+  for (const e of p.edits) {
     const n = src.split(e.find).length - 1;
-    if (n !== DATE_FORMAT.expected) throw new Error('日付の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    if (n !== p.expected) throw new Error('日付の書式を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
     src = src.replace(e.find, () => e.replace);
   }
   return src;
