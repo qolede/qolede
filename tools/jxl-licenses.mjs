@@ -45,7 +45,7 @@ const groups = new Map();
 for (const p of pkgs) {
   let dir = path.dirname(p.manifest_path);
   if (p.name === 'alloc-stdlib' && pkgs.some(q => q.name === 'alloc-no-stdlib')) dir = path.dirname(pkgs.find(q => q.name === 'alloc-no-stdlib').manifest_path);
-  // 【追加 0.10012】crate の包みに許諾の文が入っていないもの (draco-core 2.6.0) は、リポジトリの LICENSE を rust/<部品>/licenses/<crate>-LICENSE に写して置く
+  // 【追加 0.10012】crate の包みに許諾の文が入っていないもの (draco-core) は、リポジトリの LICENSE を rust/<部品>/licenses/<crate>-LICENSE に写して置く
   const f = FILES.map(n => path.join(dir, n)).find(x => fs.existsSync(x)) ?? [path.join(root, 'rust', NAME, 'licenses', p.name + '-LICENSE')].find(x => fs.existsSync(x));
   if (!f) { console.error(p.name + ' の許諾の文が見つかりません'); process.exit(1); }
   const text = fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';

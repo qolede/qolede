@@ -40,8 +40,8 @@ pub fn arg_end(s: &[char], mut i: usize) -> usize {
         _ => i + 1,
     }
 }
-pub fn name_end(s: &[char], mut i: usize) -> usize { while s.get(i).is_some_and(|c| c.is_ascii_alphabetic() || *c == '@') { i += 1; } i }
-pub fn text(s: &[char]) -> String { s.iter().collect() }
+pub fn name_end(s: &[char], mut i: usize) -> usize { while s.get(i).is_some_and(|c| c.is_ascii_alphabetic() || *c == '@') { i += 1; } i }   // 命令の名前 (英字と @) の終わりの位置
+pub fn text(s: &[char]) -> String { s.iter().collect() }   // 字の並びを文字列に
 fn inner(s: &[char]) -> &[char] {   // 外側の { } と空白を外す
     let a = s.iter().position(|c| !c.is_whitespace()).unwrap_or(s.len());
     let b = s.iter().rposition(|c| !c.is_whitespace()).map_or(a, |i| i + 1);

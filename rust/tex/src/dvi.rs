@@ -158,7 +158,7 @@ impl<'a> Conv<'a> {
         let c = *self.faces[i].code.get(g)?;
         Some(Part { font: PdfFont::Type1(i), code: c as u32, dx: 0.0, dy: 0.0, w: self.faces[i].width[c as usize] / 1000.0, size: 1.0 })
     }
-    fn named(&mut self, l: &Latin, g: &str) -> Option<Vec<Part>> {
+    fn named(&mut self, l: &Latin, g: &str) -> Option<Vec<Part>> {   // 欧文の字を名前で引いて部品にする (同梱の書体、重ねた記号、記号の字体、標準の書体の順)
         if g.is_empty() { return None; }
         if let Some(b) = l.base && let Some((c, w)) = fonts::base_glyph(b, g) { return Some(vec![Part { font: PdfFont::Base(b), code: c as u32, dx: 0.0, dy: 0.0, w: w / 1000.0, size: 1.0 }]); }
         let (fam, size) = l.face.clone()?;
@@ -206,7 +206,7 @@ impl<'a> Conv<'a> {
         }
         Some(Glyph { parts, w })
     }
-    fn glyph(&mut self, f: u32, c: u32, dvi: &[u8]) -> Option<Glyph> {
+    fn glyph(&mut self, f: u32, c: u32, dvi: &[u8]) -> Option<Glyph> {   // 字体 f の字 c の描き方 (一度組んだ物は使い回す)
         let font = self.fonts.get(&f)?;
         if let Some(g) = font.glyphs.get(&c) { return Some(g.clone()); }
         if c > 255 && let Kind::Latin(_) = font.kind {   // 名前では分からなかった日本語の字体
@@ -306,8 +306,8 @@ impl<'a> Conv<'a> {
         if m.iter().any(|v| !v.is_finite() || v.abs() > 1e5) { return; }
         self.out(&format!("{:.6} {:.6} {:.6} {:.6} {} {} cm", m[0], m[1], m[2], m[3], n(e), n(f)));
     }
-    fn save(&mut self) { if self.depth < MAX_STACK { self.out("q"); self.depth += 1; } }
-    fn restore(&mut self) { if self.depth > 0 { self.out("Q"); self.depth -= 1; self.painted = None; } }
+    fn save(&mut self) { if self.depth < MAX_STACK { self.out("q"); self.depth += 1; } }   // q (状態の保存) を書き、深さを数える
+    fn restore(&mut self) { if self.depth > 0 { self.out("Q"); self.depth -= 1; self.painted = None; } }   // Q (状態を戻す) を書く (対の q が無ければ書かない)
 
     // ── special ──
     fn special(&mut self, raw: &[u8], p: &Pos) {
@@ -420,7 +420,7 @@ impl<'a> Conv<'a> {
         self.page.body.push('\n');
         self.painted = None;
     }
-    fn ps_file(&mut self, s: &str, p: &Pos) {
+    fn ps_file(&mut self, s: &str, p: &Pos) {   // PostScript の図を差し込む special (psfile・em:graph など) を図の置き場にする
         if let Some(r) = s.strip_prefix("postscriptbox") {   // {幅}{高さ}{名前}
             let v: Vec<&str> = r.split(['{', '}']).filter(|t| !t.trim().is_empty()).collect();
             if let [w, h, f] = v[..] { self.picture(p, f.to_string(), dimen(w), dimen(h), None, 1.0); }
@@ -532,15 +532,15 @@ impl<'a> Conv<'a> {
     }
 }
 
-fn cos_sin(deg: f64) -> (f64, f64) { let r = (deg % 360.0).to_radians(); (r.cos(), r.sin()) }
-fn paren(s: &str) -> Option<String> { let a = s.find('(')? + 1; let b = s.rfind(')')?; (b > a).then(|| s[a..b].replace('\\', "")) }
+fn cos_sin(deg: f64) -> (f64, f64) { let r = (deg % 360.0).to_radians(); (r.cos(), r.sin()) }   // 角度 (度) の cos と sin
+fn paren(s: &str) -> Option<String> { let a = s.find('(')? + 1; let b = s.rfind(')')?; (b > a).then(|| s[a..b].replace('\\', "")) }   // ( ) の中の文字 (\ は除く)
 // dvipdfmx の図形の命令: 数と、線・面・色・行列の命令だけのときに通す
 fn safe(s: &str) -> Option<String> {
     let s = s.replace('[', " [ ").replace(']', " ] ");
     let ok = |t: &str| t.parse::<f64>().is_ok_and(|v| v.is_finite()) || ["q", "Q", "cm", "w", "J", "j", "M", "d", "m", "l", "c", "v", "y", "h", "S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n", "W", "W*", "g", "G", "rg", "RG", "k", "K", "re", "i", "[", "]"].contains(&t);
     s.split_whitespace().all(ok).then_some(s)
 }
-fn parse_color(s: &str) -> Option<Color> {
+fn parse_color(s: &str) -> Option<Color> {   // color の special の色の指定 (rgb・cmyk・gray・hsb・名前)
     let (k, r) = s.split_once(char::is_whitespace).unwrap_or((s, ""));
     let v = nums(r);
     match (k, v.len()) {
@@ -678,7 +678,7 @@ impl Conv<'_> {
         let p = std::mem::replace(&mut self.page, Page { w: 0.0, h: 0.0, body: String::new(), fonts: BTreeSet::new(), images: BTreeSet::new() });
         pages.push(p);
     }
-    fn finish(self, pages: Vec<Page>) -> Output {
+    fn finish(self, pages: Vec<Page>) -> Output {   // ページの並びから PDF を組み立てる (書体・画像・ページ)
         let mut o = Pdf { b: b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec(), at: vec![0; 2] };   // 1 目録、2 ページの木
         let used: BTreeSet<PdfFont> = pages.iter().flat_map(|p| p.fonts.iter().copied()).collect();
         let mut enc = 0;
