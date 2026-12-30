@@ -8,6 +8,7 @@ import { readFlatOds, readOdfMeta } from '../../src/office-core/ods';
 import { readFlatOdp } from '../../src/office-core/odp';
 import { odfLibHiddenZip } from '../../src/office-core/odf-lib-hidden';
 import { openZip } from '../../src/office-core/prelude';
+import { cleanMath, mathString } from '../../src/office-core/odf-math';
 import { buildZip } from '../fixtures/zip-make.mjs';
 
 const NS = ['office', 'style', 'text', 'table', 'drawing:draw', 'presentation', 'xsl-fo-compatible:fo', 'svg-compatible:svg', 'datastyle:number']
@@ -179,6 +180,13 @@ describe('ODP の傾きと線の透明度', () => {
     const auto = style('G', 'graphic', '<style:graphic-properties draw:stroke="solid" svg:stroke-color="#00ff00" svg:stroke-opacity="50%"/>');
     const s = (await odp(page(rect(`${wh} draw:style-name="G"`)), auto, M)).slides[0]!.shapes[0]!;
     expect(s.stroke!.color).toBe('#00FF0080');
+  });
+});
+
+describe('数式 (MathML)', () => {
+  test('maction は選ばれた子を出す', () => {
+    const x = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><maction actiontype="toggle" selection="2"><mi>a</mi><mi>b</mi></maction></mrow></math>';
+    expect(mathString(cleanMath(new DOMParser().parseFromString(x, 'text/xml').documentElement)!)).toBe('<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>b</mi></mrow></math>');
   });
 });
 

@@ -21,8 +21,9 @@ describe('数式を作り直す', () => {
     expect(s).not.toContain('mfenced');
   });
   test('スクリプト・リンク・スタイル・知らない要素は写さない', () => {
+    // 【変更】知らない要素の例は、maction (仕様どおり選ばれた子を出すようにした) から、仕様に無い名前に替えた
     const evil = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi href="javascript:alert(1)" onclick="x()" style="background:url(x)" mathcolor="red">a</mi>' +
-      '<script>alert(1)</script><mtext><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="alert(1)"/>t</mtext><maction actiontype="toggle"><mi>b</mi></maction><mi mathcolor="url(javascript:1)">c</mi></math>';
+      '<script>alert(1)</script><mtext><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="alert(1)"/>t</mtext><munknown><mi>b</mi></munknown><mi mathcolor="url(javascript:1)">c</mi></math>';
     const s = mathString(clean(evil)!);
     expect(s).toBe('<math xmlns="http://www.w3.org/1998/Math/MathML"><mi mathcolor="red">a</mi><mtext>t</mtext><mi>c</mi></math>');
     // 文字の中の < & は逃がす
