@@ -5,7 +5,6 @@ import { pageEl, showToast } from '../base/prelude';
 import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { DczPaper } from '../formats/cad/dcz-paper';
-import { TouchUi } from './touch-ui';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
@@ -499,7 +498,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【変更 0.12182】参照図面のボタン・ページの帯などがそろってから 1 回だけ描く (0.12181 までは render ですぐ描き、覆う高さが変わって次のコマで全部を描き直していた)
       // DynaCAD の用紙の欄は、図面を全体に合わせる前に出して上の帯の並びを決める (後から出すと、帯が一時 2 段になった高さで合わせてしまい、図面が下に寄る)
       DczPaper.attach(renderer, fileData, doc);
-      TouchUi.fitToolbarNow?.();
+      window.dispatchEvent(new Event('qd-fit-toolbar'));   // 上の帯の並びを今すぐ合わせ直す (touch-ui が受ける)
       renderer.drawAfter(() => {
         renderer.render(doc);
         CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4721】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える

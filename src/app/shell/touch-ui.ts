@@ -536,7 +536,7 @@ const TouchUi_ = {
       pane.classList.toggle('controls-narrow', pane.clientWidth < 720 * scale);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };   // 次の描画の番に 1 回だけ合わせ直す
-    TouchUi.fitToolbarNow = () => { if (frame) cancelAnimationFrame(frame); fit(); };   // 図面を合わせる前に道具の並びを決める
+    window.addEventListener('qd-fit-toolbar', () => { if (frame) cancelAnimationFrame(frame); fit(); });   // 図面を合わせる前に道具の並びを決める (出来事で受けて、import の回り込みを作らない)
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(schedule);
       observer.observe(tb); observer.observe(pane);
@@ -1592,7 +1592,6 @@ const TouchUi_ = {
     pageEl('dock-rotr').addEventListener('click', () => ViewCmd.rotate(90));
   },
   relayoutDock: null as null | (() => void),
-  fitToolbarNow: null as (() => void) | null,   // 上の帯の並びを今すぐ合わせ直す
   // 回転のボタンを、今の表示で回せるときだけ出す
   updateRot() {
     const g = document.getElementById('dock-rot');
