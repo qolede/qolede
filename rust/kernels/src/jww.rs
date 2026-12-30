@@ -211,15 +211,19 @@ fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
     rot.extend_from_slice(&runs[..longest]);
     rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * size).collect()
 }
-/// 【追加 0.13871】pattern_runs の並び (一番長い線が先頭) の中で、模様の先頭 (ビット 0) がある所 (ビット数)。円・円弧の点線は模様の先頭から刻む
-fn pattern_head(x: &Pat) -> u32 {
-    let runs = pattern_runs(x, 1.0);
-    if runs.is_empty() { return 0; }
+/// 【追加 0.13871】画面の模様 (画素)。Jw_cad は形のビット 0 から描き始める (画面で画素を数えた) ので、ビット 0 から線・空きの順に並べる。
+/// 先頭が空きなら長さ 0 の線を、奇数個なら長さ 0 の空きを足して、いつも線と空きの組にする
+fn screen_runs(x: &Pat) -> Vec<f64> {
+    if pattern_runs(x, 1.0).is_empty() { return Vec::new(); }
     let u = x.unit as u32;
-    let bit = |i: u32| ((x.pattern >> ((i % u) & 31)) & 1) == 1;
-    // 並びの始まりのビット: 線の区間の頭のうち、そこから読むと並びと同じになる最初のもの
-    let same = |s: u32| { let mut k = 0; runs.iter().all(|&r| { let (on, n) = (r > 0.0, r.abs() as u32); (0..n).all(|_| { let ok = bit(s + k) == on; k += 1; ok }) }) };
-    (0..u).find(|&s| bit(s) && !bit(s + u - 1) && same(s)).map_or(0, |s| (u - s) % u)
+    let (mut runs, mut cur, mut len): (Vec<u32>, bool, u32) = (Vec::new(), true, 0);
+    for k in 0..u {
+        let v = ((x.pattern >> k) & 1) == 1;
+        if v == cur { len += 1; } else { runs.push(len); cur = v; len = 1; }
+    }
+    runs.push(len);
+    if runs.len() % 2 == 1 { runs.push(0); }
+    runs.iter().map(|&r| r as f64 * x.screen_pitch as f64).collect()
 }
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // colorrefHex
 
@@ -243,7 +247,6 @@ struct Hdr {
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
     dash_print: f64,
     screen_dash: Vec<(&'static str, Vec<f64>)>,
-    screen_phase: Vec<(&'static str, f64)>,   // 【追加 0.13871】screen_dash の中の模様の先頭の位置 (画素。0 は入れない)
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
@@ -319,12 +322,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             const NAMES: [&str; 12] = ["JWW_DOT1", "JWW_DOT2", "JWW_DOT3", "JWW_CHAIN1", "JWW_CHAIN2", "JWW_CHAIN3", "JWW_CHAIN4", "JWW_AUX", "JWW_W6", "JWW_W7", "JWW_W8", "JWW_W9"];
             for (name, x) in NAMES.iter().zip(std.iter().chain(dbl.iter())) {
                 if !(1..=100).contains(&x.screen_pitch) { continue; }
-                let px = pattern_runs(x, x.screen_pitch as f64);
-                if !px.is_empty() {
-                    let head = pattern_head(x) as f64 * x.screen_pitch as f64;
-                    if head > 0.0 { info.screen_phase.push((name, head)); }
-                    info.screen_dash.push((name, px));
-                }
+                let px = screen_runs(x);
+                if !px.is_empty() { info.screen_dash.push((name, px)); }
             }
             if rand.iter().all(|x| x.1 >= 0 && x.1 <= 50 && x.2 >= 1 && x.2 <= 200) { info.random = Some(rand); }
         }
@@ -1000,11 +999,6 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         if !hdr.screen_dash.is_empty() {
             meta.k("screenDash").raw("{");
             for (n, v) in &hdr.screen_dash { meta.key(n).raw("["); for x in v { meta.sep().num(x.abs()); } meta.raw("]"); }
-            meta.raw("}");
-        }
-        if !hdr.screen_phase.is_empty() {
-            meta.k("screenPhase").raw("{");
-            for (n, v) in &hdr.screen_phase { meta.key(n).num(*v); }
             meta.raw("}");
         }
         meta.k("lineTypes").raw("{");

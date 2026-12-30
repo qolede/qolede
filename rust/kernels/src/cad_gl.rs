@@ -134,7 +134,7 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
             if k == K_GROUP { last = None; continue; }
             if k == K_SKIP { continue; }   // 【追加 0.11173】描かない図形 (canvas の renderEntity が何もしないのと同じに、破線のつながりは切らない)
             // 【追加 0.12991】負の尺度 (画面の値の無い Jw_cad の点線・鎖線) は直線の伸び縮みが要るので canvas で描く
-            if k == K_JS || k > K_WIPEOUT || (e[7] >= 0.0 && e[8] < 0.0) {
+            if k == K_JS || k > K_WIPEOUT || (e[7] >= 0.0 && e[8] < 0.0 && e[8] != crate::cad_draw::JWW_SCREEN_FIT) {
                 j.push((o.len() / STRIDE) as u32); j.push(i as u32);
                 last = None;
                 continue;
@@ -148,7 +148,7 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
                 K_LINE => {
                     let (x0, y0, x1, y1) = (g[0], g[1], g[2], g[3]);
                     let mut d0 = 0.0;
-                    if dashed && let Some((lx, ly, llt, ld)) = last && llt == lt && ((x0 - lx).powi(2) + (y0 - ly).powi(2)).sqrt() < eps { d0 = ld; }
+                    if dashed && e[8] != crate::cad_draw::JWW_SCREEN_FIT && let Some((lx, ly, llt, ld)) = last && llt == lt && ((x0 - lx).powi(2) + (y0 - ly).powi(2)).sqrt() < eps { d0 = ld; }
                     b.seg(x0, y0, x1, y1, d0, 0.0);
                     let l = ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt();
                     last = if dashed { Some((x1, y1, lt, d0 + l)) } else { None };
