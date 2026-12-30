@@ -25,4 +25,15 @@ describe('下線のある末尾の空白', () => {
     const p = await draw(undefined, false);
     expect([p.querySelector('.jtd-ultail'), p.textContent]).toEqual([null, '氏名']);
   });
+  test('下線の無い空白と下線の空白が続く段落末は、1 つの箱にする (0.14351)', async () => {
+    const run = (text: string, style: object) => ({ text, style, ruby: null, inline: true });
+    const blocks = [{ type: 'paragraph', runs: [run('氏名', {}), run('  ', {}), run('  ', { underline: 1 })] }];
+    const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await renderJtd(model, host, null, null, '');
+    host.remove();
+    const tails = host.querySelectorAll('.ofd-p .jtd-ultail');
+    expect([tails.length, tails[0]?.textContent]).toEqual([1, '    ']);
+  });
 });

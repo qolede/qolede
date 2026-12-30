@@ -96,6 +96,8 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
     if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
+    // 【追加 0.14351】旗のビット 10〜11 = 3 で倍率のある字は上付き。上下の位置の指定が無ければ、字の大きさの 45% 上げる (一太郎の PDF では約 0.4〜0.5 字)。下付き (値 1) は基準線のまま
+    if on && (flags >> 10) & 3 == 3 && g(5) == Some(50) && s.shift_pct.is_none() && s.shift_mm.is_none() { s.shift_pct = Some(-45); }
     if flags & ATTR_ON != 0 && ((flags >> 24) & 3) >= 2 { s.emphasis = Some(true); }   // 【変更 0.12801】3 も字の上の点 (一太郎の PDF の 37 か所)。2 は見本に無い
     let (sx, sy) = (g(4), g(5));
     if let Some(v) = sx && v > 0 && v != 100 && v <= 400 { s.sx = Some(v); }
@@ -152,8 +154,8 @@ struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字�
 #[derive(Clone)]
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
-struct Para { at: i64, align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32), grid: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0)、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
-fn new_para() -> Para { Para { at: 0, align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0), grid: (0, 0) } }   // 既定の段落 (左そろえ・字下げなし) を作る
+struct Para { at: i64, align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32), grid: (u32, u32), tabs: Vec<u32> }   // 段落 1 つ (tabs は行の書式 0x2A のタブ位置 (1/100 mm、左の余白から)、sp は段落の前と後のあき (1/100 mm)、br_pt は段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0)、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
+fn new_para() -> Para { Para { at: 0, align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0), grid: (0, 0), tabs: Vec::new() } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]
 struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }   // 表の字 1 つの、上・下・中・下側などの罫線の種類の番号
@@ -227,6 +229,19 @@ fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の
         i += if full { 4 } else { 2 };
     }
     out
+}
+/// 【追加 0.14351】一太郎 7 の行の書式 0x90: 格子の 1 目盛りに 1 語。下の 4 ビットが 1 上半分の縦線・2 下半分の縦線・4 右の目盛りへの横線・8 行の下の横線。
+/// 続く横線は 1 本にする。線が 1 つも無ければ None
+fn grid_lines(v: &[u16]) -> Option<Lines> {
+    let mut out = Lines { verticals: Vec::new(), below: Vec::new(), middle: Vec::new() };
+    let push = |list: &mut Vec<(i64, i64, u32, Option<String>)>, x: i64| match list.last_mut() { Some(p) if p.1 == x => p.1 = x + 1, _ => list.push((x, x + 1, 0, None)) };
+    for (i, &w) in v.iter().enumerate() {
+        let x = i as i64;
+        if w & 3 != 0 { out.verticals.push((x, w & 1 != 0, w & 2 != 0, 0, 0, None, None)); }
+        if w & 4 != 0 { push(&mut out.middle, x); }
+        if w & 8 != 0 { push(&mut out.below, x); }
+    }
+    (!out.verticals.is_empty() || !out.middle.is_empty() || !out.below.is_empty()).then_some(out)
 }
 fn row_lines(x0: u32, rules: &[Rule], kinds: Option<&Vec<(Kind, KindC)>>) -> Option<Lines> {   // 行の罫線 (rules) を x0 から並べ、縦線・下線・中線の一覧 (Lines) にする (線が何も無ければ None)
     let mut out = Lines { verticals: Vec::new(), below: Vec::new(), middle: Vec::new() };
@@ -329,7 +344,7 @@ struct B<'a> {
     at: At<'a>, g: Graph, para: Para,
     align: &'static str, indent: Option<Indent>, feed: Option<Feed>, para_align: Option<&'static str>, para_fmt: Option<(Option<Indent>, Option<Feed>)>,
     table: Option<usize>, row: Option<usize>, page_break: u32,
-    breaks: Option<&'a LineMark>, bi: usize, pi: usize, turn: u32, sect: bool, line_start: i64, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>, sp: (u32, u32), para_sp: Option<(u32, u32)>, grid: (u32, u32), para_grid: Option<(u32, u32)>,   // 【追加 0.12501】grid: 行の字の大きさ (TLV 01、1/100 mm) と 1 行の字数 (TLV 02、半角)
+    breaks: Option<&'a LineMark>, bi: usize, pi: usize, turn: u32, sect: bool, line_start: i64, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>, sp: (u32, u32), para_sp: Option<(u32, u32)>, grid: (u32, u32), para_grid: Option<(u32, u32)>, tabs: Vec<u32>, para_tabs: Option<Vec<u32>>,   // 【追加 0.12501】grid: 行の字の大きさ (TLV 01、1/100 mm) と 1 行の字数 (TLV 02、半角)
    
     look_of: Option<(*const Vec<(u32, u32)>, Look)>,   // 直前に見た書式とその見た目 (同じ書式の字が続くので、引き直さない)
 }
@@ -467,6 +482,7 @@ impl<'a> B<'a> {
         p.pst = self.para_pst.take().unwrap_or(self.pst);
         p.sp = self.para_sp.take().unwrap_or(self.sp);
         p.grid = self.para_grid.take().unwrap_or(self.grid);
+        p.tabs = self.para_tabs.take().unwrap_or_else(|| self.tabs.clone());
         if let Some(r) = self.row {
             p.indent = None; p.feed = None; p.sp = (0, 0);
             if !self.g.rows[r].cells.is_empty() {
@@ -494,7 +510,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     let tokens = tokens_of(units);
     let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), late_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None, sec_cols: Vec::new(), tail: 0 }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
-        breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, look_of: None, line_start: 0 };
+        breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, tabs: Vec::new(), para_tabs: None, look_of: None, line_start: 0 };
     let mut anchors = 0u32;
     let mut tab_mm: Option<f64> = None;
     let mut fit: Option<u32> = None;
@@ -520,6 +536,8 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             let mut row_spec: Option<Option<u32>> = None;   // None = null、Some(None) = undefined (値の無い 8F)
             let mut rr: Option<(u32, Vec<Rule>)> = None;
             let mut kinds: Option<Vec<(Kind, KindC)>> = None;
+            let mut grid_rule: Option<(u32, Lines)> = None;   // 【追加 0.14351】行の書式 0x90 (幅の目盛りの数・罫線)
+            let mut tabs: Vec<u32> = Vec::new();   // 【追加 0.14351】この行のタブ位置
             let p = payload;
             let mut j = 1usize;
             while j + 1 < p.len() {
@@ -539,9 +557,16 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x26 { ind = indent_from(values); }
                 else if tag == 0x24 { a = ALIGNS.get(values.first().copied().unwrap_or(0) as usize).copied().unwrap_or("other"); }
                 else if tag == 0x8f { row_spec = Some(values.first().map(|&v| v as u32)); rr = Some(parse_rules(values)); kinds = Some(rule_kinds(&b.at, start + 3 + va as i64, values.len())); }
+                else if tag == 0x90 { grid_rule = grid_lines(values).map(|l| (values.len() as u32, l)); }
+                else if tag == 0x2a && values.first() == Some(&1) && let Some(&n) = values.get(1) {
+                    tabs = (0..n as usize).map_while(|k| values.get(3 + 2 * k).map(|&v| v as u32)).filter(|&v| v > 0).collect();
+                    if tab_mm.is_none() && let Some(&v) = tabs.first() { tab_mm = Some(v as f64 / 100.0); }
+                }
                 else if tag == 0x2a && tab_mm.is_none() && values.first() == Some(&1) && values.get(1).is_some_and(|&v| v > 0) && values.get(3).is_some_and(|&v| v > 0) { tab_mm = Some(values[3] as f64 / 100.0); }
                 j += 2 + n;
             }
+            if row_spec.is_some() { grid_rule = None; }   // 8F のある行は 8F を使う
+            else if let Some((n, _)) = &grid_rule { row_spec = Some(Some(*n)); rr = Some((0, Vec::new())); }
             if b.g.tail == 2 { b.g.tail = 3; }
             hidden = hide && row_spec.is_none() && b.row.is_none() && b.para.runs.is_empty();
             if row_spec.is_none() && b.row.is_none() && !b.para.runs.is_empty() {
@@ -550,7 +575,8 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 if b.para_pst.is_none() { b.para_pst = Some(b.pst); }
                 if b.para_sp.is_none() { b.para_sp = Some(b.sp); }
                 if b.para_grid.is_none() { b.para_grid = Some(b.grid); }
-                b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid;
+                if b.para_tabs.is_none() { b.para_tabs = Some(std::mem::take(&mut b.tabs)); }
+                b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid; b.tabs = tabs;
                 continue;
             }
             b.flush_para(false);
@@ -559,12 +585,12 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 let tt = b.table_or_new();
                 let wv = &mut b.g.tables[tt].width;
                 *wv = match spec { Some(v) if !wv.is_nan() => wv.max(v as f64), _ => f64::NAN };
-                let ruled = rules.iter().any(|r| r.style >= 0x10 && r.style & 3 != 0);
-                let lines = row_lines(x0, &rules, kinds.as_ref());
+                let ruled = grid_rule.as_ref().map_or_else(|| rules.iter().any(|r| r.style >= 0x10 && r.style & 3 != 0), |(_, l)| !l.verticals.is_empty());
+                let lines = match grid_rule { Some((_, l)) => Some(l), None => row_lines(x0, &rules, kinds.as_ref()) };
                 b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None, grid: grid.1 });
                 b.row = Some(b.g.rows.len() - 1);
             } else if b.row.is_none() && b.table.is_some() { b.close_table(); }
-            b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid;
+            b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp; b.grid = grid; b.tabs = tabs;
         } else if is_rec && cls == 0x0030 {
             b.flush_para(false);
             let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { at: b.line_start, cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None, grid: 0 }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
@@ -639,7 +665,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 b.para.br_pt = if b.para.runs.is_empty() { pt } else { Some(pt.unwrap_or(0.0)) };
                 b.flush_para(has_cell);
                 if !has_cell { b.para.br_pt = None; }   // 捨てた段落の値を次の段落に残さない
-                if mark { b.para_align = None; b.para_fmt = None; b.para_pst = None; b.para_sp = None; b.para_grid = None; }
+                if mark { b.para_align = None; b.para_fmt = None; b.para_pst = None; b.para_sp = None; b.para_grid = None; b.para_tabs = None; }
                 if b.row.is_none() && !next_has_header { b.reset_line_state(); }
             } else if code == 0x10 {
                 // 【追加 0.12921】本文や枠の字の並びに単独で出る 0x0010 は、段落を変えずに行を改める
@@ -718,6 +744,7 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
         if p.page > 0 { j.s(",\"page\":"); j.int(p.page as i64); }
         if p.sp != (0, 0) { j.s(",\"sp\":["); j.int(p.sp.0 as i64); j.s(","); j.int(p.sp.1 as i64); j.s("]"); }
         if p.grid != (0, 0) { j.s(",\"grid\":["); if p.grid.0 > 0 { j.num(pt_of(p.grid.0 as f64)); } else { j.s("0"); } j.s(","); j.int(p.grid.1 as i64); j.s("]"); }   // 【追加 0.12501】[字の大きさ pt (無ければ 0), 1 行の字数 (半角。無ければ 0)]
+        if !p.tabs.is_empty() { j.s(",\"tabs\":["); for (i, &v) in p.tabs.iter().enumerate() { if i > 0 { j.s(","); } j.int(v as i64); } j.s("]"); }
         if let Some(v) = p.br_pt { j.s(",\"brPt\":"); j.num(v); }
         if let Some(bx) = p.boxed { j.s(",\"boxed\":"); j.b(bx); }
         if let Some(r) = p.rule { j.s(",\"rule\":"); j.oint(r.map(|v| v as i64)); }
@@ -1026,7 +1053,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let mut header_align: Vec<(u32, u32)> = Vec::new();
     for &(tag, p) in recs {
         if tag == 0x1001 {
-            if let Some((f, _)) = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
+            if let Some((f, _)) = group(p, 0, [2, 4, 4, 1, 0, 1, 1, 0]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }   // 【変更 0.14351】ビット 0 は 2 バイト (横向きなどの文書で立つ。数えないと記録ごと捨てて A4 縦になる)
         } else if tag == 0x1002 {
             let g1 = group(p, 0, [0, 0, 0, 0, 2, 0, 0, 2]);
             let g2 = g1.and_then(|(_, n)| group(p, n, [1, 0, 2, 2, 2, 2, 2, 2]));

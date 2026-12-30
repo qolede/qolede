@@ -343,7 +343,7 @@ impl Build {
         // 上の行の線を毎回端から探すので、壊れた長い行 (改行の無い罫線の並び) では行の長さの 2 乗の時間がかかる。そろえるのは紙に収まる数の線の行だけ
         if std::mem::take(&mut self.odd) && self.above.len() <= NEAR {
             let near = (c.saturating_sub(self.from) / 4).clamp(2, 12);
-            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) && a.abs_diff(c) <= near { c = a; }
+            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) && a.abs_diff(c) <= near && c <= a + 1 { c = a; }   // 【変更 0.14351】左へ寄せるのは 1 桁まで
         }
         // 上へ伸びる縦線の真上に線が無く、1 桁となりにだけあるなら、字の幅の数え違いとみて上の行の線にそろえる
         if m.0 & 2 != 0 && self.above.len() <= NEAR && !self.above.contains(&c)

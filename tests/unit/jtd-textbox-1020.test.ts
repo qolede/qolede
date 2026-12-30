@@ -105,10 +105,10 @@ describe('一太郎の文字枠', () => {
     expect(a.style.top).toBe((30 * 96 / 25.4).toFixed(2) + 'px');
     host.remove();
   });
-  test('同じ用紙の枠どうしが入れ子でなく重なる組が 3 つ以上なら、用紙に置かない (本文の組み方が合っていない)', async () => {
+  test('同じ用紙の枠どうしが重なる組が多くても、用紙に置く (0.14351。図面の札は重なる)', async () => {
     const ids = [1, 2, 3, 4];
     const host = await render(ids.map(k => box(k, k * 500, 0, 2000, 1000)), ids.map(k => ({ kind: 'imageAnchor', frameRef: k, byteStart: k * 2 })), ids);
-    expect(host.querySelectorAll('.jtd-tbox').length).toBe(0);
+    expect(host.querySelectorAll('.jtd-tbox').length).toBe(4);
     host.remove();
   });
 });
