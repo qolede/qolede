@@ -633,11 +633,11 @@ impl Doc {
             let plane = if f & 1 != 0 { let (b, used) = mmr(rest, gw, gh, &self.bud)?; rest = &rest[used..]; b } else { generic(&mut mq, &mut st, &g, &self.bud)? };
             for (i, v) in gray.iter_mut().enumerate() { let b = plane.get((i % nw) as i64, (i / nw) as i64) as u32; *v = *v << 1 | (b ^ (*v & 1)); }
         }
+        self.bud.spend((gw * gh * pw * ph) >> 3)?;   // 【変更 0.14101】置く前に数える (壊れた数で長く回ってから断らないように)
         for m in 0..gh { for n in 0..gw {
             let (x, y) = pos(m, n);
             out.put(&pats[(gray[m as usize * nw + n as usize] as usize).min(pats.len() - 1)], x, y, f >> 4 & 7);
         } }
-        self.bud.spend((gw * gh * pw * ph) >> 3)?;
         Ok((info, out))
     }
 
