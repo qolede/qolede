@@ -167,12 +167,31 @@ export function dgnUnits(b: Uint8Array): string {
   return s;
 }
 
+/* 【追加 0.3232】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
+function fmtDimValue(v: number) {
+  return Number.isFinite(v) ? String(Number(v.toFixed(4))) : '';
+}
+/*
+ * 【追加 0.3232】寸法の文字。上 = 属性 0x56de の種類 5 の切れ端 (+70 から NUL まで) をつないだもの、
+ * 下 = 本体の末尾 (点と向きの表の後ろ、属性の前) の文字列。切れ端が無いときは本体の 1 つ目が上、2 つ目以降が下。
+ * 【変更 0.9421】切れ目を探すのは rust/kernels (dgn.rs の dimension)。ここは文字にしてつなぐ
+ */
+function dimTexts(decode: (raw: Uint8Array) => string, runsRaw: Uint8Array[], tailRaw: Uint8Array[]): { upper: string | null; lower: string[] | null } {
+  const runs = runsRaw.map(r => decode(r).replace(/ $/, ''));
+  const tail = tailRaw.map(r => decode(r));
+  const joined = runs.join('').replace(/\s+/g, ' ').trim();
+  if (joined) return { upper: joined, lower: tail.length ? tail : null };
+  if (tail.length) return { upper: tail[0], lower: tail.length > 1 ? tail.slice(1) : null };
+  return { upper: null, lower: null };
+}
+
 interface DgnFrame { kind: number; label: string; dead: boolean; }   // 手順の区切り (BEGIN〜END) 1 つ (dead は途中で止まった印)
 /*
  * 手順の並びを頭から行う。区切り (BEGIN〜END) は 0.9420 までの try〜catch に当たり、部品の中で止まった (FAIL) か、ここで例外が出たら、
  * 区切りの名前で知らせて、その区切りの残りを飛ばす。V7・V8 の違い (属性・文字・モデル) は継いだ側が持つ
  */
 export abstract class DgnReplay {
+  dimStar = false;   // 寸法の文字の * を測った長さに置き換える (V7)
   out: CadEntity[] = [];
   declare t: Float64Array;
   declare pool: Uint8Array;
@@ -267,6 +286,33 @@ export abstract class DgnReplay {
             this.out.push(t);
             break;
           }
+          case DGN_OP.DIMTEXT: {
+            const n = () => this.n();
+            const cx = n(), cy = n(), up: [number, number] = [n(), n()], ang = n(), th = n(), gap = n(), lifted = n() === 1, meas = n();
+            const runsRaw: Uint8Array[] = [], tailRaw: Uint8Array[] = [];
+            for (let k = n(); k > 0; k--) runsRaw.push(this.bytes());
+            for (let k = n(); k > 0; k--) tailRaw.push(this.bytes());
+            const pq = this.raw4();
+            if (this.dead()) break;
+            const props = this.props(...pq);
+            const { upper, lower } = dimTexts(raw => this.decode(raw), runsRaw, tailRaw);
+            const top = upper ?? (lower === null ? fmtDimValue(meas) : '');
+            const put = (str: string, off: number) => {   // 文字を 1 行、上の向きに off だけずらして置く
+              const t = (this.dimStar ? str.replaceAll('*', fmtDimValue(meas)) : str).trim();
+              if (!t) return;
+              const p = new Point2D(cx + up[0] * off, cy + up[1] * off);
+              const e = new CadText(p, th, t, ang * 180 / Math.PI, 1, '', 1, 2, p, false, props);
+              e.literal = true;
+              this.out.push(e);
+            };
+            const lines = lower ?? [];
+            // 文字の中心が寸法線から離してあれば (値 2 が 0 でない)、上の文字はそこ、下の文字はその下に。
+            // 寸法線の上にあれば、上の文字は寸法線の上 (すき間 + 高さの半分)、下の文字は寸法線の下 (DXF の書き出しと同じ並び)
+            const first = lifted ? 0 : gap + th / 2, below = lifted ? -th * 1.5 : -(gap + th / 2);
+            put(top, first);
+            lines.forEach((l, i) => put(l, below - i * th * 1.5));
+            break;
+          }
           default: this.extra(op, this.dead());
         }
       } catch (e) {
@@ -296,6 +342,7 @@ export abstract class DgnReplay {
       case DGN_OP.ELLIPSE: this.i += 12; break;
       case DGN_OP.H7E: this.i += 8; break;
       case DGN_OP.TEXT: this.i += 2 + 5 + 4; break;
+      case DGN_OP.DIMTEXT: { this.i += 9; for (let k = this.n(); k > 0; k--) this.bytes(); for (let k = this.n(); k > 0; k--) this.bytes(); this.i += 4; break; }
       default: this.extraSkip(op);
     }
   }
@@ -304,6 +351,7 @@ export abstract class DgnReplay {
 
 // DGN V7 の読み取り。【変更 0.9421】部品 (dgn7_read) の手順を図形にして out に足す
 export class DgnV7Reader extends DgnReplay {
+  override dimStar = true;
   three = false;
   colors: Xy3[] = DEFAULT_COLORS;
   levels = new Set<number>();
