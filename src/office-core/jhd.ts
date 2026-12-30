@@ -305,7 +305,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
 
 /* 花子 8 までの図面か (「DOC\0」で始まり、+0x80 が HANA.JEX) */
 export const isOldHanako = (b: Uint8Array) => b.length > 0x100 && b[0] === 0x44 && b[1] === 0x4F && b[2] === 0x43 && b[3] === 0 && String.fromCharCode(...b.subarray(0x80, 0x88)) === 'HANA.JEX';
-/* 花子 8 までの図面を読む。版 2 (.jah)・版 3 (.jbh) でなければ null (試験も使う) */
+/* 花子 8 までの図面を読む。版 1 (.jsh)・版 2 (.jah)・版 3 (.jbh) として読めなければ null (試験も使う) */
 export function readOldHanako(bytes: Uint8Array): RawJhd | null {
   const lim = new Uint32Array([JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
   const r = withKernels((k, put) => { const n = put(new Uint8Array(lim.buffer)), d = put(bytes); return k.hanako_old(n.ptr, d.ptr, d.len) === 0 ? takeResult(k) : null; });
