@@ -22,15 +22,15 @@ for (const proto of [Object.getPrototypeOf(sample), Object.getPrototypeOf(sample
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const B = (s: string) => Buffer.from(s, 'utf8');
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-function docx(body: string, extra: { numbering?: string; settings?: string; styles?: string } = {}) {
+function docx(body: string, extra: { numbering?: string; settings?: string; styles?: string; header?: string } = {}) {
   const rels = ['<Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="word/document.xml"/>'];
   const drels: string[] = [];
   const files = [
     { name: '[Content_Types].xml', data: B('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>') },
     { name: '_rels/.rels', data: B('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.join('') + '</Relationships>') },
-    { name: 'word/document.xml', data: B('<document xmlns="' + W + '"><body>' + body + '<sectPr><pgSz w="11906" h="16838"/></sectPr></body></document>') },
+    { name: 'word/document.xml', data: B('<document xmlns="' + W + '"><body>' + body + '<sectPr>' + (extra.header ? '<headerReference xmlns:r="' + REL + '" r:id="rheader" r:type="default" id="rheader" type="default"/>' : '') + '<pgSz w="11906" h="16838"/></sectPr></body></document>') },
   ];
-  for (const [k, type] of [['numbering', 'numbering'], ['settings', 'settings'], ['styles', 'styles']] as const) {
+  for (const [k, type] of [['numbering', 'numbering'], ['settings', 'settings'], ['styles', 'styles'], ['header', 'header']] as const) {
     const x = extra[k];
     if (!x) continue;
     drels.push('<Relationship Id="r' + k + '" Type="' + REL + '/' + type + '" Target="' + k + '.xml"/>');
@@ -94,5 +94,17 @@ describe('脚注・文末脚注の番号の形式 (17.11)', () => {
     const body = '<p><r><t>本文</t></r><r><footnoteReference id="1"/></r><r><endnoteReference id="1"/></r></p>';
     const { host } = await render(docx(body, { settings }));
     expect([...host.querySelectorAll('.ofd-noteref')].map(s => s.textContent)).toEqual(['C', 'i']);
+  });
+});
+describe('代わりの中身・簡単なフィールド (0.17721)', () => {
+  it('読めない拡張の絵文字は Fallback の文字を出し、fldSimple の \\* を当てる', async () => {
+    const body = '<p><r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex">'
+      + '<mc:Choice Requires="w16se"><w16se:symEx w16se:char="1F60A"/></mc:Choice><mc:Fallback><t>😊</t></mc:Fallback></mc:AlternateContent></r></p>'
+      ;
+    const header = `<hdr xmlns="${W}"><p><fldSimple instr=" PAGE \\* ROMAN "><r><t>1</t></r></fldSimple></p></hdr>`;
+    const { host } = await render(docx(body, { header }));
+    const text = [...host.querySelectorAll('p')].map(p => p.textContent);
+    expect(text).toContain('😊');
+    expect(text).toContain('I');
   });
 });

@@ -472,7 +472,7 @@ impl Rows<'_> {
                     }
                 }
                 else if eq(&t, "str") { rec[1] = K_TEXT; let (a, b) = self.text(&vt.as_deref().map_or_default(unescape_x)); rec[3] = a; rec[4] = b; }
-                else if eq(&t, "b") { rec[1] = K_BOOL; rec[3] = match &vt { Some(v) => if eq(crate::xml::trim(v), "1") { 1.0 } else { 0.0 }, None => f64::NAN }; }
+                else if eq(&t, "b") { rec[1] = K_BOOL; rec[3] = match &vt { Some(v) => { let v = crate::xml::trim(v); if eq(v, "1") || eq(v, "true") { 1.0 } else { 0.0 } }, None => f64::NAN }; }
                 else if eq(&t, "e") || eq(&t, "d") {
                     rec[1] = if eq(&t, "e") { K_ERR } else { K_DATE };
                     match &vt { Some(v) => { let (a, b) = self.text(v); rec[3] = a; rec[4] = b; } None => rec[3] = -1.0 }
