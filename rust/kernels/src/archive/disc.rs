@@ -193,14 +193,12 @@ fn ucs2(b: &[u8]) -> Vec<u16> {
     }
     out
 }
-const CP1252: [u16; 32] = [0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
-    0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178];
-/// OSTA 圧縮 Unicode (先頭の 1 バイトが 16・255 = UCS-2 の大きい方から、ほかは 1 バイトずつ。TextDecoder('latin1') は windows-1252)
+/// OSTA 圧縮 Unicode (先頭の 1 バイトが 16・255 = UCS-2 の大きい方から、ほかは 1 バイトが U+0000〜U+00FF の 1 字。UDF 2.1.1)
 fn osta_name(b: &[u8]) -> Vec<u16> {
     if b.is_empty() { return Vec::new(); }
     let s = &b[1..];
     if b[0] == 16 || b[0] == 255 { return ucs2(s); }
-    s.iter().map(|&c| if (0x80..0xA0).contains(&c) { CP1252[(c - 0x80) as usize] } else { c as u16 }).collect()
+    s.iter().map(|&c| c as u16).collect()
 }
 /// 版 (;数字) と末尾の . を外す (JS の replace(/;\d*$/, '').replace(/\.$/, '') と、バイト列の stripVersionBytes は同じ決まり)
 fn strip_version<T: Copy + Into<u32>>(v: &mut Vec<T>) {
@@ -758,7 +756,7 @@ impl Walker {
         }
         let mut item = Item::new(Name::Str(path.clone()), false, c.size, c.mtime);
         if c.file_type == 12.0 { item.bad = 1; }
-        else if c.file_type != 5.0 && c.file_type != 0.0 { item.bad = 3; item.bad_n = c.file_type; }
+        else if c.file_type != 5.0 && c.file_type != 0.0 && c.file_type != 249.0 { item.bad = 3; item.bad_n = c.file_type; }   // 249 は実時間ファイル (BD・DVD-RAM の映像。UDF 2.50 以降)
         else if let Some(il) = &c.inline { item.inline = Some(subarray(il, 0.0, c.size).to_vec()); }
         else {
             match file_extents(u, &c.ads, c.size) {

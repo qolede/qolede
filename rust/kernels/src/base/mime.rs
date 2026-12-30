@@ -134,9 +134,20 @@ fn decode_qp(u: &[u16], header: bool) -> Vec<u8> {
     let mut i = 0;
     while i < u.len() {
         let c = u[i];
+        // 【追加】本文の行末の空白は途中で付いたものなので捨てる (RFC 2045 6.7 の 3)。空白の並びはまとめて進める (長い並びで 2 乗の時間にしない)
+        if !header && (c == 32 || c == 9) {
+            let mut j = i + 1;
+            while matches!(g(j), Some(32 | 9)) { j += 1; }
+            if !matches!(g(j), None | Some(13 | 10)) { for &w in &u[i..j] { out.push(w as u8); } }
+            i = j;
+            continue;
+        }
         if c == 61 {
-            if g(i + 1) == Some(13) && g(i + 2) == Some(10) { i += 3; continue; }
-            if g(i + 1) == Some(10) { i += 2; continue; }
+            // 【変更】「=」の後ろの空白も捨ててから、改行なら行のつなぎ
+            let mut k = i + 1;
+            if !header { while matches!(g(k), Some(32 | 9)) { k += 1; } }
+            if g(k) == Some(13) && g(k + 1) == Some(10) { i = k + 2; continue; }
+            if g(k) == Some(10) { i = k + 1; continue; }
             let a = hex_val(g(i + 1)); let b = hex_val(g(i + 2));
             if a >= 0 && b >= 0 { out.push((a << 4 | b) as u8); i += 3; continue; }
             out.push(61);
