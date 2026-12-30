@@ -50,7 +50,7 @@ struct Deco { align: u8, flags: u8, fill: u32 }
 const NO_FILL: u32 = u32::MAX;
 /// ブックの共通の部分。fmts: 表示形式、decos: セルの飾り、faces: 書体、looks: 字の見た目 (大きさ 0.01 mm、書体の番号、文字の色。0 は標準)
 #[derive(Default)]
-struct Book { fmts: HashMap<u32, String>, decos: HashMap<u32, Deco>, faces: HashMap<u32, Face>, looks: HashMap<u32, (usize, usize, u32)>, sheets: Vec<(usize, String)> }
+struct Book { fmts: HashMap<u32, String>, decos: HashMap<u32, Deco>, faces: HashMap<u32, Face>, looks: HashMap<u32, (usize, usize, u32, (u8, u8))>, sheets: Vec<(usize, String)> }
 
 /// 位置 o の 3 バイトの色 (R, G, B の順。外なら黒)
 fn rgb_at(d: &[u8], o: usize) -> u32 { d.get(o..o + 3).map_or(0, |s| (s[0] as u32) << 16 | (s[1] as u32) << 8 | s[2] as u32) }
@@ -120,7 +120,9 @@ fn book(b: &[u8]) -> Book {
                 let flags = (d.get(8) == Some(&1)) as u8 | if d.get(7) == Some(&1) { 2 } else { 0 } | if d[4] == 1 { 4 } else { 0 } | match d.get(6) { Some(&v @ 1..=4) => v << 3, _ => 0 };
                 k.decos.insert(id, Deco { align: match d[5] { 1 => 1, 2 => 3, 3 => 2, _ => 0 }, flags, fill: fill_of(d) });
             }
-            0x14 if d.len() >= 8 => { k.looks.insert(id, (u16_at(d, 4), u16_at(d, 6), rgb_at(d, 20))); }
+            0x14 if d.len() >= 8 => { // 【追加 0.13931】+14 横・+15 縦の倍率 (%。0 は 100)
+                let pct = |o: usize| d.get(o).copied().filter(|&v| v > 0).unwrap_or(100);
+                k.looks.insert(id, (u16_at(d, 4), u16_at(d, 6), rgb_at(d, 20), (pct(14), pct(15)))); }
             _ => {}
         }
     }
@@ -165,10 +167,17 @@ fn cell<'a>(d: &'a [u8], k: &Book) -> Option<Cell<'a>> {
     Some(c)
 }
 
+/// 【追加 0.13931】押しボタンの見出し: セルの記録の付属の記録 0x0D ([2 u16][見出しのバイト数 u16][UTF-16LE の見出し]…)。マクロは読まない
+fn button(d: &[u8]) -> Option<String> {
+    let n = match u16_at(d, 0) & 15 { 1 | 5 => 0, 2 | 7 => 2, 3 => 4, 4 => 8, _ => return None };
+    let (_, s) = Recs::new(d.get(8 + n..)?).find(|(t, s)| *t == 0x0D && s.len() >= 8)?;
+    Some(utf16(s.get(4..s.len().min(4 + u16_at(s, 2)))?))
+}
+
 /// 書体と書式の番号を配る所
 #[derive(Default)]
 struct Pool { fonts: Vec<FontKey>, fseen: HashMap<FontKey, usize>, xfs: Vec<XfKey>, xseen: HashMap<XfKey, usize> }
-type FontKey = (usize, usize, u32);   // 大きさ、書体の番号、色
+type FontKey = (usize, usize, u32, (u8, u8));   // 大きさ、書体の番号、色、(横, 縦) の倍率 %
 type XfKey = (u32, u8, u8, u32, [u32; 4], usize);   // 表示形式、そろえ、flags、塗り、罫線 (左右上下)、書体
 impl Pool {
     fn font(&mut self, f: FontKey) -> usize {   // (大きさ、書体の番号、色) の番号
@@ -212,6 +221,7 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
     let mut notes: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13301】コメント
     let mut objs: Vec<[i64; 10]> = Vec::new();   // 【追加 0.13541】貼り付けた物
+    let mut buttons: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13931】押しボタン
     let span = |d: &[u8]| (u16_at(d, 0), u16_at(d, 2).max(u16_at(d, 0)));
     let mut it = Recs::new(b);
     for (t, d) in it.by_ref() {
@@ -251,6 +261,7 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
             0x1000 if d.len() >= 8 => {
                 let (c, r) = (u16_at(d, 4), u16_at(d, 6));
                 if c >= COLS { continue; }
+                if buttons.len() < SHAPES && let Some(label) = button(d) { buttons.push((r, c, label)); }
                 let Some(v) = cell(d, k) else { continue };
                 if matches!(v.val, Val::Blank) && v.fill == NO_FILL && v.flags & 2 == 0 { continue; }   // 見た目だけのセルは、塗りか「列をまたいで中央」がある時だけ持つ
                 if *left == 0 { *cut = true; break; }
@@ -265,10 +276,10 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     for (up, l) in lines { if !rule(l, up, &mut cells, left, &mut room) { *cut = true; break; } }
     let base = size as f64 * PT;   // 標準の字の大きさ (pt)
     let font = |id: u32, pool: &mut Pool| {   // 字の見た目の番号 → 書体の番号 (大きさ・書体が 0 のものはシートの標準)
-        let (s, f, color) = k.looks.get(&id).copied().unwrap_or((0, 0, 0));
-        pool.font((if s == 0 { size } else { s }, if f == 0 { face } else { f }, color))
+        let (s, f, color, scale) = k.looks.get(&id).copied().unwrap_or((0, 0, 0, (100, 100)));
+        pool.font((if s == 0 { size } else { s }, if f == 0 { face } else { f }, color, scale))
     };
-    let plain = pool.font((size, face, 0));
+    let plain = pool.font((size, face, 0, (100, 100)));
     // 幅は半角の字数 × 100、標準の高さは字の大きさに対する %、行ごとの高さは、最上位のビットがあれば自動で決まった 0.01 mm、無ければ %
     j.sep().raw("{").k("no").num(no as f64).k("name").str(name).k("pt").num(base).k("defw").num(defw as f64 / 100.0).k("defh").num(defh as f64 / 100.0 * base).k("cols").raw("[");
     for (a, z, w) in cols { j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(w as f64 / 100.0).raw("]"); }
@@ -316,6 +327,8 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     for l in strokes { j.sep().raw("["); for v in l { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]").k("notes").raw("[");
     for (r, c, t) in notes { j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().str(&t).raw("]"); }
+    j.raw("]").k("buttons").raw("[");
+    for (r, c, label) in &buttons { j.sep().raw("[").num(*r as f64).sep().num(*c as f64).sep().str(label).raw("]"); }
     j.raw("]").k("objs").raw("[");
     for o in objs { j.sep().raw("["); for v in o { j.sep().num(v as f64); } j.raw("]"); }
     j.raw("]}");
@@ -323,7 +336,7 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301), objs: [[番号, 始めの列, 始めの行, 終わりの列, 終わりの行, x1, y1, x2, y2 (0.01 mm), 1 = セルの後ろ (0.13541)]] (0.13541) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301), buttons: [[行, 列, 見出し]] (0.13931), objs: [[番号, 始めの列, 始めの行, 終わりの列, 終わりの行, x1, y1, x2, y2 (0.01 mm), 1 = セルの後ろ (0.13541)]] (0.13541) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色, 横 ÷ 縦の倍率]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
@@ -357,9 +370,9 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
         j.sep().num(*font as f64).sep().num(if *fill == NO_FILL { -1.0 } else { *fill as f64 }).sep().num(*flags as f64).raw("]");
     }
     j.raw("]").k("fonts").raw("[");
-    for (s, f, color) in &pool.fonts {
+    for (s, f, color, (sx, sy)) in &pool.fonts {
         let face = k.faces.get(&(*f as u32));
-        j.sep().raw("[").str(face.map_or("", |f| &f.name)).sep().num(*s as f64 * PT).sep().num(face.is_some_and(|f| f.bold) as u8 as f64).sep().num(face.is_some_and(|f| f.italic) as u8 as f64).sep().num(*color as f64).raw("]");
+        j.sep().raw("[").str(face.map_or("", |f| &f.name)).sep().num(*s as f64 * PT * *sy as f64 / 100.0).sep().num(face.is_some_and(|f| f.bold) as u8 as f64).sep().num(face.is_some_and(|f| f.italic) as u8 as f64).sep().num(*color as f64).sep().num(*sx as f64 / *sy as f64).raw("]");
     }
     j.raw("]}");
     set_result(j.s.into_bytes());

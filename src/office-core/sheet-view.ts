@@ -872,6 +872,9 @@ export class SheetView {
       }
     } else holder.appendChild(document.createTextNode(txt));
     if (color) span.style.color = color;
+    // 【追加 0.13931】字の横の伸び (三四郎の横倍角など)。折り返し・回転・縦書きでない 1 行だけ。寄せた側を動かさずに伸ばす
+    const xs = xf.font?.xs;
+    if (xs && !wrap && !al.rot) Object.assign(span.style, { display: 'inline-block', transform: 'scaleX(' + xs.toFixed(3) + ')', transformOrigin: (ha === 'center' || ha === 'right' ? ha : 'left') + ' center' });
     if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
     // 【追加 0.3483】均等割り付け (distributed) は最後の行も両端にそろえ、字の間も空ける (Excel と同じ。0.3482 までは
     //   1 行の文字が左に寄った。OOXML を OSS と比べた結果_20261212 の E8)
@@ -1007,6 +1010,7 @@ export class SheetView {
           if (t.radius) e.style.borderRadius = t.radius;
           if (t.center) Object.assign(e.style, { display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' });
         }
+        if (d.button) e.classList.add('ocs-btn');   // 【追加 0.13931】
         layer.appendChild(e);
         continue;
       }
