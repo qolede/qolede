@@ -2,9 +2,9 @@ import { ignored } from '../../common/ignore';
 import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
 import { errName, failReason } from '../../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, imeBusy, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
-import { DrawEngine, FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
+import { DrawEngine, FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
-import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
+import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
 import { AppState } from '../base/app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './history-nav';
 import { resetAppState } from './dataset-reset';
@@ -578,14 +578,14 @@ StatusBar.tiffRoute = (f) => {
   if (r === 'self') return { label: tiffRouteLabel(f.name) + ' (自前の復号)', title: 'Qolédé の中の復号で、ページ全体の絵を作って出しています' };
   return null;
 };
-FormatSummary.init(() => ReadLogView.show('format'));
-SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】簡易整合確認の状態表示から、簡易整合確認だけの一覧を開く   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
+FormatSummary.init(() => ReadLogView.show('format'));   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
+SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】簡易整合確認の状態表示から、簡易整合確認だけの一覧を開く
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');
   sa.addEventListener('click', () => AuthList.openNg());
   keepOwnKeys(sa);
-}   // 【追加 0.548】
+}
 
 // ---- shell/gallery.js から ------------------------------------------------------------------------
 window.resetImageTransform = () => ImageView.reset();
@@ -1189,13 +1189,13 @@ LayerPanel.init();
 Gallery.init();
 PageBar.init();
 RefStrip.open = showPreview;   // 【追加 0.410】
-// 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 // 【追加 0.1140】EPUB の章送りの帯と、章が変わったときの帯・状態の欄の描き直し
 EpubView.barAttach = () => PageBar.attach(EpubSpineSource);
 EpubView.reopen = () => { void showPreview(AppState.currentIndex, { force: true }); };   // 【追加 0.12391】青空文庫の「文字のまま」と「本」
 EpubView.changed = () => { PageBar.update(); StatusBar.update(); };
+// 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
 PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); CadDiffView.sync(); };   // 【変更 0.3345】図面でなくなったら重ね比べの帯を隠す   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
