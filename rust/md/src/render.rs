@@ -46,12 +46,12 @@ struct R<'s> {   // HTML を書く作業の状態
     hidden_last: bool,   // 直前に書いたのが隠れた段落 (詰めた箇条書きの中の段落) か
     notes: Vec<(u32, String)>,   // 脚注 (番号, HTML)
     fnum: Fnum,
-    after_sp: bool,
-    core_ok: bool,
-    skip: Option<usize>,
+    after_sp: bool,   // 直前に書いたのが文字参照・\ の写し
+    core_ok: bool,   // 今の塊で core の linkify が働くか (linkify::test)
+    skip: Option<usize>,   // 書かない次の塊 (コメントの下の見出しの下線にしたもの)
     lead: Option<(usize, usize)>,   // コメントから始まる見出し (見出しの節, コメントの位置)
     depth: u32,                     // 入れ子の深さ (MAX_BLOCK・MAX_INLINE を超えた所は書かない)
-    raw_from: Option<usize>,        // 次の inlines の元の文の始まりを前へ広げる // 書かない次の塊 (コメントの下の見出しの下線にしたもの)       // 今の塊で core の linkify が働くか (linkify::test)      // 直前に書いたのが文字参照・\ の写し
+    raw_from: Option<usize>,        // 次の inlines の元の文の始まりを前へ広げる
 }
 
 /// 脚注の番号。markdown-it は参照を読んだ順 (定義の中の参照も、文書の中の位置の順) に番号を振る。

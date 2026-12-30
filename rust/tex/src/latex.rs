@@ -119,8 +119,8 @@ fn roman(mut n: i64) -> String {   // ローマ数字 (範囲の外は数字の�
     for (v, s) in R { while n >= v { o.push_str(s); n -= v; } }
     o
 }
-fn alph(n: i64) -> String { if (1..=26).contains(&n) { ((b'a' + n as u8 - 1) as char).to_string() } else { n.to_string() } }
-fn strip_tags(s: &str) -> String { let mut o = String::new(); let mut t = false; for c in s.chars() { match c { '<' => t = true, '>' => t = false, _ if !t => o.push(c), _ => {} } } o }
+fn alph(n: i64) -> String { if (1..=26).contains(&n) { ((b'a' + n as u8 - 1) as char).to_string() } else { n.to_string() } }   // a〜z の番号 (範囲の外は数字のまま)
+fn strip_tags(s: &str) -> String { let mut o = String::new(); let mut t = false; for c in s.chars() { match c { '<' => t = true, '>' => t = false, _ if !t => o.push(c), _ => {} } } o }   // HTML のタグを外す
 
 // 注釈 (%) を外す (逐語の環境の中は残す)
 fn uncomment(s: &str) -> Vec<char> {
@@ -208,8 +208,8 @@ impl<'a> Tex<'a> {
         self.doc.unknown = u.into_iter().map(|x| x.0).collect();
         self.doc
     }
-    fn push(&mut self, s: &str) { self.src.extend(s.chars().rev()); }
-    fn push_c(&mut self, s: &[char]) { self.src.extend(s.iter().rev()); }
+    fn push(&mut self, s: &str) { self.src.extend(s.chars().rev()); }   // s を残りの文字の先頭に足す (次に読まれる)
+    fn push_c(&mut self, s: &[char]) { self.src.extend(s.iter().rev()); }   // push と同じ (字の並びで渡す)
 
     // ── 出す ──
     fn span(&mut self) {   // 今の書体の span にする
@@ -243,7 +243,7 @@ impl<'a> Tex<'a> {
         esc_c(&mut self.out, c);
         self.last = c;
     }
-    fn txt(&mut self, s: &str) { for c in s.chars() { if c == ' ' { self.chr(' ') } else { self.begin_par(); self.span(); esc_c(&mut self.out, c); self.last = c; } } }
+    fn txt(&mut self, s: &str) { for c in s.chars() { if c == ' ' { self.chr(' ') } else { self.begin_par(); self.span(); esc_c(&mut self.out, c); self.last = c; } } }   // 文字の並びを本文に出す
     fn raw(&mut self, s: &str) { self.begin_par(); self.span(); self.out.push_str(s); self.last = 'x'; }   // 行の中の HTML
     fn par(&mut self) {   // 段落を閉じる
         self.unspan();
@@ -253,7 +253,7 @@ impl<'a> Tex<'a> {
         }
         self.last = ' ';
     }
-    fn block(&mut self, s: &str) { self.par(); self.out.push_str(s); }
+    fn block(&mut self, s: &str) { self.par(); self.out.push_str(s); }   // 段落を閉じて、塊の HTML を出す
 
     // ── 読む ──
     fn space(&mut self) { while self.src.last().is_some_and(|c| c.is_whitespace()) { self.src.pop(); } }
@@ -262,7 +262,7 @@ impl<'a> Tex<'a> {
         for c in self.src.iter().rev() { if *c == '\n' { nl += 1; } else if !c.is_whitespace() { break; } }
         if nl >= 2 { while self.src.last().is_some_and(|c| *c == ' ' || *c == '\t') { self.src.pop(); } } else { self.space(); }
     }
-    fn star(&mut self) -> bool { if self.src.last() == Some(&'*') { self.src.pop(); true } else { false } }
+    fn star(&mut self) -> bool { if self.src.last() == Some(&'*') { self.src.pop(); true } else { false } }   // 次が * なら読み捨てて true
     fn name(&mut self) -> String {   // \ の後の名前
         let mut n = String::new();
         while let Some(&c) = self.src.last() { if c.is_ascii_alphabetic() || c == '@' { n.push(c); self.src.pop(); } else { break; } }
@@ -426,7 +426,7 @@ impl<'a> Tex<'a> {
         self.src = keep;
         o
     }
-    fn inline_math(&mut self, s: &str) {
+    fn inline_math(&mut self, s: &str) {   // 行の中の数式を MathML にする (読めなければ元の文)
         if s.trim().is_empty() { return; }
         let t = self.expand(s);
         let t = math::tidy(&t.chars().collect::<Vec<_>>(), 0);
@@ -496,7 +496,7 @@ impl<'a> Tex<'a> {
 
     // ── 数 ──
     fn num(&self, c: &str) -> i64 { self.counters.get(c).copied().unwrap_or(0) }
-    fn step(&mut self, c: &str) {
+    fn step(&mut self, c: &str) {   // 番号を 1 進め、下の番号を 0 に戻す
         *self.counters.entry(c.to_string()).or_insert(0) += 1;
         // 下の数を 0 に戻す
         let under = |c: &str| -> &'static [&'static str] { match c { "chapter" => &["section", "subsection", "subsubsection", "figure", "table", "equation", "footnote"], "section" => &["subsection", "subsubsection"], "subsection" => &["subsubsection"], _ => &[] } };
@@ -961,7 +961,7 @@ impl<'a> Tex<'a> {
             }
         }
     }
-    fn value(&mut self, v: &str) -> i64 { let v = v.trim(); if let Some(r) = v.strip_prefix("\\value") { return self.num(r.trim().trim_matches(|c| c == '{' || c == '}')); } v.parse().unwrap_or(0) }
+    fn value(&mut self, v: &str) -> i64 { let v = v.trim(); if let Some(r) = v.strip_prefix("\\value") { return self.num(r.trim().trim_matches(|c| c == '{' || c == '}')); } v.parse().unwrap_or(0) }   // \setcounter などの値 (数か \value{…})
     fn dimen(&mut self) {   // 長さの代入「= 3mm plus 1mm」を飛ばす
         self.space1();
         if self.src.last() == Some(&'=') { self.src.pop(); self.space1(); }
@@ -987,7 +987,7 @@ impl<'a> Tex<'a> {
         self.groups.push(Group { style: self.st.clone(), align: self.align, env: Some(env.to_string()), close: close.to_string() });
         self.out.push_str(open);
     }
-    fn begin(&mut self, env: &str) {
+    fn begin(&mut self, env: &str) {   // \begin{env} (文書の中で決めた環境・定理・知っている環境の順)
         let base = env.trim_end_matches('*');
         if let Some((m, _)) = self.envs.get(env).cloned() {
             let b = self.fill(&m);
@@ -1104,7 +1104,7 @@ impl<'a> Tex<'a> {
             }
         }
     }
-    fn end(&mut self, env: &str) {
+    fn end(&mut self, env: &str) {   // \end{env} (対の \begin まで閉じる)
         if let Some((_, b)) = self.envs.get(env).cloned() && self.groups.iter().any(|g| g.env.as_deref() == Some(env)) {
             // 終わりの中身を読んでから閉じる
             let rest = std::mem::replace(&mut self.src, b.iter().rev().copied().collect());
@@ -1299,7 +1299,7 @@ fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {
     }
     o
 }
-fn anchor(k: &str) -> String { k.bytes().map(|b| format!("{b:02x}")).collect() }
+fn anchor(k: &str) -> String { k.bytes().map(|b| format!("{b:02x}")).collect() }   // 文献の名前を id に使える字 (16 進) に
 fn strip_ids(h: &str) -> String {   // 目次に写すとき、id と脚注の印を外す
     let mut o = String::new();
     let mut r = h;

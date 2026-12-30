@@ -1,5 +1,5 @@
 // 【追加 0.1018】JPEG XL の復号 (jxl-oxide 0.12.6 + moxcms)。0.1017 までの @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) の代わり。
-// 接続は inflate・sha256 と同じく C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/app/formats/image/jxl-jxr.ts)。
+// 接続は C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/app/formats/image/jxl-jxr.ts)。
 //   alloc(n) で入力の置き場を取り、JS が書き込んで decode(ptr, n, limit) を呼ぶ。入力は decode が手放す。
 //   結果は sRGB・8 ビットの RGBA (向きは付けたもの)。out_ptr・out_len・out_width・out_height で読み、release() で手放す。
 //   失敗したときは err_ptr・err_len に理由の英文が入る。

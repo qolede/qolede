@@ -99,7 +99,7 @@ impl Face {
 // 字体の部品 (QDTF)。使う書体だけ読む
 pub struct Pack { data: Vec<u8>, dir: Vec<(String, usize, usize, usize)> }
 impl Pack {
-    pub fn new(data: Vec<u8>) -> Option<Pack> {
+    pub fn new(data: Vec<u8>) -> Option<Pack> {   // 束の目次を読む (形が違えば None)
         if data.get(..4)? != b"QDTF" { return None; }
         let n = u16::from_le_bytes(data.get(4..6)?.try_into().ok()?);
         let (mut p, mut dir) = (6, Vec::new());
@@ -260,7 +260,7 @@ pub fn symbol_code(g: &str) -> Option<u8> {
         "circlecopyrt" => 13, "bullet" => 15, "similar" => 24, "angbracketleft" => 104, "angbracketright" => 105, "bardbl" => 107, "dagger" => 121, "daggerdbl" => 122, "section" => 120,
         "paragraph" => 123, "backslash" => 110, "bar" => 106, "braceleft" => 102, "braceright" => 103, "asteriskmath" => 3, _ => return None })
 }
-// 字に付く記号 (é = e + acute)。符号・下に付くか
+// 字に付く記号 (é = e + acute)。元の字と記号の名前に分ける
 pub fn compose(g: &str) -> Option<(&str, &'static str)> {
     const A: [&str; 13] = ["grave", "acute", "circumflex", "tilde", "dieresis", "hungarumlaut", "ring", "caron", "breve", "macron", "dotaccent", "cedilla", "ogonek"];
     let a = A.iter().find(|a| g.len() == a.len() + 1 && g.ends_with(**a))?;
@@ -322,7 +322,7 @@ pub fn cid_font(name: &str) -> Option<(bool, bool)> {
 
 // 字の幅 (字の大きさに対する比) と、字の形を前にずらす量。c は JIS の番号か Unicode
 pub fn kanji_metric(k: &Kanji, c: u32) -> (f64, f64) {
-    // 約物の種類 (JIS の番号): 1 始めのかっこ、2 終わりのかっこ、3 中点、4 句読点、5 ・ 以外の中点、6 小さな仮名
+    // 約物の種類 (JIS の番号で調べる): 始めのかっこ・終わりのかっこ (句読点を含む)・小さな仮名
     let j = if k.unicode { uni_mark(c) } else { c };
     let open = matches!(j, 0x2146 | 0x2148 | 0x214A | 0x214C | 0x214E | 0x2150 | 0x2152 | 0x2154 | 0x2156 | 0x2158 | 0x215A);
     let close = matches!(j, 0x2147 | 0x2149 | 0x214B | 0x214D | 0x214F | 0x2151 | 0x2153 | 0x2155 | 0x2157 | 0x2159 | 0x215B | 0x2122 | 0x2123 | 0x2124 | 0x2125);
