@@ -257,7 +257,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
     Ok(d)
 }
 /// 【追加 0.10753】Pictures の流れの暗号を解く。記録 (BLIP・FBSE) ごとに、区切り (頭 8・UID 16・FBSE の欄・メタファイルの頭の欄・
-/// 画像の印 1・残りの中身) のたびにブロック 0 の鍵で解き直す ([MS-PPT] 2.3.7.? と POI の decryptPicture と同じ)
+/// 画像の印 1・残りの中身) のたびにブロック 0 の鍵で解き直す ([MS-PPT] の暗号の節と POI の decryptPicture と同じ)
 fn decrypt_pictures(key: &crypt::Key, p: &mut [u8]) {
     fn seg(key: &crypt::Key, p: &mut [u8], at: &mut usize, n: usize) -> bool {   // 画像の流れの中の n バイトを解いて進む
         let e = at.saturating_add(n).min(p.len());

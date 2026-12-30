@@ -246,7 +246,7 @@ pub unsafe extern "C" fn dib_to_bmp(ptr: *const u8, len: usize) -> u32 { unsafe 
 }}
 
 #[derive(Clone, Copy)]
-struct Rec { inst: u32, ty: u32, body: usize, end: usize }
+struct Rec { inst: u32, ty: u32, body: usize, end: usize }   // OfficeArt の記録 1 つ (instance・種類・中身の始めと終わり)
 /// OfficeArt の記録 (見出し 8 バイト) を s から e まで順に取り出す (次は body + 長さ から。e を越えれば終わり)
 fn recs(d: &[u8], mut s: usize, e: usize) -> Vec<Rec> {
     let mut v = Vec::new();

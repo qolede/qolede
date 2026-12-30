@@ -3,7 +3,7 @@
 //
 // 作者の決定 (2026-12-19「仕様から自前で書く」): 同梱の @file-viewer/ppt・@web-ppt/core (第三者の JS) の代わりに、Microsoft の公開仕様
 // [MS-PPT]・[MS-ODRAW]・[MS-CFB]・[MS-OFFCRYPTO] と 2 つの部品の動き (壊れた所の読み飛ばし方) を読み取って書いた 1 つの読み取りにする。
-// 段を踏んで作り、2 つの部品が開けるものを全部開けて絵も見劣りしないと確かめてから切り替える (それまでは試験だけが使う)。
+// 段を踏んで作り、2 つの部品が開けるものを全部開けて絵も見劣りしないと確かめてから切り替えた (段 6・7)。
 //   段 1 (0.10751): 複合文書・現在の利用者・UserEdit の鎖・持続オブジェクトの表・文書・スライドの一覧・暗号 (RC4 CryptoAPI) → スライドの数と大きさ
 //   段 2 (0.10752): 文字 (図形の本文・一覧の文字・段落と文字の書式・定規・欄・リンク・ヘッダーとフッター・書体の一覧・マスターの書式)。
 //                   値は仕様の数のまま返す (色の配色の番号・書体の番号などは、描くときに解く)
@@ -144,7 +144,7 @@ function trapped<T>(f: () => T): T {
 function outText(m: PptMod): string {   // 部品の出力を文字にする
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));
 }
-/* 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */
+/* 日付の欄の形 0〜12 ([MS-PPT] の DateTimeMCAtom の format) を日本の書き方で */
 function todayStrings(d: Date): string[] {
   const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁にそろえる
   const y = d.getFullYear(), mo = d.getMonth() + 1, da = d.getDate(), h = d.getHours(), mi = d.getMinutes(), se = d.getSeconds();

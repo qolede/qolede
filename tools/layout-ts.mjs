@@ -1,4 +1,4 @@
-// 【追加 仮】段 2 (TypeScript のフォルダー分け) と段 4 (ファイル名の尾・Rust の export の頭) を当てる。表は docs/layout.tsv。
+// 【追加 0.14291】段 2 (TypeScript のフォルダー分け) と段 4 (ファイル名の尾・Rust の export の頭) を当てる。表は docs/layout.tsv。
 // tools/layout-rust.mjs が読み込んで使う (main に当てるときも、他の枝を載せ直すときも)。
 import fs from 'node:fs';
 import path from 'node:path';
