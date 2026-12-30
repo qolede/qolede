@@ -1,7 +1,7 @@
 // =================================================================================================
-// 【追加 0.756】STEP・IGES・BREP の 3D と部品の木 (StepView。TextView の「3D・部品」)。
+// 【追加 0.756】STEP・IGES・BREP と 3D メッシュ (glTF・OBJ・STL など) の 3D と部品の木 (StepView。TextView の「3D・部品」)。
 // 並びは IFC (formats/ifc/ifc-view) と同じ: 左に組み立ての木、真ん中に 3D (formats/ifc/ifc-gl の IfcGl をそのまま使う)、右に概要・選んだ部品。
-// 形は Worker の occt-import-js が作る (formats/step/step-read)。木で選んだ部品が光り、3D でクリックした部品を木で選ぶ。
+// 形は Worker が作る (formats/step/step-read。STEP・IGES・BREP は occt-import-js、メッシュは src/mesh)。木で選んだ部品が光り、3D でクリックした部品を木で選ぶ。
 // 中身はすべて textContent で入れる (HTML として読まない)。
 // =================================================================================================
 import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common/limits';
