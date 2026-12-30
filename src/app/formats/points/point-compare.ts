@@ -78,6 +78,15 @@ const padF32 = (a: Float32Array, n: number) => { if (a.length >= n) return a; co
 export const NO_DIFF = 3e38;
 /* 比べられない点か (Float32 に入れると 3e38 は少し変わるので、シェーダと同じく 1e37 より大きいかで見る) */
 export const isNoDiff = (d: number) => d > 1e37;
+/* 【追加 0.14371】差の表示の絞り込み (1: 比べられない点を隠す、2: 規格値の内も隠す) で画面に出ない点を 0 にする (シェーダと同じ条件)。base は分類などで残す点 (null は全部) */
+export function diffShownMask(diff: Float32Array, show: number, tol: number, base: Uint8Array | null): Uint8Array {
+  const out = new Uint8Array(diff.length), t = Math.fround(Math.max(1e-6, tol));
+  for (let i = 0; i < diff.length; i++) {
+    const d = diff[i];
+    out[i] = (!base || base[i]) && !isNoDiff(d) && !(show === 2 && Math.abs(d) <= t) ? 1 : 0;
+  }
+  return out;
+}
 
 /* 三角形の面を平面の升に分けて持つ (升ごとに、升に掛かる三角形の番号) */
 export class TinIndex {

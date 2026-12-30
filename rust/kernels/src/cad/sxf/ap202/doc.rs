@@ -636,12 +636,14 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     let mut geo_blocks: Vec<usize> = Vec::new();
     let mut made_blocks: Vec<usize> = Vec::new();
     if !infos.is_empty() {
-        let mut rest = Vec::new();
+        let mut inner: Vec<(f64, usize, u32)> = Vec::new();   // 部分図の中の物 (番号・ブロック・図形)
         for &(e, iid) in &ent_inst {
-            match ref_info.get(iid) { Some(&x) => { let b = infos[x].block; blks[b].list.push(e); } None => rest.push(e) }
+            match ref_info.get(iid) { Some(&x) => inner.push((iid, infos[x].block, e)), None => {} }
         }
-        entities = rest;
-        let mut top: Vec<(u32, usize)> = Vec::new();
+        // 【追加 0.14371】図形と配置を定義の順 (インスタンスの番号の順) に並べる (実装規約 2-1。塗りが後の文字を隠さないように)。0.14371 までは配置が後ろにまとまった
+        let mut ordered: Vec<(f64, u32)> = Vec::new();
+        for &(e, iid) in &ent_inst { if !ref_info.has(iid) { ordered.push((iid, e)); } }
+        let mut top: Vec<(u32, usize, f64)> = Vec::new();
         for (k, info) in infos.iter().enumerate() {
             let (b0, hw, ct) = (d.sid0, d.c.sid(&us("#ffffff")), d.c.sid(&us("CONTINUOUS")));
             d.c.props.push(Prop::Plain { layer: b0, color: hw, lt: ct, lw: 0.25 });
@@ -652,8 +654,10 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
             let mut parent: Option<usize> = None;
             for o in &info.owners { if let Some(&pi) = ref_info.get(*o) && infos[pi].block != info.block { parent = Some(infos[pi].block); break; } }
             let _ = k;
-            match parent { Some(pb_) => blks[pb_].list.push(ins), None => top.push((ins, info.block)) }
+            match parent { Some(pb_) => inner.push((info.owners[0], pb_, ins)), None => top.push((ins, info.block, info.owners[0])) }
         }
+        inner.sort_by(|a, b| a.0.total_cmp(&b.0));   // 部分図の中も定義の順
+        for (_, b, e) in inner { blks[b].list.push(e); }
         for info in &infos {
             let b = info.block;
             if blks[b].list.is_empty() || made_blocks.contains(&b) { continue; }
@@ -661,7 +665,9 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
             if !blks[b].sub.is_empty() { named.push((blks[b].sub.clone(), b)); }
             if blks[b].geo && !geo_blocks.contains(&b) { geo_blocks.push(b); }
         }
-        for (e, b) in top { if made_blocks.contains(&b) { entities.push(e); } }
+        for (e, b, cid) in top { if made_blocks.contains(&b) { ordered.push((cid, e)); } }
+        ordered.sort_by(|a, b| a.0.total_cmp(&b.0));
+        entities = ordered.into_iter().map(|x| x.1).collect();
     }
     // ---- 表題 (readTitle) ----
     let first = |n: &[u8]| kept.iter().find(|i| name_of(i) == n).copied();

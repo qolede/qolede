@@ -28,7 +28,7 @@ import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues }
 import type { MeasureKind, MeasureResult } from './point-measure';
 import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
 import type { ProfilePaint } from './point-profile';
-import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
+import { NO_DIFF, diffRgb, diffShownMask } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
 import { classBits, releasePts, withPts } from './point-wasm';   // 【追加 0.9811】
@@ -1131,7 +1131,8 @@ export const PointView = {
     // 0.766 までは 14 px の内で一番手前を選び、カーソルの真下の点より、離れた手前の点を測った (0.680 のレビューの点群測定のクリック位置)
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
     // 【変更 0.9811】点を探す回りは計算の部品 (pts_view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
-    const shown = P.shownMask();
+    let shown = P.shownMask();
+    if (P.diff && P.cmpShow) shown = diffShownMask(P.diff, P.cmpShow, P.cmpTol, shown);   // 【追加 0.14371】差の絞り込みで画面に出ていない点は選ばない
     const best = withPts((q) => q.k.pts_view_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
     if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端

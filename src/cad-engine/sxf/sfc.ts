@@ -150,6 +150,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityPrope
         lastLoops = ls;
         const h = new CadHatch(ls, ty === 0 ? CadHatch.HatchType.SOLID : ty === 1 ? CadHatch.HatchType.LINE_PATTERN : CadHatch.HatchType.PREDEFINED, S(o[i]), o[i + 1], o[i + 2], p);
         i += 3;
+        if (ty === 0) h.opaque = true;   // 【追加 0.14371】塗りは指定の色で濃く塗り、外形線は引かない (0.14371 までは 30% の薄さで、非表示の外形も引いた)
         if (ty === 1) {
           const a = o[i], x = o[i + 1], y = o[i + 2], dx = o[i + 3], dy = o[i + 4], nd = o[i + 5];
           i += 6;
@@ -245,6 +246,7 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
   DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
   const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
   sxfDoc._sxfOrder = true;   // 【追加 0.974】定義の順に描く (実装規約 2-1)
+  sxfDoc._fillsUnder = true;   // 【追加 0.14371】塗りだけは線と字より先に描く (濃い塗りが下の図形を消さないように)
   // 【追加 0.974】図面確認 (要件書 表 2) のうち読み取りで分かるもの
   sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
     userColors, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths, vertHoriz, nonJis, version });

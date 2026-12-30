@@ -61,6 +61,7 @@ export const SxfRedline = {
     const layouts = base.paperLayouts().length ? base.paperLayouts() : red.paperLayouts();
     const doc = new CadDocument(red.header(), layers, blocks, [...base.entities(), ...red.entities()], layouts, lineTypes);
     doc._sxfOrder = !!(red._sxfOrder || base._sxfOrder);
+    doc._fillsUnder = !!(red._fillsUnder || base._fillsUnder);
     doc._sxfTitle = red._sxfTitle;
     doc._sxfSafName = red._sxfSafName;
     doc._sxfFiles = red._sxfFiles;
