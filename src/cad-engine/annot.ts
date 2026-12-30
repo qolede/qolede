@@ -1,5 +1,5 @@
 // 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
-// DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
+// DXF (dxf.ts) と DWG (dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
 import { kernelsF64, KernelsSlot } from '../common/kernels';

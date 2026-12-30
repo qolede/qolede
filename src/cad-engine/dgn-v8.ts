@@ -28,8 +28,6 @@ export function decodeDgn8Text(raw: Uint8Array) {
   return clean(new TextDecoder('windows-1252').decode(raw));
 }
 
-// 【追加 0.1114】要素の属性の語 (0x28) の印 (cadkit の FORMAT_NOTES の Property word)。
-//   0x0080: 隠した要素 (MicroStation は描かず、DXF にも書き出さない)。0x8000: 穴 (形・複合形・楕円だけ。セルの中の塗った形を抜く)
 // レベルの表の印 (0x28)。0x00200000: 表示する。0x40000000: 凍結 (0x00400000 の印刷するは写さない。下の画層の所)
 const LEVEL_SHOWN = 0x00200000, LEVEL_FROZEN = 0x40000000;
 

@@ -59,7 +59,7 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
     return new CoordinateTransform(oX, oY, mY, vpScale * outputScale);
   }
   // -------------------------------------------------------------------------------------------------
-  x(worldX: number) {
+  x(worldX: number) {   // 図面の x を出力の x に
     return (worldX + this.offsetX) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
@@ -70,11 +70,11 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
     return (this.maxY - (worldY + this.offsetY)) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
-  length(worldLength: number) {
+  length(worldLength: number) {   // 長さを出力の長さに
     return Math.abs(worldLength) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
-  transform(world: Point2D) {
+  transform(world: Point2D) {   // 点を出力の座標に (上が原点)
     return new Point2D(this.x(world.x), this.y(world.y));
   }
   // -------------------------------------------------------------------------------------------------

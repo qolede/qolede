@@ -15,10 +15,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
   declare static _expandOut: number;
   declare static _expandCallCount: number;
-  static _inFix = false;
+  static _inFix = false;   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
   /* 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
   static _textUnmirrored = false;
-  static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
+  static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)
   static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
   /* 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
    *  null なら写さない、図形 (印) を返したらその印を代わりに置く。seen は「見分けずに写した図形がある」を知らせる。
@@ -199,6 +199,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
   }
   // -------------------------------------------------------------------------------------------------
+  // 図枠のブロックを名前で探して用紙のレイアウトにする (見つからない・線が無いときは null)
   static detectPaperLayout(blocks: CadBlocks, referencedBlocks: Set<string>, verticalStyles: Set<string> | null | undefined): PaperLayout | null {
     // 【変更 0.2845】使っているかどうかは、上の段だけでなくブロックの中の挿入・寸法も数える (入れ子でだけ使う部品を図枠にしない)
     const used = new Set(referencedBlocks);
