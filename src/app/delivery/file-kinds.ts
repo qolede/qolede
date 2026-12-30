@@ -86,7 +86,7 @@ export const FileTypeConfig = {
       'jbh', 'jah', 'jsh',   // 花子 8 までの図面
       'jsd', 'jst',   // 【追加 0.11991】三四郎 8 以降のブック
       'jac',   // 【追加 0.11992】古い三四郎のワークシート
-      'wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wj4', '123',   // 【追加 0.11921】Lotus 1-2-3
+      'wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wt4', 'wj4', '123',   // 【追加 0.11921】Lotus 1-2-3
       'rtf',   // 【追加 0.405】RTF
       'ods', 'ots', 'fods',   // 【追加 0.614】OpenDocument の表計算
       'odt', 'ott', 'fodt',   // 【追加 0.684】OpenDocument の文書
@@ -208,7 +208,7 @@ export const Icons = {
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';
-    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods|dbf|mdb|accdb|mde|accde|accdr|jsd|jst|jac|wk1|wks|wj2|wk3|wj3|wk4|wj4|123)$/.test(ext)) return 'sheet';   // 【変更 0.11921】Lotus 1-2-3 も   // 【変更 0.3501】Access も   // 【変更 0.947】dbf も   // 【変更 0.614】ods・ots・fods も
+    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods|dbf|mdb|accdb|mde|accde|accdr|jsd|jst|jac|wk1|wks|wj2|wk3|wj3|wk4|wt4|wj4|123)$/.test(ext)) return 'sheet';   // 【変更 0.11921】Lotus 1-2-3 も   // 【変更 0.3501】Access も   // 【変更 0.947】dbf も   // 【変更 0.614】ods・ots・fods も
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc|jfw|jvw|jxw|jsw|jaw|jtw|jbw|juw|odt|ott|fodt|mpp|mpt)$/.test(ext)) return 'doc';   // 【変更 0.3504】MS Project も   // 【変更 0.684】odt・ott・fodt も   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg|jhd|jhdc|jhtc|jbh|jah|jsh|vsdx|vsdm|vssx|vssm|vstx|vstm|vsd|vss|vst)$/.test(ext)) return 'slide';   // 【変更 0.3502】Visio も
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';

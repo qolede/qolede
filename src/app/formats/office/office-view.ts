@@ -1,6 +1,6 @@
 import { FormatError, errMessage, errName, errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3861】errorKind   // 【変更 0.9661】FormatError
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_LOAD, OFFICE_PART_BYTES, OLD_TARO_ATR } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
+import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_LOAD, OFFICE_PART_BYTES, LOTUS_FM3_BYTES, OLD_TARO_ATR } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
 import { ZipReader } from '../../../common/zip';   // 【追加 0.3861】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SHEET_LINK_EVENT } from '../../../office-core/sheet-view';   // 【追加 0.3483】
@@ -406,6 +406,12 @@ const OfficeView_ = {
     if (!rec) return null;
     try { return new Uint8Array(await fileOf(rec).slice(0, ext === 'ctl' ? 4096 : OLD_TARO_ATR).arrayBuffer()); } catch (x) { ignored('用紙の設定が読めなければ、既定の用紙で組む', x); return null; }
   },
+  // 1-2-3 の .wk3 の書式。同じフォルダーの同じ名前の .fm3 にある (無ければ null で、書式の無い表示)
+  async lotusFm3(fileData: FileRec) {
+    const rec = /\.wk3$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'fm3') : null;
+    if (!rec) return null;
+    try { return new Uint8Array(await fileOf(rec).slice(0, LOTUS_FM3_BYTES).arrayBuffer()); } catch (x) { ignored('書式のファイルが読めなければ、書式なしで出す', x); return null; }
+  },
   // 【追加 0.1082】古い形式の PowerPoint (OLE の .ppt・.pps・.pot) か
   isLegacyPpt(fileData: FileRec, buf: ArrayBuffer) {
     try { return OoxmlLib.legacyKind(fileOf(fileData).name, buf) === 'ppt'; } catch (x) { ignored('見分けられないものは内蔵の読み取りへ', x); return false; }
@@ -429,7 +435,7 @@ const OfficeView_ = {
     try {
       // 【追加 0.1082】.ppt は内蔵の読み取りが無いので、予備の読み取り (PptFallback) で開く
       const legacy = OfficeView.isLegacyPpt(fileData, buf);
-      try { doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf, { ctl: await OfficeView.oldTaroPage(fileData), atr: await OfficeView.oldTaroPage(fileData, 'atr') }); }
+      try { doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf, { ctl: await OfficeView.oldTaroPage(fileData), atr: await OfficeView.oldTaroPage(fileData, 'atr'), fm3: await OfficeView.lotusFm3(fileData) }); }
       catch (e) {
         // 【追加 0.8512】パスワードで暗号化された .doc・.xls・.ppt は、合言葉を聞いて開き直す (やめたら、これまでどおり断る)
         if (!(e instanceof OfficeCore.OfficePasswordError) || stale()) throw e;

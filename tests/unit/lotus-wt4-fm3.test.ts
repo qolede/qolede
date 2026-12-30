@@ -1,0 +1,90 @@
+// Lotus 1-2-3 の .fm3 (.wk3 の書式)・.123 の指定の無い行の高さ・.wk4/.wt4 の列にまたがる寄せと図形。形式の決まりどおりに作ったバイト列で確かめる
+import { describe, expect, test } from 'vitest';
+import { readLotus } from '../../src/office-core/old-docs';
+
+const w = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
+const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+const rec = (t: number, body: number[]) => [...w(t, body.length), ...body];
+const z = (s: string) => [...[...s].map(c => c.charCodeAt(0)), 0];
+const bof = (ver: number) => rec(0, [...w(ver), ...new Array(24).fill(0)]);
+const num = (r: number, c: number, v: number) => rec(0x27, [...w(r), 0, c, ...new Uint8Array(Float64Array.of(v).buffer)]);
+const str = (r: number, c: number, s: string) => rec(0x16, [...w(r), 0, c, ...z(s)]);
+const bytes = (...p: number[][]) => new Uint8Array(p.flat());
+const open = async (b: Uint8Array, fm3?: Uint8Array) => {
+  const { wb } = readLotus(b, fm3), sh = await wb.sheets[0]!.load();
+  return { sh, at: (r: number, c: number) => wb.xfs[sh.rows.get(r)!.cells.get(c)!.s]! };
+};
+
+describe('.wk3 の書式 (.fm3)', () => {
+  const book = bytes(bof(0x1000), num(0, 0, 1), num(1, 1, 2), rec(1, []));
+  // 行 1: 列 A は書体 1・太字・下線・左右上下の線 (細・幅 2・二重・なし)、列 B〜C は線なし、残り
+  const row = (r: number, h: number, ...items: number[][]) => rec(0xC5, [...w(r), h, 0, ...items.flat()]);
+  const rest = [0, 0, 0, 0, 251];
+  const fm = [bof(0x8007), rec(0xAE, [0, ...z('Base')]), rec(0xAE, [1, ...z('Big')]), rec(0xAF, w(10, 14, 0, 0, 0, 0, 0, 0)), rec(0xC3, [...w(0), ...new Array(32).fill(0)]),
+    row(0, 22, [0x29, 0, 0, 0b00_11_10_01, 0], [0, 0, 0, 0, 1], [0, 0, 0, 0x40, 0], rest), row(500, 30, [0, 0, 0, 0, 255]), rec(1, [])];
+  test('書体・大きさ・太字・下線・罫線・行の高さを付ける', async () => {
+    const { sh, at } = await open(book, bytes(...fm));
+    expect(at(1, 1).font).toMatchObject({ name: 'Big', sz: 14, b: true, u: 'single' });
+    expect(at(1, 1).border!.l!.style).toBe('thin');
+    expect(at(1, 1).border!.r!.style).toBe('medium');
+    expect(at(1, 1).border!.t!.style).toBe('double');
+    expect(at(1, 1).border!.b).toBeNull();
+    expect(at(1, 4).border!.b!.style).toBe('thin');   // 値の無いセルの線
+    expect(at(2, 2).font).toBeNull();   // 書式の無い行はそのまま
+    expect(sh.rows.get(1)!.ht).toBe(22);
+    expect(sh.rows.get(501)).toBeUndefined();   // 使っていない行は作らない
+  });
+  test('.fm3 が無いか崩れていれば、書式なし', async () => {
+    const whole = bytes(...fm);
+    for (const side of [undefined, whole.subarray(0, whole.length - 9), bytes(bof(0x8006), ...fm.slice(1)), bytes(bof(0x8007), rec(0xC5, [0, 0, 22, 0, 1, 2, 3]))]) {
+      const { sh, at } = await open(book, side);
+      expect(at(1, 1).font).toBeNull();
+      expect(sh.rows.get(1)!.ht).toBeNull();
+    }
+  });
+});
+
+test('.123 の指定の無い行の高さ', async () => {
+  const sect = rec(0x0804, [3, 0, 1, 0, 0, 1]), n = (k: number) => rec(0x0800, w(k));
+  const item = rec(0x0801, [0, 0, 0, 0, 0, 0, ...u32(60 * 256), ...u32(15 * 256), ...new Array(16).fill(0)]);
+  const { sh } = await open(bytes(bof(0x1003), num(0, 0, 1), sect, rec(0x0106, []), n(1), item, n(255), rec(0x0107, []), rec(1, [])));
+  expect(sh.defRowHt).toBe(15);
+});
+
+// 列 B〜D に「またがる寄せ」の旗。見出しは ^ (中央)
+const items = (across: number) => [1, 0, 0, 0, 0, 0, 0, across ? 8 : 0, 0, ...w(0), ...w(0), ...w(0)];
+const wk4 = (...after: number[][]) => bytes(bof(0x1002), rec(0x1b, [0xE6, 0x0F, ...new Array(8).fill(0), ...w(0), ...items(1)]),
+  str(0, 1, '^title'), rec(0x13, [0, 0, ...w(0), 0xFF, ...w(0), 0, 0xFF, ...w(1 << 6), 0x40 | 0x80, 2]), rec(1, []), ...after);
+
+test('.wk4 の列にまたがる寄せ: 続く空のセルにも旗を付ける', async () => {
+  const { at, sh } = await open(wk4());
+  for (const c of [2, 3, 4]) expect(at(1, c).align).toMatchObject({ across: true });
+  expect(at(1, 2).align!.h).toBe('center');
+  expect(sh.rows.get(1)!.cells.get(3)!.v).toBeNull();
+});
+
+test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描かない', async () => {
+  const place = (r1: number, c1: number, r2: number, c2: number) => rec(0xCC, [...w(r1), c1, ...w(0, 0), ...w(r2), c2, ...w(50, 6), ...w(0, 0), 0]);
+  const shape = (kind: number, ink = 0, style = 1, face = 0, pattern = 0, size = 43) => { const b = new Array(size).fill(0); b[1] = kind; b[5] = ink; b[6] = style; b[8] = face; b[10] = pattern; return rec(0xCA, b); };
+  const text = (...t: string[]) => rec(0xD1, [...t.flatMap(s => [...w(s.length + 1), ...z(s).slice(0, -1), 0]), 0]);
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), place(1, 0, 3, 2), shape(6, 129, 1, 68, 1, 63), place(4, 0, 5, 1), shape(13, 0, 1, 0, 0, 53), text('Run', '{quit}'),
+    place(6, 0, 6, 3), shape(1, 0, 1, 0, 0, 55), place(7, 0, 8, 1), shape(4, 0, 1, 0, 0, 59), rec(1, [])));
+  expect(sh.drawings.length).toBe(3);
+  const [rect, button, line] = sh.drawings as [typeof sh.drawings[0], typeof sh.drawings[0], typeof sh.drawings[0]];
+  expect(rect).toMatchObject({ from: { r: 1, c: 0 }, to: { r: 3, c: 2 }, behind: true, box: { fill: '#00FF00', border: '1px solid #FF0000' } });
+  expect(button).toMatchObject({ text: 'Run', box: { center: true } });
+  expect(line!.diag).toBeTruthy();
+});
+
+test('.123 の直線: 倍率とずらす量を掛けた両端を、セルの中の位置にする。折れ線は描かない', async () => {
+  const name = z('L1'), n = name.length;
+  const head = new Array(70 + n).fill(0);
+  head.splice(14, 2, ...w(n)); head.splice(16, n, ...name);
+  head.splice(16 + n, 16, ...new Uint8Array(Float64Array.of(2, 1).buffer));
+  head.splice(44 + n, 16, ...[2560, 5120, 256, 0].flatMap(u32));
+  const ends = rec(0x010D, [2560, 5120, 5120, 2560].flatMap(u32));
+  const { sh } = await open(bytes(bof(0x1003), num(0, 0, 1), rec(1, []), rec(0x0381, [0, 0, 0, 0, 0, 0]), rec(0x0388, head), ends, rec(0x0387, head), ends));
+  expect(sh.drawings.length).toBe(1);
+  // 両端は (11, 20) と (31, 10) pt。列は 60 pt、行は 15 pt
+  expect(sh.drawings[0]).toMatchObject({ from: { c: 0, cOff: 11 * 12700, r: 0, rOff: 10 * 12700 }, to: { c: 0, cOff: 31 * 12700, r: 1, rOff: 5 * 12700 }, diag: { up: true } });
+});

@@ -69,7 +69,7 @@ export const StatusBar = {
     jhd: '花子', jhdc: '花子 (圧縮)', jhtc: '花子ひな形 (圧縮)', jbh: '花子', jah: '花子', jsh: '花子',   // 【追加 0.11981】
     jsd: '三四郎',   // 【追加 0.11991】
     jac: '三四郎',   // 【追加 0.11992】
-    wk1: 'Lotus 1-2-3', wks: 'Lotus 1-2-3', wj2: 'Lotus 1-2-3 (日本語版)', wk3: 'Lotus 1-2-3', wj3: 'Lotus 1-2-3 (日本語版)', wk4: 'Lotus 1-2-3', wj4: 'Lotus 1-2-3 (日本語版)', '123': 'Lotus 1-2-3',   // 【追加 0.11921】
+    wk1: 'Lotus 1-2-3', wks: 'Lotus 1-2-3', wj2: 'Lotus 1-2-3 (日本語版)', wk3: 'Lotus 1-2-3', wj3: 'Lotus 1-2-3 (日本語版)', wk4: 'Lotus 1-2-3', wt4: 'Lotus 1-2-3 (ひな形)', wj4: 'Lotus 1-2-3 (日本語版)', '123': 'Lotus 1-2-3',   // 【追加 0.11921】
     rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
     ods: 'OpenDocument 表計算', ots: 'OpenDocument 表計算テンプレート', fods: 'OpenDocument 表計算 (フラット XML)',
     odt: 'OpenDocument テキスト', ott: 'OpenDocument テキストテンプレート', fodt: 'OpenDocument テキスト (フラット XML)',   // 【追加 0.684】   // 【追加 0.614】
