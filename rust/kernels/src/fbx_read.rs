@@ -368,12 +368,14 @@ struct Obj { id: Vec<u16>, cls: Vec<u16>, name: Vec<u16>, sub: Vec<u16>, node: u
 struct Tex { bytes: Option<Vec<u8>>, xf: [f64; 4] }   // 貼る画像 1 つ (中身と、拡大・移動)
 #[derive(Default)]
 struct Count { mesh_models: f64, hidden: f64, non_mesh: f64, polys: f64, ngons: f64, shapes: f64, lines: f64, nurbs: f64 }   // 知らせに出す数 (隠れた物・面・多角形・線など)
+#[derive(Clone, Copy)]
+struct Placed { m: Mat4, plain: Mat4, pass: [f64; 3], given: [f64; 3] }   // 節の置き方: ワールド行列・親から来た分だけで自分の尺度を含めない行列・子に渡す尺度・自分が受けた尺度の出どころ
 struct St {   // 開いている FBX の作業の状態
     data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
     objs: Vec<Obj>, obj_ix: FxMap<Vec<u16>, usize>,
     parents: FxMap<Vec<u16>, Vec<Vec<u16>>>, children: FxMap<Vec<u16>, Vec<(Vec<u16>, Option<Vec<u16>>)>>,
     templates: FxMap<Vec<u16>, Props>, root_m: Mat4, models: Vec<usize>,
-    world_cache: FxMap<Vec<u16>, Mat4>, model_props: FxMap<Vec<u16>, Props>,
+    world_cache: FxMap<Vec<u16>, Placed>, model_props: FxMap<Vec<u16>, Props>,
     bucket_cache: FxMap<Vec<u16>, (Vec<u16>, Option<usize>)>, tex_cache: FxMap<Vec<u16>, Option<usize>>, texs: Vec<Tex>,
     by_name: Option<FxMap<Vec<u16>, Vec<u8>>>, c: Count,
 }
@@ -427,9 +429,13 @@ impl St {
         if x.is_finite() { x } else { d }
     }
     fn obj(&self, id: &[u16]) -> Option<&Obj> { self.obj_ix.get(id).map(|&i| &self.objs[i]) }   // 番号 id の物を探す
-    fn local(&self, p: &Props) -> Mat4 {   // 節の局所の変換 (移動・回転・拡縮・オフセット・ピボット・前後の回転・回転の順) を 4×4 にする
+    fn local(&self, p: &Props) -> Mat4 {   // 節の局所の行列
+        self.local_with(p, [1.0; 3], self.vec3(p, "Lcl Scaling", [1.0; 3]))
+    }
+    fn local_with(&self, p: &Props, tmul: [f64; 3], s: [f64; 3]) -> Mat4 {   // 移動に tmul を掛け、尺度を s にした局所の行列   // 節の局所の変換 (移動・回転・拡縮・オフセット・ピボット・前後の回転・回転の順) を 4×4 にする
         let z = [0.0; 3];
-        let (t, r, s) = (self.vec3(p, "Lcl Translation", z), self.vec3(p, "Lcl Rotation", z), self.vec3(p, "Lcl Scaling", [1.0; 3]));
+        let (t, r) = (self.vec3(p, "Lcl Translation", z), self.vec3(p, "Lcl Rotation", z));
+        let t = [t[0] * tmul[0], t[1] * tmul[1], t[2] * tmul[2]];
         let (roff, rp) = (self.vec3(p, "RotationOffset", z), self.vec3(p, "RotationPivot", z));
         let (soff, sp) = (self.vec3(p, "ScalingOffset", z), self.vec3(p, "ScalingPivot", z));
         let (pre, post) = (self.vec3(p, "PreRotation", z), self.vec3(p, "PostRotation", z));
@@ -461,14 +467,28 @@ impl St {
     fn parent_model(&self, id: &[u16]) -> Option<Vec<u16>> {   // id の親のうち Model であるものの番号
         self.parents.get(id)?.iter().find(|p| self.obj(p).is_some_and(|o| eqs(&o.cls, "Model"))).cloned()
     }
-    fn world(&mut self, id: &[u16], guard: u32) -> Mat4 {   // Model id のワールド行列を求める (guard は循環を防ぐ深さ)
+    fn world(&mut self, id: &[u16], guard: u32) -> Mat4 { self.placed(id, guard).m }   // Model id のワールド行列
+    /**
+     * Model id の置き方を求める (guard は循環を防ぐ深さ)。InheritType 1 (無し) はふつうの行列の掛け算。0 は移動と尺度に親の
+     * 「受け継ぐ尺度」を軸ごとに掛け、親の尺度を含めない行列に続ける。2 はすぐ上の親の尺度を受け継がない
+     */
+    fn placed(&mut self, id: &[u16], guard: u32) -> Placed {
         if let Some(m) = self.world_cache.get(id) { return *m; }
         let par = if guard < 200 { self.parent_model(id) } else { None };
-        let base = match par { Some(p) if !p.is_empty() => self.world(&p, guard + 1), _ => self.root_m };
+        let base = match par { Some(p) if !p.is_empty() => self.placed(&p, guard + 1), _ => Placed { m: self.root_m, plain: self.root_m, pass: [1.0; 3], given: [1.0; 3] } };
         let p = self.props_of(id);
-        let m = mul(&base, &self.local(&p));
-        self.world_cache.insert(id.to_vec(), m);
-        m
+        let kind = self.num(&p, "InheritType", 1.0);
+        let own = self.vec3(&p, "Lcl Scaling", [1.0; 3]);
+        let out = if kind == 0.0 || kind == 2.0 {
+            let by = if kind == 0.0 { base.pass } else { base.given };
+            let s = [own[0] * by[0], own[1] * by[1], own[2] * by[2]];
+            Placed { m: mul(&base.plain, &self.local_with(&p, base.pass, s)), plain: mul(&base.plain, &self.local_with(&p, base.pass, [1.0; 3])),
+                pass: s, given: if kind == 0.0 { base.pass } else { base.given } }
+        } else {
+            Placed { m: mul(&base.m, &self.local(&p)), plain: mul(&base.m, &self.local_with(&p, [1.0; 3], [1.0; 3])), pass: own, given: base.pass }
+        };
+        self.world_cache.insert(id.to_vec(), out);
+        out
     }
     fn path_of(&self, id: &[u16]) -> Vec<Vec<u16>> {   // オブジェクト id から親の名前をたどって、根から順の名前の並び (パス) にする (200 段まで)
         let mut out: Vec<Vec<u16>> = Vec::new();
@@ -590,8 +610,12 @@ impl St {
         Some(idx)
     }
     /// bucketFor: 入れ物の鍵と貼る画像
-    fn bucket_for(&mut self, mid: Option<&[u16]>, ops: &mut Ops) -> (Vec<u16>, Option<usize>) {
-        let key = mid.map_or_default(|m| m.to_vec());
+    fn bucket_for(&mut self, mid: Option<&[u16]>, tint: Option<[u8; 3]>, ops: &mut Ops) -> (Vec<u16>, Option<usize>) {
+        let mut key = mid.map_or_default(|m| m.to_vec());
+        // 頂点の色のある面は、色ごとに別の組にする (材質の色と掛け合わせる。掛け合わせは推測)
+        let suffix = tint.map(|c| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]));
+        if let Some(s) = &suffix { key.push(0); key.extend(xml::u(s)); }
+        let mul_tint = |k: usize, v: f64| tint.map_or(v, |c| v * c[k] as f64 / 255.0);
         if let Some(c) = self.bucket_cache.get(&key) { return c.clone(); }
         let oi = mid.filter(|m| !m.is_empty()).and_then(|m| self.obj_ix.get(m).copied());
         let r = match oi {
@@ -614,12 +638,13 @@ impl St {
                     }
                 }
                 let mut gk = xml::u("m"); gk.extend_from_slice(mid.unwrap());
+                if let Some(s) = &suffix { gk.extend(xml::u(s)); }
                 let name = if self.objs[oi].name.is_empty() { xml::u("material") } else { self.objs[oi].name.clone() };
                 let mut schema = xml::u("FBX "); schema.extend(self.str_(Some(onode), "ShadingModel").unwrap_or_else(|| xml::u("material")));
                 ops.sep(); ops.0.push_str("[\"b\","); ops.s(&gk); ops.0.push_str(",1,"); ops.s(&name); ops.0.push_str(",[");
                 for (i, c) in col.iter().enumerate() {
                     if i > 0 { ops.0.push(','); }
-                    let v = if c.is_nan() { f64::NAN } else { 1f64.min(0f64.max(*c)) };
+                    let v = if c.is_nan() { f64::NAN } else { mul_tint(i, 1f64.min(0f64.max(*c))) };
                     ops.a(&ns(if v == 0.0 { 0.0 } else { v }));
                 }
                 ops.0.push_str("],");
@@ -631,7 +656,16 @@ impl St {
                 ops.0.push(','); ops.s(&schema); ops.0.push(']');
                 (gk, tex)
             }
-            None => { ops.sep(); ops.0.push_str("[\"b\",\"\",0]"); (Vec::new(), None) }
+            None => match &suffix {
+                None => { ops.sep(); ops.0.push_str("[\"b\",\"\",0]"); (Vec::new(), None) }
+                Some(s) => {   // 材質の無い形の色は、頂点の色そのまま
+                    let gk = xml::u(s);
+                    ops.sep(); ops.0.push_str("[\"b\","); ops.s(&gk); ops.0.push_str(",1,"); ops.s(&xml::u("vertex color")); ops.0.push_str(",[");
+                    for i in 0..3 { if i > 0 { ops.0.push(','); } ops.a(&ns(mul_tint(i, 1.0))); }
+                    ops.0.push_str("],null,null,null,"); ops.s(&xml::u("FBX vertex color")); ops.0.push(']');
+                    (gk, None)
+                }
+            }
         };
         self.bucket_cache.insert(key, r.clone());
         r
@@ -662,14 +696,25 @@ impl St {
             if eqs(m, "ByVertice") || eqs(m, "ByVertex") || (ctl && eqs(m, "ByControlPoint")) { 1 } else if eqs(m, "ByPolygon") { 2 } else if eqs(m, "AllSame") { 3 } else { 0 }
         };
         let has = (nr.is_some() as u32) | (ni.is_some() as u32) << 1 | (uv.is_some() as u32) << 2 | (ui.is_some() as u32) << 3 | (mi.is_some() as u32) << 4 | (eqs(&m_map, "AllSame") as u32) << 5;
-        crate::fbx::run(&v, &pvi, sl(&nr), sl(&ni), code(&n_map, false), sl(&uv), sl(&ui), code(&u_map, true), sl(&mi), has);
+        // 頂点の色。ByPolygon でも、番号 (無ければ値) の個数が多角形の頂点の総数と同じなら、角ごとの色とみなす
+        let lc = self.kid(Some(g), "LayerElementColor");
+        let (mut cv, mut ci, mut c_map) = (None, None, Vec::new());
+        if lc.is_some() {
+            cv = self.num_arr(self.kid(lc, "Colors"))?;
+            c_map = self.str_(lc, "MappingInformationType").unwrap_or_default();
+            if ref_ix(&self.str_(lc, "ReferenceInformationType")) { ci = self.num_arr(self.kid(lc, "ColorIndex"))?; }
+        }
+        let mut c_code = code(&c_map, false);
+        if c_code == 2 && ci.as_ref().map(|c| c.len()).or_else(|| cv.as_ref().map(|c| c.len() / 4)) == Some(pvi.len()) { c_code = 0; }
+        let colors = crate::fbx::Colors { values: sl(&cv), index: ci.as_deref(), map: c_code };
+        crate::fbx::run(&v, &pvi, sl(&nr), sl(&ni), code(&n_map, false), sl(&uv), sl(&ui), code(&u_map, true), sl(&mi), has, &colors);
         let (bad, normals_ok, ng) = (crate::fbx::state(2), crate::fbx::state(3) != 0.0, crate::fbx::state(4) as usize);
         let (poly, ngon) = (crate::fbx::state(0), crate::fbx::state(1));
         if bad != 0.0 { ops.warn(&xml::u(&format!("つぶれた・正しくない面 {} 個を描いていません", js_num_str(bad))), Some("fbx-badpoly")); }
         for gi in 0..ng {
             let m = crate::fbx::acc_mi(gi);
             let mid: Option<Vec<u16>> = if m >= 0.0 && m.fract() == 0.0 && (m as usize) < mats.len() { Some(mats[m as usize].clone()) } else if !mats.is_empty() { Some(mats[0].clone()) } else { None };
-            let (gk, tex) = self.bucket_for(mid.as_deref(), ops);
+            let (gk, tex) = self.bucket_for(mid.as_deref(), crate::fbx::acc_tint(gi), ops);
             let tex = if mid.as_ref().is_some_and(|m| !m.is_empty()) { tex } else { None };
             let mut uvf = 0;
             if let Some(t) = tex {

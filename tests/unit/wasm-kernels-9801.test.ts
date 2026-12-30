@@ -34,6 +34,12 @@ export function fp(g: unknown): string {
   };
   return JSON.stringify(walk(g));
 }
+// 頂点の色 (LayerElementColor) は、凍結した TypeScript の後で描くことにした (旧は読まない)。比べるときは節の名前を同じ長さの別名にして外す
+const noColor = (b: Uint8Array): Uint8Array => {
+  const key = new TextEncoder().encode('LayerElementColor'), out = b.slice();
+  for (let i = 0; i + key.length <= out.length; i++) if (key.every((c, k) => out[i + k] === c)) out[i + key.length - 1] = 0x58;
+  return out;
+};
 async function same(name: string, f: () => Promise<unknown>, g: () => Promise<unknown>) {
   const run = async (h: () => Promise<unknown>) => { try { return fp(await h()); } catch (e) { return 'ERR ' + (e as Error).constructor.name + ': ' + (e as Error).message; } };
   const a = await run(f), b = await run(g);
@@ -300,7 +306,7 @@ describe('形式ごとの読み (0.9801) と凍結した TypeScript', () => {
     expect(kinds.has('ok')).toBe(true);
     const dir = path.resolve(__dirname, '../fixtures/assimp-mesh');
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).filter((x) => /\.fbx$/i.test(x))) {
-      const b = new Uint8Array(fs.readFileSync(path.join(dir, f)));
+      const b = noColor(new Uint8Array(fs.readFileSync(path.join(dir, f))));
       await same(f, () => readFbx(b), () => RefFbx.readFbx(b));
     }
   });
