@@ -54,20 +54,20 @@ describe('見出しの描く順', () => {
   };
   const ln = (layer: string) => new CadLine(new Point2D(0, 0), new Point2D(1, 1), EntityProperties.of(layer, CadColor.fromHex('#000000', CadColor.RGB), '', 0.18));
   const tx = (layer: string) => new CadText(new Point2D(0, 0), 2.5, 'A', 0, 1, 'MS Gothic', 0, 0, new Point2D(0, 0), EntityProperties.of(layer, CadColor.fromHex('#000000', CadColor.RGB), '', 0.18));
-  test('ソリッドを先に (レイヤ順)、ほかはレイヤごと、文字は最後', () => {
+  test('ソリッドを先に (レイヤ順)、ほかは並びの順、文字は最後', () => {
     const l0 = ln('0-0'), t0 = tx('0-0'), s1 = sol('0-1', 10), s0 = sol('0-0', 10), l1 = ln('0-1'), sF = sol('1-F', 2);
     const cache = { '0-1': [l1, s1], '0-0': [t0, l0, s0], '1-F': [sF] } as any;
     expect(CadRenderer.jwwSequence(cache, { first: 1, solidOrder: 0, textLast: true })).toEqual([s0, s1, sF, l1, l0, t0]);
     expect(CadRenderer.jwwSequence(cache, { first: 2, solidOrder: 3, textLast: false })).toEqual([sF, s1, s0, l1, t0, l0]);   // レイヤ逆順
-    expect(CadRenderer.jwwSequence(cache, { first: 1, solidOrder: 1, textLast: false })).toEqual([sF, s0, s1, l1, t0, l0]);   // 色順 (2 が先)
+    expect(CadRenderer.jwwSequence(cache, { first: 1, solidOrder: 1, textLast: false })).toEqual([s0, s1, sF, l1, t0, l0]);   // 【変更 0.14101】レイヤ順が先、同じレイヤの中を色順
     expect(CadRenderer.jwwSequence(cache, { first: 0, solidOrder: 0, textLast: true })).toEqual([l1, s1, l0, s0, sF, t0]);   // 先に描かない
   });
-  test('画像の枠は「BitMap・ソリッドを最初に」(一位 1) のときだけ先頭', () => {
+  test('画像の枠は一位 1 なら先頭、2 ならソリッドの次', () => {
     const img = ln('0-1'); img.properties().rasterIdx = 0;
     const s = sol('0-0', 10), l = ln('0-0');
     const cache = { '0-0': [l, s], '0-1': [img] } as any;
     expect(CadRenderer.jwwSequence(cache, { first: 1, solidOrder: 0, textLast: false })).toEqual([img, s, l]);
-    expect(CadRenderer.jwwSequence(cache, { first: 2, solidOrder: 0, textLast: false })).toEqual([s, l, img]);
+    expect(CadRenderer.jwwSequence(cache, { first: 2, solidOrder: 0, textLast: false })).toEqual([s, img, l]);   // 【変更 0.14101】2 はソリッド → 画像 → ほか
   });
   test('図面全体: 見出しの設定が doc._jww.order に入る', async () => {
     const { w, dw } = await import('./jww-make');
