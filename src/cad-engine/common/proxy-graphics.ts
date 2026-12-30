@@ -10,6 +10,7 @@
 // 0.9480 までの TypeScript は tests/unit/ref/proxy-graphics-ts.ts に凍結し、wasm-kernels-9481.test.ts が同じ図形になるかを比べる。
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../common/limits';
 import { withKernels } from '../../common/wasm/kernels';
+import { clipProxyEntity } from './proxy-clip';
 import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { FormatError } from '../../common/errors';
@@ -27,6 +28,8 @@ export interface ProxyGfxOptions {   // 代理図形の読み方の指定
   decoder?: TextDecoder | null;
   /* 型 33 (LWPOLYLINE のビットの並び) を読むときの DWG の版の下 2 桁 (15 = R2000、24 = R2010 …)。DXF は $ACADVER から */
   ver?: number;
+  /* 【追加 0.14321】画層の表の並び (型 16 の番号はこの何番目か。0 から) */
+  layers?: string[];
 }
 
 /* 代理図形の頭 (全体の大きさ・項目の数) が正しいか。DXF の 92 の後ろの 310 が別の用途 (図形のデータ) のこともあるので先に見る */
@@ -69,13 +72,21 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
   const decoder = () => (dec ??= opt.decoder || new TextDecoder('windows-1252'));   // 文字を読む仕組み (初めて要るときに作る)
   const out: CadEntity[] = [];
   let color: CadColor | null = null, lwMm: number | null = null, ltName: string | null = null;
+  let layer: string | null = null, ltScale: number | null = null;   // 【追加 0.14321】型 16・24
+  const clips: Point2D[][] = [];   // 【追加 0.14321】型 27・28 の切り抜き (入れ子)。点の無いものは何も切らない
   const props = () => {   // 今の色・線種などを入れた属性を作る
-    const p = new EntityProperties(base.handle, base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
-    if (base.ltScale) p.ltScale = base.ltScale;
+    const p = new EntityProperties(base.handle, layer ?? base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
+    if (ltScale !== null) p.ltScale = ltScale;
+    else if (base.ltScale) p.ltScale = base.ltScale;
     if (base.alpha !== undefined) p.alpha = base.alpha;   // 【追加 0.1182】
     return p;
   };
-  const push = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };   // 図形を足す (数の上限まで)
+  const add = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };
+  const push = (e: CadEntity) => {   // 切り抜きの中なら切ってから足す
+    const on = clips.filter(c => c.length >= 3);
+    if (on.length) for (const x of clipProxyEntity(e, on)) add(x);
+    else add(e);
+  };   // 図形を足す (数の上限まで)
   const pts = (i: number, n: number) => { const a: Point2D[] = []; for (let j = 0; j < n; j++) a.push(new Point2D(f[i + 2 * j], f[i + 2 * j + 1])); return a; };   // 並びの i から n 個の点
   replay: for (let i = 0; i < f.length;) {
     switch (f[i]) {
@@ -118,6 +129,17 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
       }
       case 10: { const kd = f[i + 1]; lwMm = kd === 1 ? EntityProperties.LW_BY_LAYER : kd === 2 ? EntityProperties.LW_DEFAULT : kd === 3 ? f[i + 2] / 100 : null; i += 3; break; }
       case 11: ltName = f[i + 1] === 1 ? '' : null; i += 2; break;   // ByLayer。ほかの番号 (線種の表の何番目か) は図形の線種のまま
+      case 8: layer = opt.layers?.[f[i + 1]] ?? null; i += 2; break;
+      case 16: ltScale = f[i + 1]; i += 2; break;
+      case 17: {
+        const n = f[i + 2], poly = pts(i + 3, n);
+        // 境界の線 (「境界を描く」が 1 のとき)。自分の境界では切らない
+        if (f[i + 1] === 1 && n >= 3) push(new CadPolyline(poly.map(p => new CadPolyline.Vertex(p, 0)), true, props()));
+        clips.push(poly);
+        i += 3 + 2 * n;
+        break;
+      }
+      case 18: clips.pop(); i += 1; break;
       case 12:
         i += 2;
         if (out.length >= CAD_PROXY_GFX_PRIMS) { ParseWarn.skip('代理図形', new Error('図形が ' + CAD_PROXY_GFX_PRIMS.toLocaleString('ja-JP') + ' 個を超えたので、残りは描きませんでした')); break replay; }

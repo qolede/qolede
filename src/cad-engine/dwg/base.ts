@@ -21,6 +21,7 @@ import { SplineEvaluator } from '../common/transform';   // 【追加 0.968】�
 import { ttfFamily } from '../common/text-font';   // 【追加 0.4062】
 import type { DwgMLeader } from './annot';
 import { CadWipeout, CadXline } from '../common/model';   // 【追加 0.973】
+import { propsWith } from '../common/dim-build';
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf } from '../common/annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline } from '../common/mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../common/mline';
@@ -56,7 +57,7 @@ interface DwgPending {
   clipPx?: number[][]; show?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number; hook?: Point2D | null };   // 【変更 0.8204】hook: 引っかけ線の向き (単位の X の向きの ±、無ければ null)   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
-  ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
+  ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][]; off?: boolean };   // 【追加 0.1225】下敷き
   bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
@@ -92,6 +93,7 @@ export class BaseDwgParser {
   declare isR2013: any;
   declare objectsData: any;
   declare layerCtrl: any;
+  declare layerOrder: string[];   // 【追加 0.14321】画層の表の並びの名前
   declare insertHasAttribs: any;
   declare insertOwnedObjectCount: any;
   declare _layerNameCache: any;
@@ -104,6 +106,7 @@ export class BaseDwgParser {
   declare classMap: Map<number, number> | undefined;
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
   declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
+  declare rasterVarsHandle: bigint | undefined;   // 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES) のハンドル
   declare wipeoutVarsHandle: bigint | undefined;   // 【追加 0.1341】WIPEOUT の枠の表示 (WIPEOUTVARIABLES) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
@@ -112,7 +115,7 @@ export class BaseDwgParser {
   _prev = 0n;   // 【追加 0.5661】R13〜2000 で、直前に読んだ図形の前の図形 (鎖が切れたとき後ろからたどる)
   declare _pend: DwgPending | null;
   declare _rasters: SxfRaster[] | undefined;   // 【追加 0.4162】画像 (IMAGE) の本体を探す一覧
-  declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
+  declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; clrd?: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare xrecordHandles: bigint[];   // 【追加 0.4612】XRECORD (型 79)。図面のプロパティ (DWGPROPS COOKIE) を探す
@@ -163,6 +166,7 @@ export class BaseDwgParser {
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
+    this.applyRasterFrame(entities, blocks);   // 【追加 0.13901】画像の枠 (RASTERVARIABLES)
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。LAYOUT から読んだシート名・タブ順をここで渡す。
     return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
@@ -293,6 +297,7 @@ export class BaseDwgParser {
   // BaseDwgParser 側へ 1 つにまとめて移植する。
   parseLayers() {
     const layers: Record<string, CadLayer> = {};
+    const order: string[] = this.layerOrder = [];   // 【追加 0.14321】代理図形の型 16 (画層の番号) で引く、表の並び
     const ctrl = this.layerCtrl;
     if (ctrl && this.objectMap.has(ctrl)) {
       try {
@@ -304,6 +309,7 @@ export class BaseDwgParser {
           const h = c.next();
           const lay = this.parseLayerObject(h);
           if (lay) layers[lay.name] = lay;
+          order.push(lay ? lay.name : '0');
         }
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayers", e); }
     }
@@ -922,7 +928,7 @@ export class BaseDwgParser {
     const { layerName, lineTypeName } = this._commonHandles(o);
     if ((o.invis || 0) & 1) return null;
     const base = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
-    const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
+    const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver, layers: this.layerOrder });
     if (out) ParseWarn.proxies++;
     return out;
   }
@@ -1094,8 +1100,15 @@ export class BaseDwgParser {
       if (pend.kind === 'pface' || pend.kind === 'mesh') {
         // 【変更 0.977】メッシュは旗の閉じる指定 (1・32) も渡す (0.976 までは 16 だけで、DXF と違い閉じる辺を引かなかった)
         const flags = pend.kind === 'pface' ? 64 : 16 | ((pend.flags || 0) & 33);
-        return DwgHelpers.buildMeshEntities(recs, flags, pend.m || 0, pend.n || 0, props);
+        return DwgHelpers.buildMeshEntities(this.headerVars?.splFrame === 1 ? recs.map(r => ({ ...r, idx: r.idx.map(Math.abs) })) : recs, flags, pend.m || 0, pend.n || 0, props);
       }
+      // 【追加 0.13901】$SPLFRAME が 1 の当てはめたポリラインは、枠の頂点 (フラグ 16) を結んだ折れ線も出す
+      const ctrl = this.headerVars?.splFrame === 1 && (pend.kind === 'poly2d' || pend.kind === 'poly3d') ? recs.filter(v => (v.flags & 16) !== 0).map(v => new Point2D(v.x, v.y)) : [];
+      const framed = (out: CadEntity[]) => {
+        if (ctrl.length < 2) return out;
+        const f = DwgHelpers.frameLine(ctrl, !!pend.closed, this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties));
+        return [...out, f].map((e, i) => (i === out.length && pend.ex ? DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0) : e));
+      };
       // 【追加 0.953】幅のある古い形の 2D ポリライン (PLINE の矢印・太い枠)。DXF の POLYLINE (0.616) と同じく、頂点の幅が無ければ既定の幅を
       // 使い、帯の形にする。0.952 までは DWG では幅を読み捨て、細い線になった (0.952 のレビュー G-10)
       if (pend.kind === 'poly2d') {
@@ -1104,7 +1117,7 @@ export class BaseDwgParser {
         if (dsw > 0 || dew > 0 || shown2.some(v => fin(v.sw) > 0 || fin(v.ew) > 0)) {
           const wv: WideVertex[] = shown2.map(v => { const own = fin(v.sw) > 0 || fin(v.ew) > 0; return { x: v.x, y: v.y, bulge: v.b, sw: own ? fin(v.sw) : dsw, ew: own ? fin(v.ew) : dew }; });
           const wide = expandWidePolyline(wv, !!pend.closed, props);
-          if (wide) return pend.ex ? wide.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : wide;   // 【変更 0.8202】傾いた押し出しも
+          if (wide) return framed(pend.ex ? wide.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : wide);   // 【変更 0.8202】傾いた押し出しも
         }
       }
       // 曲線にした 2D・3D ポリラインの制御点 (頂点のフラグ 16) は描かない
@@ -1112,7 +1125,8 @@ export class BaseDwgParser {
       if (verts.length < 1) return null;
       const pl = new CadPolyline(verts, !!pend.closed, props);
       if (pend.segDash) pl.segDash = true;   // 【追加 0.2841】
-      return pend.ex ? DwgHelpers.applyOcs(pl, pend.ex, pend.ez || 0) : pl;   // 【変更 0.8202】傾いた押し出しも
+      const done = pend.ex ? DwgHelpers.applyOcs(pl, pend.ex, pend.ez || 0) : pl;   // 【変更 0.8202】傾いた押し出しも
+      return ctrl.length < 2 ? done : framed([done]);
     }
     if (pend && pend.kind === 'wide') {
       const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);   // 【変更 0.1561】_pend を置いたとき ent0 は属性
@@ -1139,10 +1153,15 @@ export class BaseDwgParser {
       const m = pend.ml;
       let blockName: string | null = null;
       try {
-        const hs = this._hseq(hr, Math.max(0, m.lineHandles || 0) + 1, selfH);
+        // ハンドルは 線ごとの線種・矢印、中身 (文字の様式かブロック。あるときだけ)、340 (様式)・341 (線種)・342 (矢印のブロック。ODA 20.4.48)
+        const hs = this._hseq(hr, Math.max(0, m.lineHandles || 0) + 4, selfH);
         for (let i = 0; i < m.lineHandles; i++) hs.next();
-        const h = hs.next();
+        const h = m.block || m.text ? hs.next() : 0n;
         if (m.block) blockName = this.readBlockHeaderName(h);
+        // 【追加 0.13901】矢印のブロック。0.13851 までは読まず、ブロックの矢印も塗りの三角で描いた
+        hs.next(); hs.next();
+        const a = hs.next();
+        if (a) m.arrowBlock = this.readBlockHeaderName(a);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
@@ -1150,7 +1169,7 @@ export class BaseDwgParser {
     if (pend && pend.kind === 'leader' && pend.leader) {   // 【追加 0.1211】LEADER。ハンドルは注記・寸法スタイル (DXF の 0.971 と同じ組み立て)
       const L = pend.leader;
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
-      let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
+      let ds: { scale: number; asz: number; clrd?: number; ldrBlk: string | null } | null = null;
       if (L.arrow || L.hook) {
         try {
           const hs = this._hseq(hr, 2, selfH);
@@ -1170,14 +1189,16 @@ export class BaseDwgParser {
         L.pts = [...L.pts.slice(0, -1), new Point2D(b.x - L.hook.x * d, b.y - L.hook.y * d), b];
         lineEnt = new CadPolyline(L.pts.map(q => new CadPolyline.Vertex(q, 0)), false, (ent as CadPolyline).properties());
       }
+      // 【追加 0.13901】寸法の変数 DIMCLRD (1〜255) があれば、引出線と矢印をその色にする (DXF と同じ)
+      const lp = propsWith(props, ds?.clrd);
       let line: CadEntity | null = null;
       if (L.spline && L.pts.length >= 3) {
         const fit = SplineEvaluator.fromFitPoints(L.pts, null, null, false);
-        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
+        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, lp);
       }
-      if (!line) line = finish(lineEnt);
+      if (!line) { line = finish(lineEnt); if (ds?.clrd) line._props = propsWith(line.properties(), ds.clrd); }
       if (!L.arrow) return line;
-      const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, props);   // 【変更 0.4061】短い線には描かない
+      const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, lp);   // 【変更 0.4061】短い線には描かない
       return arrow.length ? [line, ...arrow] : line;
     }
     if (pend && pend.kind === 'mline' && pend.mline) {   // 【追加 0.4161】多重線スタイル (ハンドル部の共通の後)
@@ -1192,6 +1213,7 @@ export class BaseDwgParser {
       try { name = this._underlayDefName(this._hseq(hr, 1, selfH).next()); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const u = pend.ul;
+      if (u.off) return [];   // 【追加 0.13901】「表示する」の印の無い下敷きは出さない (DXF の 280 の 2)
       return buildUnderlay(u.type, new Point2D(u.ins[0], u.ins[1]), u.sx, u.sy, u.rot * 180 / Math.PI, u.clip.map(q => new Point2D(q[0], q[1])), name, props);
     }
     if (pend && (pend.kind === 'image')) {
@@ -1297,14 +1319,14 @@ export class BaseDwgParser {
     if (!h || !this.objectMap.has(h)) return null;
     this._dimStyleCache ||= new Map();
     if (this._dimStyleCache.has(h)) return this._dimStyleCache.get(h) || null;
-    let out: { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null = null;
+    let out: { scale: number; txt: number; gap: number; asz: number; clrd?: number; ldrBlk: string | null } | null = null;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 69) {
         // 【変更 0.10895】読み (見出し・名前・DIMSCALE・DIMASZ・DIMTXT・DIMGAP・ハンドルの区画の DIMLDRBLK) は rust/kernels の dwg_tbl.rs (dwg_tbl の 69)
         const { R, st } = this._kernOf(info.reader).tbl(69, info, this.ver);
         if (st) throw DwgWasm.error(st);
-        const d = { scale: R[8], txt: R[9], gap: R[10], asz: R[11] };
+        const d = { scale: R[8], txt: R[9], gap: R[10], asz: R[11], ...(R[19] > 0 && R[19] < 256 ? { clrd: R[19] } : {}) };   // 【変更 0.13901】DIMCLRD は色番号のときだけ
         if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) {
           out = { ...d, ldrBlk: null };
           // 【追加 0.1211】引出線の矢印のブロック (DIMLDRBLK、R2000 から)。ハンドル部: 親・リアクタ・拡張辞書・外部参照・DIMTXSTY・DIMLDRBLK
@@ -1462,6 +1484,17 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
     for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
   }
+  /* 【追加 0.13901】RASTERVARIABLES の画像の枠の表示 (ODA 20.4.91。DXF の 70 と同じ) */
+  applyRasterFrame(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): void {
+    const h = this.rasterVarsHandle;
+    if (!h || !this.objectMap.has(h)) return;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      const { R, st } = this._kernOf(info.reader).tbl(2012, info, this.ver);
+      if (st) throw DwgWasm.error(st);
+      if (R[8] !== 0) DwgHelpers.addImageFrames([modelEnts, ...Object.values(blocks).map(b => b.entities())]);
+    } catch (e) { ParseWarn.skip('BaseDwgParser.rasterVars', e); }
+  }
   /* 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
   applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
     let changed = false;
@@ -1540,6 +1573,7 @@ export class BaseDwgParser {
     this.sortHandles = [];
     this.xclipHandles = [];
     this.wipeoutVarsHandle = undefined;
+    this.rasterVarsHandle = undefined;
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
@@ -1554,6 +1588,7 @@ export class BaseDwgParser {
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
       else if (t >= 500 && !this.wipeoutVarsHandle && this.classNames && this.classNames.get(t) === 'WIPEOUTVARIABLES') this.wipeoutVarsHandle = h;   // 【追加 0.1341】
+      else if (t >= 500 && !this.rasterVarsHandle && this.classNames && this.classNames.get(t) === 'RASTERVARIABLES') this.rasterVarsHandle = h;   // 【追加 0.13901】
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -1680,6 +1715,7 @@ export class BaseDwgParser {
     if (v >= 15) {
       if (spSt !== 0) ParseWarn.skip("BaseDwgParser.mtextSpacing", DwgWasm.error(spSt));
       else if (ls !== 1 && ls >= 0.25 && ls <= 4) ent.spacing = ls;
+      if (spSt === 0 && R[37] === 2) ent.spacingExact = true;   // 【追加 0.13901】行間の型 (ODA 20.4.46)
       // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
       // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。
       // 並びは libdxfrw (GPL-2.0 以降) の DRW_MText::parseDwg とも同じ。読めなければ背景なしで文字だけ出す
@@ -1875,13 +1911,25 @@ export class BaseDwgParser {
         if (weightPresent) weights.push(F[at + 2]);   // 【バグ修正 0.580】重みは制御点ごとに続けて入る
       }
     }
+    // 【追加 0.13901】周期のスプラインは、DWG では制御点 n 個・ノット n+1 個で持つ (DXF は回り込んだ形)。頭に終わりの次数分の制御点を足して
+    // 開いた形にする。0.13851 まではノットが足りず、制御点をつないだ折れ線を描いた
+    const n = controlPoints.length;
+    if (degree >= 1 && n > degree && knots.length === n + 1) {
+      const T = knots[n] - knots[0], at = (j: number) => knots[((j % n) + n) % n] + Math.floor(j / n) * T;
+      const full = Array.from({ length: n + 2 * degree + 1 }, (_, i) => at(i - degree));
+      knots.length = 0; knots.push(...full);
+      controlPoints.unshift(...controlPoints.slice(n - degree));
+      if (weights.length === n) weights.unshift(...weights.slice(n - degree));
+    }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
-    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
+    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp, periodic: true }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
     // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
     if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
+    // 【追加 0.13901】$SPLFRAME が 1 のつる巻き (HELIX) は制御の枠も出す
+    if (o.type === 1012 && this.headerVars?.splFrame === 1 && sp.cpts.length > 1) return [sp, DwgHelpers.frameLine(sp.cpts, false, P0())];
     return sp;
   }
   // 【変更 0.10661】DIMENSION の読みは dwg_ent.rs (LibreDWG の COMMON_ENTITY_DIMENSION と種類ごとの尾部)。ここは読んだ数から寸法を作るだけ。
@@ -1929,7 +1977,7 @@ export class BaseDwgParser {
   _entFace3d(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】3DFACE。見える辺を線で描く
     const R = this._kernOf(o.r).body(28, o.r, this.ver);
     const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];   // 並びの i 番目の 3 次元の点
-    return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], R[14], entityP0());
+    return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], this.headerVars?.splFrame === 1 ? 0 : R[14], entityP0());
   }
   // 【変更 0.10662】LEADER の読みは dwg_ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
   // 原点・押し出し・X の向き・挿入点のずれ・(R13c3 以降) 端の投影・(R13・R14) DIMGAP・(R2007 まで) 枠の高さ・幅・引っかけ線の向き B・矢印あり B・
@@ -2048,7 +2096,7 @@ export class BaseDwgParser {
     const clip: number[][] = [];
     for (let i = 0, n = R[9]; i < n; i++) clip.push([F[2 * i], F[2 * i + 1]]);
     if (![...ins, rot, sx, sy].every(Number.isFinite) || !clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) return null;
-    this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip } };
+    this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip, off: (R[10] & 2) === 0 } };
     return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   // 【変更 0.10761】IMAGE・WIPEOUT の読みは dwg_ent.rs (image_frame)。ここは読んだ数から枠・切り抜きを作るだけ

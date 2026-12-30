@@ -27,6 +27,7 @@ import { CadWipeout, CadXline } from '../../../../src/cad-engine/common/model'; 
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../annot-ts';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline, mlineFlagsFromDwg } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
+import { propsWith } from '../../../../src/cad-engine/common/dim-build';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from '../../../../src/cad-engine/common/acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -63,7 +64,7 @@ interface DwgPending {
   clipPx?: number[][]; show?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number; hook?: Point2D | null };   // 【変更 0.8204】hook: 引っかけ線の向き (単位の X の向きの ±、無ければ null)   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
-  ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
+  ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][]; off?: boolean };   // 【追加 0.1225】下敷き
   bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
@@ -1272,8 +1273,11 @@ export class BaseDwgParser {
       let blockName: string | null = null;
       try {
         for (let i = 0; i < m.lineHandles; i++) hr.readHandle();
-        const h = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        const h = m.block || m.text ? DwgHelpers.resolveHandle(hr.readHandle(), selfH) : 0n;
         if (m.block) blockName = this.readBlockHeaderName(h);
+        hr.readHandle(); hr.readHandle();   // 【追加 0.13901】340・341
+        const a = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        if (a) m.arrowBlock = this.readBlockHeaderName(a);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
@@ -1281,7 +1285,7 @@ export class BaseDwgParser {
     if (pend && pend.kind === 'leader' && pend.leader) {   // 【追加 0.1211】LEADER。ハンドルは注記・寸法スタイル (DXF の 0.971 と同じ組み立て)
       const L = pend.leader;
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
-      let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
+      let ds: { scale: number; asz: number; clrd?: number; ldrBlk: string | null } | null = null;
       if (L.arrow || L.hook) {
         try {
           hr.readHandle();   // 注記
@@ -1303,11 +1307,11 @@ export class BaseDwgParser {
       let line: CadEntity | null = null;
       if (L.spline && L.pts.length >= 3) {
         const fit = fromFitPointsRef(L.pts, null, null, false);
-        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
+        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, propsWith(props, ds?.clrd));
       }
-      if (!line) line = finish(lineEnt);
+      if (!line) { line = finish(lineEnt); if (ds?.clrd) line._props = propsWith(line.properties(), ds.clrd); }
       if (!L.arrow) return line;
-      const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, props);   // 【変更 0.4061】短い線には描かない
+      const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, propsWith(props, ds?.clrd));   // 【変更 0.4061】短い線には描かない
       return arrow.length ? [line, ...arrow] : line;
     }
     if (pend && pend.kind === 'mline' && pend.mline) {   // 【追加 0.4161】多重線スタイル (ハンドル部の共通の後)
@@ -1322,6 +1326,7 @@ export class BaseDwgParser {
       try { name = this._underlayDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const u = pend.ul;
+      if (u.off) return [];   // 【追加 0.13901】
       return buildUnderlay(u.type, new Point2D(u.ins[0], u.ins[1]), u.sx, u.sy, u.rot * 180 / Math.PI, u.clip.map(q => new Point2D(q[0], q[1])), name, props);
     }
     if (pend && (pend.kind === 'image')) {
@@ -1447,6 +1452,7 @@ export class BaseDwgParser {
         const T = () => (sr ? sr.readTU() : r.readText());
         const d = readDwgDimStyleSizes(r, T, this.ver);
         if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) {
+          if (this.ver >= 15) try { r.readBD(); r.readBit(); r.readBS(); for (let i = 0; i < 4; i++) r.readBit(); const c = readDwgCmc(r, T, this.ver).index; if (c > 0 && c < 256) (d as { clrd?: number }).clrd = c; } catch { /* 色が読めなければ使わない */ }   // 【追加 0.13901】DIMCLRD
           out = { ...d, ldrBlk: null };
           // 【追加 0.1211】引出線の矢印のブロック (DIMLDRBLK、R2000 から)。ハンドル部: 親・リアクタ・拡張辞書・外部参照・DIMTXSTY・DIMLDRBLK
           // (LibreDWG の dwg.spec の DIMSTYLE と同じ並び)。無ければ既定の塗りつぶした矢印
@@ -1948,7 +1954,7 @@ export class BaseDwgParser {
     // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
     // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
     if (v >= 15) {
-      try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
+      try { const style = r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; if (style === 2) (ent as CadMtext).spacingExact = true; }   // 【追加 0.13901】行間の型
       catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
       // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
       // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。
@@ -2271,6 +2277,15 @@ export class BaseDwgParser {
     }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
+    // 【追加 0.13901】周期のスプライン (制御点 n 個・ノット n+1 個) を開いた形にする
+    const n = controlPoints.length;
+    if (degree >= 1 && n > degree && knots.length === n + 1) {
+      const T = knots[n] - knots[0], at = (j: number) => knots[((j % n) + n) % n] + Math.floor(j / n) * T;
+      const full = Array.from({ length: n + 2 * degree + 1 }, (_, i) => at(i - degree));
+      knots.length = 0; knots.push(...full);
+      controlPoints.unshift(...controlPoints.slice(n - degree));
+      if (weights.length === n) weights.unshift(...weights.slice(n - degree));
+    }
     const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? fromFitPointsRef(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     ent = sp;
@@ -2530,13 +2545,13 @@ export class BaseDwgParser {
     r.read3BD();
     const ins = r.read3BD(), rot = r.readBD(), sx = r.readBD(), sy = r.readBD();
     r.readBD();
-    r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
+    const uflags = r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
     const n = r.readBL();
     if (!(n >= 0 && n <= DWG_POLY_POINTS)) return null;
     const clip: number[][] = [];
     for (let i = 0; i < n; i++) clip.push(r.read2RD());
     if (![...ins, rot, sx, sy].every(Number.isFinite) || !clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) return null;
-    this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip } };
+    this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip, off: (uflags & 2) === 0 } };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entImageFrame(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く

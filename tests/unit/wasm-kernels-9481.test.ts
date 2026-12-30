@@ -343,7 +343,7 @@ function lwpolyBits(ver: number): Uint8Array {
 const sjis = [[0x83, 0x65, 0x83, 0x58, 0x83, 0x67], [0x41, 0x42], [], [0x81, 0x40, 0x25, 0x25, 0x63], [0xff, 0xfe]];
 function gfxItem(ver: number): [number, number[]] {
   const w = new W();
-  const t = pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19, 20, 20, 22, 23, 24, 25, 29, 30, 31, 31, 32, 33, 36, 37, 38, 99]);
+  const t = pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19, 20, 20, 22, 23, 24, 25, 27, 27, 28, 29, 30, 31, 31, 32, 33, 36, 37, 38, 99]);
   switch (t) {
     case 2: w.p3().rd(pick([1, 5, 0, -1, num()])).p3(0, 0, pick([1, -1, 0])); break;
     case 3: w.p3().p3().p3(); if (rnd(4) === 0) w.raw([0, 0]); break;
@@ -375,6 +375,17 @@ function gfxItem(ver: number): [number, number[]] {
     case 18: w.rl(pick([0x7fff, -1, 3, 0])); break;
     case 23: w.rl(pick([-1, -2, -3, 0, 50, 211, 212, -4])); break;
     case 20: w.rl(pick([0, 1, 1])); break;
+    // 【追加 0.14321】画層の番号・線種の尺度・切り抜き
+    case 16: w.rl(pick([0, 1, 5, -1])); break;
+    case 24: w.rd(pick([1, 0.5, 0, -1, num()])); break;
+    case 27: {
+      const n = pick([2, 3, 4, 0, 1, -1, 100]); w.p3(0, 0, 1).p3(0, 0, 0).rl(n);
+      for (let i = 0; i < Math.min(Math.max(n, 0), 6); i++) w.rd(pick([-10, 0, 10, num()])).rd(pick([-10, 0, 10]));
+      const m = [1, 0, 0, pick([0, 3, num()]), 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; if (rnd(8) === 0) m[0] = 0;
+      for (const x of m) w.rd(x); for (let i = 0; i < 16; i++) w.rd(0);
+      w.rl(0).rl(0).rd(0).rd(0); if (rnd(4)) w.rl(pick([0, 1]));
+      break;
+    }
     case 29: case 30: { const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; if (rnd(2)) { m[3] = num(); m[7] = num(); } if (rnd(3) === 0) { m[0] = -1; } if (rnd(4) === 0) { const a = num(); m[0] = Math.cos(a); m[1] = -Math.sin(a); m[4] = Math.sin(a); m[5] = Math.cos(a); } if (rnd(6) === 0) m[rnd(12)] = num(); if (rnd(10) === 0) m[2] = 0.5; for (const x of m) w.rd(x); break; }
     case 33: { const b = lwpolyBits(ver); const n = rnd(8) ? b.length : pick([0, -1, b.length + 50]); w.rl(n).raw([...b]); while (w.a.length % 4) w.raw([0]); break; }
     default: for (let i = rnd(6); i > 0; i--) w.rl(rnd(100));
@@ -402,7 +413,7 @@ describe('代理図形 (0.9480 までの TypeScript と比べる)', () => {
       const base = props();
       if (rnd(4) === 0) base.alpha = 0.5;
       if (rnd(4) === 0) base.ltScale = 2;
-      const opt = rnd(3) ? { ver, decoder: rnd(2) ? new TextDecoder('shift_jis') : null } : {};
+      const opt = rnd(3) ? { ver, decoder: rnd(2) ? new TextDecoder('shift_jis') : null, layers: ['0', 'A'] } : {};
       const r = proxyBoth(u, base, opt, 'gfx ' + n + ' ' + ver + ' ' + Buffer.from(u).toString('base64'));
       if (r.startsWith('ok [{')) drew++;
       if (!r.includes('"samples":[]')) warned++;

@@ -87,6 +87,7 @@ export interface DwgMLeader {
   block: { loc: DwgPoint3; scale: DwgPoint3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
   /** 文字・ブロックの後ろの、図形の欄 */
   leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
+  arrowBlock?: string | null;   // 【追加 0.13901】矢印のブロック (342)
 }
 const MAX = 5000;
 // 数が 0〜MAX でなければ壊れとして投げる
