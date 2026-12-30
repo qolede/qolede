@@ -70,8 +70,17 @@ describe('JWK (0.12861)', () => {
     expect(doc.header().variable('$JWKNOSCALE')).toBeUndefined();
     await expect(JwkReader.parse(makeJwk({ csv: '1,0,0,0,4,4' }).buffer)).rejects.toThrow(/7 個に足りない/);
   });
-  test('ペン 90 以上は描かない', async () => {
-    const doc: any = await JwkReader.parse(makeJwk({ lines: [l(95), l(2)] }).buffer);
-    expect(doc.entities().length).toBe(1);
+  test('線と円弧のペン 0・7 以上 (90 以上も) は線色 9 (0.13871、仕様書版 3)', async () => {
+    const doc: any = await JwkReader.parse(makeJwk({ lines: [l(95), l(0), l(7), l(2)] }).buffer);
+    expect(doc.entities().map((e: any) => e._props.penNumber)).toEqual([9, 9, 9, 2]);
+  });
+  test('文字は始点をそのまま使い、長さは文字の数と大きさから。縦字の印は下向きで立てる (0.13871)', async () => {
+    // 始点 (0, 0)、終点は向きだけ (右へ 1、下へ 5000)。文字種 3 = 3 mm
+    const t = (x: number, y: number, flags: number) => ({ rec: (ref: number) => [...jwkF32(0, 0, x, y), ref & 255, (ref >> 8) & 255, 0, 0, 3, 0, flags, 0], bytes: [0x41, 0x42] });
+    const doc: any = await JwkReader.parse(makeJwk({ texts: [t(1, 0, 0), t(0, -5000, 0x20)], scale: '1' }).buffer);
+    const [a, b] = doc.entities() as any[];
+    expect([a.pos.x, a.pos.y]).toEqual([0, 0]);
+    expect(a.fitW).toBeCloseTo(3.25, 6);   // 半角 2 字 = 全角 1 字分の幅 3 と字間 0.25
+    expect(b.pos.x).toBeCloseTo(0, 6);
   });
 });

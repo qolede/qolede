@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { DASH_ROW, MAX_DASH } from '../../src/app/formats/cad/cad-gpu';
+import { JwwReader } from '../../src/cad-engine/jww';
+import { base, buf, count, d, dw, fullHeader, newClass } from './jww-make';
 
 const circle = (r: number) => (t: number) => [r * Math.cos(t), -r * Math.sin(t)];
 const cut = (r: number, pattern: number[]) => CadRenderer.jwwCurveDashes(circle(r), 0, 2 * Math.PI, pattern, r * 2 * Math.PI)!;
@@ -57,5 +59,43 @@ describe('GPU の模様の表', () => {
     const rows = gpu.match(/dash\[row \* [^ \]]+/g)!;
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const r of rows) expect(r).toBe('dash[row * ${DASH_ROW}');
+  });
+});
+
+describe('円周だけのソリッド (111) の色', () => {
+  // 中心・半径・扁平率・傾き・開始角・円弧角・形の指定。任意色 (10) は後ろに RGB が付く
+  const solid = async (color: number) => {
+    const body = [...base({ style: 111, color }), ...[0, 0, 10, 1, 0, 0, 2 * Math.PI, 100].flatMap(d), ...(color === 10 ? dw(0x123456) : [])];
+    const doc: any = await JwwReader.parse(buf([...fullHeader({ pens: [0, 3, 7] }), ...count(1), ...newClass('CDataSolid'), ...body, ...count(0)]));
+    return (doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities)[0]._props;
+  };
+  test('任意色 (線色 10) は付加の RGB の色の実線で、幅は線色 1 の幅 (仕様書版 11。版 10 の「線色 1」は誤り)', async () => {
+    const [one, any] = [await solid(1), await solid(10)];
+    expect(any.penNumber).toBe(10);
+    expect(any.jwwScreenColor?.toHex().toLowerCase()).toBe('#563412');
+    expect(any.lineTypeName).toBe(one.lineTypeName);
+    expect(any.lineweight).toBe(one.lineweight);
+  });
+});
+
+describe('実点の画面の大きさ', () => {
+  // 後ろの 11 個の指定の 0 番は画面、1 番は印刷で「実点を指定の半径で描く」
+  const load = async (flags: Record<number, number>) => await JwwReader.parse(buf([...fullHeader({ flags, tenMm: [0, 2, 2] }), ...count(0), ...count(0)])) as any;
+  const call = (name: '_pointRadius' | '_pointMm', doc: any, extra: object = {}) => (CadRenderer.prototype[name] as (e?: unknown) => number).call({ doc, ...extra } as never, { _props: { pointMm: 2 } });
+  test('指定の無い図面は画面で直径 7 画素。印刷・一覧の絵・ほかの図面は今までどおり', async () => {
+    const plain = await load({});
+    expect(call('_pointRadius', plain)).toBe(3.5);
+    expect(call('_pointRadius', plain, { _printing: true })).toBe(0.75);
+    expect(call('_pointRadius', plain, { isThumbnail: true })).toBe(0.75);
+    expect(call('_pointRadius', {})).toBe(0.75);
+    expect(call('_pointRadius', { _shp: {} })).toBe(2.5);
+  });
+  test('指定の半径は、画面では 0 番、印刷では 1 番が立つ時だけ使う', async () => {
+    const screen = await load({ 0: 1 }), print = await load({ 1: 1 });
+    expect([screen._jww.pointScreen, screen._jww.pointPrint]).toEqual([true, undefined]);
+    expect([print._jww.pointScreen, print._jww.pointPrint]).toEqual([undefined, true]);
+    expect([call('_pointMm', screen), call('_pointMm', screen, { _printing: true })]).toEqual([2, 0]);
+    expect([call('_pointMm', print), call('_pointMm', print, { _printing: true })]).toEqual([0, 2]);
+    expect(call('_pointMm', {})).toBe(2);
   });
 });

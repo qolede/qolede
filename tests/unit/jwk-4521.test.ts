@@ -93,7 +93,7 @@ describe('JWK (DOS 版 Jw_cad の図形)', () => {
   test('文字の番地が 0 から始まるもの (レールの図形) と、番地の合わないもの', async () => {
     const u8 = makeJwk({ texts: [{ rec: () => text(0, 0, 10, 0, 0), bytes: sj('X1') }, { rec: () => text(0, 10, 10, 10, 0x7fff0000), bytes: sj('Y2') }] });
     const t = ents(await JwkReader.parse(u8.buffer)).filter(x => x instanceof CadText);
-    expect(t.map(x => x.text())).toEqual(['X1', 'Y2']);
+    expect(t.map(x => x.text())).toEqual(['X1', 'X1']);   // 【変更 0.13871】番地の下位をそのまま使う (下位が 0 なら置き場の頭)
   });
 
   test('座標が数でない記録は飛ばして数える', async () => {

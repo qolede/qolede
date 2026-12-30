@@ -14,7 +14,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 
 | 出典 | 使い方 | 備考 |
 |---|---|---|
-| [電子納品に関する要領・基準 (国土交通省)](https://www.cals-ed.go.jp/) | 管理ファイル (INDEX_C・INDE_D など) の読み取り、簡易整合確認 (フォルダ構成・必須項目の確かめ) | 版ごとのフォルダ構成・DTD の違いを含む |
+| [電子納品に関する要領・基準 (国土交通省)](https://www.cals-ed.go.jp/) | 管理ファイル (INDEX_C・INDEX_D など) の読み取り、簡易整合確認 (フォルダ構成・必須項目の確かめ) | 版ごとのフォルダ構成・DTD の違いを含む |
 | [SXF Ver.3.1 仕様書・SXF 表示確認要件書・CAD 製図基準](https://www.cals-ed.go.jp/cri_point/) | SXF (SFC・P21) の読み取りと描画 | 既定義の色・線種・文字の配置などを照合 |
 | [DXF Reference (Autodesk)](https://help.autodesk.com/view/OARX/2024/ENU/?guid=GUID-235B22E0-A567-4CF6-92D3-38A2306D73F3) | DXF の読み取り | R12・2012・2018 の版と照合 |
 | [Open Design Specification for .dwg files (ODA)](https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) | DWG の読み取り (ビット符号・入れ物・図形) | 5.4.1 と照合 |
@@ -31,9 +31,9 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OCCT BRep Format](https://dev.opencascade.org/doc/overview/html/specification__brep_format.html) | BREP の見分け | 形状は occt-import-js |
 | ASPRS LAS Specification、[COPC](https://copc.io/)、[E57 (ASTM E2807)](http://www.libe57.org/)、[PCD](https://pointclouds.org/documentation/tutorials/pcd_file_format.html) | 点群の読み取り | LAZ の展開は laz-rs |
 | [ECMA-376 (Office Open XML)](https://ecma-international.org/publications-and-standards/standards/ecma-376/)、[Microsoft Office File Formats ([MS-DOC] など)](https://learn.microsoft.com/en-us/openspecs/office_file_formats/) | Word・Excel・PowerPoint の表示の補い | 表示の本体は @silurus/ooxml |
-| [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
+| [OpenDocument 1.4 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html) | ods・odt・odp の読み取り | |
 | [RFC 9106 Argon2](https://www.rfc-editor.org/rfc/rfc9106)・[RFC 7693 BLAKE2](https://www.rfc-editor.org/rfc/rfc7693)・[XML Encryption 1.1 (W3C)](https://www.w3.org/TR/xmlenc-core1/) | 合言葉つきの OpenDocument の暗号を解く (Argon2id の鍵・AES-256-GCM・AES-256-CBC の W3C の詰め物) | RFC 9106 の試験値と照合。0.7551 から |
-| [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換。【追加 0.9741】Shift_JIS の表 (index-jis0208) を rust/kernels/src/sjis_jis0208.bin として同梱し、DM・SIMA の読み取りで使う | 表は WHATWG の index (CC BY 4.0) を encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause) で写したもの。Chrome の TextDecoder と全部の組で同じことを tests/regress/sjis-compare.mjs で確かめた |
+| [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換 (encoding_rs の表と読み方のもと。下の 2.) | 表は WHATWG の index (CC BY 4.0)。部品の文字の読みがブラウザの TextDecoder と同じことを tests/regress/textdec-compare.mjs で確かめている。試験の Shift_JIS の表 (tests/unit/ref/sjis_jis0208.bin) は配布の HTML に入らない |
 | 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (rust/kernels/src/lg_codes.txt。0.11342 までは src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
 
 ## 2. 同梱しているライブラリ・書体 Bundled Libraries and Fonts
