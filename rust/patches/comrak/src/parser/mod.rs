@@ -11,6 +11,7 @@ pub(crate) mod inlines;
 pub mod options;
 #[cfg(feature = "phoenix_heex")]
 pub mod phoenix_heex;
+#[cfg(feature = "attributes")]
 mod positions;
 #[cfg(feature = "shortcodes")]
 pub mod shortcodes;
@@ -197,13 +198,11 @@ fn ends_with_its_contents(value: &NodeValue) -> bool {
     }
 }
 
-pub(crate) fn is_math_block_fence(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    bytes.starts_with(b"$$")
-        && bytes.get(2).is_none_or(|&b| b != b'$')
-        && bytes[2..]
-            .iter()
-            .all(|&b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b))
+pub(crate) fn is_math_block_fence(line: &str, fence: &str) -> bool {
+    line.strip_prefix(fence).is_some_and(|rest| {
+        rest.bytes()
+            .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b))
+    })
 }
 
 /// Convert all byte-based column values in the AST's sourcepos to char-based.
@@ -352,7 +351,7 @@ pub struct Parser<'a: 'd, 'o, 'c, 'd> {
     last_content_line_end: nodes::LineColumn,
     pending_callout_titles: Vec<Node<'a>>,
     #[cfg(feature = "phoenix_heex")]
-    heex_block_depth: usize,
+    heex_scan: Option<phoenix_heex::Scan>,
     #[cfg(feature = "phoenix_heex")]
     heex_paragraph_scan: (*const (), usize, bool),
     #[cfg(feature = "grid_table")]
@@ -482,7 +481,7 @@ where
             last_content_line_end: nodes::LineColumn::default(),
             pending_callout_titles: Vec::new(),
             #[cfg(feature = "phoenix_heex")]
-            heex_block_depth: 0,
+            heex_scan: None,
             #[cfg(feature = "phoenix_heex")]
             heex_paragraph_scan: (std::ptr::null(), 0, false),
             #[cfg(feature = "grid_table")]
@@ -949,23 +948,24 @@ where
         container: Node<'a>,
         ast: &mut Ast,
     ) -> Option<bool> {
-        let fence_offset = match ast.value {
-            NodeValue::MathBlock(ref nmb) => nmb.fence_offset,
-            _ => unreachable!(),
+        let NodeValue::MathBlock(ref mut nmb) = ast.value else {
+            unreachable!();
         };
 
         let bytes = line.as_bytes();
-        if self.indent <= 3 && is_math_block_fence(&line[self.first_nonspace..]) {
-            let NodeValue::MathBlock(ref mut nmb) = ast.value else {
-                unreachable!();
-            };
+        if self.indent <= 3
+            && is_math_block_fence(
+                &line[self.first_nonspace..],
+                NodeMathBlock::fences(nmb.latex).1,
+            )
+        {
             nmb.closed = true;
             ast.sourcepos.end = (self.line_number, self.curline_end_col).into();
             self.current = self.finalize_borrowed(container, ast).unwrap();
             return None;
         }
 
-        let mut i = fence_offset;
+        let mut i = nmb.fence_offset;
         while i > 0 && byte_matches(bytes, self.offset, strings::is_space_or_tab) {
             self.advance_offset(line, 1, true);
             i -= 1;
@@ -1144,8 +1144,6 @@ where
                     || self.handle_ofm_comment(container, line)
                     || self.handle_code_fence(container, line)
                     || self.handle_math_block(container, line)
-                    || self.handle_heex_directive_block(container, line)
-                    || self.handle_heex_expression_block(container, line)
                     || self.handle_heex_block(container, line)
                     || self.handle_html_block(container, line)
                     || self.handle_setext_heading(container, line)
@@ -1187,6 +1185,9 @@ where
 
         let mut info = entity::unescape_html(&line[info_start..info_end]);
         strings::trim(&mut info);
+        if info.is_empty() {
+            return false;
+        }
         strings::unescape(&mut info);
 
         let nbd = NodeBlockDirective {
@@ -1222,7 +1223,7 @@ where
 
         let quote_start = self.first_nonspace;
         let bytes = line.as_bytes();
-        if bytes.get(quote_start) != Some(&b'>') {
+        if bytes.get(quote_start) != Some(&b'>') || self.is_greentext(line) {
             return false;
         }
 
@@ -1283,7 +1284,8 @@ where
 
         let alert_startpos = self.first_nonspace;
 
-        if fence_length == 2
+        if (fence_length == 1 && self.is_greentext(line))
+            || fence_length == 2
             || (fence_length >= 3
                 && (!self.options.extension.multiline_block_quotes || !nesting_fits(container)))
         {
@@ -1528,14 +1530,27 @@ where
     }
 
     fn handle_math_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
-        if !(self.options.extension.math_dollars && self.options.extension.math_dollars_block)
-            || self.indent > 3
-            || !is_math_block_fence(&line[self.first_nonspace..])
-        {
+        if self.indent > 3 {
             return false;
         }
+        let extension = &self.options.extension;
+        let content = &line[self.first_nonspace..];
+        let latex = if extension.math_latex
+            && extension.math_latex_block
+            && is_math_block_fence(content, r"\[")
+        {
+            true
+        } else if extension.math_dollars
+            && extension.math_dollars_block
+            && is_math_block_fence(content, "$$")
+        {
+            false
+        } else {
+            return false;
+        };
 
         let nmb = NodeMathBlock {
+            latex,
             fence_offset: self.indent,
             literal: String::new(),
             closed: false,
@@ -1595,23 +1610,21 @@ where
 
     #[cfg(feature = "phoenix_heex")]
     fn handle_heex_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
-        let Some(tag_name_len) = self.detect_heex_block(line) else {
+        if !self.options.extension.phoenix_heex {
+            return false;
+        }
+
+        let in_paragraph = node_matches!(container, NodeValue::Paragraph);
+        let Some((node, scan)) =
+            phoenix_heex::opens_block(&line[self.first_nonspace..], in_paragraph)
+        else {
             return false;
         };
 
-        let tag_name =
-            line[self.first_nonspace + 1..=self.first_nonspace + tag_name_len].to_string();
-
-        let nhb = phoenix_heex::NodeHeexBlock {
-            literal: String::new(),
-            node: phoenix_heex::HeexNode::Tag(tag_name),
-        };
-
-        self.heex_block_depth = 0;
-
+        self.heex_scan = Some(scan);
         *container = self.add_child(
             container,
-            NodeValue::HeexBlock(Box::new(nhb)),
+            NodeValue::HeexBlock(Box::new(phoenix_heex::NodeHeexBlock::new("", node))),
             self.first_nonspace + 1,
         );
 
@@ -1620,105 +1633,6 @@ where
 
     #[cfg(not(feature = "phoenix_heex"))]
     fn handle_heex_block(&mut self, _container: &mut Node<'a>, _line: &str) -> bool {
-        false
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn detect_heex_block(&self, line: &str) -> Option<usize> {
-        if !self.options.extension.phoenix_heex {
-            return None;
-        }
-
-        phoenix_heex::opens_tag_block(&line[self.first_nonspace..])
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn handle_heex_directive_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
-        if !self.detect_heex_directive_block(container, line) {
-            return false;
-        }
-
-        let bytes = &line.as_bytes()[self.first_nonspace..];
-        let node = if bytes.len() >= 4 && bytes[2] == b'!' && bytes[3] == b'-' {
-            phoenix_heex::HeexNode::MultilineComment
-        } else if bytes.len() >= 3 && bytes[2] == b'#' {
-            phoenix_heex::HeexNode::Comment
-        } else {
-            phoenix_heex::HeexNode::Directive
-        };
-
-        let nhb = phoenix_heex::NodeHeexBlock {
-            literal: String::new(),
-            node,
-        };
-
-        *container = self.add_child(
-            container,
-            NodeValue::HeexBlock(Box::new(nhb)),
-            self.first_nonspace + 1,
-        );
-
-        true
-    }
-
-    #[cfg(not(feature = "phoenix_heex"))]
-    fn handle_heex_directive_block(&mut self, _container: &mut Node<'a>, _line: &str) -> bool {
-        false
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn detect_heex_directive_block(&self, container: Node<'a>, line: &str) -> bool {
-        if !self.options.extension.phoenix_heex {
-            return false;
-        }
-
-        if node_matches!(container, NodeValue::HeexBlock(..)) {
-            return false;
-        }
-
-        if self.first_nonspace > 0 {
-            let before = &line.as_bytes()[..self.first_nonspace];
-            if before
-                .iter()
-                .any(|&b| !strings::is_space_or_tab(b) && !strings::is_line_end_byte(b))
-            {
-                return false;
-            }
-        }
-
-        if scanners::phoenix_block_directive_start(&line[self.first_nonspace..]).is_none() {
-            return false;
-        }
-
-        if node_matches!(container, NodeValue::Paragraph) {
-            !scanners::phoenix_block_directive_end(&line[self.first_nonspace..])
-        } else {
-            true
-        }
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn handle_heex_expression_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
-        if !self.detect_heex_expression_block(container, line) {
-            return false;
-        }
-
-        let nhb = phoenix_heex::NodeHeexBlock {
-            literal: String::new(),
-            node: phoenix_heex::HeexNode::Expression,
-        };
-
-        *container = self.add_child(
-            container,
-            NodeValue::HeexBlock(Box::new(nhb)),
-            self.first_nonspace + 1,
-        );
-
-        true
-    }
-
-    #[cfg(not(feature = "phoenix_heex"))]
-    fn handle_heex_expression_block(&mut self, _container: &mut Node<'a>, _line: &str) -> bool {
         false
     }
 
@@ -1745,37 +1659,6 @@ where
 
         self.heex_paragraph_scan = (key, content.len(), unclosed);
         unclosed
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn detect_heex_expression_block(&self, container: Node<'a>, line: &str) -> bool {
-        if !self.options.extension.phoenix_heex {
-            return false;
-        }
-
-        if node_matches!(container, NodeValue::HeexBlock(..)) {
-            return false;
-        }
-
-        if self.first_nonspace > 0 {
-            let before = &line.as_bytes()[..self.first_nonspace];
-            if before
-                .iter()
-                .any(|&b| !strings::is_space_or_tab(b) && !strings::is_line_end_byte(b))
-            {
-                return false;
-            }
-        }
-
-        if scanners::phoenix_block_expression_start(&line[self.first_nonspace..]).is_none() {
-            return false;
-        }
-
-        if node_matches!(container, NodeValue::Paragraph) {
-            !scanners::phoenix_block_expression_end(&line[self.first_nonspace..])
-        } else {
-            true
-        }
     }
 
     fn handle_setext_heading(&mut self, container: &mut Node<'a>, line: &str) -> bool {
@@ -2383,9 +2266,12 @@ where
                 NodeValue::CodeBlock(..) | NodeValue::MathBlock(..) => AddTextResult::LiteralText,
                 NodeValue::HtmlBlock(ref nhb) => AddTextResult::HtmlBlock(nhb.block_type),
                 #[cfg(feature = "phoenix_heex")]
-                NodeValue::HeexBlock(ref nhb) => AddTextResult::HeexBlock(
-                    nhb.node
-                        .ends_block(&line[self.first_nonspace..], &mut self.heex_block_depth),
+                NodeValue::HeexBlock(..) => AddTextResult::HeexBlock(
+                    self.heex_scan
+                        .as_mut()
+                        .unwrap()
+                        .feed(&line[self.first_nonspace..])
+                        .is_some(),
                 ),
                 NodeValue::MultilineComment(..) => AddTextResult::CommentBlock,
                 #[cfg(feature = "grid_table")]
@@ -3013,7 +2899,6 @@ where
             &mut self.footnote_defs,
             self.delimiter_arena,
             &self.cancellation,
-            0,
         );
 
         while subj.parse_inline(node, line, &offsets) && !self.cancellation.step() {}
@@ -3027,10 +2912,7 @@ where
         if !escaped_pipes.is_empty() {
             self.escaped_pipes.push(table::EscapedPipes {
                 block: node,
-                footnote_defs: self
-                    .footnote_defs
-                    .added_since(footnote_defs_before)
-                    .to_vec(),
+                footnote_defs: self.footnote_defs.added_since(footnote_defs_before),
                 positions: escaped_pipes,
             });
         }

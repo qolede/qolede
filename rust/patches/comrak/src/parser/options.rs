@@ -393,6 +393,25 @@ pub struct Extension<'c> {
     #[cfg_attr(feature = "bon", builder(default))]
     pub math_latex: bool,
 
+    /// Enables block-level parsing for LaTeX display math with
+    /// [`math_latex`](Self::math_latex) enabled.
+    ///
+    /// A line containing only `\[` opens a block and a line containing only
+    /// `\]` closes it. As with [`math_dollars_block`](Self::math_dollars_block),
+    /// the contents remain literal until the closing fence or the end of the
+    /// enclosing container or document.
+    ///
+    /// ```rust
+    /// # use comrak::{markdown_to_html, Options};
+    /// let mut options = Options::default();
+    /// options.extension.math_latex = true;
+    /// options.extension.math_latex_block = true;
+    /// assert_eq!(markdown_to_html("\\[\nA\n=\nB\n\\]\n", &options),
+    ///            "<div data-math-style=\"display\">\nA\n=\nB\n</div>\n");
+    /// ```
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub math_latex_block: bool,
+
     /// Enables math using code syntax.
     ///
     /// ````markdown
@@ -677,10 +696,14 @@ pub struct Extension<'c> {
     /// 作ったリンクの題 (title) は "\0" + 元の文字 (描き手が見分ける印)。
     pub qd_linkify: Option<fn(&str, usize, usize) -> Option<(usize, usize, String, String, String)>>,
 
-    /// Enables block scoped subscript that acts similar to a header.
+    /// Enables subtext, a line of small print beginning with `-#` and a space.
+    ///
+    /// Like an ATX heading, a subtext is a single line, and can interrupt a
+    /// paragraph.  HTML output wraps its content in `<sub>` inside `<p>`.
     ///
     /// ```md
-    /// -# subtext
+    /// The 9:15 service is cancelled.
+    /// -# Updated at 8:40 am.
     /// ```
     ///
     /// ```rust
@@ -688,8 +711,8 @@ pub struct Extension<'c> {
     /// let mut options = Options::default();
     /// options.extension.subtext = true;
     ///
-    /// assert_eq!(markdown_to_html("-# subtext", &options),
-    ///           "<p><sub>subtext</sub></p>\n");
+    /// assert_eq!(markdown_to_html("The 9:15 service is cancelled.\n-# Updated at 8:40 am.\n", &options),
+    ///            "<p>The 9:15 service is cancelled.</p>\n<p><sub>Updated at 8:40 am.</sub></p>\n");
     /// ```
     #[cfg_attr(feature = "bon", builder(default))]
     pub subtext: bool,
@@ -745,7 +768,8 @@ pub struct Extension<'c> {
     /// Enables the container block directive extension.
     ///
     /// Container block directives are container blocks that start and end with `:::`.
-    /// The info string after the opening `:::` is used as the block type.
+    /// The info string after the opening `:::` is used as the block type.  A
+    /// `:::` with no info string never opens a directive, only closes one.
     ///
     /// ```md
     /// :::warning
@@ -1157,11 +1181,36 @@ pub struct Parse<'c> {
     /// ```
     #[cfg_attr(feature = "bon", builder(default))]
     pub sourcepos_chars: bool,
+
+    /// Ignore empty links in input.
+    ///
+    /// ```rust
+    /// # use comrak::{markdown_to_html, Options};
+    /// let mut options = Options::default();
+    /// let input = "[]()";
+    ///
+    /// assert_eq!(markdown_to_html(input, &options),
+    ///            "<p><a href=\"\"></a></p>\n");
+    ///
+    /// options.parse.ignore_empty_links = true;
+    /// assert_eq!(markdown_to_html(input, &options), "<p>[]()</p>\n");
+    /// ```
+    ///
+    /// This option was previously available as `render.ignore_empty_links`,
+    /// which is deprecated and will be removed in 2.0; setting either field
+    /// enables the option.
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub ignore_empty_links: bool,
 }
 
 impl Options<'_> {
     pub(crate) fn keeps_escaped(&self) -> bool {
         self.parse.escaped_char_spans || self.render.escaped_char_spans
+    }
+
+    #[allow(deprecated)]
+    pub(crate) fn ignores_empty_links(&self) -> bool {
+        self.parse.ignore_empty_links || self.render.ignore_empty_links
     }
 }
 
@@ -1434,18 +1483,11 @@ pub struct Render {
 
     /// Ignore empty links in input.
     ///
-    /// ```rust
-    /// # use comrak::{markdown_to_html, Options};
-    /// let mut options = Options::default();
-    /// let input = "[]()";
-    ///
-    /// assert_eq!(markdown_to_html(input, &options),
-    ///            "<p><a href=\"\"></a></p>\n");
-    ///
-    /// options.render.ignore_empty_links = true;
-    /// assert_eq!(markdown_to_html(input, &options), "<p>[]()</p>\n");
-    /// ```
+    /// Deprecated: use [`parse.ignore_empty_links`](Parse::ignore_empty_links)
+    /// instead; this field will be removed in 2.0.  Setting this field still
+    /// has the same effect as setting `parse.ignore_empty_links`.
     #[cfg_attr(feature = "bon", builder(default))]
+    #[deprecated(note = "use `parse.ignore_empty_links` instead; will be removed in 2.0")]
     pub ignore_empty_links: bool,
 
     /// Enables GFM quirks in HTML output which break CommonMark compatibility.

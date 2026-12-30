@@ -258,21 +258,15 @@ pub enum NodeValue {
     /// **Inline**. An Emoji character generated from a shortcode. Enable with feature "shortcodes".
     ShortCode(Box<NodeShortCode>),
 
-    /// **Inline**. A math span. Contains raw text which is not parsed as Markdown.
-    /// Dollar math or code math
-    ///
-    /// Inline math $1 + 2$ and $`1 + 2`$
-    ///
-    /// Display math $$1 + 2$$ and
-    /// $$
-    /// 1 + 2
-    /// $$
-    ///
+    /// **Inline**.  A math span delimited by `$…$` or `$$…$$`, `\(…\)` or `\[…\]`, or
+    /// `` $`…`$ ``.  Enabled with the `math_dollars`, `math_latex` and `math_code` options
+    /// respectively.  Contains raw text which is not parsed as Markdown.
     Math(NodeMath),
 
-    /// **Block**. A math block delimited by standalone `$$` lines.  Enabled with the
-    /// `math_dollars` and `math_dollars_block` options.  Contains raw text which is not
-    /// parsed as Markdown, although is HTML escaped.
+    /// **Block**. Display math delimited by standalone `$$` or `\[` and `\]`
+    /// lines.  Enabled with the `math_dollars` and `math_dollars_block` options, or the
+    /// `math_latex` and `math_latex_block` options.  The contents are HTML escaped but
+    /// not parsed as Markdown.
     MathBlock(Box<NodeMathBlock>),
 
     /// **Block**. A [multiline block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Spans multiple
@@ -310,7 +304,9 @@ pub enum NodeValue {
     /// **Inline**.  Spoilered text.  Enabled with `spoiler` option.
     SpoileredText,
 
-    /// **Inline**. Text surrounded by escaped markup. Enabled with `spoiler` option.
+    /// **Inline**. Text surrounded by escaped markup. Produced when `subscript`
+    /// is enabled without `strikethrough`, for text wrapped by two tildes on
+    /// each side.
     /// The `&'static str` is the tag to be escaped.
     EscapedTag(
         #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_escaped_tag"))]
@@ -331,8 +327,8 @@ pub enum NodeValue {
     /// Never has inlines directly.
     CalloutTitle,
 
-    /// **Block**. Block scoped subscript that acts similar to a header.
-    /// Enabled with `subtext` option.
+    /// **Block**. A line of subtext, beginning with `-#`.  Contains
+    /// **inlines**.  Enabled with `subtext` option.
     Subtext,
 
     /// **Block**. A container directive block which can be used for custom extensions.
@@ -978,11 +974,15 @@ pub struct NodeMultilineBlockQuote {
 #[non_exhaustive]
 pub struct NodeMath {
     /// Whether this is dollar math (`$` or `$$`).
-    /// `false` indicates it is code math
+    /// `false` indicates it is code math.
     pub dollar_math: bool,
 
-    /// Whether this is display math (using `$$`)
+    /// Whether this is display math (using `$$`).
     pub display_math: bool,
+
+    /// Whether this is LaTeX-style match (using `\(...\)`, `\[...\]`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub latex: bool,
 
     /// The literal contents of the math span.
     /// As the contents are not interpreted as Markdown at all,
@@ -997,16 +997,21 @@ impl NodeMath {
         NodeMath {
             dollar_math: true,
             display_math,
+            latex: false,
             literal: literal.into(),
         }
     }
 }
 
-/// A block math span delimited by standalone `$$` lines.
+/// Display math delimited by standalone fences.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeMathBlock {
+    /// Whether the fences are LaTeX `\[` and `\]` instead of `$$`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub latex: bool,
+
     /// The indentation level of the opening fence marker.
     pub fence_offset: usize,
 
@@ -1018,9 +1023,14 @@ pub struct NodeMathBlock {
 }
 
 impl NodeMathBlock {
+    pub(crate) fn fences(latex: bool) -> (&'static str, &'static str) {
+        if latex { (r"\[", r"\]") } else { ("$$", "$$") }
+    }
+
     /// Create a new `NodeMathBlock` with the given literal content.
     pub fn new(literal: impl Into<String>) -> Self {
         NodeMathBlock {
+            latex: false,
             fence_offset: 0,
             literal: literal.into(),
             closed: true,
@@ -1787,8 +1797,8 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
             | NodeValue::Subscript
             | NodeValue::Subtext
             // XXX: this is quite a hack: the EscapedTag _contains_ whatever was
-            // possibly going to fall into the spoiler. This should be fixed in
-            // inlines.
+            // possibly going to fall into the strikethrough. This should be
+            // fixed in inlines.
             | NodeValue::EscapedTag(_)
             => !child.block(),
             NodeValue::Table(..) => matches!(*child, NodeValue::TableRow(..)),
