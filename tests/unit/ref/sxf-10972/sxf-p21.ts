@@ -327,7 +327,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
     const tt = this.readTitle(rawInstances);   // 【追加 0.578】
     if (tt.length) p21Doc._sxfTitle = tt;
-    p21Doc._sxfCheck = this._ap202Check(text, rawInstances, layers, sheetWidth, sheetHeight, T);
+    p21Doc._sxfCheck = this._ap202Check(text, rawInstances, layers, sheetWidth, sheetHeight, T,
+      // 【追加 0.14381】縦書きフォント (@) で横書きの文字の数
+      [expanded, ...Object.values(blocks).map(b => b.entities())].reduce((n, es) => n + es.filter(e => e instanceof CadText && e.style.startsWith('@') && !e.isVert).length, 0));
     const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
     if (bg) p21Doc._sxfCheck.push(bg);
     return p21Doc;
@@ -1258,7 +1260,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return { namedBlocks, geoBlocks };
   }
   /** 【追加 0.1694】図面確認 (要件書 表 2) の材料 */
-  static _ap202Check(text: string, rawInstances: Map<any, any>, layers: Record<string, CadLayer>, sheetWidth: number, sheetHeight: number, T: Ap202Tables) {
+  static _ap202Check(text: string, rawInstances: Map<any, any>, layers: Record<string, CadLayer>, sheetWidth: number, sheetHeight: number, T: Ap202Tables, vertHoriz: number) {
     const { curveStyles, textGeoms } = T;
     // 【追加 0.1096】図面確認 (要件書 表 2) を AP202 の P21 でも出す。0.1095 までは SFC とフィーチャの P21 だけで、CAD 製図基準 R7.12 が対象とする
     // SXF(P21)・P2Z の図面に「図面確認」の欄が無かった。ユーザ定義色は名前が $$SXF_ で始まらない COLOUR_RGB、ユーザ定義線種は CURVE_STYLE_FONT
@@ -1271,7 +1273,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     for (const cs of curveStyles.values()) if (cs.widthMm > 0 && isFinite(cs.widthMm)) usedWidths.push(cs.widthMm);
     for (const tg of textGeoms.values()) if (SxfCheck.nonJis(tg.text)) nonJis++;
     return SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
-      layers: Object.keys(layers).filter(n => n !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
+      layers: Object.keys(layers).filter(n => n !== '0'), userColors, userFonts, userWidths: [], usedWidths,
+      vertHoriz, nonJis, version: SxfFeatureParser.headerVersion(text) });
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.578】表題欄の値。AP202 では DRAUGHTING_TITLE (図面名)・DRAUGHTING_DRAWING_REVISION (尺度)・CONTRACT (工事名・事業名)・

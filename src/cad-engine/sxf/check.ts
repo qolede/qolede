@@ -76,9 +76,9 @@ export const SxfCheck = {
    * 用紙に並べた後で分かる確認 (表 2 の 2・3・4・7・8・13)。ents は用紙の座標 (mm) の図形
    *  用紙外図形: 用紙の外にはみ出す図形 / 重複図形: 同じ形・同じ属性の線・円・円弧 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm / 輪郭線・余白
    */
-  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number): SxfCheckNote[] {
+  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}): SxfCheckNote[] {
     return withKernels(k => {
-      k.sxf_sheet_begin(sheetW, sheetH);
+      k.sxf_sheet_begin(sheetW, sheetH, bg);
       const b = new FlatBuf(), ids = new Map<string, number>();
       const word = (s: string | null | undefined) => {   // 文字を部品に渡して番号にする (同じ文字は 1 度だけ渡す)
         let i = ids.get(s || '');
@@ -88,6 +88,13 @@ export const SxfCheck = {
           new Uint8Array(k.memory.buffer, p, u.length).set(u);
           k.sxf_sheet_word(p, u.length / 2);
           k.free8(p, u.length);
+          const pat = s && s.startsWith('SXF_USER_') ? patterns[s] : undefined;   // ユーザ定義線種の模様
+          if (pat?.length) {
+            const q = k.alloc8(pat.length * 8) >>> 0;
+            new Float64Array(k.memory.buffer, q, pat.length).set(pat);
+            k.sxf_sheet_pattern(i, q, pat.length);
+            k.free8(q, pat.length * 8);
+          }
         }
         return i;
       };
@@ -97,7 +104,7 @@ export const SxfCheck = {
         b.push(op, word(p.layerName), (c ? 1 : 0) + (w === undefined || w === null ? 0 : 2), c ? c.r : 0, c ? c.g : 0, c ? c.b : 0, word(p.lineTypeName), w ?? 0);
         const q = sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length) && typeof e.bounds === 'function' ? e.bounds() : null;
         if (q) b.push(q.minX, q.minY, q.maxX, q.maxY); else b.push(NaN, NaN, NaN, NaN);
-        if (e instanceof CadText) b.push(e.h);
+        if (e instanceof CadText) b.push(e.isVert ? NaN : e.h, e.h, e.pos.x, e.pos.y, e.rot, word(e.txt));   // 縦書きは大きさの確認の対象外 (5-2 (13))
         else if (e instanceof CadLine) b.push(e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
         else if (e instanceof CadArc) b.push(e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0);
         else if (e instanceof CadCircle) b.push(e.centerPt.x, e.centerPt.y, e.r);

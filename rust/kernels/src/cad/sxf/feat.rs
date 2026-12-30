@@ -1075,14 +1075,13 @@ fn int_list16(s: &[u16]) -> Vec<f64> {
     }
     out
 }
-/// SxfCheck.nonJis
+/// JIS X 0201 のローマ字と JIS X 0208 の 1〜8 区・16〜84 区のほかの字があるか (要件書 R7.12 の 5-2 (14)。半角カナ・丸数字なども使えない)
 pub(crate) fn non_jis(s: &[u16]) -> bool {
-    for c in char::decode_utf16(s.iter().copied()) {
+    // 【変更 0.14381】0.14371 までは丸数字・ローマ数字・組文字と BMP の外の字だけを数え、半角カナや JIS X 0208 に無い漢字 (髙・﨑 など) を見なかった
+    char::decode_utf16(s.iter().copied()).any(|c| {
         let c = match c { Ok(c) => c as u32, Err(e) => e.unpaired_surrogate() as u32 };
-        if c < 0x80 || (0xFF61..=0xFF9F).contains(&c) { continue; }
-        if c > 0xFFFF || (0x2460..=0x24FF).contains(&c) || (0x2160..=0x217F).contains(&c) || (0x3300..=0x33FF).contains(&c) || (0x3200..=0x32FF).contains(&c) { return true; }
-    }
-    false
+        c >= 0x80 && !crate::delivery::spec_tables::jis_has(c)
+    })
 }
 /// sheetSize
 fn sheet_size(ty: f64, orient: f64, w: f64, h: f64) -> (f64, f64) {
