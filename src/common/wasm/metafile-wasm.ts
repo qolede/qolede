@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.9771】EMF・WMF の図を SVG にする所を呼ぶ口 (rust/kernels/src/metafile.rs。一太郎・RTF・Office・DynaCAD・SXF の図が使う)。
+// 【追加 0.9771】EMF・WMF の図を SVG にする所を呼ぶ口 (rust/kernels/src/image/metafile.rs。一太郎・RTF・Office・DynaCAD・SXF の図が使う)。
 // 作者の方針 (2026-12-18): WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で処理する。直すときに TypeScript と
 // Rust の両方を触らずに済むようにする。0.9371 までは jtd.ts の emfSvg・wmfSvg・parseEmbeddedPress と common/wmfc.ts の splitWmfc
 // (TypeScript) で、読み方・SVG の文字はそのまま Rust に移した。ここは受け渡しだけで、図の読み方は持たない。
@@ -16,7 +16,7 @@ export interface MetaVector { format: string; width: number; height: number; svg
   approximate: boolean; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
 
 const utf8 = new TextDecoder();
-/* 【変更 0.10731】部品に上限を渡す (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+/* 【変更 0.10731】部品に上限を渡す (一太郎の読みの部品 (jtd/wasm.ts の jtdRead) も使う) */
 export const metaLimits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
   METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD,
   METAFILE_PLAY_RECORDS, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, JTD_PLAY_SVG_BYTES);   // 【変更 0.12471】後ろの 4 つを足した
@@ -42,7 +42,7 @@ function vector(run: (k: KernelsExports, ptr: number, len: number) => number, b:
   if (r === 2) throw new RangeError('Offset is outside the bounds of the DataView');   // 0.9371 までと同じ (呼ぶ側の try が受ける)
   return r as MetaVector;
 }
-/* 【変更 0.10731】結果の置き場 [SVG][JSON][JSON の長さ] を図の値にする (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+/* 【変更 0.10731】結果の置き場 [SVG][JSON][JSON の長さ] を図の値にする (一太郎の読みの部品 (jtd/wasm.ts の jtdRead) も使う) */
 export function metaVectorOf(mem: Uint8Array): MetaVector {
   const n = mem.length, jn = new DataView(mem.buffer, mem.byteOffset + n - 4, 4).getUint32(0, true);
   const head = JSON.parse(utf8.decode(mem.subarray(n - 4 - jn, n - 4))) as Record<string, unknown>, svg = utf8.decode(mem.subarray(0, n - 4 - jn));

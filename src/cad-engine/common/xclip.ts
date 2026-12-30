@@ -4,7 +4,7 @@
 // (CadInsert.clip)。後で挿入を動かしても、ブロックの座標の境界をその時の挿入の置き方で置けば合う。
 //   ・境界の点が 2 つなら長方形 (対角の 2 隅)。3 つ以上は多角形。
 //   ・DXF: OBJECTS の SPATIAL_FILTER (70 点の数・10/20 点・71 枠を出すか・72/73 前後の面と 40 の距離・40 × 12 が 2 組)。
-//     持ち主 (330) をたどる: 切り抜き → SPATIAL の辞書 → ACAD_FILTER の辞書 → 挿入。【変更 0.10860】読みは rust/kernels の dxf_objects.rs
+//     持ち主 (330) をたどる: 切り抜き → SPATIAL の辞書 → ACAD_FILTER の辞書 → 挿入。【変更 0.10860】読みは rust/kernels の dxf/objects.rs
 //   ・DWG: クラス名 SPATIAL_FILTER。並びは acad-ts (MIT) の DwgObjectReader._readSpatialFilter と同じ。持ち主はハンドル部の先頭。
 //   ・【追加 0.3436】切り抜きの反転 (AutoCAD 2015 の「反転」。境界の内を消して外を残す)。SPATIAL_FILTER の拡張辞書の XRECORD に
 //     102 ACAD_INVERTEDCLIP_ROUNDTRIP の区切りで内側の境界 (2 点なら長方形) が入る。SPATIAL_FILTER の境界は外側の枠と内側を
@@ -17,7 +17,7 @@
 import { CadInsert, Point2D } from './model';
 import type { CadEntity } from './model';
 
-// 【削除 0.11004】境界の点と行列からブロックの座標の多角形を作る xclipPolygon と、反転の内側選びは rust/kernels の cad_geom.rs
+// 【削除 0.11004】境界の点と行列からブロックの座標の多角形を作る xclipPolygon と、反転の内側選びは rust/kernels の common/geom.rs
 // (xclip_polygon・xclip_pick) に移した。DXF は cad/dxf/objects.rs、DWG は cad/dwg/tbl.rs (dwg_tbl の 2006) が多角形まで作って返す。凍結した写しは
 // tests/unit/ref/xclip-poly-ts.ts
 
@@ -31,7 +31,7 @@ export function xclipPoints(f: ArrayLike<number>, at = 0, n = (f.length - at) >>
 export const XClip = {
   /* 【追加 0.3436】反転した切り抜きの境界 (fromRead が返す多角形のうち、これに入るもの)。attach が挿入の clipInv にする */
   inverted: new WeakSet<Point2D[]>(),
-  /* 【変更 0.10860】DXF の切り抜きの読み (dxf_objects.rs の xclip が持ち主をたどって並べたもの) から、挿入のハンドル (大文字) → ブロックの座標の境界。
+  /* 【変更 0.10860】DXF の切り抜きの読み (dxf/objects.rs の xclip が持ち主をたどって並べたもの) から、挿入のハンドル (大文字) → ブロックの座標の境界。
    *  【変更 0.11004】部品が境界の多角形まで作って [挿入, 境界の x, y…, 反転なら 1] を返す。0.11003 までは点と行列からここで作った */
   fromRead(list: Array<[string, number[], number]>): Map<string, Point2D[]> {
     const out = new Map<string, Point2D[]>();

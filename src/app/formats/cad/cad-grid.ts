@@ -4,7 +4,7 @@
 //   考え方は ezpzfile-cad (MIT) の src/cad/draw2d.ts の prepare・query (升 1 つに平均 8 図形、64 升を超える大きな図形は別の列) に従い、
 //   コードは自前で書いた。返す並びは描く順 (元の番号の小さい順) で、画面と比べる式も 0.1168 までの間引きと同じ
 //   (外接矩形が無い図形はいつも描く)。だから描いた結果は 0.1168 までと同じになる。
-// 【変更 0.10712】索引を作る所と引く所は rust/kernels/src/box_grid.rs (cad-engine/box-grid.ts の KernelGrid、mode 0)。
+// 【変更 0.10712】索引を作る所と引く所は rust/kernels/src/cad/common/box_grid.rs (common/box-grid.ts の KernelGrid、mode 0)。
 //   ここは外接矩形を並びにして渡すだけ (外接矩形が無い図形は 4 つとも NaN)。0.10711 までの TypeScript は tests/unit/ref/cad-grid-ts.ts。
 // =================================================================================================
 import { CAD_GRID_BIG_CELLS, CAD_GRID_MAX_SIDE, CAD_GRID_PER_CELL } from '../../../common/limits';

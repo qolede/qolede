@@ -440,7 +440,7 @@ impl W {
         Ok(())
     }
 
-    // ---- 圧縮の展開 (cad-engine/inflate.ts の expandZlib・expandLz と同じ) ----
+    // ---- 圧縮の展開 (ref/w2d-inflate-ts.ts の expandZlib・expandLz と同じ) ----
     fn expand_zlib(&self, start: i64) -> R<(Vec<u8>, i64)> {   // 位置 start からの zlib の圧縮を展開し、中身と次の位置を返す
         if start + 2 > self.len() { return er(E_BROKEN); }
         let g = |i: i64| self.at(i).unwrap_or(0) as u32;

@@ -56,7 +56,7 @@ function staExtras(eqs: StaEq[], els: Element[]): StaEq[] {
   });
   return eqs;
 }
-/* 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の lx_prof.rs */
+/* 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の landxml/prof.rs */
 export function readStaEquations(al: Element): StaEq[] { return restOf(al, 0).eqs; }
 interface Cg { name: string; code: string; p: P2; z: number | null }   // 座標点 1 つ
 interface Model {   // LandXML を描く材料
@@ -607,7 +607,7 @@ const Large = {
     // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
     const noComment = (part: string) => !part.includes('<!--') ? part : part.replace(/<!--[\s\S]*?-->/g, '');
     let closeTag = '';
-    // 【変更 0.9391】点・三角形は部品 (rust/kernels の landxml.rs) が読む。番号の表と範囲を部品に持つので、流し読み 1 回ごとに部品を起こす
+    // 【変更 0.9391】点・三角形は部品 (rust/kernels の landxml/surface.rs) が読む。番号の表と範囲を部品に持つので、流し読み 1 回ごとに部品を起こす
     const k = openKernels();
     k.lx_begin(LANDXML_COORD_ABS);
     const mk = (): RawTin => { k.lx_tin_begin(); return { pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), n: 0, skipped: 0 }; };   // 読みかけの三角網の入れ物を作る

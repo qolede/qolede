@@ -513,7 +513,7 @@ function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => voi
 // -------------------------------------------------------------------------------------------------
 // RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
 // 【変更 0.651】セルの数の上限は、セルを足すたびに確かめる。上限を超える行は入れずに止め、cut を立てる (0.630 の広範囲詳細レビューの W02)。
-// 【変更 0.9973】区切り・引用・セルの数の上限・区切りの当て方・セルの見分け (数・欄の中の改行・列の幅) は Rust (rust/kernels/src/csv.rs の csv_parse)。
+// 【変更 0.9973】区切り・引用・セルの数の上限・区切りの当て方・セルの見分け (数・欄の中の改行・列の幅) は Rust (rust/kernels/src/base/csv.rs の csv_parse)。
 //   0.9972 までの TypeScript は tests/unit/ref/csv-ts.ts に凍結した。文字は TextEncoder.encodeInto で UTF-8 にして渡し、Rust は欄ごとに
 //   この文字列 (UTF-16) の位置を返す。JS はその位置で切り出すだけ (値の文字は元の文字列のまま)
 interface CsvCells {

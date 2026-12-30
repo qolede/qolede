@@ -40,7 +40,7 @@ function elementProps(p: EntityProperties, el: MlineElement | undefined) {
 
 /*
  * 多重線を線・円弧・塗りにする。style が無ければ (読めないスタイル) 図形の色の実線だけ。flags71 は多重線の 71。
- * 【変更 0.11055】点・切れ目・留め継ぎ・端の閉じの計算は rust/kernels の cad_mline.rs。ここは並びを渡し、答えの記録から図形を作るだけ
+ * 【変更 0.11055】点・切れ目・留め継ぎ・端の閉じの計算は rust/kernels の common/mline.rs。ここは並びを渡し、答えの記録から図形を作るだけ
  *   (0.11054 までの式は凍結した tests/unit/ref/mline-ts.ts)
  */
 export function buildMline(verts: MlineVertex[], nElems: number, flags71: number, style: MlineStyle | null, p: EntityProperties): CadEntity[] {

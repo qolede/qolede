@@ -14,7 +14,7 @@ self.onmessage = async (e: MessageEvent) => {
   let elems: IfcElem[] = [], started = false;
   const take = () => { const x = elems; elems = []; return x; };   // 溜めた物を取り出して空にする
   try {
-    provideKernels(job.kernels);   // 【追加 0.11943】本体が組み立てた計算の部品 (束の組み立て ifc_geom.rs)
+    provideKernels(job.kernels);   // 【追加 0.11943】本体が組み立てた計算の部品 (束の組み立て ifc/geom.rs)
     setIfcBooleanReserve(job.reserve);
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     const res = await readIfcGeometryWith(job.parts, bytes, job.ids, job.hasAlignment, {

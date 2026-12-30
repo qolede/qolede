@@ -1,7 +1,7 @@
 // 【追加 0.1597】文字の点群 (xyz・csv・txt・pts) の速い道: 行に分け、欄の位置を数え、数を読む。
 // src/app/formats/points/point-read.ts の textFields・fieldNum と src/common/num-text.ts の fastDecimalBytes・numberAtBytes
 // (0.986〜0.1596) を写した。速い道は、数字・符号・小数点・e・空白・区切りだけの行 (欄は 64 まで)。
-// 【変更 0.11971】読んだ点は、そのまま間引き (pts.rs の Sampler) に足す (tp_begin・tp_feed)。速い道で読めない行もここで読む
+// 【変更 0.11971】読んだ点は、そのまま間引き (points/thin.rs の Sampler) に足す (tp_begin・tp_feed)。速い道で読めない行もここで読む
 // (readText の splitQuoted・slowLine・色の換算。0.11951 までの TypeScript は tests/unit/ref/points-11971/point-read.ts)。
 use crate::base::jsnum::{js_number as js_number_any, js_round, ws_len};
 use crate::points::thin::{s as sampler, to_i32};

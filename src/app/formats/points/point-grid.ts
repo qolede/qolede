@@ -5,7 +5,7 @@
 //   ・点の無い升は、周りの 8 升のうち値のあるものの平均で埋める (1 升の穴だけ。広い穴は値なしのまま)
 //   ・gridAsc: 格子を ESRI ASCII グリッド (.asc) の文字にする
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品は読まない。
-// 【変更 0.9811】升に分ける・升の高さ・穴埋め・ASCII グリッドの文字は計算の部品 (rust/kernels の pts_view.rs の pv_grid・pv_asc)。
+// 【変更 0.9811】升に分ける・升の高さ・穴埋め・ASCII グリッドの文字は計算の部品 (rust/kernels の points/view.rs の pv_grid・pv_asc)。
 //   0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts (試験 wasm-kernels-9811 が結果を比べる)
 // =================================================================================================
 import { POINT_RASTER_CELLS } from '../../../common/limits';

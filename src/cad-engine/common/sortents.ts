@@ -2,7 +2,7 @@
 // 【追加 0.1184】描く順 (SORTENTSTABLE。AutoCAD の「表示順序」DRAWORDER で変えた順) を読んで、図形の列を並べ替える。
 //   ・表は空間 (モデル・レイアウト) かブロックごとに 1 つ。図形のハンドルと「並べ替えのハンドル」の組を持つ。
 //     描く順は並べ替えのハンドルの小さい順。表に無い図形は自分のハンドルで並べる (acad-ts の SortEntitiesTable と同じ考え)。
-//   ・DXF: OBJECTS の SORTENTSTABLE (330 が空間・ブロックの BLOCK_RECORD、331 図形・5 並べ替えのハンドルの組)。【変更 0.10860】読みは rust/kernels の dxf_objects.rs
+//   ・DXF: OBJECTS の SORTENTSTABLE (330 が空間・ブロックの BLOCK_RECORD、331 図形・5 並べ替えのハンドルの組)。【変更 0.10860】読みは rust/kernels の dxf/objects.rs
 //   ・DWG: クラス名 SORTENTSTABLE。本体に組の数 (BL) と並べ替えのハンドル、ハンドル部に空間と図形のハンドル (acad-ts の _readSortentsTable)。
 //   ・並べ替えた図面は doc._drawOrder を立て、本体はそれを見て画層ごとでなく図形の列の順に描く。
 // =================================================================================================

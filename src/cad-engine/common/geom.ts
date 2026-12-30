@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.11051】CAD の共通の後始末の形の計算 (rust/kernels/src/cad_geom.rs) を呼ぶ所。直すのは cad_geom.rs だけ。
+// 【追加 0.11051】CAD の共通の後始末の形の計算 (rust/kernels/src/cad/common/geom.rs) を呼ぶ所。直すのは common/geom.rs だけ。
 //   bulgePoints・linearEllipse・textAffine は 0.11004 までの post-process.ts の DocumentPostProcessor の同じ名前の関数
 //   (凍結した写しは tests/unit/ref/post-geom-ts.ts)。部品は自分だけのもの (KernelsSlot) を使い回す。
 // =================================================================================================
@@ -42,7 +42,7 @@ export function linearEllipse(ux: number, uy: number, vx: number, vy: number, sp
 }
 
 /*
- * 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ (rust/kernels の cad_geom.rs の cad_place)。pl は置き方 [基点 x, y, 倍率 x, y,
+ * 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ (rust/kernels の common/geom.rs の cad_place)。pl は置き方 [基点 x, y, 倍率 x, y,
  * 挿入点 x, y, 回転 (度)]、data は種類ごとの数 (並びは cad_place の説明)。答えは写した配列
  */
 export function place(kind: number, pl: ArrayLike<number>, data: ArrayLike<number>): Float64Array {
@@ -63,7 +63,7 @@ export function placePoints(pl: ArrayLike<number>, pts: readonly Point2D[]): Poi
   for (let i = 0; i + 1 < F.length; i += 2) out.push(new Point2D(F[i], F[i + 1]));
   return out;
 }
-/* 【追加 0.11113】ビューポートの切り抜きの形を点の列に (rust/kernels の cad_geom.rs の cad_vp_clip。並びはそちらの説明)。
+/* 【追加 0.11113】ビューポートの切り抜きの形を点の列に (rust/kernels の common/geom.rs の cad_vp_clip。並びはそちらの説明)。
  * src は種類 0 の入力の点 (答えに同じ物を使う)。3 点に足りなければ null */
 export function vpClip(kind: number, data: ArrayLike<number>, src: readonly Point2D[] = []): Point2D[] | null {
   const kk = k(), n = data.length, bytes = Math.max(8, n * 8), p = kk.alloc8(bytes) >>> 0;
@@ -79,7 +79,7 @@ export function vpClip(kind: number, data: ArrayLike<number>, src: readonly Poin
     return out;
   });
 }
-/* 【追加 0.11182】寸法のブロックを展開して足した文字の重なりの判定 (rust/kernels の cad_dim.rs の cad_dim_dedupe)。
+/* 【追加 0.11182】寸法のブロックを展開して足した文字の重なりの判定 (rust/kernels の common/dim.rs の cad_dim_dedupe)。
  *  文字ごとに位置・高さ (0.001 以上にした値)・消してよいか・文を渡し、消す文字の番号を返す */
 export function dimDedupe(px: Float64Array, py: Float64Array, hh: Float64Array, can: Uint8Array, str: string[]): number[] {
   const n = px.length, kk = k();
@@ -100,7 +100,7 @@ export function dimDedupe(px: Float64Array, py: Float64Array, hh: Float64Array, 
   return done(kk, F => Array.from(F));
 }
 
-/* 【追加 0.11221】寸法のブロックに入れる文 (rust/kernels の cad_dim.rs の cad_dim_fill)。定義点の初めの 2 つと寸法の文から、
+/* 【追加 0.11221】寸法のブロックに入れる文 (rust/kernels の common/dim.rs の cad_dim_fill)。定義点の初めの 2 つと寸法の文から、
  *  測った値 (整数か小数 4 桁) を入れた文を返す。何もしない寸法 (空白 1 つ) は null */
 export function dimFillText(x0: number, y0: number, x1: number, y1: number, text: string): string | null {
   const kk = k(), tb = Math.max(8, text.length * 2), tp = kk.alloc8(tb) >>> 0;
@@ -115,7 +115,7 @@ export function dimFillText(x0: number, y0: number, x1: number, y1: number, text
   } finally { kk.free8(tp, tb); }
   return done(kk, F => (F[0] === 1 ? S : null));
 }
-/* 【追加 0.11221】寸法の文字の高さの見積り (cad_dim.rs の cad_dim_text_h)。mh = MTEXT の高さの並び、ln = 線の始点と終点 (4 つずつ) */
+/* 【追加 0.11221】寸法の文字の高さの見積り (common/dim.rs の cad_dim_text_h)。mh = MTEXT の高さの並び、ln = 線の始点と終点 (4 つずつ) */
 export function dimTextHeight(mh: number[], ln: number[]): number {
   const n = 1 + mh.length + ln.length, kk = k(), nb = n * 8, dp = kk.alloc8(nb) >>> 0;
   try {
@@ -137,7 +137,7 @@ export function cadOcs(kind: number, op: number, p: ArrayLike<number>, data: Arr
   } finally { kk.free8(ptr, bytes); }
   return done(kk, F => F.slice());
 }
-/* 【追加 0.11511】3DFACE の辺 (0)・3D メッシュ (1)・画像の枠 (2) (cad_mesh)。並びは cad_geom.rs の cad_mesh */
+/* 【追加 0.11511】3DFACE の辺 (0)・3D メッシュ (1)・画像の枠 (2) (cad_mesh)。並びは common/geom.rs の cad_mesh */
 export function cadMesh(kind: number, data: ArrayLike<number>): Float64Array {
   const kk = k(), n = data.length, bytes = Math.max(8, n * 8), ptr = kk.alloc8(bytes) >>> 0;
   try {

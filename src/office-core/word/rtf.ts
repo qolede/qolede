@@ -1,4 +1,4 @@
-import { EMF_RECORDS_RTF } from '../../common/limits';   // 【変更 0.9838】ほかの上限 (入れ子・セル) は rust/kernels/src/rtf.rs
+import { EMF_RECORDS_RTF } from '../../common/limits';   // 【変更 0.9838】ほかの上限 (入れ子・セル) は rust/kernels/src/office/word/rtf.rs
 import { setRtfFont, takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9838】
 import { cp437 } from '../../common/text/encoding';   // 【追加 0.769】RTF の 437 (DOS) の符号【変更 0.9972】common/zip から
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes } from '../common/prelude';

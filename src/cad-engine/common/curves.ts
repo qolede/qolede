@@ -1,5 +1,5 @@
 // 【移動 0.1010】CAD の曲線と楕円を図形にする小道具。0.1009 までは cad-engine/dgn-v7.ts にあった (中身は同じ)。
-// 【変更 0.11944】点と図形の種類の計算は rust/kernels の cad_flat.rs (cad_curve_pts・cad_ellipse_pts・cad_ellipse_ent)。ここは答えから図形の物を作るだけ。
+// 【変更 0.11944】点と図形の種類の計算は rust/kernels の common/flat.rs (cad_curve_pts・cad_ellipse_pts・cad_ellipse_ent)。ここは答えから図形の物を作るだけ。
 // DGN V7・V8 と DWF が使う (どれかの形式の読み取りに置くと、ほかの形式がその読み取りを丸ごと読むことになるため分けた)。
 import { takeF64, withKernels, f64Bytes } from '../../common/wasm/kernels';
 import { CadArc, CadCircle, CadEllipse, CadEntity, CadPolyline, EntityProperties, Point2D } from './model';

@@ -104,7 +104,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【変更 0.11944】計算 (De Boor の方法・有理の重み・標本の数) は rust/kernels の cad_flat.rs (cad_spline_eval)。制御点・ノット・重みを渡し、点を受け取る。
+  // 【変更 0.11944】計算 (De Boor の方法・有理の重み・標本の数) は rust/kernels の common/flat.rs (cad_spline_eval)。制御点・ノット・重みを渡し、点を受け取る。
   //   次数が 1〜10 の整数でない・ノットが足りないときは制御点を、数でない値があれば数の制御点だけを結ぶ。0.11943 までの式は tests/unit/ref/cad-11944/transform.ts
   static _evaluateUncached(spline: CadSpline): Point2D[] {
     const cp = spline.controlPoints();
@@ -134,7 +134,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // 【変更 0.8206】opt.z は通過点の高さ (弦の長さを 3D で測る。AutoCAD は 3D の点で曲線を作り、平面図はその影)、opt.t0z・t1z は接線の Z、
   // opt.param は媒介変数の取り方 (DWG R2013 からの knot parameterization: 0 弦の長さ・1 弦の長さの平方根・2 等間隔)。
   // 0.8205 までは XY の弦の長さだけで作り、高さのある 3D のスプラインと「平方根」「等間隔」で描いたものの形が AutoCAD と少し違った
-  // 【変更 0.11111】計算は rust/kernels の cad_spline.rs (cad_fit_spline)。ここは並びを渡し、答えから制御点を作るだけ
+  // 【変更 0.11111】計算は rust/kernels の common/spline.rs (cad_fit_spline)。ここは並びを渡し、答えから制御点を作るだけ
   //   (0.11056 までの式は凍結した tests/unit/ref/spline-fit-ts.ts)。頭と尻の制御点は通過点の物そのもの (番号で返る)
   static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number; periodic?: boolean }): { knots: number[]; ctrl: Point2D[] } | null {
     const n = fit.length, z = opt?.z ?? [], nz = z.length, len = 12 + 2 * n + nz;
