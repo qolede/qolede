@@ -74,12 +74,14 @@ const cellDef = obj(34, 0x100, (b) => { b.writeUInt32LE((34 | 0x20000000) >>> 0,
 cellDef.writeUInt32LE((34 | 0x20000000) >>> 0, 0);
 const cellPart = gfx(3, 0x88, (b) => { wf(b, 0x68, 0); wf(b, 0x70, 0); wf(b, 0x78, 10); wf(b, 0x80, 0); });
 cellPart.writeUInt32LE((3 | 0x40000000) >>> 0, 0);
-const mh = (() => {   // 型 66: 2D の印、原点 (10,10)、10 UOR = 1 マスター
-  const b = Buffer.alloc(0xe8);
+const modelHead = (ltScale) => {   // 型 66: 2D の印、原点 (10,10)、10 UOR = 1 マスター。ltScale があれば +0x130 に図面全体の線種の尺度
+  const b = Buffer.alloc(ltScale === undefined ? 0xe8 : 0x138);
   w32(b, 0, 66 | 0x00800000); w32(b, 4, b.length / 2);
   wf(b, 0xc8, 10); wf(b, 0xd0, 10); wf(b, 0xe0, 10);
+  if (ltScale !== undefined) wf(b, 0x130, ltScale);
   return deflateSync(b);
-})();
+};
+const mh = modelHead();
 const ixBody = (() => {
   const nameB = Buffer.from('my', 'utf16le'), e = Buffer.alloc(32 + nameB.length);
   e.writeUInt16LE(e.length, 0x10); e.writeUInt16LE(nameB.length, 0x12); nameB.copy(e, 32);
@@ -88,7 +90,7 @@ const ixBody = (() => {
 })();
 
 /** 複合文書にする。named は名前の頁 (レベルの表・共有セルの定義)、graphics はモデルの図形 */
-export function buildDgnV8(named, graphicsList) {
+export function buildDgnV8(named, graphicsList, extra = {}) {
   // ---- 複合文書 (v3、すべて普通の流れにする。小さい流れは 4096 を境に作らない) -----------------------
   const pad = (b) => (b.length % 512 ? Buffer.concat([b, Buffer.alloc(512 - (b.length % 512))]) : b);
   const big = (b) => (b.length < 4096 ? Buffer.concat([b, Buffer.alloc(4096 - b.length)]) : b);   // 普通の流れにするため後ろを埋める
@@ -98,8 +100,9 @@ export function buildDgnV8(named, graphicsList) {
     { name: 'Dgn~S', data: big(Buffer.from('x')) },
     { name: 'Dgn^Ix', kids: [{ name: 'Dgn~Mix', data: big(ixBody) }] },
     { name: 'Dgn^Nm', kids: [{ name: '$1', data: big(page(named)) }] },
+    ...(extra.Nmx ? [{ name: 'Dgn^NmA', kids: [{ name: '$1', data: big(extra.Nmx) }] }] : []),
     { name: 'Dgn-Md', kids: [{ name: '#000000', kids: [
-      { name: 'Dgn~Mh', data: big(mh) },
+      { name: 'Dgn~Mh', data: big((extra.ltScale === undefined ? mh : modelHead(extra.ltScale))) },
       { name: 'Dgn^G', kids: [{ name: '$1', data: big(page(graphicsList)) }] }] }] }] };
   const flat = [];
   (function add(node) {

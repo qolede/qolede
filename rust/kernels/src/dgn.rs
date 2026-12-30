@@ -57,6 +57,9 @@ const MODEL_OK: f64 = 28.0;  // (共有セル, 寸法, 隠した, タグ) V8 の
 const INFO7: f64 = 29.0;     // (3D, 単位の 2 字, 単位あり, 寸法の数)
 const INFO8: f64 = 30.0;     // (次元 0 = 無し・1 = 2D・2 = 3D)
 const MODEL: f64 = 31.0;     // (名前の位置, 長さ (無ければ -1), 換算) V8 のモデルの見出しを読めた
+const LTDEF: f64 = 32.0;     // (線種の番号, 名前の位置, 長さ, 区切りの数, (長さ, 線なら 1)…) V8 の名前の付いた線種
+const LSTYLE: f64 = 33.0;    // (通し番号, 線種の番号, 尺度) 属性の線種の欄の -(通し番号 + 1) が指すもの
+const EXTCOLORS: f64 = 34.0; // (数, (R, G, B)…) V8 の 255 を超える色の表 (読めない項目は R = -1)
 
 // 知らせ・例外の番号 (dgn-v7.ts の DGN_MSG)
 const E_SHORT: u32 = 1; const E_VERTS: u32 = 2; const E_TEXT: u32 = 3; const E_POLES: u32 = 4; const E_SC3D: u32 = 5; const E_NODEF: u32 = 6;
@@ -804,6 +807,113 @@ fn fill_linkage(b: &[u8], attr: u64) -> f64 {   // V8 のリンケージ 0x0041 
     c
 }
 const PROP_HIDDEN: u32 = 0x0080; const PROP_HOLE: u32 = 0x8000;
+const LT_BY_LEVEL: u32 = 0x7fffffff; const LT_BY_CELL: u32 = 0x7ffffffe;   // 線種の番号の「レベルに従う」「セルに従う」
+const BSPLINE_MAX_POLES: usize = 20000;   // これより制御点の多い曲線は制御点の折れ線のままにする
+const BSPLINE_MAX_STEPS: usize = 100000;  // 1 本の曲線を分ける点の数の上限
+const LT_MAX_DASHES: u64 = 1024;          // 線種の模様の区切りの数の上限
+const EXT_TRIES: usize = 256;             // 拡張の色の表を探して展開を試す回数の上限
+const EXT_BYTES: usize = 1 << 20;         // 拡張の色の表 1 つを展開する大きさの上限
+const EXT_MAX_COLORS: usize = 65536;
+
+/** 名前の付いた線種: 模様のある番号と、(番号, 尺度) に付けた通し番号 */
+struct LineStyles { named: std::collections::HashSet<i32>, used: HashMap<(i32, u64), usize> }
+
+/** 要素の属性 0x79f9 の線種の尺度 (+4 の一番下のビットが立つときの +8 の f64)。無い・数でない・0 以下なら 1 */
+fn line_scale_linkage(b: &[u8], attr: u64) -> f64 {
+    let mut k = 1.0;
+    each_linkage8(b, attr, &mut |typ, p, size| {
+        if typ != 0x79f9 || size < 16 || u32le(b, p + 4) & 1 == 0 { return false; }
+        if let Ok(v) = f64le(b, p + 8) && v.is_finite() && v > 0.0 { k = v; }
+        true
+    });
+    k
+}
+/** 節点ベクトル (長さは点の数 + 階数) のとおりに B スプライン (重みがあれば有理) の点を求める。節点の区間ごとに 16 等分 (1 次は端だけ) */
+fn nurbs_points(p: &[Xy], w: Option<&[f64]>, k: usize, u: &[f64]) -> Vec<Xy> {
+    let n = p.len(); let deg = k - 1;
+    let spans: Vec<usize> = (deg..n).filter(|&i| u[i + 1] > u[i]).collect();
+    let steps = if deg < 2 { 1 } else { (BSPLINE_MAX_STEPS / spans.len().max(1)).clamp(1, 16) };
+    let mut out = Vec::with_capacity(spans.len() * steps + 1);
+    let mut d = vec![(0.0, 0.0, 0.0); k];
+    for (s, &i) in spans.iter().enumerate() {
+        for j in (if s == 0 { 0 } else { 1 })..=steps {
+            let x = u[i] + (u[i + 1] - u[i]) * j as f64 / steps as f64;
+            for r in 0..k { let q = p[i - deg + r]; let wt = w.map_or(1.0, |w| w[i - deg + r]); d[r] = (q.0 * wt, q.1 * wt, wt); }
+            for l in 1..k {
+                for r in (l..k).rev() {
+                    let lo = u[i - deg + r]; let den = u[i + 1 + r - l] - lo;
+                    let a = if den > 0.0 { (x - lo) / den } else { 0.0 };
+                    d[r] = (d[r - 1].0 * (1.0 - a) + d[r].0 * a, d[r - 1].1 * (1.0 - a) + d[r].1 * a, d[r - 1].2 * (1.0 - a) + d[r].2 * a);
+                }
+            }
+            out.push((d[deg].0 / d[deg].2, d[deg].1 / d[deg].2));
+        }
+    }
+    out
+}
+/** 型 95 の名前の表 (表の番号 7) と模様 (8) を集める */
+#[derive(Default)]
+struct LineTables { names: HashMap<i32, (u32, Vec<u8>)>, patterns: HashMap<u32, Vec<(f64, bool)>> }
+impl LineTables {
+    fn add(&mut self, b: &[u8]) {
+        let bl = b.len() as u64;
+        match u32le(b, 0x0c) {
+            7 if bl >= 0x62 => {
+                let mut e = 0x60u64;
+                while e + 1 < bl && u16le(b, e) != 0 { e += 2; }
+                let name: Vec<u16> = utf16le(sub(b, 0x60, e));
+                self.names.insert(u32le(b, 0x5c) as i32, (u32le(b, 0x50), units_bytes(&name)));
+            }
+            8 if bl >= 0x19c => {
+                let n = u32le(b, 0x198) as u64;
+                if n == 0 || n > LT_MAX_DASHES || 0x19c + 48 * n > bl { return; }
+                let seg: Option<Vec<(f64, bool)>> = (0..n).map(|i| { let o = 0x19c + 48 * i; f64le(b, o).ok().filter(|v| v.is_finite() && *v >= 0.0).map(|v| (v, u32le(b, o + 0x2c) & 1 != 0)) }).collect();
+                if let Some(seg) = seg && seg.iter().map(|s| s.0).sum::<f64>() > 0.0 { self.patterns.insert(u32le(b, 0x10), seg); }
+            }
+            _ => {}
+        }
+    }
+}
+/** 色の表 (型 5、+0x0C が 1、長さ 868) を番号 0〜255 の順の R・G・B にする */
+fn color_table(b: &[u8]) -> Vec<f64> {
+    let mut c = Vec::with_capacity(768);
+    for n in 0..255usize { for k in 0..3 { c.push(b[0x25 + 3 * n + k] as f64); } }
+    for k in 0..3 { c.push(b[0x22 + k] as f64); }
+    c
+}
+/** 255 を超える色の表 (/Dgn^NmA/ の中の <ExtendedColors>)。並びの順が番号 (1 始まり)。読めない項目は R = -1 */
+fn extended_colors(cf: &Cfb, limit: usize) -> Vec<[f64; 3]> {
+    let pre = units("/Dgn^NmA/");
+    let head: Vec<u8> = units_bytes(&units("<ExtendedColors>"));
+    let mut tries = 0;
+    for n in &cf.names {
+        if !starts(n, &pre) { continue; }
+        let Ok(Some(page)) = cf.read(n) else { continue; };
+        if page.len() < 18 { continue; }
+        let Ok(body) = zlib(&page, 16, limit) else { continue; };
+        for at in 0..body.len().saturating_sub(1) {
+            if body[at] != 0x78 || body[at + 1] != 0x9c { continue; }
+            if tries >= EXT_TRIES { return Vec::new(); }
+            tries += 1;
+            let Ok((v, _)) = inflate(&body, at + 2, &[], EXT_BYTES) else { continue; };
+            let v = v.strip_prefix(&[0xff, 0xfe]).unwrap_or(&v);
+            if !v.starts_with(&head) { continue; }
+            let text = String::from_utf16_lossy(&utf16le(v));
+            return text.split("<Entry").skip(1).take(EXT_MAX_COLORS).map(|e| {
+                let rgb = || -> Option<[f64; 3]> {
+                    let e = e.split('>').next()?;
+                    let v = e.split_once("Color=\"(")?.1.split_once(')')?.0;
+                    let mut it = v.split(',').map(|x| x.trim().parse::<u8>().ok());
+                    let c = [it.next()?? as f64, it.next()?? as f64, it.next()?? as f64];
+                    if it.next().is_some() { return None; }
+                    Some(c)
+                };
+                rgb().unwrap_or([-1.0, 0.0, 0.0])
+            }).collect();
+        }
+    }
+    Vec::new()
+}
 
 #[derive(Clone, Copy)]
 struct Level { style: u32, weight: u32, color: u32 }   // V8 のレイヤの既定の見え方 (線種・太さ・色)
@@ -824,6 +934,7 @@ struct Xf8 { a: f64, b: f64, c: f64, d: f64, ox: f64, oy: f64 }   // V8 のセ�
 struct Mr<'d> {   // V8 の図形を手順にする作業の状態 (レイヤ・セルの定義・尺度・今の変換・入れ子の深さ・読み飛ばした数・上限)
     t: &'d mut Tape, levels: &'d HashMap<u32, Level>, defs: &'d HashMap<i64, Def>, names: &'d mut Names,
     scale: f64, origin: Xy, xf: Option<Xf8>, cell_sym: Option<[u32; 3]>, depth: f64, count: f64, fill_target: bool,
+    lt: &'d mut LineStyles, lt_scale: f64, model_lt: f64, ext_len: u32, eaten: Option<usize>,
     sk_shared: f64, sk_dim: f64, sk_hidden: f64, sk_tags: f64, lim_depth: f64, lim_ents: f64,
 }
 impl<'d> Mr<'d> {
@@ -836,22 +947,40 @@ impl<'d> Mr<'d> {
     }
     fn vec(&self, x: f64, y: f64) -> Xy { match &self.xf { Some(m) => (m.a * x + m.b * y, m.c * x + m.d * y), None => (x, y) } }   // 向きだけの変換 (行列の掛け算) をかける
     fn xf_scale(&self) -> f64 { match &self.xf { Some(m) => hypot(m.a, m.c), None => 1.0 } }   // 変換 xf の拡大の倍率 (無ければ 1)
-    fn props(&self, b: &[u8], color_index: Option<f64>) -> P4 {   // V8 の要素から属性 4 つ (画層・色・線種・太さ) を作る。値が 0xFFFFFFFF なら画層から、0xFFFFFFFE なら共有セルの記号から取る
+    // V8 の要素から属性 4 つ (画層・色・線種・太さ) を作る。色・太さは 0xFFFFFFFF なら画層から、0xFFFFFFFE なら共有セルの記号から取る。
+    // 線種は 0x7FFFFFFF が画層、0x7FFFFFFE が共有セル、負の値が名前の付いた線種 (-1 は実線)
+    fn props(&mut self, b: &[u8], color_index: Option<f64>) -> P4 {
         let lv = u32le(b, 0x0c);
         let level = self.levels.get(&lv);
-        let mut style = u32le(b, 0x2c) as f64; let mut weight = u32le(b, 0x30) as f64;
+        let mut style = u32le(b, 0x2c); let mut weight = u32le(b, 0x30) as f64;
         let mut color = match color_index { Some(c) => c, None => u32le(b, 0x34) as f64 };
         if let Some(cs) = &self.cell_sym {
-            if style == 4294967294.0 { style = cs[0] as f64; }
+            if style == LT_BY_CELL { style = cs[0]; }
             if weight == 4294967294.0 { weight = cs[1] as f64; }
             if color == 4294967294.0 { color = cs[2] as f64; }
         }
-        if style == 4294967295.0 { style = level.map_or(0.0, |l| l.style as f64); }
+        if style == LT_BY_LEVEL { style = level.map_or(0, |l| l.style); }
         if weight == 4294967295.0 { weight = level.map_or(0.0, |l| l.weight as f64); }
         if color == 4294967295.0 { color = level.map_or(0.0, |l| l.color as f64); }
-        if style >= 4294967294.0 || style > 7.0 { style = 0.0; }
         if weight > 31.0 { weight = 0.0; }
+        let style = self.line_style(style as i32);
         [lv as f64, color, style, weight]
+    }
+    /** 属性の線種の欄の値。0〜7 は標準の線種。名前の付いた線種 (模様のあるもの) は -(通し番号 + 1)。ほかは実線 (0) */
+    fn line_style(&mut self, style: i32) -> f64 {
+        if (0..=7).contains(&style) { return style as f64; }
+        if style >= -1 || !self.lt.named.contains(&style) { return 0.0; }
+        let scale = self.scale * self.lt_scale * self.model_lt;
+        let next = self.lt.used.len();
+        let i = match self.lt.used.entry((style, scale.to_bits())) {
+            std::collections::hash_map::Entry::Occupied(e) => *e.get(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(next);
+                self.t.t.extend_from_slice(&[LSTYLE, next as f64, style as f64, scale]);
+                next
+            }
+        };
+        -(i as f64 + 1.0)
     }
     fn poly(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }   // 折れ線 (閉じる印・点・属性) を POLY の手順で書く
     fn vertices(&self, b: &[u8], three: bool) -> R<Vec<Xy>> {   // V8 の折れ線・形の頂点の並びを読んで座標にする
@@ -868,7 +997,8 @@ impl<'d> Mr<'d> {
         if hole && in_cell && self.fill_target { self.t.n(HOLE); self.t.pts(&lp); return; }
         let fill = fill_linkage(b, attr);
         if fill < 0.0 { return; }
-        let p = self.props(b, if fill < 256.0 || fill >= 4294967294.0 { Some(fill) } else { None });
+        let ext = fill >= 256.0 && fill < 4294967294.0 && (fill as u32 >> 8) <= self.ext_len;
+        let p = self.props(b, if fill < 256.0 || fill >= 4294967294.0 || ext { Some(fill) } else { None });
         let set = in_cell && !hole;
         self.t.n(FILL); self.t.n(if set { 1.0 } else { 0.0 }); self.t.pts(&lp); self.t.p4(p);
         if set { self.fill_target = true; }
@@ -880,6 +1010,8 @@ impl<'d> Mr<'d> {
         if !in_cell { self.fill_target = false; }
         if b.len() < 0x68 { return Ok(()); }
         if o.typ != 34 && u32le(b, 0x28) & PROP_HIDDEN != 0 { self.sk_hidden += 1.0; return Ok(()); }
+        self.lt_scale = line_scale_linkage(b, o.attr);
+        if o.typ == 21 && self.eaten == Some(o.s) { self.eaten = None; return Ok(()); }   // B スプラインとして描いた制御点
         let three = u32le(b, 0x28) & 0x800 != 0; let w: u64 = if three { 24 } else { 16 };
         let bl = b.len() as u64;
         match o.typ {
@@ -931,6 +1063,7 @@ impl<'d> Mr<'d> {
                 self.t.n(p.0); self.t.n(p.1); self.t.n(h); self.t.n(rot); self.t.n(if hm > 0.0 && wm > 0.0 { wm / hm } else { 1.0 });
                 self.t.p4(pr);
             }
+            27 => self.bspline(buf, objs, i)?,
             34 => {}
             35 => self.shared_cell(buf, &o)?,
             33 => { if !self.dimension(b, o.attr)? { self.sk_dim += 1.0; } }
@@ -939,6 +1072,60 @@ impl<'d> Mr<'d> {
             105 => self.mesh(buf, objs, i)?,
             _ => {}
         }
+        Ok(())
+    }
+    /**
+     * 型 27 (B スプラインの見出し) と続く部品 (26 節点・28 重み・21 制御点) を曲線の点にする。節点や重みが決まりに合わないときは
+     * 何もしないので、後で型 21 が制御点の折れ線になる
+     */
+    fn bspline(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+        let o = objs[i]; let h = &buf[o.s..o.e];
+        if h.len() < 0x78 { return Ok(()); }
+        let k = (b8(h, 0x6c) & 0x0f) as usize + 2; let rational = b8(h, 0x6c) & 0x80 != 0;
+        let n = u32le(h, 0x70) as usize; let inner = u32le(h, 0x74) as usize;
+        let (mut knots, mut weights, mut poles) = (None, None, None);
+        for c in objs.iter().skip(i + 1).take(3) {
+            if c.role != 0x40000000 { break; }
+            match c.typ { 26 => knots = Some(*c), 28 => weights = Some(*c), 21 => { poles = Some(*c); break; } _ => break }
+        }
+        let Some(pc) = poles else { return Ok(()); };
+        let pb = &buf[pc.s..pc.e];
+        if pb.len() < 0x70 || u32le(pb, 0x28) & PROP_HIDDEN != 0 || n < 2 || n < k || n > BSPLINE_MAX_POLES || u32le(pb, 0x68) as usize != n { return Ok(()); }
+        // 値の並び (+0x20 から属性の手前まで f64)
+        let scalars = |c: Obj| -> Option<Vec<f64>> {
+            let b = &buf[c.s..c.e];
+            let end = c.attr.min(b.len() as u64);
+            if end < 0x20 || (end - 0x20) / 8 > 2 * BSPLINE_MAX_POLES as u64 { return None; }
+            (0..(end - 0x20) / 8).map(|j| f64le(b, 0x20 + j * 8).ok()).collect()
+        };
+        let knots = match knots {
+            Some(c) => {
+                let Some(v) = scalars(c) else { return Ok(()); };
+                if v.len() == n + k { v }
+                else if v.len() == inner && inner == n - k { let mut u = vec![0.0; k]; u.extend(v); u.extend(std::iter::repeat_n(1.0, k)); u }
+                else { return Ok(()); }
+            }
+            None => {
+                if inner != 0 { return Ok(()); }
+                let spans = n - k + 1;
+                let mut u = vec![0.0; k];
+                u.extend((1..spans).map(|j| j as f64 / spans as f64));
+                u.extend(std::iter::repeat_n(1.0, k));
+                u
+            }
+        };
+        if knots.iter().any(|v| !v.is_finite()) || knots.windows(2).any(|w| w[1] < w[0]) || !(knots[n] > knots[k - 1]) { return Ok(()); }
+        let weights = if rational {
+            let Some(w) = weights.and_then(scalars) else { return Ok(()); };
+            if w.len() != n || w.iter().any(|v| !v.is_finite() || !(*v > 0.0)) { return Ok(()); }
+            Some(w)
+        } else { None };
+        let w3 = u32le(pb, 0x28) & 0x800 != 0;
+        let pts = self.vertices(pb, w3)?;
+        let curve = nurbs_points(&pts, weights.as_deref(), k, &knots);
+        let p = self.props(h, None);
+        self.poly(&curve, false, p);
+        self.eaten = Some(pc.s);
         Ok(())
     }
     fn complex_shape_fill(&mut self, buf: &[u8], objs: &[Obj], i: usize, in_cell: bool) -> R<()> {   // V8 の複合の形 (型 14) の塗りの輪を、続く部品 (線・折れ線) の点から作って塗る
@@ -1174,6 +1361,8 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
     let mut names = Names { cache: HashMap::new() };
     let mut levels: HashMap<u32, Level> = HashMap::new();
     let mut defs: HashMap<i64, Def> = HashMap::new();
+    let mut colors: Option<Vec<f64>> = None;
+    let mut tables = LineTables::default();
     for n in sorted_pages(&cf.names, &units("/Dgn^Nm/")) {
         t.begin(5.0, 0.0, 0.0); t.bytes(&units_bytes(&n));
         let res = (|| -> R<()> {
@@ -1191,7 +1380,9 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
                     if id >= 0.0 { defs.insert(id as i64, (buf.clone(), parts)); }
                     continue;
                 }
-                if o.typ != 95 || b.len() < 0x60 || u32le(b, 0x0c) != 1 { continue; }
+                if o.typ == 5 && b.len() == 868 && u32le(b, 0x0c) == 1 { colors = Some(color_table(b)); continue; }
+                if o.typ != 95 || b.len() < 0x60 { continue; }
+                if u32le(b, 0x0c) != 1 { tables.add(b); continue; }
                 let id = u32le(b, 0x20);
                 if !levels.contains_key(&id) {
                     levels.insert(id, Level { style: u32le(b, 0x40), weight: u32le(b, 0x44), color: u32le(b, 0x48) });
@@ -1204,6 +1395,19 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
         })();
         if let Err(e) = res { t.fail(&e, 0.0); }
         t.n(END);
+    }
+    if let Some(c) = colors { t.n(COLORS); for v in c { t.n(v); } }
+    let ext = extended_colors(&cf, limit);
+    if !ext.is_empty() { t.n(EXTCOLORS); t.n(ext.len() as f64); for c in &ext { for v in c { t.n(*v); } } }
+    let mut lt = LineStyles { named: std::collections::HashSet::new(), used: HashMap::new() };
+    let mut ids: Vec<i32> = tables.names.keys().copied().filter(|&i| i < -1).collect();
+    ids.sort_unstable();
+    for id in ids {
+        let (pat, name) = &tables.names[&id];
+        let Some(seg) = tables.patterns.get(pat) else { continue; };
+        t.n(LTDEF); t.n(id as f64); t.bytes(name); t.n(seg.len() as f64);
+        for s in seg { t.n(s.0); t.n(if s.1 { 1.0 } else { 0.0 }); }
+        lt.named.insert(id);
     }
     // モデルの名前
     let mut model_names: HashMap<Vec<u16>, Vec<u16>> = HashMap::new();
@@ -1252,6 +1456,9 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
             let uor = if off + 0xe8 <= hl { f64le(&h, off + 0xe0)? } else { 1.0 };
             let origin = if off + 0xe0 <= hl { (f64le(&h, off + 0xc8)?, f64le(&h, off + 0xd0)?) } else { (0.0, 0.0) };
             let scale = if uor > 0.0 && uor.is_finite() { 1.0 / uor } else { 1.0 };
+            // 図面 (モデル) 全体の線種の尺度 (+0x130)。要素ごとの尺度に掛ける。無い・0・負・数でないときは 1
+            let model_lt = if off + 0x138 <= hl { f64le(&h, off + 0x130)? } else { 1.0 };
+            let model_lt = if model_lt.is_finite() && model_lt > 0.0 { model_lt } else { 1.0 };
             let is2d = u32le(&h, off) & 0x00800000 != 0;
             if dim == 0.0 || !is2d { dim = if is2d { 1.0 } else { 2.0 }; }
             t.n(MODEL);
@@ -1260,6 +1467,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
             let mut m = Mr { t: &mut *t, levels: &levels, defs: &defs, names: &mut names, scale,
                 origin: if origin.0.is_finite() && origin.1.is_finite() { origin } else { (0.0, 0.0) },
                 xf: None, cell_sym: None, depth: 0.0, count: 0.0, fill_target: false,
+                lt: &mut lt, lt_scale: 1.0, model_lt, ext_len: ext.len() as u32, eaten: None,
                 sk_shared: 0.0, sk_dim: 0.0, sk_hidden: 0.0, sk_tags: 0.0, lim_depth: prm[3], lim_ents: prm[4] };
             let mut gp = st.clone(); gp.extend(units("/Dgn^G/"));
             for page in sorted_pages(&cf.names, &gp) {
