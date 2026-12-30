@@ -33,7 +33,7 @@ export const FormatSummary = {
       if (!alive()) return;
       await FormatSummary.idle();
       if (!alive()) return;
-      // 【追加 0.964】調べる前に書庫をツリーに広げたもの (51-zip-in-folder でフォルダになる) は数えない。0.963 は「判定できない」と数えた
+      // 【追加 0.964】調べる前に書庫をツリーに広げたもの (delivery/zip-in-folder でフォルダになる) は数えない。0.963 は「判定できない」と数えた
       // (0.963 のレビュー A-6)
       if (fd.type === 'folder' || !fd.file) { c.total--; FormatSummary.update(); continue; }
       let r = null;

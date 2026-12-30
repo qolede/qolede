@@ -348,7 +348,7 @@ export const PhotoAuth = {
     if (!r) return '';
     return FileInfo.row('信憑性確認・改ざん検知', PhotoAuth.icon(r) + (PhotoAuth.LABEL[r.status] || r.status) + (more ? ' (詳しくは下の「信憑性確認・改ざん検知」の段)' : ''));
   },
-  mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改ざんの疑い)' : '—'; },
+  mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改ざんの疑い)' : '—'; },   // 照合の結果 1 つを画面の字にする (null は値が無い)
   // 信憑性確認の結果を属性の欄の行 (HTML) にする
   async html(fileData: FileRec) {
     if (!fileData || !fileData.file || !PhotoAuth.isTarget(fileData.name)) return '';
