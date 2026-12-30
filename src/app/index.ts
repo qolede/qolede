@@ -69,8 +69,8 @@ export * from './formats/image/jxl-jxr';   // 【追加 0.736】JPEG XL・JPEG X
 export * from './formats/step/step-read';   // 【追加 0.756】STEP・IGES・BREP の読み取り (Worker の occt-import-js)
 export * from './shell/tree-sort';   // 【追加 0.768】左ツリーのファイルの並べ替え
 export * from './shell/file-order';   // 【追加 0.768】ファイルの順序の選択欄と状態
-export * from './formats/step/step-view';
-export * from './shell/panel-place';   // 【追加 0.926】属性・レイヤなどを動かす (6 か所に吸い付く)   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
+export * from './formats/step/step-view';   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
+export * from './shell/panel-place';   // 【追加 0.926】属性・レイヤなどを動かす (6 か所に吸い付く)
 export * from './formats/geotech/soil-table';   // 【追加 0.543】土質試験の表
 export * from './formats/landxml/landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './formats/geo/plane-coords';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
@@ -83,6 +83,6 @@ export * from './delivery/photo-album-print';   // 【追加 0.965】工事写�
 export * from './delivery/catalog-print';   // 【追加 0.1067】成果品の目録の印刷
 export * from './delivery/delivery-compare';   // 【追加 0.993】納品の比べ合わせ
 export * from './formats/geo/dm-view';   // 【追加 0.957】DM (数値地形図データ) の属性の欄・要素を押して属性を見る
-export * from './formats/geo/shapefile-view';
-export * from './delivery/zip-in-folder';   // 【追加 0.954】フォルダの中の ZIP の目次・ツリーに広げる   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る
+export * from './formats/geo/shapefile-view';   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る
+export * from './delivery/zip-in-folder';   // 【追加 0.954】フォルダの中の ZIP の目次・ツリーに広げる
 export * from './shell/start';
