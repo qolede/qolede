@@ -400,6 +400,7 @@
 2	src/office-core/doc-hyphen.ts	src/office-core/word/hyphen.ts
 2	src/office-core/docx-lib-fix.ts	src/office-core/ooxml/docx-lib-fix.ts
 2	src/office-core/xlsx-cf.ts	src/office-core/ooxml/xlsx-cf.ts
+2	src/cad-engine/proxy-clip.ts	src/cad-engine/common/proxy-clip.ts
 4	src/office-core/jtd/kernels.ts	src/office-core/jtd/wasm.ts
 4	src/common/wasm/exif-kernels.ts	src/common/wasm/exif-wasm.ts
 4	src/common/wasm/metafile-kernels.ts	src/common/wasm/metafile-wasm.ts
