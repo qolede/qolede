@@ -58,6 +58,19 @@ export const BUILTIN_NUMFMT = {
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.14101】下揃えのセルの取り消し線は、下の端から字の大きさの半分の所 (字の中ほど) に引く (元は 0.35 で、下線の高さに見えた)。
+// セルの全体の書式と、書式の混ざった字の 2 か所
+export const XLSX_STRIKE = {
+  id: 'ooxml-xlsx-strike', lib: OOXML, part: 'renderer-DTMCjw7z.js',
+  find: '(下の edits の 2 か所)', replace: '(下の edits)',
+  edits: [
+    { find: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.35)}', replace: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.5)}' },
+    { find: 'c+H-2-Math.round(_*.35))+s', replace: 'c+H-2-Math.round(_*.5))+s' },
+  ],
+  expected: 1,
+  onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加 0.13191】時刻の「分」と秒の丸めを Excel に合わせる。m・mm は、前の日時の記号が h か、後の日時の記号が s なら分 (間の字は数えない)。
 // 元は h"時"mm"分" の mm が月になる (13:36 が「13時03分」)。秒の小数を出さない書式は秒に四捨五入する (元は切り捨て)
 export const TIME_FORMAT = {
@@ -329,6 +342,7 @@ export const RUNTIME_PATCHES = [
   DATE_FORMAT,
   CHART_TIME_FORMAT,
   CHART_DATE_FORMAT,
+  XLSX_STRIKE,
   CHART_CLIP,
   CHART_TITLE,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
@@ -539,6 +553,21 @@ export function applyTimeFormat(src, name) {
   return src;
 }
 
+/**
+ * 【追加 0.14101】下揃えのセルの取り消し線の高さを直す。対象の部品 (XLSX_STRIKE.part) で、各所が 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyXlsxStrike(src, name) {
+  if (name !== XLSX_STRIKE.part) return src;
+  for (const e of XLSX_STRIKE.edits) {
+    const n = src.split(e.find).length - 1;
+    if (n !== XLSX_STRIKE.expected) throw new Error('取り消し線の高さを直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(e.find, () => e.replace);
+  }
+  return src;
+}
 /**
  * 【追加 0.13281】.ppt の上付き・下付きの控えを読む所を足す。対象の部品 (PPT_SCRIPT.part) で 1 か所でないときは例外にする
  * @param {string} src
