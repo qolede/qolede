@@ -15,6 +15,9 @@ export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-of
 // この版の描き手に当てるもので、0.92.0 は描き手を作り替えたため当たらない。entry は描き手の入口 (名前の頭)、roots は本体が名前で読む部品、
 // replaced は今の版のうち使わなくなれば入れない部品 (名前の頭)
 export const CHART_ENGINE = { name: '@silurus/ooxml', version: '0.91.2', entry: 'classic-chart-module-', roots: ['chart-ex.mjs', 'three-d.mjs', 'region-map.mjs'], replaced: ['renderer-', 'plot-area-frame-', 'material-color-'] };
+// 【追加 0.14291】.ppt の読みだけは 0.91.2 のものを使う (tools/ooxml-pack.mjs の --legacy-prev)。0.92.0 の読みは、0.91.2 が断って
+// 予備の読み取りに回していたファイルの一部を受け付け、模様・画像の地や中心から広がる色の変化などが抜けて表示された。.doc と .xls は 0.92.0
+export const LEGACY_PREV = { name: '@silurus/ooxml-legacy-office', version: '0.91.2', formats: ['ppt'] };
 // 【削除 0.1481】EZJWW (ezjww 0.7.14 の WASM と接続部)。JWC は TypeScript の読み取り (src/cad-engine/jwc.ts) になった
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
@@ -312,8 +315,8 @@ function qdSmooth(x,axes){return new Proxy(x,{get(t,k){let v=Reflect.get(t,k);if
 // ([JSON][長さ u32]"QDPS") を外してから変換に渡し、返るスライドの型 (JSON) の段落を、文字が同じ所で分けて baseline を付ける
 export const PPT_SCRIPT = {
   id: 'ooxml-ppt-script', lib: OOXML, part: 'legacy-ppt-source-module.mjs',
-  find: 'let a=await G.open(e,r,n);return Object.freeze({archive:a.archive,',
-  replace: 'let q=qdMarks(e);let a=await G.open(q?q.bytes:e,r,n);return Object.freeze({archive:q?qdWrap(a.archive,q.map):a.archive,',
+  find: 'let a=await W.open(e,r,n);return Object.freeze({archive:a.archive,',
+  replace: 'let q=qdMarks(e);let a=await W.open(q?q.bytes:e,r,n);return Object.freeze({archive:q?qdWrap(a.archive,q.map):a.archive,',
   helpers: `function qdMarks(e){try{let u=e instanceof Uint8Array?e:new Uint8Array(e),L=u.length;if(L<8||u[L-4]!==81||u[L-3]!==68||u[L-2]!==80||u[L-1]!==83)return null;let n=new DataView(u.buffer,u.byteOffset+L-8,4).getUint32(0,!0);if(n>L-8)return null;let map=new Map(Object.entries(JSON.parse(new TextDecoder().decode(u.subarray(L-8-n,L-8))))),b=u.subarray(0,L-8-n);return{bytes:e instanceof Uint8Array?b:b.slice().buffer,map}}catch{return null}}
 function qdSplit(p,map){let t=p.runs.map(r=>r.type===\`text\`?r.text:\`\`).join(\`\`),v=map.get(t);if(!v)return!1;let at=0,out=[];for(let r of p.runs){if(r.type!==\`text\`){out.push(r);continue}let a=at,z=a+r.text.length,i=a;at=z;for(let[s,e,pos]of v){if(e<=i||s>=z)continue;if(s>i)out.push({...r,text:r.text.slice(i-a,s-a)}),i=s;let m=Math.min(e,z);out.push({...r,text:r.text.slice(i-a,m-a),baseline:pos*1000}),i=m}if(i<z)out.push({...r,text:r.text.slice(i-a)})}p.runs=out;return!0}
 function qdWalk(o,map){let hit=!1;if(Array.isArray(o))for(let v of o)hit=qdWalk(v,map)||hit;else if(o&&typeof o===\`object\`){if(Array.isArray(o.runs))return qdSplit(o,map);for(let k in o)hit=qdWalk(o[k],map)||hit}return hit}
@@ -481,11 +484,16 @@ export function occtScriptSource(glue) {
 // 【変更 0.949】0.91.0 で部品の多くが詰めて書かれる (空白なし) ようになり、変数の名前も変わったので、空白と名前を問わない形にした
 const CONFIG_CHECK = /config string is too long|moduleUrl:\s*(?:\/\*[^*]*\*\/\s*)?new Set/;   // 【変更 0.1115】OpenDocument の部品は「moduleUrl: /* @__PURE__ */ new Set」
 // 【変更 0.14241】グラフの描き手を 0.91.2 のまま足して 873
+// 【変更 0.14291】.ppt の読みを 0.91.2 にして 874 (補助の部品 legacy-source が 2 つになる)
 // 【変更 0.1115】ooxml-refs は 778 → 788 (OpenDocument の odt・ods・odp.mjs が 3 つずつ、odf-source が companion を 1 つ)
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 873, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 874, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
+  { id: 'ooxml-legacy-prev-version', lib: OOXML, expected: 1, onMismatch: 'pack を止める',   // 【追加 0.14291】LEGACY_PREV の読みが名乗る版を本体の版にする (窓口の形はどちらも ooxml-model-source-module/v2)
+    find: /var b = "0\.91\.2";/g,
+    after: /var b = "0\.92\.0";/g,
+    replacer: () => () => `var b = "${OOXML.version}";` },
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"\.\/([^"\/]+)"/g,
     replacer: () => (/** @type {string} */ _m, /** @type {string} */ pre, /** @type {string} */ n) => pre + '"@@QD:' + n + '@@"' },
@@ -516,7 +524,7 @@ export const BUILD_PATCHES = [
     find: /\b([A-Za-z_$][\w$]*)\s*=\s*8192,(\s*)([A-Za-z_$][\w$]*)\s*=\s*32,(\s*)([A-Za-z_$][\w$]*)\s*=\s*8192\b/,
     after: /\b[A-Za-z_$][\w$]*\s*=\s*4194304,\s*[A-Za-z_$][\w$]*\s*=\s*32,\s*[A-Za-z_$][\w$]*\s*=\s*4194304\b/g,
     replacer: () => (/** @type {string} */ _m, /** @type {string} */ a, /** @type {string} */ s1, /** @type {string} */ b, /** @type {string} */ s2, /** @type {string} */ c) => a + ' = 4194304,' + s1 + b + ' = 32,' + s2 + c + ' = 4194304' },
-  { id: 'ooxml-config-data', lib: OOXML, expected: 8, when: CONFIG_CHECK,   // 【変更 0.1115】6 → 8 (OpenDocument の部品の moduleUrl を緩めた 1 と、wasmUrl が元から data: を許す 1)
+  { id: 'ooxml-config-data', lib: OOXML, expected: 10, when: CONFIG_CHECK,   // 【変更 0.1115】6 → 8 (OpenDocument の部品の moduleUrl を緩めた 1 と、wasmUrl が元から data: を許す 1)。【変更 0.14291】.ppt の 0.91.2 の読みの補助の部品で 10
     onMismatch: 'pack を止める',
     find: /"file:",(\s*)"blob:"(\s*)\]/g,
     after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
