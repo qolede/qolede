@@ -69,8 +69,24 @@ pub fn preset_name(t: u16) -> &'static str {
 /// 調整値が角度の形
 fn angle_shape(t: u16) -> bool { matches!(t, 19 | 95 | 99 | 100 | 183) }
 
+/// 曲がった矢印 (形 102〜105) の旧形式の調整値 (21600 の座標。指定が無ければ旧形式の図形の型の既定) を、DrawingML の同じ形の
+/// 調整値 (帯の太さ・矢じりの幅・長さ。短い辺に対する割合) に直して preset に渡す形 (21600 = 100000) で返す
+pub fn curved_adj(t: u16, w: f64, h: f64, adj: &[Option<i32>; 8]) -> [Option<i32>; 8] {
+    let a = adj[0].unwrap_or(12960) as f64;
+    let b = adj[1].unwrap_or(19440) as f64;
+    let c = adj[2].unwrap_or(if matches!(t, 102 | 105) { 14400 } else { 7200 }) as f64;
+    let (across, along) = if t <= 103 { (h, w) } else { (w, h) };   // 帯の幅の向きの辺・矢じりの長さの向きの辺
+    let ss = w.min(h).max(1e-9);
+    let ah = if matches!(t, 102 | 105) { 21600.0 - c } else { c };
+    let to = |v: f64, side: f64| Some((v.max(0.0) * side / ss).min(21600.0 * 4.0).round() as i32);
+    let mut out = [None; 8];
+    out[0] = to(2.0 * b - a - 21600.0, across);
+    out[1] = to(21600.0 - a, across);
+    out[2] = to(ah, along);
+    out
+}
 /// 経路 1 本 (d・塗る (none でない)・線を引く)
-pub struct Part { pub d: String, pub fill: bool, pub stroke: bool }
+pub struct Part { pub d: String, pub fill: bool, pub stroke: bool, pub shade: bool }   // shade: 少し暗く塗る面
 
 fn num(s: &str, v: &HashMap<String, f64>) -> f64 { s.parse::<f64>().ok().unwrap_or_else(|| *v.get(s).unwrap_or(&0.0)) }   // 数か、名前の値
 fn eval(f: &str, v: &HashMap<String, f64>) -> f64 {   // 図形の式 1 つを計算する
@@ -165,14 +181,14 @@ pub fn preset(t: u16, w: f64, h: f64, adj: &[Option<i32>; 8]) -> Vec<Part> {
         let ph = g("h").and_then(|s| s.parse::<f64>().ok()).filter(|&x| x != 0.0);
         let d = path_d(cmds, &v, pw.map_or(1.0, |p| w / p), ph.map_or(1.0, |p| h / p));
         if d.is_empty() { continue; }
-        out.push(Part { d, fill: g("fill") != Some("none"), stroke: !matches!(g("stroke"), Some("false") | Some("0")) });
+        out.push(Part { d, fill: g("fill") != Some("none"), stroke: !matches!(g("stroke"), Some("false") | Some("0")), shade: g("fill") == Some("darkenLess") });
     }
     out
 }
 pub fn rect(w: f64, h: f64) -> Vec<Part> {   // 四角の形
     let mut d = String::from("M0,0 L");
     f(&mut d, w); d.push_str(",0 L"); f(&mut d, w); d.push(','); f(&mut d, h); d.push_str(" L0,"); f(&mut d, h); d.push_str(" Z");
-    vec![Part { d, fill: true, stroke: true }]
+    vec![Part { d, fill: true, stroke: true, shade: false }]
 }
 
 /// 自由な形 (頂点と区切り)。verts は (x, y) の並び (形の座標)、segs は MSOPATHINFO の並び。geo は座標の範囲 [左, 上, 右, 下]
@@ -204,7 +220,7 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
             2 => { if let Some(q) = p(vi) { put(&mut o, 'M', q); } vi += 1; }   // 始め
             3 => o.push_str("Z "),   // 閉じる
             4 => {   // 終わり
-                if !o.is_empty() { parts.push(Part { d: std::mem::take(&mut o), fill, stroke }); }
+                if !o.is_empty() { parts.push(Part { d: std::mem::take(&mut o), fill, stroke, shade: false }); }
                 (fill, stroke) = (true, true);
             }
             5 => {   // 印 (escape): 種類は 8〜12 ビット目。頂点を使う数は種類で決まる
@@ -253,7 +269,7 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
             _ => {}
         }
     }
-    if !o.is_empty() { parts.push(Part { d: o, fill, stroke }); }
+    if !o.is_empty() { parts.push(Part { d: o, fill, stroke, shade: false }); }
     parts
 }
 
@@ -281,7 +297,7 @@ pub fn arc_fit(a0: Option<i32>, a1: Option<i32>, w: f64, h: f64) -> Vec<Part> {
     arc(&mut d);
     let mut fd = d.clone();
     fd.push_str(" L"); f(&mut fd, c.0); fd.push(','); f(&mut fd, c.1); fd.push_str(" Z");
-    vec![Part { d: fd, fill: true, stroke: false }, Part { d, fill: false, stroke: true }]
+    vec![Part { d: fd, fill: true, stroke: false, shade: false }, Part { d, fill: false, stroke: true, shade: false }]
 }
 
 #[cfg(test)]
@@ -302,5 +318,19 @@ mod tests_arc_angle {
         let d = &super::preset(184, 100.0, 2300.0, &[None; 8])[0].d;
         let end: Vec<f64> = d.trim_end().trim_end_matches('Z').split_whitespace().last().unwrap().split(',').map(|v| v.parse().unwrap()).collect();
         assert!((end[0] - 100.0).abs() < 0.5 && (end[1] - 2300.0).abs() < 1.0, "{d}");
+    }
+}
+
+#[cfg(test)]
+mod tests_curved {
+    use super::{curved_adj, preset};
+    #[test]
+    fn old_defaults_give_band_and_head_sizes() {   // 21600 の正方形: 帯 4320・矢じりの幅 8640・長さ 7200
+        assert_eq!(curved_adj(102, 21600.0, 21600.0, &[None; 8])[..3], [Some(4320), Some(8640), Some(7200)]);
+        assert_eq!(curved_adj(103, 21600.0, 21600.0, &[None; 8])[..3], [Some(4320), Some(8640), Some(7200)]);
+        for t in 102..=105 {
+            let parts = preset(t, 1000.0, 2000.0, &curved_adj(t, 1000.0, 2000.0, &[None; 8]));
+            assert!(parts.iter().any(|p| p.shade) && parts.iter().all(|p| !p.d.contains("NaN")), "{t}");
+        }
     }
 }

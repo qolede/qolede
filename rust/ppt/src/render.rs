@@ -374,6 +374,7 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
             let a = adj[0].unwrap_or(5400).clamp(0, 10800) as f64;
             geom::custom(&[(0.0, 0.0), (21600.0, 0.0), (21600.0 - a, 21600.0), (a, 21600.0)], &[0x4000, 0x0003, 0x6001, 0x8000], [0.0, 0.0, 21600.0, 21600.0], w, h)
         } else {
+            if (102..=105).contains(&t) { adj = geom::curved_adj(t, w, h, &adj); }
             geom::preset(t, w, h, &adj)
         }
     };
@@ -417,6 +418,13 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
             if let Some(l) = ln { c.o.push(' '); c.o.push_str(&l.0); }
             c.o.push_str(flip);
             c.o.push_str("/>");
+            if fl.is_some() && p.shade && (102..=105).contains(&t) {   // 曲がった矢印の奥の面は少し暗く
+                c.o.push_str("<path d=\"");
+                c.o.push_str(p.d.trim());
+                c.o.push_str("\" fill=\"#000\" fill-opacity=\"0.2\"");
+                c.o.push_str(flip);
+                c.o.push_str("/>");
+            }
         }
     }
     // 矢印 (線の形の終わり)
