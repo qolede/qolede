@@ -5,7 +5,7 @@
 // セルの値は V (Visio が計算して保存した結果) を使う。式 (F) は計算しない (THEMEVAL などは V に結果がある)。
 //
 // 【変更 0.10986】XML の部品の中身の読み (スタイル・色・書体・マスターとページの一覧・シートのセルと行・図形の木・文字の区切り・
-//   .vdx の base64 の画像) は計算の部品 (rust/kernels の vsdx_doc.rs の vsdx_part) に移した。XML は DOMParser が読んだ木を elTree の字にして渡す。
+//   .vdx の base64 の画像) は計算の部品 (rust/kernels の office/visio/vsdx.rs の vsdx_part) に移した。XML は DOMParser が読んだ木を elTree の字にして渡す。
 //   ここは ZIP から部品と関係を読み、部品の結果 (JSON) から模型の物を作り、貼った画像のバイトを ZIP から読むだけ。
 //   0.10985 までの TypeScript は tests/unit/ref/visio-10986/vsdx.ts。
 // =================================================================================================

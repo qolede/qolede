@@ -27,7 +27,7 @@ export interface Jww25dLayer { name: string; on: boolean; segs: Float32Array; co
 /* CadDocument._jww.d25 */
 export interface Jww25d { origin: [number, number]; unit: 'm' | 'mm'; layers: Jww25dLayer[]; labels: number; skipped: number; skippedSamples: string[] }
 
-const W = 13;   // 図形 1 つの数 (jww_25d.rs の W)
+const W = 13;   // 図形 1 つの数 (cad/jww/solid25d.rs の W)
 
 /* 「a , b」・「a」を [a, b] (mm) にする。描けない書き方は null */
 export function jww25dValues(text: string, unitMm: number): [number, number] | null {

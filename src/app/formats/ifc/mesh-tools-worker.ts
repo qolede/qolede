@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.10812】3D の形 (IFC・STEP・3D メッシュ) の計算の Worker。IfcGl (formats/ifc/ifc-gl) が描く三角形の写しを計算の部品
-// (rust/kernels の mesh_cut.rs) に持ち、断面の切り口の線とふた・押した所の光線を返す。画面は止まらない。
+// (rust/kernels の mesh/cut.rs) に持ち、断面の切り口の線とふた・押した所の光線を返す。画面は止まらない。
 //   受け取り {t: 'init', kernels} / {t: 'add', data, idx, edges, key} (描くのと同じ頂点の並びと索引。edges は縁の線の折れ角の cos で、
 //     無ければ縁の線を作らない。key は返す縁の線の印、0.10813) / {t: 'cut', seq, planes, flags, caps} / {t: 'ray', seq, o, dir, planes, flags}
 //   返す {t: 'edges', key, lines} (縁の線、0.10813) / {t: 'cut', seq, lines, caps, cols} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}

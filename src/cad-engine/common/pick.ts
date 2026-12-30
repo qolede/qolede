@@ -41,7 +41,7 @@ export class PieceSet {
   get ents() { this.flush(); return this._ents; }   // 形ごとの元の図形
   /* 上限を超えて捨てた形があるか */
   get truncated() { if (this.most > this.max) this.flush(); return this._cut; }
-  /* 図形 e の記録を始める (op は cad_flat.rs の種類)。most は作る形の数の見積もり */
+  /* 図形 e の記録を始める (op は cad/common/flat.rs の種類)。most は作る形の数の見積もり */
   rec(op: number, e: CadEntity | null, f: number, most: number): FlatBuf {
     if (this.raw.n > 1 << 18 && this.open === 0) this.flush();
     if (e) { this.raw.push(op, this.src.length, f); this.src.push(e); } else this.raw.push(op);

@@ -67,7 +67,7 @@ export interface SxfArgs {
 }
 /*
  * 【追加 0.9692】部品が切り分けて数も読んだフィーチャ (sxfCut の mode 4・5 の記録 8)。引数の文字 (params・S) は使うときに作る。
- * 値は引数ごとに vals[v0 + 3k …] の [I, D, L] (L は並びの位置か -1。sxf_sfc.rs)。番号の外の引数の数を問うと、前と同じく例外にする
+ * 値は引数ごとに vals[v0 + 3k …] の [I, D, L] (L は並びの位置か -1。cad/sxf/sfc.rs)。番号の外の引数の数を問うと、前と同じく例外にする
  */
 export class SxfFeat implements SxfArgs {
   readonly id: number;

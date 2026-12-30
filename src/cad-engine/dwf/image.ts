@@ -9,7 +9,7 @@
 // 頭の色の決まりは色表と食い違うことがある)。TIFF にしたものは本ビューワの「白黒のラスタ」として、暗いほうの色の点だけを描き、地を透かす。
 // 決まりは ezdwf 0.0.16 (MIT) の w2d/decoder.rs と raster.rs で確かめた。コードは写していない。
 // 【変更 0.9967】画素の並びを PNG・TIFF にする所 (色表の確かめ・PNG の無圧縮の塊と CRC・Adler-32・T.6 を包む TIFF・色の決まりの書き換え) は
-// rust/kernels の dwf_image.rs (0.9966 までの TypeScript を写したもの。前の版は tests/unit/ref/dwf-image-ts.ts)。ここは形の名前を整えて番号にし、
+// rust/kernels の cad/dwf/image.rs (0.9966 までの TypeScript を写したもの。前の版は tests/unit/ref/dwf-image-ts.ts)。ここは形の名前を整えて番号にし、
 // 誤りの文を作るだけ。幅・高さが整数でない生の画素は描かない (「画素がありません」。0.9966 までは小数のまま並べた)。
 import { DWF_IMAGE_BYTES } from '../../common/limits';
 import { kernelsF64, takeResult, withKernels } from '../../common/wasm/kernels';
@@ -21,7 +21,7 @@ export interface DwfImageOut {   // 描ける形にした画像
   ink: number[] | null;
 }
 
-/* 形の名前 (整えたもの) から部品の番号 (dwf_image.rs) */
+/* 形の名前 (整えたもの) から部品の番号 (cad/dwf/image.rs) */
 const KIND: Record<string, number> = { png: 1, jpeg: 2, jpg: 2, rgb: 3, rgba: 4, indexed: 5, mapped: 5, bitonal: 6, bitonal_mapped: 6, group4: 7, group4x: 7, group4x_mapped: 7 };
 
 /* W2D の画像を描ける形にする。描けない (形が分からない・中身が合わない・大きすぎる) ときは理由を投げる */

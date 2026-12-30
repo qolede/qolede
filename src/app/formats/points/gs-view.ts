@@ -2,7 +2,7 @@
 // 【追加 0.11081】3D Gaussian Splatting (3DGS) の表示 (GsView)。作者の依頼 (2026-12-20「点群に関連して 3D Gaussian Splatting の表示を追加」)。
 //   ・開く形式: 3DGS の学習結果の PLY (x y z・f_dc_0〜2・opacity・scale_0〜2・rot_0〜3 を持つ 2 進の little endian)・.splat (1 点 32 バイト)。
 //     PLY は点群の画面 (PointView) が開くとき見出しで見分けて、ここに渡す。「点群として開く」で今までの点だけの画面にも戻れる。
-//   ・読み (見出し・塊ごとの変換・間引き)・中心と広がり・奥から手前の並べ替え・canvas 用の射影は rust/kernels の gs.rs。ここは画面だけ。
+//   ・読み (見出し・塊ごとの変換・間引き)・中心と広がり・奥から手前の並べ替え・canvas 用の射影は rust/kernels の points/gs/read.rs。ここは画面だけ。
 //   ・描き手は gs-render.ts (WebGPU・WebGL2・canvas。設定「図面の描き方」に従い、使えなければ次へ落ちる)。
 //   ・.spz・.ksplat・SOG・glTF の拡張 (GLB) も読む。球面調和関数の高次 (見る向きで変わる色) は .splat のほかで読み、色は描き手が作る (gs-render.ts)。
 //   ・回転: 左ドラッグ / 1 本指 / ← → ↑ ↓    移動: 右ドラッグ・Shift+左ドラッグ / 2 本指    拡大縮小: ホイール / ピンチ / + −    全体: 0・ダブルクリック
@@ -54,7 +54,7 @@ async function sniff(file: File): Promise<boolean> {
   } catch { return false; }
 }
 
-/* .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (gs_ksplat.rs) */
+/* .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (points/gs/ksplat.rs) */
 async function loadKsplat(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   if (file.size > KSPLAT_BYTES) throw new FormatError('.ksplat が大きすぎます (' + mbText(KSPLAT_BYTES) + ' まで)');
@@ -131,7 +131,7 @@ function glbPlacements(json: Record<string, unknown>): Array<{ prim: unknown; m:
   return out;
 }
 
-/* GLB の KHR_gaussian_splatting (BIN は GLB の中) を読む。primitive が複数あればつなぎ、節の変換を掛ける。値の取り出しと変換は部品 (gs_glb.rs) */
+/* GLB の KHR_gaussian_splatting (BIN は GLB の中) を読む。primitive が複数あればつなぎ、節の変換を掛ける。値の取り出しと変換は部品 (points/gs/glb.rs) */
 async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   const head = await glbHead(file);
@@ -320,7 +320,7 @@ function isSogMeta(m: unknown): boolean {
   return typeof o.version === 'number' && typeof o.count === 'number' && !!o.means?.files && !!o.scales?.codebook && !!o.quats && !!o.sh0?.codebook;
 }
 
-/* SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
+/* SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (points/gs/sog.rs) */
 async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k?: KernelsExports): Promise<Loaded> {
   let entries;
   try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
@@ -403,7 +403,7 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
 }
 
 /* SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
- *  ガウスへの変換は部品 (gs_spz.rs) */
+ *  ガウスへの変換は部品 (points/gs/spz.rs) */
 async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k: KernelsExports = openKernels()): Promise<Loaded> {
   progress(0, 'SPZ を展開しています');
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());

@@ -16,7 +16,7 @@ fn u32_at(b: &[u8], o: usize) -> Option<i64> { b.get(o..o + 4).map(|s| u32::from
 /// 位置 o の色 (赤・緑・青・00 の順)。読めなければ黒
 fn color(b: &[u8], o: usize) -> String { b.get(o..o + 3).map_or_else(|| "#000000".to_string(), |s| format!("#{:02x}{:02x}{:02x}", s[0], s[1], s[2])) }
 
-/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 が立っていても線は引く。線種の並びは .jhd と同じ (jtd_fig.rs の hana_kind)。
+/// 線の太さ (+8)・色 (+10)・線種 (+6 の下の 1 バイト) の属性。+6 の 0x8000 が立っていても線は引く。線種の並びは .jhd と同じ (jtd/fig.rs の hana_kind)。
 /// 記録の太さが 0 のときは一番細い線
 fn pen(r: &[u8]) -> String {
     let w = u16_at(r, 8).filter(|w| (1..=400).contains(w)).unwrap_or(HAIR).clamp(HAIR, 400);

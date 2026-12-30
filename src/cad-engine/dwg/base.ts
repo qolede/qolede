@@ -180,7 +180,7 @@ export class BaseDwgParser {
   // (エンティティ解析フローの都合上)。この違いをdsAlreadyConsumedで
   // 呼び出し側に伝え、二重読み取りによるビット位置ずれを防ぐ。
   // 【変更 0.9851】版ごとの開き方 (大きさ・型・R2007 の大きさと文字列の流れ・R2010 のハンドルの流れ・自己ハンドル・拡張データ) は
-  // 計算の部品 (rust/kernels の dwg_obj.rs、obj_open) が読む。0.9811 までは Dwg2000Parser・Dwg2004Parser の createObjReader、
+  // 計算の部品 (rust/kernels の cad/dwg/obj.rs、obj_open) が読む。0.9811 までは Dwg2000Parser・Dwg2004Parser の createObjReader、
   // Dwg2007Parser・Dwg2010Parser の createObjCtx が読んでいた (凍結した写しは tests/unit/ref/dwg-ts/)。ここは結果の位置で読み手を作るだけ。
   // 開き方: R13〜R2004 は型 (BS) だけを読んだ所、R2007 は型と大きさ (RL) まで、R2010 からは型 (OT)・自己ハンドル・拡張データまで
   getObjectReaderAndType(offset: number): DwgObjInfo {
@@ -419,7 +419,7 @@ export class BaseDwgParser {
   /* BLOCK_CONTROL を開き、ハンドル部の親・反応・外部辞書を読み終えた所のリーダーと、ブロックの数を返す */
   _openBlockControl() { return this._openControl(this.blockCtrl); }
   /* 【追加 0.10904】表の管理のオブジェクト (LAYER_CONTROL・BLOCK_CONTROL など) を開き、件数と、ハンドルの並び (親・反応・外部辞書の後) を
-   *  前から 1 つずつ返す next を返す。読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 2008) で、件数 + 2 個までを先に読む。
+   *  前から 1 つずつ返す next を返す。読みは rust/kernels の cad/dwg/tbl.rs (dwg_tbl の 2008) で、件数 + 2 個までを先に読む。
    *  読めなかった所の next は、その所で止まった知らせを投げる (0.10903 までの readHandle と同じ) */
   _openControl(ctrl: bigint): { nEnt: number; next(): bigint } {
     const info = this.getObjectReaderAndType(this.objectMap.get(ctrl));
@@ -1357,7 +1357,7 @@ export class BaseDwgParser {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 73) {
         // 【変更 0.10896】読み (見出し・名前・印・塗りの色・線ごとの離れ・色・線種の番号、R2018 からはハンドルの区画の線種) は
-        // rust/kernels の dwg_tbl.rs (dwg_tbl の 73)。止まれば何も作らない (0.10895 まで同じ)
+        // rust/kernels の cad/dwg/tbl.rs (dwg_tbl の 73)。止まれば何も作らない (0.10895 まで同じ)
         const r = info.reader, v = this.ver;
         const { R, st: kst, b } = this._kernOf(r).tbl(73, info, v);
         if (kst) throw DwgWasm.error(kst);
@@ -1594,7 +1594,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】AcDb:Classes を読む。クラス番号 (500 以降) の図形を見分けるのに要る。読めなくても図面は読めるので、失敗は黙って飛ばす。
   // 【変更 0.11331】見出し (大きさ・保守版の RL・ビット数)・R2007 からの文字の流れの位置探し (終わりの位置を前後に 64 ビットまで動かす)・
-  //   項目の読みと確かめ (番号が 500 から順・名前が英数字だけ) は rust/kernels の dwg_tbl.rs (dwg_classes_all) に移した。ここは返った
+  //   項目の読みと確かめ (番号が 500 から順・名前が英数字だけ) は rust/kernels の cad/dwg/tbl.rs (dwg_classes_all) に移した。ここは返った
   //   番号と名前を表に入れるだけ。0.11281 までの写しは tests/unit/ref/dwg-classes-ts.ts
   readClasses(data: Uint8Array | null) {
     this.classMap = new Map();

@@ -2,7 +2,7 @@
 // (.cpg・.dbf の言語ドライバ ID・中身から推し量った文字コード)・地物の選び方 (押した点の近くの線・点と、点を含む面) と巻き数。
 // 0.9720 までの TypeScript は tests/unit/ref/shp-view-ts.ts に凍結し、wasm-kernels-9721-shp-view.test.ts が乱数の見本で前と同じかを比べる。
 //   ・文字は JS の文字列 (UTF-16) のまま受け取り、位置は UTF-16 の単位で数える (JS の正規表現の index・slice と同じ)。
-//   ・JS の正規表現の \s・trim の空白は geo_photo.rs の is_js_ws。/i は英字だけ大文字・小文字を同じに見る (u の旗が無いので)。
+//   ・JS の正規表現の \s・trim の空白は geo/photo.rs の is_js_ws。/i は英字だけ大文字・小文字を同じに見る (u の旗が無いので)。
 //   ・toUpperCase・toLowerCase は Rust の str の to_uppercase・to_lowercase (どちらも Unicode の決まりどおりで、ß → SS なども同じ)。
 //   ・ブラウザーの TextDecoder が知っている名前かどうかは JS でしか分からないので、.cpg の名前の候補を返し、JS が TextDecoder に通す。
 //     Shift_JIS として正しく読めるか (fatal) も JS が答える (要るときだけ)。

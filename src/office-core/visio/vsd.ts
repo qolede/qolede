@@ -2,7 +2,7 @@
 // 【追加 0.3503】Visio 2000〜2010 の .vsd・.vss・.vst (版 6 と 11) を、.vsdx と同じ模型 (model.ts の VDoc) にする。
 //
 // 【変更 0.10985】読み (ストリームの木・チャンクの木・置き方や線や塗りや文字の枠のセル・形の行と式・文字と書式の区切り・差し込みの値・
-//   貼った画像の種類と BMP の頭・図形の木と重なりの順・スタイル・マスター・ページ・名前の一覧) は計算の部品 (rust/kernels の vsd_doc.rs の
+//   貼った画像の種類と BMP の頭・図形の木と重なりの順・スタイル・マスター・ページ・名前の一覧) は計算の部品 (rust/kernels の office/visio/doc.rs の
 //   vsd_doc・vsd_doc_bytes) に移した。チャンクの中の値の位置は libvisio (MPL-2.0) の VSDParser・VSD6Parser を手がかりにした (コードは写していない)。
 //   0.10984 までの TypeScript は tests/unit/ref/visio-10985/ (vsd.ts・vsd-stream.ts)。ここは部品の結果 (JSON) から模型の物を作るだけ。
 // ・.vsdx と違い、図形が自分の形の一覧を持てばマスターの形は使わない (libvisio と同じ。geomOwn)。

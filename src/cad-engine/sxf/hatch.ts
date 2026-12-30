@@ -2,7 +2,7 @@
 // =================================================================================================
 /*
  * SXF のハッチングの敷き詰めの上限と、番号から名前・色を引く表の型。
- * ハッチングの読み取りそのもの (SxfHatchParser) は部品 (rust/kernels の sxf_feat.rs) に移した (0.10973)。
+ * ハッチングの読み取りそのもの (SxfHatchParser) は部品 (rust/kernels の cad/sxf/feat.rs) に移した (0.10973)。
  */
 /* SXF の番号から名前・色を引く表 (Map か、番号をキーにしたオブジェクト)。【追加 0.310】型 */
 export type SxfLookup = Map<number | string, string> | Record<string, string>;

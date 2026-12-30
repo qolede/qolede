@@ -6,7 +6,7 @@
 //   PC の見本では DWG 661 個のうち 657 個、DXF 1,349 個のうち 922 個に入っていた (作者が挙げた caddiary.com の記事 2 本が発端)。
 //   本体を読まずに済むよう、ほかの分野を import しない小さなファイルにした
 // 【変更 0.9961】読み (DWG の置き場・DXF の節・PNG の頭の確かめ・DIB を RGBA に・一覧の白い地に合わせる所) は rust/kernels の
-//   cad_thumb.rs に移した (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 1、2026-12-19)。0.9731 までの TypeScript をそのまま写し、
+//   cad/common/thumb.rs に移した (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 1、2026-12-19)。0.9731 までの TypeScript をそのまま写し、
 //   結果は 1 ビットも同じ (試験 tests/unit/wasm-kernels-9961.test.ts が、凍結した tests/unit/ref/cad-thumb-ts.ts と比べる)。
 //   ここに残したのは、ファイルから範囲を読む所 (Blob の slice) と、部品との受け渡しだけ。PNG を画素にするのはブラウザ (decodePng)
 import { dczThumbnail } from '../dcz/thumb';

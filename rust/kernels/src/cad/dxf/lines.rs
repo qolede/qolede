@@ -1,5 +1,5 @@
 // 【変更 0.10052】バイナリの DXF の群コードと値の組 (dxf_binary)。0.6346〜0.10051 のテキストの DXF の行分け (dxf_lines・dxf_sjis_units) は
-// dxf_doc.rs (読んだ文字の UTF-8 を部品の中で字句に分ける) に替えて消した。
+// cad/dxf/doc.rs (読んだ文字の UTF-8 を部品の中で字句に分ける) に替えて消した。
 use crate::{bytes, CONSUMED};
 
 /// 【追加 0.6991】バイナリ DXF を群コードと値の組に分ける (src/cad-engine/dxf.ts の DxfReader.tokenizeBinary の、バイトを読む所)。

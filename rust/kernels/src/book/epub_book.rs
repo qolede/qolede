@@ -1,5 +1,5 @@
 // 【追加 0.11973】EPUB の目録の組み立て (0.11951 までは TypeScript の src/app/formats/ebook/epub-read.ts。控えは tests/unit/ref/text-11973/epub-read.ts)。
-//   ・epub_part  XML の文字 (UTF-8) を epub.rs の読み取りで読んで組み立てる。読まない形なら 3 を返し、JS が DOMParser で読んで
+//   ・epub_part  XML の文字 (UTF-8) を book/epub_xml.rs の読み取りで読んで組み立てる。読まない形なら 3 を返し、JS が DOMParser で読んで
 //   ・epub_flat  に要素の木を渡す
 //   ・epub_path  書庫の中のパスから見た参照を解く (resolvePath)
 // 種類 (kind): 0 = container.xml → 目録のパス、1 = encryption.xml → [保護があるか, 難読化された部品…]、2 = 目録 (OPF)、3 = 目次 (nav)、4 = 目次 (NCX)

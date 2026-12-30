@@ -637,7 +637,7 @@ export const PointView = {
     return m ? (i: number) => m[i] !== 0 : null;
   },
   /* 【追加 0.9811】描いている点の印 (0 で描かない。断面は見ない)。隠した分類も範囲の外を隠すことも切り出しも無ければ null (全部描く)。
-   *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の pts_view.rs の pts_view_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
+   *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の points/view.rs の pts_view_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
   shownMask(): Uint8Array | null {
     const P = PointView, ps = P.ps;
     if (!ps) return null;

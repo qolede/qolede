@@ -26,7 +26,7 @@ import { DwgHelpers } from './helpers';
  * ・種類は BS (bitshort) で持つ (OT ではない)
  * ・データの中に RL (ハンドルの前までのビット数) がある
  * ・文字列は TU (UTF-16LE)。T (コードページの文字) ではない
- * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (読むのは rust/kernels の dwg_obj.rs)
+ * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (読むのは rust/kernels の cad/dwg/obj.rs)
  * ・図形の共通部分に materialFlags (BB) と shadowFlags (RC) がある
  * (ここまで)
  */
@@ -63,7 +63,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.11411】decodeRs (RS の並べ替え) と decompressR2007 (R2007 の LZ77 の展開) の確かめと呼び出しは rust/kernels の dwg_r2007.rs に
-  //   移した (並べ替えと展開の芯は 0.6341 から dwg.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
+  //   移した (並べ替えと展開の芯は 0.6341 から cad/dwg/pages.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
   /* 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
   declare r7: { k: KernelsExports; ptr: number; len: number } | null;
   r7k() {   // R2007 のファイルを載せた部品 (初めて使うときに起こす)
@@ -90,8 +90,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【変更 0.11361】印の読みは R2004 形式と同じ rust/kernels の dwg_maps.rs (dwg_r2004_head の 2 つ目)
     if (Dwg2007Parser.kernelF64((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); })[1]) throw DwgHelpers.encryptedError();
     // 【変更 0.11411】0x80 から 0x3D8 バイトの RS(3, 239) の並べ替え・圧縮後の長さ (24 バイト目の RL) が正なら 272 バイトへの展開と、
-    //   ファイルの頭の値の読みは rust/kernels の dwg_r2007.rs (dwg_r2007_head)。0.11332〜0.11401 は並べ替え・展開を JS から呼び、
-    //   値の読みは dwg_maps.rs の dwg_r2007_fh だった
+    //   ファイルの頭の値の読みは rust/kernels の cad/dwg/r2007.rs (dwg_r2007_head)。0.11332〜0.11401 は並べ替え・展開を JS から呼び、
+    //   値の読みは cad/dwg/maps.rs の dwg_r2007_fh だった
     const R = this.r7k();
     const hs = R.k.dwg_r2007_head(R.ptr, R.len, DWG_SECTION_BYTES);
     if (hs) throw Dwg2007Parser.r7Error(hs);
@@ -169,7 +169,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // 【変更 0.970】ページを区画の中の位置 (start) に置く。0.969 までは並んだ順につなぎ、0 だけのページ (ファイルに書かれない) の後ろがずれた
   // 【変更 0.1215】raw = 符号なしで書いた区画 (区画の表の encoded が 1。AcDb:AppInfo など)。0.1214 までは使わなかった
   // 【変更 0.11411】ページを開く読み (表に無い・2 度目のページを飛ばす・大きさと位置の確かめ・RS(255,251)・展開・区画の中の位置に置く) は
-  //   rust/kernels の dwg_r2007.rs (dwg_r2007_data)。ここはページの一覧とページの表を数の並びで渡すだけ
+  //   rust/kernels の cad/dwg/r2007.rs (dwg_r2007_data)。ここはページの一覧とページの表を数の並びで渡すだけ
   readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0, raw = false) {
     const R = this.r7k(), k = R.k;
     const P = new Float64Array(pages.length * 4), M = new Float64Array(this.pagesMap.size * 2);
@@ -187,6 +187,6 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.9851】createRawObjectReader (使う所が無かった)・createObjCtx。オブジェクトを開く読み (大きさ・型・文字列の流れ) は
-  // 計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
+  // 計算の部品 (rust/kernels の cad/dwg/obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }

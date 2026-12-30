@@ -1,5 +1,5 @@
 //! 【追加 0.10401】DrawingML の図形の性質 (spPr・style の位置と大きさ xfrm・塗り・線) を読む (src/office-core/dml.ts の xfrmOf・fillOf・lineOf
-//! から移した。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts)。色は ooxml.rs の dml_color。
+//! から移した。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts)。色は office/ooxml/package.rs の dml_color。
 //!
 //! 要素は JS の側で DOM の木を縮めた字 (prelude.ts の elTree) にして渡す: 要素は U+0002 名前 (U+0001 属性名 U+0001 値)… 子… U+0003、
 //! 子の文字 (と CDATA) は U+0004 文字 (【追加 0.10402】textContent を同じにするため)。

@@ -18,7 +18,7 @@ import { CadInsert, Point2D } from './model';
 import type { CadEntity } from './model';
 
 // 【削除 0.11004】境界の点と行列からブロックの座標の多角形を作る xclipPolygon と、反転の内側選びは rust/kernels の cad_geom.rs
-// (xclip_polygon・xclip_pick) に移した。DXF は dxf_objects.rs、DWG は dwg_tbl.rs (dwg_tbl の 2006) が多角形まで作って返す。凍結した写しは
+// (xclip_polygon・xclip_pick) に移した。DXF は cad/dxf/objects.rs、DWG は cad/dwg/tbl.rs (dwg_tbl の 2006) が多角形まで作って返す。凍結した写しは
 // tests/unit/ref/xclip-poly-ts.ts
 
 /* 【追加 0.11004】部品が返した点の並び [x0, y0, x1, y1, …] を点の列に */

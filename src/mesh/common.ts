@@ -56,7 +56,7 @@ class GrowU32 {   // 足すたびに広がる u32 の並び
 // ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
 export type Mat4 = Float64Array;   // 4×4 の行列
 // 【削除 0.11972】行列の計算 (積・逆行列・平行移動・拡大縮小・回転・行列式)・linearToSrgb・uvFromBottom・GrowF64 は、読み手が rust/kernels に移って
-//   使われなくなったので外した (同じ計算は fbx_read.rs・gltf_read.rs・mesh.rs。0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
+//   使われなくなったので外した (同じ計算は fbx_read.rs・gltf_read.rs・mesh/build.rs。0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
 /* Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
 export const Y_UP_TO_Z_UP: Mat4 = (() => { const m = new Float64Array(16); m[0] = 1; m[6] = 1; m[9] = -1; m[15] = 1; return m; })();
 

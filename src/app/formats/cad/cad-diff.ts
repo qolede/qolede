@@ -30,7 +30,7 @@ class Shapes {
     this.put(e, 0);
     b.d[at] = b.n - at - 1;
   }
-  // 値 1 つ (印は cad_flat.rs の cad_diff_add: 1 = 数、2 = 文字の番号、ほかはそのまま比べる)
+  // 値 1 つ (印は cad/common/flat.rs の cad_diff_add: 1 = 数、2 = 文字の番号、ほかはそのまま比べる)
   private put(v: unknown, depth: number) {
     const b = this.b;
     if (typeof v === 'number') b.push(1, v);

@@ -1,5 +1,5 @@
 //! 【追加 0.9992】DrawingML の形の計算 (ECMA-376 第 1 部 20.1.9 の調整値 avLst・計算式 gdLst・経路 pathLst)。既定図形 187 種 (preset_shapes.txt) と
-//! 自由曲線 (custGeom) を SVG の経路にする。src/office-core/dml/geom.ts の geomParts・presetParts と、dml.ts の custDef・avMap・customPath・
+//! 自由曲線 (custGeom) を SVG の経路にする。src/office-core/dml/geom.ts の geomParts・presetParts と、office-core/dml/render.ts の custDef・avMap・customPath・
 //! presetPath (定義に無い名前の予備) から移した。0.9991 までの TypeScript は tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts。
 //! 角度は 60000 分の 1 度。三角関数は JS の Math を部品に渡す (同じ値にする)。数の字は JS の String(数) と同じ (jsutil.rs)。
 
@@ -55,9 +55,9 @@ fn presets() -> &'static Vec<(String, Def)> {   // 図形の既定の形 (表 TA
     }
 }
 
-/// 形の中の数の字 (dml-geom.ts の f: 有限でなければ 0、100 分の 1 に丸める)
+/// 形の中の数の字 (office-core/dml/geom.ts の f: 有限でなければ 0、100 分の 1 に丸める)
 fn fg(s: &mut String, n: f64) { js_num_push(s, if n.is_finite() { js_round(n * 100.0) / 100.0 } else { 0.0 }); }
-/// dml.ts の f (丸めるだけ。NaN は NaN の字)
+/// office-core/dml/render.ts の f (丸めるだけ。NaN は NaN の字)
 fn fd(s: &mut String, n: f64) { js_num_push(s, js_round(n * 100.0) / 100.0); }
 
 /// JS の s.trim().split(/\s+/)
@@ -187,7 +187,7 @@ fn geom_parts(def: &Def, w: f64, h: f64, av: &[(S, S)]) -> Vec<Part> {
     out
 }
 
-// ---- 部品に渡される形の記述 (dml-geom.ts の shapeParts が DOM から作る) ----
+// ---- 部品に渡される形の記述 (office-core/dml/geom.ts の shapeParts が DOM から作る) ----
 // 記録は U+0002、欄は U+0001 で区切る。U+0003 だけの欄は null。
 //   n 名前 (既定図形)、v 名前 式 (avLst の gd)、g 名前 式 (gdLst の gd)、p w h fill stroke (path)、c 局所名 wR hR stAng swAng x y x y … (path の子)
 struct Cmd { name: S, arc: [Option<S>; 4], pts: Vec<(Option<S>, Option<S>)> }
@@ -252,7 +252,7 @@ fn custom_path(paths: &[PathIn], w: f64, h: f64) -> (String, bool) {
     let d = out.join(" ");
     (if d.is_empty() { rect(w, h) } else { d }, open)
 }
-/// poly([[0,0],[w,0],[w,h],[0,h]]) (dml.ts の f)
+/// poly([[0,0],[w,0],[w,h],[0,h]]) (office-core/dml/render.ts の f)
 fn rect(w: f64, h: f64) -> String {
     let mut s = String::from("M");
     for (i, (x, y)) in [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().enumerate() { if i > 0 { s.push_str(" L"); } fd(&mut s, *x); s.push(','); fd(&mut s, *y); }
@@ -261,7 +261,7 @@ fn rect(w: f64, h: f64) -> String {
 }
 
 /// 図形の形を経路にする。text は形の記述 (上)、w・h は大きさ (px)。結果は JSON [{d, fill, stroke, evenodd?}]。
-/// 既定図形の名前が定義に無ければ四角 (dml.ts の presetPath の残りの場合。手描きの形の名前はどれも定義にあるので、四角だけが残る)
+/// 既定図形の名前が定義に無ければ四角 (office-core/dml/render.ts の presetPath の残りの場合。手描きの形の名前はどれも定義にあるので、四角だけが残る)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dml_geom(tp: *const u16, tn: usize, w: f64, h: f64) -> i32 { unsafe {
     let mut s = String::new();

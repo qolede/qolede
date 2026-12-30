@@ -11,12 +11,15 @@ import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SRC = path.join(ROOT, 'src/cad-engine');
 const OUT = path.join(ROOT, 'tests/unit/ref/dwg-ts');
-// R13 以降の DWG の読み取り (R12 以前の dwg-r12.ts は別に移すので写さず src/ を使う)
+// R13 以降の DWG の読み取り (R12 以前の cad-engine/dwg/r12.ts は別に移すので写さず src/ を使う)
 const FILES = ['dwg.ts', 'dwg-base.ts', 'dwg-bits.ts', 'dwg-2000.ts', 'dwg-2004.ts', 'dwg-2007.ts', 'dwg-2010.ts', 'dwg-container.ts',
   'dwg-helpers.ts', 'dwg-hatch.ts', 'dwg-annot.ts', 'dwg-info.ts', 'dwg-acds.ts', 'proxy-graphics.ts'];   // 【変更 0.11004】geodata.ts は消した (凍結した写しは前のまま)
 
 const force = process.argv.includes('--force');
 if (fs.existsSync(OUT) && !force) { console.error('既に ' + path.relative(ROOT, OUT) + ' があります (写し直すときは --force)'); process.exit(1); }
+// 読み取りの置き場が変わった後 (src/cad-engine/dwg/ など) は FILES が合わないので、前の写しを消す前に止める
+const missing = FILES.filter((f) => !fs.existsSync(path.join(SRC, f)));
+if (missing.length) { console.error('写す元が無いので何もしません (FILES を今の置き場に直してから): ' + missing.join(' ')); process.exit(1); }
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 let commit = '';

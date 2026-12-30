@@ -205,7 +205,7 @@ function drawArrow(svg: SVGSVGElement, it: DrawPath, a: DrawPath['arrows'][numbe
       : { d, fill: part.kind === 'hollow' ? '#FFFFFF' : 'none', stroke: color, 'stroke-width': sw, 'stroke-opacity': op, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }));
   }
 }
-/* 道 (M・L・A・Z だけ。vsd_layout.rs の path_d) を囲む範囲を pad だけ広げたもの。座標が数でなければ null。
+/* 道 (M・L・A・Z だけ。office/visio/layout.rs の path_d) を囲む範囲を pad だけ広げたもの。座標が数でなければ null。
    弧は、始めの点から長いほうの直径までの所に収まる (半径が足りないときは SVG の決まりで広げた半径) */
 export function strokeBox(d: string, pad: number): { x: number; y: number; width: number; height: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, px = 0, py = 0;

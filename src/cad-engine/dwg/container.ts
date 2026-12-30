@@ -18,7 +18,7 @@ export class DwgR2004Container extends BaseDwgParser {
   readContainerMaps(): Uint8Array {
     // 【追加 0.970】0x18 の Security flags の 1 は「データを暗号化した」(パスワードの保護。仕様書 4.1)。暗号のままでは読めないので先に知らせる
     // 【変更 0.11361】頭の読み (暗号の印・0x80 からの隠した 0x6C バイトの解き方・ページの表の位置 0x54・区画の表のページの番号 0x5C) は
-    //   rust/kernels の dwg_maps.rs (dwg_r2004_head) に移した。0.11332 までの写しは tests/unit/ref/dwg-heads-ts.ts
+    //   rust/kernels の cad/dwg/maps.rs (dwg_r2004_head) に移した。0.11332 までの写しは tests/unit/ref/dwg-heads-ts.ts
     const [, enc, pageMapAddr, secMapId] = this.containerHead();
     if (enc) throw DwgHelpers.encryptedError();
     const mapData = this.readSystemSection(0x100 + pageMapAddr, 0x41630E3B);

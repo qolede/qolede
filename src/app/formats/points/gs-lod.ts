@@ -1,5 +1,5 @@
 /*
- * 段階つき SOG を、見ている場所の近くは細かく遠くは粗く表示する。節ごとの段階の選びと組み立ては部品 (rust/kernels の gs_lod.rs)。
+ * 段階つき SOG を、見ている場所の近くは細かく遠くは粗く表示する。節ごとの段階の選びと組み立ては部品 (rust/kernels の points/gs/lod.rs)。
  * ここは組 (SOG 1 つ) を要る分だけ読んで部品に控えさせる。
  */
 import type { KernelsExports } from '../../../common/wasm/kernels';

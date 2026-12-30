@@ -16,7 +16,7 @@ use crate::{bytes, set_result};
 pub(crate) enum Item { Text(u32, u32, u32), Whole(u32), Ruby(u32) }
 pub(crate) enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anchors(Vec<u32>) }   // 本文のかたまり (Para 段落・Page 改ページ・Table 表 (行・セル・中身)・Anchors 図などの目印の番号)
 
-/// jtd.ts の space (\s とは少し違う: 0x1C〜0x1F を含み、0xA0・0x2007・0x202F・0xFEFF を含まない)。サロゲートは空白でない
+/// office-core/jtd/entry.ts の space (\s とは少し違う: 0x1C〜0x1F を含み、0xA0・0x2007・0x202F・0xFEFF を含まない)。サロゲートは空白でない
 fn space(c: u16) -> bool {
     matches!(c, 9..=13 | 0x1c..=0x20 | 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200a | 0x2028 | 0x2029 | 0x205f | 0x3000)
 }
@@ -25,7 +25,7 @@ pub(crate) fn blank(s: &[u16]) -> bool { s.iter().all(|&c| space(c)) }   // 空�
 fn junk(s: &[u16]) -> bool {
     s.iter().all(|&c| matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff | 0x400 | 0x490 | 0xfe14 | 0x200b))
 }
-/// 表の見えている文字がすべて空白か (jtd.ts の blank(textOf([table])))。ルビは親文字だけ
+/// 表の見えている文字がすべて空白か (office-core/jtd/entry.ts の blank(textOf([table])))。ルビは親文字だけ
 fn table_blank(rows: &[Vec<Vec<Block>>], toks: &[Tok]) -> bool {
     rows.iter().all(|r| r.iter().all(|c| c.iter().all(|b| match b {
         Block::Para(items) => items.iter().all(|x| blank(item_text(x, toks))),
@@ -60,7 +60,7 @@ impl State {
     }
 }
 
-/// jtd.ts の paragraphs
+/// office-core/jtd/entry.ts の paragraphs
 pub(crate) fn paragraphs(toks: &[Tok]) -> Vec<Block> {
     let mut s = State { out: Vec::new(), cur: Vec::new(), table: None, row: None, cell: None };
     let mut k = 0;
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn jtd_paragraphs(data: *const u8, len: usize) -> u32 { un
     set_result(o.iter().flat_map(|v| v.to_le_bytes()).collect());
     1
 }}
-/// blocks を u32 の並びにする (jtd-kernels.ts の jtdParagraphs が物にする)。[ブロックの数, ブロック…]。
+/// blocks を u32 の並びにする (office-core/jtd/wasm.ts の jtdParagraphs が物にする)。[ブロックの数, ブロック…]。
 /// 段落 [0, 項目の数, 項目…] (項目 [0, 字句, 始まり, 長さ] 文字の片・[1, 字句] インラインの文字そのまま・[2, 字句] ルビ (字句と次の字句))、
 /// 改ページ [1]、表 [2, 行の数, 行ごとに [セルの数, セルごとに blocks]]、画像の参照の組 [3, 数, 字句…]
 pub(crate) fn put_blocks(o: &mut Vec<u32>, blocks: &[Block]) {

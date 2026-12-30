@@ -94,8 +94,8 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {   // 書
 
 // ---- LZH ----
 // 【変更 0.9963】頭を読む所 (レベル 0〜3・拡張ヘッダー・検査値・名前の 0xFF を / に・自己解凍の頭探し) と方式から展開の形を決める所は
-//   rust/kernels (archive_toc.rs の lzh_find・lzh_head・lzh_list)。0.9962 までの lzhHead・LZH_METHODS は tests/unit/ref/archive-toc-ts.ts
-/* 1 件の f64 の数 (archive_toc.rs の LREC) */
+//   rust/kernels (archive/toc.rs の lzh_find・lzh_head・lzh_list)。0.9962 までの lzhHead・LZH_METHODS は tests/unit/ref/archive-toc-ts.ts
+/* 1 件の f64 の数 (archive/toc.rs の LREC) */
 const LREC = 23;
 type LzhHead = { method: string; kind: number; np: number; pbit: number; packed: number; size: number; crc: number; mtime: number | undefined; data: number; nb: Uint8Array | null; db: Uint8Array | null };   // LZH の 1 件の頭
 /* 部品が返した 1 件 (f の r から) を頭にする。names は名前・フォルダーのバイトの置き場 */
@@ -210,7 +210,7 @@ export async function lzhHeads(blob: Blob, stale?: () => boolean): Promise<Archi
 
 // ---- tar ----
 // 【変更 0.9963】見出しの確かめの値・数 (8 進と base-256)・種類・日時・名前の長さ・次の位置と、pax の path 探しは rust/kernels
-//   (archive_toc.rs の tar_head・tar_pax)。0.9962 までの tarNum は tests/unit/ref/archive-toc-ts.ts
+//   (archive/toc.rs の tar_head・tar_pax)。0.9962 までの tarNum は tests/unit/ref/archive-toc-ts.ts
 /* 長い名前 (L) の中身のうち、0 の手前まで (C の文字列) */
 const cstr = (b: Uint8Array) => { const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
 /* pax の拡張見出しの size の値 (「長さ size=値\n」の記録)。無いか数でなければ null */

@@ -111,7 +111,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
 | shell/file-info | 属性の表示 (FileInfo) |
 | formats/image/metafile-view | 単体の EMF・WMF (.emf・.wmf・.emz・.wmz)。0.12401 から。命令を SVG に直すのは rust/kernels の metafile_play.rs (EMF・WMF)・metafile_plus.rs (EMF+)・metafile_canvas.rs (SVG の紙)。文書に貼った図は office-core/common/metafile (metafile.rs) の別の描き方 |
-| formats/image/exif・svgz・svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info)。【0.9471 から】EXIF の読み・名前・表示の文字は rust/kernels の exif.rs (common/exif-kernels)。ここはファイルから読む所だけ |
+| formats/image/exif・svgz・svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info)。【0.9471 から】EXIF の読み・名前・表示の文字は rust/kernels の exif.rs (common/wasm/exif-wasm)。ここはファイルから読む所だけ |
 | shell/layer-page-bars | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | shell/gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
 | shell/history-nav | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
@@ -196,7 +196,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/inspect-store・delivery/inspect-panel | 検査の印とひとこと: 印の置き場とツリーの印 (InspectStore) と、その画面 (InspectPanel。CSV の書き出し・読み戻し・印刷)。印の CSV の形は common/delivery/inspect-marks。0.1063 から |
 | delivery/zip-password | 暗号化した ZIP を開くときに合言葉を聞く (解くのは common/archive/crypto)。0.1118 から |
 | delivery/chalkboard-view | 写真の小黒板の記入内容を属性パネルに出す (読み取りは common/delivery/chalkboard)。0.1070 から |
-| delivery/fulltext-search | 本文で探す (FullText。PDF・Word・Excel・PowerPoint・文字・EPUB。文字の拾い方は common/delivery/fulltext・common/office-diff)。0.1069 から |
+| delivery/fulltext-search | 本文で探す (FullText。PDF・Word・Excel・PowerPoint・文字・EPUB。文字の拾い方は common/delivery/fulltext・common/delivery/office-diff)。0.1069 から |
 | delivery/catalog-print | 成果品の目録 (総括表) の印刷 (組み方は common/delivery/catalog)。0.1067 から |
 | delivery/delivery-map | 成果品の地図 (管理ファイルの境界座標と写真の GPS。求め方は common/delivery/geo)。0.1066 から |
 | shell/second-window | 別の窓に写真・PDF を出す (SecondWindow)。0.1068 から |
@@ -221,7 +221,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/points/gs-lcc | XGRIDS の LCC (.lcc + index.bin・data.bin・shcoef.bin・environment.bin) と LCC2 (.lcc2 + SOG・SPZ の塊) の目録を読み、段階を選んで部品 (points/gs/lcc.rs) に渡す |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
 | formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |
-| formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/common/measure・cad-engine/sxf-attr-pick)。0.1064 から |
+| formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/common/measure・cad-engine/sxf/attr-pick)。0.1064 から |
 | formats/ifc/ifc-reserve | web-ifc で形が取れなかった IFC の物を IfcOpenShell で取り直す本体側 (Worker は src/ios)。0.1128 から |
 | formats/ebook/epub-read・formats/ebook/epub-view | EPUB の読み取り (EpubBook) と表示 (EpubView。本文は影の木の中)。0.1140 から |
 | formats/ebook/ebook-open・mem-book | EPUB でない電子書籍の開き分けと、章・画像を EpubBook の形に並べた本 (MemBook。表示は EpubView)。0.12391 から |
@@ -240,23 +240,23 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | ファイル | 中身 |
 |---|---|
-| cad-engine/common/measure・cad-engine/sxf-attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
+| cad-engine/common/measure・cad-engine/sxf/attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
 | cad-engine/sxf-geodetic | SXF の測地座標系の部分図。0.1098 から |
 | office-core/common/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
 | office-core/excel/crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |
-| office-core/ooxml/flat-opc・office-core/wordml・office-core/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
+| office-core/ooxml/flat-opc・office-core/ooxml/wordml・office-core/ooxml/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
 | office-core/odf/flat | 1 つの XML の OpenDocument (.fodt・.fods・.fodp) を ZIP の OpenDocument に組み直して表示用ライブラリへ渡す。0.3381 から。odg・odm を odp・odt の形にするのは 0.3382 から |
 | office-core/odf/lib-numfmt | 表示用ライブラリで開く ODS の表示形式 (漢数字・元号の略記・日本語の午前/午後) を内蔵の読み取りの書式記号の印にして渡し、描き手の書式の計算の口 (lib-patches の ooxml-numfmt-hook) で内蔵の計算で出す。0.3491 から |
 | office-core/dml/omml | Word の数式 (OMML) を MathML にする。0.1120 から |
 | office-core/jtd/figure | 一太郎の図形を SVG にする。0.1023 から |
-| common/archive/crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から (0.1591・0.1593 から計算は rust/kernels) |
-| common/delivery/fulltext・common/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
+| common/archive/crypto・common/archive/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から (0.1591・0.1593 から計算は rust/kernels) |
+| common/delivery/fulltext・common/delivery/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
 | common/jxl-core | JPEG XL の部品 (rust/jxl) で 1 枚を復号する所 (本体の jxl-jxr・JPEG XL の Worker・TIFF の Worker が分け合う。DOM を使わない)。0.2161 から (0.8521 で src/app/formats/image から移した) |
 | common/gl-common | WebGL2 の小物 (シェーダを組む compileGlProgram・4×4 の行列・色の文字の読み rgba)。3D (landxml-gl・ifc-gl) と 2D の図面の GPU の描き方 (cad-gl) が共に使う。0.10814 から |
 | common/delivery/inspect-marks | 検査の印の形・CSV の書き出しと読み戻し。0.1063 から |
 | common/text/csv | 書き出す CSV のセル (csvCell・csvGuard・csvUnguard)。Excel が式として動かさないよう、半角・全角の = + - などで始まる値の頭に ' を付ける。0.1281 から |
-| common/delivery/photo-check・common/chalkboard | 写真の確かめ (Exif の撮影日・画素数・同じ中身) と、小黒板の記入内容 (XMP) の読み取り。0.1062・0.1070 から |
-| common/delivery/catalog・common/delivery-geo・common/lg-codes | 成果品の目録・地図 (境界座標・GPS) の画面に触らない部分と、地方公共団体コードの表。0.1066・0.1067 から |
+| common/delivery/photo-check・common/delivery/chalkboard | 写真の確かめ (Exif の撮影日・画素数・同じ中身) と、小黒板の記入内容 (XMP) の読み取り。0.1062・0.1070 から |
+| common/delivery/catalog・common/delivery/geo・common/lg-codes | 成果品の目録・地図 (境界座標・GPS) の画面に触らない部分と、地方公共団体コードの表。0.1066・0.1067 から |
 
 ## まとめて確かめる (npm run verify)
 
