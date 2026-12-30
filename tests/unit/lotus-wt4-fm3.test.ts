@@ -67,8 +67,8 @@ test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描か
   const place = (r1: number, c1: number, r2: number, c2: number) => rec(0xCC, [...w(r1), c1, ...w(0, 0), ...w(r2), c2, ...w(50, 6), ...w(0, 0), 0]);
   const shape = (kind: number, ink = 0, style = 1, face = 0, pattern = 0, size = 43) => { const b = new Array(size).fill(0); b[1] = kind; b[5] = ink; b[6] = style; b[8] = face; b[10] = pattern; return rec(0xCA, b); };
   const text = (...t: string[]) => rec(0xD1, [...t.flatMap(s => [...w(s.length + 1), ...z(s).slice(0, -1), 0]), 0]);
-  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), place(1, 0, 3, 2), shape(6, 129, 1, 68, 1, 63), place(4, 0, 5, 1), shape(13, 0, 1, 0, 0, 53), text('Run', '{quit}'),
-    place(6, 0, 6, 3), shape(1, 0, 1, 0, 0, 55), place(7, 0, 8, 1), shape(4, 0, 1, 0, 0, 59), rec(1, [])));
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), shape(6, 129, 1, 68, 1, 63), place(1, 0, 3, 2), shape(13, 0, 1, 0, 0, 53), text('Run', '{quit}'), place(4, 0, 5, 1),
+    shape(1, 0, 1, 0, 0, 55), place(6, 0, 6, 3), shape(4, 0, 1, 0, 0, 59), place(7, 0, 8, 1), rec(1, [])));
   expect(sh.drawings.length).toBe(3);
   const [rect, button, line] = sh.drawings as [typeof sh.drawings[0], typeof sh.drawings[0], typeof sh.drawings[0]];
   expect(rect).toMatchObject({ from: { r: 1, c: 0 }, to: { r: 3, c: 2 }, behind: true, box: { fill: '#00FF00', border: '1px solid #FF0000' } });
@@ -76,7 +76,7 @@ test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描か
   expect(line!.diag).toBeTruthy();
 });
 
-test('.123 の直線: 倍率とずらす量を掛けた両端を、セルの中の位置にする。折れ線は描かない', async () => {
+test('.123 の直線: 倍率とずらす量を掛けた両端を、セルの中の位置にする。折れ線も同じように描く', async () => {
   const name = z('L1'), n = name.length;
   const head = new Array(70 + n).fill(0);
   head.splice(14, 2, ...w(n)); head.splice(16, n, ...name);
@@ -84,7 +84,16 @@ test('.123 の直線: 倍率とずらす量を掛けた両端を、セルの中�
   head.splice(44 + n, 16, ...[2560, 5120, 256, 0].flatMap(u32));
   const ends = rec(0x010D, [2560, 5120, 5120, 2560].flatMap(u32));
   const { sh } = await open(bytes(bof(0x1003), num(0, 0, 1), rec(1, []), rec(0x0381, [0, 0, 0, 0, 0, 0]), rec(0x0388, head), ends, rec(0x0387, head), ends));
-  expect(sh.drawings.length).toBe(1);
+  expect(sh.drawings.length).toBe(2);
   // 両端は (11, 20) と (31, 10) pt。列は 60 pt、行は 15 pt
   expect(sh.drawings[0]).toMatchObject({ from: { c: 0, cOff: 11 * 12700, r: 0, rOff: 10 * 12700 }, to: { c: 0, cOff: 31 * 12700, r: 1, rOff: 5 * 12700 }, diag: { up: true } });
+});
+
+test('.wk4 の図形の面: 模様 2 は位置 9 の色、27 は 2 色の平均', async () => {
+  const shape = (pattern: number) => { const b = new Array(63).fill(0); b[1] = 6; b[8] = 129; b[9] = 68; b[10] = pattern; return rec(0xCA, b); };
+  const place = (r: number) => rec(0xCC, [...w(r), 0, ...w(0, 0), ...w(r + 1), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), shape(1), place(0), shape(2), place(2), shape(27), place(4), rec(1, [])));
+  const f = sh.drawings.map(d => parseInt(d.box!.fill!.slice(1), 16));
+  expect(f[0]).not.toBe(f[1]);
+  expect(f[2]).toBe(((f[0]! & 0xFEFEFE) + (f[1]! & 0xFEFEFE)) >> 1);
 });
