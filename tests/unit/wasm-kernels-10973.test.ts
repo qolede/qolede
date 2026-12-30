@@ -25,6 +25,7 @@ function oldTen(code: number, x: number, y: number, cos: number, sin: number, de
     if (q === p) continue;
     q.penNumber = p.penNumber;
     q.jwwMark = true;   // 【追加 0.14101】
+    if (e.constructor.name === 'CadHatch') (e as CadEntity & { opaque?: boolean }).opaque = true;   // 【追加 0.14251】
     if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
   }
   return out;
