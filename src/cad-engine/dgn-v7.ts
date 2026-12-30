@@ -59,7 +59,7 @@ export const DGN_LW_BASE_MM = DGN_WEIGHT_BASE_MM;
 export const DGN_LW_PX_PER_MM = 0.25 / DGN_WEIGHT_STEP_MM;
 
 // 型 11 の曲線の点 (cadCurvePoints) は 0.1010 で cad-engine/cad-curves.ts へ移した
-export const dgnDefaultColors = () => DEFAULT_COLORS;
+export const dgnDefaultColors = () => DEFAULT_COLORS;   // V7 の既定の色表 (V8 でも使う)
 
 // 楕円・円弧の図形 (CadEllipseGeom・cadEllipsePoints・cadEllipseEntity) は 0.1010 で cad-engine/cad-curves.ts へ移した
 
