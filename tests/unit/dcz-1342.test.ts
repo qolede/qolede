@@ -937,6 +937,12 @@ describe('DczReader 0.6733', () => {
   });
 });
 
+test('DczReader: 線種の欄が 0 の線は、レイヤの線種で描く', () => {
+  nextId = 1;
+  const rows = [...layers(['テスト']), ...[0, 1, 255].flatMap((lt, k) => { const l = line([0, k], [9, k]); l[0][10] = lt; return l; })];
+  expect(DczReader.parse(build(rows)).entities().map(e => e.properties().lineTypeName)).toEqual(['', 'CONTINUOUS', '']);
+});
+
 // 【追加 0.13051】版 9 以降は、レイヤごとにまとめずファイルの順に描く。版 7 は付けない
 test('版 9 以降はファイルの順に描く (版 7 は今までどおり)', () => {
   const v16 = DczReader.parse(build(doc1()));
