@@ -245,7 +245,7 @@ impl<'a> Forest<'a> {
 // ---- 文書の物 ----
 struct Run { text: S, cp: S, pp: S }   // 文字の並び 1 つ (文字・文字の書式の番号・段落の書式の番号)
 #[derive(Clone)]
-struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S> }   // 文字の中の欄 1 つ (文字か、数と表示形式)
+struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S>, pic: Option<S> }   // 文字の中の欄 1 つ (文字か、数と表示形式)
 struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・セル・文字・子・貼った物)
     id: f64, typ: &'static str, master: Option<u32>, master_shape: Option<u32>, line: Option<u32>, fill: Option<u32>, text_style: Option<u32>,
     cells: Cells, sections: OMap<Sec>, text: Option<Vec<Run>>, children: Vec<usize>, foreign: Option<(usize, usize, &'static str)>,
@@ -253,7 +253,7 @@ struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・�
 }
 struct Style { id: u32, ls: Option<u32>, fs: Option<u32>, ts: Option<u32>, cells: Cells, sections: OMap<Sec> }   // スタイル 1 つ (元になる線・塗り・文字のスタイルと、セル)
 struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)> }   // マスター 1 つ (名前・図形・ID → 図形)
-struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize> }   // ページ 1 枚 (名前・背景か・背景のページ・セル・図形)
+struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize>, unit: u8 }   // ページ 1 枚 (名前・背景か・背景のページ・セル・図形・図面の単位)
 struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8> }   // 文書を組み立てる作業の状態 (版・色と書体の表・上限・図形・貼った物の中身)
 
 fn shape_t(t: u32) -> Option<&'static str> { match t { 0x47 => Some("Group"), 0x48 => Some("Shape"), 0x4e => Some("Foreign"), 0x4d => Some("Guide"), _ => None } }   // 形のチャンクの型を名前 (Group・Shape・Foreign・Guide) にする
@@ -270,6 +270,10 @@ fn colour_pair(r: &mut R, ctx: &Ctx) -> Result<(S, f64, S, f64), E> {   // 2 つ
     let a = if zero { ctx.colors.get(i1 as usize).cloned().unwrap_or_else(|| u("#000000")) } else { rgb(c1) };
     let b = if zero { ctx.colors.get(i2 as usize).cloned().unwrap_or_else(|| u("#FFFFFF")) } else { rgb(c2) };
     Ok((a, if zero { 0.0 } else { c1[3] as f64 / 255.0 }, b, if zero { 0.0 } else { c2[3] as f64 / 255.0 }))
+}
+fn page_unit(d: &[u8]) -> u8 {   // ページのチャンクの、図面の縮尺の値の前の 1 バイト (図面の単位の種類。読めなければ 0)
+    let mut r = R::new(d, 0);
+    (|| -> Result<u8, E> { for _ in 0..5 { r.num()?; } r.u8() })().unwrap_or(0)
 }
 /// 線・塗り・文字の枠など。読めなかったら false
 fn prop_chunk(typ: u32, d: &[u8], cells: &mut Cells, ctx: &Ctx) -> bool {
@@ -542,7 +546,7 @@ fn list_order(f: &Forest, n: usize) -> Vec<usize> {
     ks
 }
 fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 差し込みの項目の塊から、種類・値・書式の番号と名前を読む (種類 232 は名前の表の文字そのもの)
-    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None };
+    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None };
     let mut r = R::new(d, 0);
     let _ = (|| -> Result<(), E> {
         r.skip(7)?;
@@ -553,28 +557,34 @@ fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 
         r.skip(2)?;
         let k = r.i32()? as i64;
         o.fmt_name = names.get(&k).cloned();
-        o.fmt = field_format(d, version);
+        (o.fmt, o.pic) = field_format(d, version);
         Ok(())
     })();
     o
 }
-fn field_format(d: &[u8], version: u8) -> f64 {   // 差し込みの項目の書式の番号を、後ろの小さなチャンクから探す (無ければ -1)
+fn field_format(d: &[u8], version: u8) -> (f64, Option<S>) {   // 差し込みの項目の書式の番号か書式の文字を、後ろの小さなチャンクから探す (番号が無ければ -1)
     let mut r = R::new(d, if version < 11 { 0x24 } else { 0x36 });   // 塊の並びの始まりは版で違う
-    let res = (|| -> Result<f64, E> {
+    let res = (|| -> Result<(f64, Option<S>), E> {
         while r.left() > 6 {
             let at = r.pos; let len = r.u32()? as i64;
-            if len < 6 { return Ok(-1.0); }
+            if len < 6 { break; }
             r.skip(1)?;
-            if r.u8()? == 2 { r.skip(1)?; let f = r.u16()?; if r.u8()? == 0x80 && r.u8()? == 0xc2 { return Ok(f as f64); } }
+            if r.u8()? == 2 {
+                if r.u8()? == 0x60 {   // 書式の文字そのもの (文字数 + UTF-16)
+                    let n = r.u8()? as i64;
+                    return Ok((-1.0, Some(decode_text(r.bytes(n * 2)?, true, false))));
+                }
+                let f = r.u16()?; if r.u8()? == 0x80 && r.u8()? == 0xc2 { return Ok((f as f64, None)); }
+            }
             r.pos = at + len;
         }
-        Ok(-1.0)
+        Ok((-1.0, None))
     })();
-    res.unwrap_or(-1.0)
+    res.unwrap_or((-1.0, None))
 }
 fn unit(ct: u8) -> (f64, &'static str) {   // 単位の符号 ct から (掛ける数, 単位の文字) を返す (不明は 1 と空)
     match ct {
-        33 => (100.0, "%"), 50 => (72.0, " pt"), 51 => (6.0, " pc"), 65 => (1.0, " in"), 66 => (1.0 / 12.0, " ft"), 69 => (2.54, " cm"), 70 => (25.4, " mm"), 71 => (0.0254, " m"),
+        33 => (100.0, "%"), 50 => (72.0, " pt"), 51 => (6.0, " p"), 53 => (67.75, " d"), 54 => (5.644444, " c"), 76 => (1.0 / 72913.386, " nm."), 65 => (1.0, " in"), 66 => (1.0 / 12.0, " ft"), 69 => (2.54, " cm"), 70 => (25.4, " mm"), 71 => (0.0254, " m"),
         72 => (0.0000254, " km"), 75 => (1.0 / 36.0, " yd"), 68 => (1.0 / 63360.0, " mi"), 81 => (180.0 / std::f64::consts::PI, "°"), 83 => (1.0, " rad"), 43 => (1.0 / 7.0, " ew."), 44 => (1.0, " ed."),
         45 => (24.0, " eh."), 46 => (1440.0, " em."), 47 => (86400.0, " es."), _ => (1.0, ""),
     }
@@ -593,11 +603,13 @@ fn civil(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 fn p2(n: i64) -> String { format!("{n:02}") }   // 数を 2 桁のゼロ埋めの文字にする
-fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
+fn field_text(f: &FieldRaw, base: Option<&FieldRaw>, page_unit: u8) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
     if let Some(s) = &f.str { return s.clone(); }
     let v = f.v;
     if !v.is_finite() { return Vec::new(); }
-    let mut fmt_no = if f.fmt >= 0.0 { f.fmt } else if let Some(b) = base.filter(|b| b.str.is_none() && b.fmt >= 0.0) { b.fmt } else { -1.0 };
+    let base = base.filter(|b| b.str.is_none());
+    let pic = f.pic.clone().or_else(|| if f.fmt >= 0.0 { None } else { base.and_then(|b| b.pic.clone()) });
+    let mut fmt_no = if f.fmt >= 0.0 { f.fmt } else if pic.is_some() { -1.0 } else if let Some(b) = base.filter(|b| b.fmt >= 0.0) { b.fmt } else { -1.0 };
     let name = f.fmt_name.clone().or_else(|| base.and_then(|b| b.fmt_name.clone()));
     let (mut is_date, mut is_time) = (false, false);
     // 書式の文字 (引用符の中は除く) から、番号の無い項目の見せ方を決める
@@ -610,14 +622,20 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
         }
         String::from_utf16_lossy(&n)
     }).unwrap_or_default();
-    // 「0.000 u」の形の書式の文字は、小数の桁と単位を付けるかを決める
-    let custom = number_format(&bare);
-    if fmt_no < 0.0 {
+    // 番号が無く、書式の文字が esc(n)・{<n>} の形なら n が書式の番号
+    let text = name.as_ref().map(|n| String::from_utf16_lossy(n)).unwrap_or_default();
+    if fmt_no < 0.0 && pic.is_none()
+        && let Some(n) = text.strip_prefix("esc(").and_then(|t| t.strip_suffix(')')).or_else(|| text.strip_prefix("{<").and_then(|t| t.strip_suffix(">}"))).and_then(|t| t.parse::<u16>().ok()) {
+        fmt_no = n as f64;
+    }
+    // 書式の文字 (#,##0.00 u の形)。番号があるときは使わない
+    let picture = match &pic { Some(p) => Some(String::from_utf16_lossy(p)), None if fmt_no < 0.0 && bare.contains(['0', '#']) => Some(text.clone()), None => None };
+    if fmt_no < 0.0 && picture.is_none() {
         if bare.contains(['y', 'd', 'Y', 'D']) && bare.contains('M') { is_date = true; }
         else if bare.contains(['h', 'H']) { is_time = true; }
     }
-    if fmt_no < 0.0 && f.ct == 40 { is_date = true; }
-    if fmt_no < 0.0 && !is_date && !is_time { fmt_no = if bare.is_empty() { 1.0 } else { 0.0 }; }   // 書式が無くても値は出す
+    if fmt_no < 0.0 && picture.is_none() && f.ct == 40 { is_date = true; }
+    if fmt_no < 0.0 && !is_date && !is_time && picture.is_none() { fmt_no = if bare.is_empty() { 1.0 } else { 0.0 }; }   // 書式が無くても値は出す
     let fno = fmt_no;
     let inr = |a: f64, b: f64| fno >= a && fno <= b;
     is_date = is_date || inr(20.0, 29.0) || fno == 44.0 || fno == 45.0 || inr(50.0, 65.0) || inr(76.0, 79.0) || inr(200.0, 206.0);
@@ -649,8 +667,19 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
         let day = format!("{}/{}/{}", y, p2(m), p2(d));
         return u(&if is_time { format!("{} {}:{}", day, p2(in_day / 3600000), p2(in_day % 3600000 / 60000)) } else { day });
     }
-    let (k, un) = unit(f.ct);
+    // 63・64 はページの図面の単位
+    let ct = if (f.ct == 63 || f.ct == 64) && page_unit != 0 { page_unit } else { f.ct };
+    let (k, un) = unit(ct);
+    if ct == 82 {   // 度分秒 (値は radian)
+        let t = crate::jsnum::js_round(v.abs() * 180.0 / std::f64::consts::PI * 3600.0);
+        if !(t <= 8.64e15) { return Vec::new(); }
+        let t = t as i64;
+        return u(&format!("{}{} deg {} min {} sec", if v < 0.0 && t != 0 { "-" } else { "" }, t / 3600, t / 60 % 60, t % 60));
+    }
+    // 80 (角度) は度に直す (書式 11 はラジアンのまま。12 だけ度の記号を付ける)
+    let (k, un) = if ct == 80 { (180.0 / std::f64::consts::PI, "") } else { (k, un) };
     let x = if (v * k).abs() < 1e-4 { 0.0 } else { v * k };
+    if let Some(p) = &picture { return u(&picture_text(p, x, un)); }
     if inr(2.0, 9.0) {
         let fi = fno as i64;
         return u(&format!("{}{}", js_to_fixed(x, ((fi - 2) >> 1) as usize), if fi & 1 != 0 { un } else { "" }));
@@ -659,20 +688,53 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
         let rad = if fno == 11.0 { v } else { v * 180.0 / std::f64::consts::PI };
         return u(&if fno == 11.0 { format!("{} rad", js_num_str(crate::jsnum::js_number(js_to_fixed(rad, 4).as_bytes()))) } else { format!("{}°", js_num_str(crate::jsnum::js_round(rad))) });
     }
-    if fno <= 1.0 && let Some((digits, with_unit)) = custom {
-        return u(&format!("{}{}", js_to_fixed(x, digits), if with_unit { un } else { "" }));
-    }
     let s = js_num_str(crate::jsnum::js_number(js_to_fixed(x, 4).as_bytes()));
     u(&format!("{}{}", s, if fno == 0.0 { "" } else { un }))
 }
-/// 「0」「0.000」「0.00 u」の形の書式の文字なら、(小数の桁, 単位を付けるか)
-fn number_format(s: &str) -> Option<(usize, bool)> {
-    let (num, with_unit) = match s.strip_suffix(['u', 'U']) { Some(n) => (n.trim_end(), true), None => (s, false) };
-    let rest = num.strip_prefix('0')?;
-    if rest.is_empty() { return Some((0, with_unit)); }
-    let dec = rest.strip_prefix('.')?;
-    if dec.is_empty() || dec.len() > 10 || !dec.bytes().all(|c| c == b'0') { return None; }
-    Some((dec.len(), with_unit))
+/// Visio の書式の文字 (#,##0.00 u の形) で数を文字にする。`<,$>` は通貨 (記号は付けない)、`<,%>` は百分率
+fn picture_text(p: &str, x: f64, un: &str) -> String {
+    let (mut p, mut kind) = (p, ' ');
+    if let Some(rest) = p.strip_prefix('<') && let Some(end) = rest.find('>') {
+        if rest[..end].contains('$') { kind = '$'; } else if rest[..end].contains('%') { kind = '%'; }
+        p = &rest[end + 1..];
+    }
+    let x = if kind == '%' { x * 100.0 } else { x };
+    let unit = match kind { '%' => "%", '$' => "", _ => un.trim() };
+    let cs: Vec<char> = p.chars().take(200).collect();
+    let (mut out, mut i, mut done) = (String::new(), 0, false);
+    while i < cs.len() {
+        let c = cs[i];
+        if (c == '0' || c == '#') && !done {
+            let start = i;
+            while i < cs.len() && matches!(cs[i], '0' | '#' | ',' | '.') { i += 1; }
+            let num: String = cs[start..i].iter().collect();
+            let (int, dec) = num.split_once('.').unwrap_or((&num, ""));
+            let digits = dec.chars().filter(|c| matches!(c, '0' | '#')).count().min(10);
+            let mut s = js_to_fixed(x, digits);
+            // 小数の # は、末尾の 0 を省く
+            let keep = dec.chars().filter(|&c| c == '0').count();
+            if let Some(dot) = s.find('.') { while s.len() > dot + 1 + keep && s.ends_with('0') { s.pop(); } if s.ends_with('.') { s.pop(); } }
+            if int.contains(',') && !s.contains('e') {
+                let neg = s.starts_with('-');
+                let body = s.trim_start_matches('-');
+                let (head, tail) = body.split_at(body.find('.').unwrap_or(body.len()));
+                let mut g = String::new();
+                for (k, d) in head.chars().enumerate() { if k > 0 && (head.len() - k) % 3 == 0 { g.push(','); } g.push(d); }
+                s = format!("{}{g}{tail}", if neg { "-" } else { "" });
+            }
+            out.push_str(&s);
+            done = true;
+            continue;
+        }
+        match c {
+            'u' | 'U' => { while i + 1 < cs.len() && matches!(cs[i + 1], 'u' | 'U') { i += 1; } out.push_str(unit); }
+            '\\' => { if i + 1 < cs.len() { i += 1; out.push(cs[i]); } }
+            '"' => { i += 1; while i < cs.len() && cs[i] != '"' { out.push(cs[i]); i += 1; } }
+            _ => out.push(c),
+        }
+        i += 1;
+    }
+    out.trim().to_string()
 }
 /// 文字を、文字の書式・段落の書式の文字数で区切る
 fn split_runs(s: &[u16], cc: &[(S, f64)], pc: &[(S, f64)]) -> Vec<Run> {
@@ -1107,7 +1169,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
         if pn as f64 > l[6] { notes.push(u(&format!("ページが多いため、{} 枚までを表示しています。", js_num_str(l[6])))); break; }
         let (f, roots) = Forest::new(cs, &ps.data);
         let root = roots.iter().copied().find(|&r| f.c(r).typ == 0x15);
-        let mut page = Page { id: ps.idx, name: pnames.get(&(ps.idx as u32)).cloned().unwrap_or_else(|| u(&format!("ページ {pn}"))), background: ps.ptr.format & 1 == 0, back: None, cells: OMap::new(), sections: OMap::new(), shapes: Vec::new() };
+        let mut page = Page { id: ps.idx, name: pnames.get(&(ps.idx as u32)).cloned().unwrap_or_else(|| u(&format!("ページ {pn}"))), background: ps.ptr.format & 1 == 0, back: None, cells: OMap::new(), sections: OMap::new(), shapes: Vec::new(), unit: 0 };
         if let Some(root) = root {
             let mut r = R::new(f.d(root), 0);
             if r.skip(8).is_ok() && let Ok(bp) = r.u32() { page.back = id_or_null(bp); }
@@ -1118,6 +1180,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                 let mut stack: Vec<usize> = f.nodes[sheet].kids.iter().rev().copied().collect();
                 while let Some(k) = stack.pop() {
                     let c = f.c(k);
+                    if c.typ == 0x92 { page.unit = page_unit(f.d(k)); }
                     if prop_chunk(c.typ, f.d(k), &mut page.cells, &ctx) { continue; }
                     if c.typ == 0x68 { for &x in f.nodes[k].kids.iter().rev() { stack.push(x); } }
                     else if c.typ == 0x6f {
@@ -1140,7 +1203,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
         pages.push(page);
     }
     // 差し込みの値を文字に
-    fn fill(sh: usize, mo: Option<u32>, depth: u32, ctx: &mut Ctx, masters: &[Master], master_at: &HashMap<usize, usize>) {
+    fn fill(sh: usize, mo: Option<u32>, depth: u32, ctx: &mut Ctx, masters: &[Master], master_at: &HashMap<usize, usize>, unit: u8) {
         if depth > 64 { return; }
         if let Some(raw) = ctx.shapes[sh].raw.clone() {
             let master = if mo.is_some() && ctx.shapes[sh].master.is_none() { mo } else { ctx.shapes[sh].master };
@@ -1149,14 +1212,14 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                 None => if m.shapes.len() == 1 { Some(m.shapes[0]) } else { None },
             });
             let br = base.and_then(|b| ctx.shapes[b].raw.clone());
-            let fields = raw.iter().enumerate().map(|(i, f)| field_text(f, br.as_ref().and_then(|x| x.get(i)))).collect();
+            let fields = raw.iter().enumerate().map(|(i, f)| field_text(f, br.as_ref().and_then(|x| x.get(i)), unit)).collect();
             ctx.shapes[sh].fields = Some(fields);
         }
         let next = ctx.shapes[sh].master.or(mo);
-        for c in ctx.shapes[sh].children.clone() { fill(c, next, depth + 1, ctx, masters, master_at); }
+        for c in ctx.shapes[sh].children.clone() { fill(c, next, depth + 1, ctx, masters, master_at, unit); }
     }
-    for m in &masters { for &sh in &m.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at); } }
-    for p in &pages { for &sh in &p.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at); } }
+    for m in &masters { for &sh in &m.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at, 0); } }
+    for p in &pages { for &sh in &p.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at, p.unit); } }
     let ids: Vec<usize> = pages.iter().map(|p| p.id).collect();
     for p in pages.iter_mut() { if let Some(b) = p.back && !ids.iter().any(|&q| q as u64 == b as u64) { p.back = None; } }
     let cut = ctx.count > ctx.lim_shapes;
