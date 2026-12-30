@@ -9,7 +9,7 @@ import { takeResult, withKernels } from '../common/kernels';
 import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
 import { OfficeError, mediaFromBytes, type OfficeMediaRef, type OfficeUrls } from './prelude';
 import type { Cfb } from './cfb';
-import { jsdPress } from './jsd-press';   // 【追加 0.13931】貼り付けた物の控えの絵
+import { jsdPress } from './jsd-press';   // 【追加 0.18001】貼り付けた物の控えの絵
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
 import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from './jtdx';
@@ -324,7 +324,7 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
   if (!r || !r.sheets.length) throw new OfficeError('三四郎のブックとして読めませんでした (シートが見つかりません)。');
   const round = (v: number) => Math.round(v * 4) / 4;   // 字の大きさは 0.01 mm の単位なので、0.25 pt 刻みに直す (10.5 pt が 10.49 pt などになる)
   const fonts = r.fonts.map(([name, pt, b, i, color, xs]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: color ? rgbHex(color) : null, va: null,
-    ...(xs !== 1 ? { xs } : {}) }));   // 【追加 0.13931】横倍角など
+    ...(xs !== 1 ? { xs } : {}) }));   // 【追加 0.18001】横倍角など
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
   const xfs = r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt }));
   xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
@@ -406,7 +406,7 @@ function jsdObject(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>
   else if (k === undefined || !jsdBackup(cfb, urls, pics, k, d)) d.text = '(貼り付けた物)';
   return d;
 }
-/* 【追加 0.13931】中身を描けない物は、控えの絵があればそれを出す (飾り文字・Word の図・中身が 0 だけの画像) */
+/* 【追加 0.18001】中身を描けない物は、控えの絵があればそれを出す (飾り文字・Word の図・中身が 0 だけの画像) */
 function jsdBackup(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>, k: number, d: XlDrawing): boolean {
   const b = cfb.at?.('EmbedItems', 'Embedding ' + k, '\x03EmbeddedPress'), img = b && jsdPress(b);
   if (!img) return false;
@@ -436,7 +436,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank
     if (!row) sheet.rows.set(r + 1, row = { ht: null, hidden: false, s: null, cells: new Map() });
     if (!row.cells.has(c + 1)) row.cells.set(c + 1, { v: null, t: 'n', s: blank, rich: null });
   }
-  // 【追加 0.13931】押しボタン: セル (結合していれば結合した範囲) いっぱいの、押せない見た目だけの箱
+  // 【追加 0.18001】押しボタン: セル (結合していれば結合した範囲) いっぱいの、押せない見た目だけの箱
   for (const [r, c, label] of s.buttons) {
     const m = s.merges.find(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2) ?? [r, c, r, c];
     sheet.drawings.push({ kind: 'twoCellAnchor', from: { c: m[1], cOff: 0, r: m[0], rOff: 0 }, to: { c: m[3] + 1, cOff: 0, r: m[2] + 1, rOff: 0 }, ext: null, pos: null, text: label, button: true });

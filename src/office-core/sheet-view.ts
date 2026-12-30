@@ -872,7 +872,7 @@ export class SheetView {
       }
     } else holder.appendChild(document.createTextNode(txt));
     if (color) span.style.color = color;
-    // 【追加 0.13931】字の横の伸び (三四郎の横倍角など)。折り返し・回転・縦書きでない 1 行だけ。寄せた側を動かさずに伸ばす
+    // 【追加 0.18001】字の横の伸び (三四郎の横倍角など)。折り返し・回転・縦書きでない 1 行だけ。寄せた側を動かさずに伸ばす
     const xs = xf.font?.xs;
     if (xs && !wrap && !al.rot) Object.assign(span.style, { display: 'inline-block', transform: 'scaleX(' + xs.toFixed(3) + ')', transformOrigin: (ha === 'center' || ha === 'right' ? ha : 'left') + ' center' });
     if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
@@ -1010,7 +1010,7 @@ export class SheetView {
           if (t.radius) e.style.borderRadius = t.radius;
           if (t.center) Object.assign(e.style, { display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' });
         }
-        if (d.button) e.classList.add('ocs-btn');   // 【追加 0.13931】
+        if (d.button) e.classList.add('ocs-btn');   // 【追加 0.18001】
         layer.appendChild(e);
         continue;
       }

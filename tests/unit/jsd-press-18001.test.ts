@@ -1,4 +1,4 @@
-// 【追加 0.13931】三四郎の貼り付けた物の控えの絵。入力はこの中で組み立てる
+// 【追加 0.18001】三四郎の貼り付けた物の控えの絵。入力はこの中で組み立てる
 import { expect, test } from 'vitest';
 import { jsdPress } from '../../src/office-core/jsd-press';
 

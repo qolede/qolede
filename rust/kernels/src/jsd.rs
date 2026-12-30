@@ -103,7 +103,21 @@ fn code(f: &str) -> String {
             _ => out.push(ch),
         }
     }
-    out.replace("\u{1}\u{1}\u{1}\u{1}", "dddd").replace("\u{1}\u{1}\u{1}", "ddd").replace('\u{1}', "w")
+    let mut out = out.replace("\u{1}\u{1}\u{1}\u{1}", "dddd").replace("\u{1}\u{1}\u{1}", "ddd").replace('\u{1}', "w");
+    // 【追加 0.18001】[S;p;"am";"pm"] は午前・午後の字の指定。h の前に am・pm を出す (表示形式の読み取りには専用の印 U+E000 で渡す)
+    const AMPM: &str = "[S;p;\"am\";\"pm\"]";
+    if out.contains(AMPM) {
+        out = out.replace(AMPM, "");
+        if let Some(i) = out.find(['h', 'H']) { out.insert_str(i, "\u{E000} "); }
+    }
+    out
+}
+
+/// 【追加 0.18001】[V;3] は万・億・兆の書き方で、上の桁が無い単位は出さない。units は値に桁のある単位の数 (万から順)。それより上の単位の字を外す
+const UNITS: [(f64, &str); 5] = [(1e4, "\"万\""), (1e8, "\"億\""), (1e12, "\"兆\""), (1e16, "\"京\""), (1e20, "\"垓\"")];
+const V3: &str = "[V;3]";
+fn units_of(code: &str, units: usize) -> String {
+    UNITS[units.min(UNITS.len())..].iter().fold(code.replace(V3, ""), |s, u| s.replace(u.1, ""))
 }
 
 /// 「Book」を読む
@@ -120,7 +134,7 @@ fn book(b: &[u8]) -> Book {
                 let flags = (d.get(8) == Some(&1)) as u8 | if d.get(7) == Some(&1) { 2 } else { 0 } | if d[4] == 1 { 4 } else { 0 } | match d.get(6) { Some(&v @ 1..=4) => v << 3, _ => 0 };
                 k.decos.insert(id, Deco { align: match d[5] { 1 => 1, 2 => 3, 3 => 2, _ => 0 }, flags, fill: fill_of(d) });
             }
-            0x14 if d.len() >= 8 => { // 【追加 0.13931】+14 横・+15 縦の倍率 (%。0 は 100)
+            0x14 if d.len() >= 8 => { // 【追加 0.18001】+14 横・+15 縦の倍率 (%。0 は 100)
                 let pct = |o: usize| d.get(o).copied().filter(|&v| v > 0).unwrap_or(100);
                 k.looks.insert(id, (u16_at(d, 4), u16_at(d, 6), rgb_at(d, 20), (pct(14), pct(15)))); }
             _ => {}
@@ -167,7 +181,7 @@ fn cell<'a>(d: &'a [u8], k: &Book) -> Option<Cell<'a>> {
     Some(c)
 }
 
-/// 【追加 0.13931】押しボタンの見出し: セルの記録の付属の記録 0x0D ([2 u16][見出しのバイト数 u16][UTF-16LE の見出し]…)。マクロは読まない
+/// 【追加 0.18001】押しボタンの見出し: セルの記録の付属の記録 0x0D ([2 u16][見出しのバイト数 u16][UTF-16LE の見出し]…)。マクロは読まない
 fn button(d: &[u8]) -> Option<String> {
     let n = match u16_at(d, 0) & 15 { 1 | 5 => 0, 2 | 7 => 2, 3 => 4, 4 => 8, _ => return None };
     let (_, s) = Recs::new(d.get(8 + n..)?).find(|(t, s)| *t == 0x0D && s.len() >= 8)?;
@@ -221,7 +235,7 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     let (mut merges, mut strokes): (Vec<[usize; 4]>, Vec<[u32; 10]>) = Default::default();   // 【追加 0.13301】結合と線
     let mut notes: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13301】コメント
     let mut objs: Vec<[i64; 10]> = Vec::new();   // 【追加 0.13541】貼り付けた物
-    let mut buttons: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.13931】押しボタン
+    let mut buttons: Vec<(usize, usize, String)> = Vec::new();   // 【追加 0.18001】押しボタン
     let span = |d: &[u8]| (u16_at(d, 0), u16_at(d, 2).max(u16_at(d, 0)));
     let mut it = Recs::new(b);
     for (t, d) in it.by_ref() {
@@ -293,12 +307,17 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     order.sort_unstable_by_key(|c| *c.0);
     for (&(r, c), v) in order {
         let runs: Vec<(u32, usize, usize)> = v.runs.as_chunks::<8>().0.iter().map(|e| (u32_at(e, 0), u16_at(e, 4), u16_at(e, 6))).collect();
-        // 【追加 0.13931】位置は、出さないそろえの印 (' ^ ") を 0 番目に数えてある。出す文字の位置は 1 つ前 (終わりの 0xFFFF はそのまま)。印だけに掛かる続きは捨てる
+        // 【追加 0.18001】位置は、出さないそろえの印 (' ^ ") を 0 番目に数えてある。出す文字の位置は 1 つ前 (終わりの 0xFFFF はそのまま)。印だけに掛かる続きは捨てる
         let runs: Vec<(u32, usize, usize)> = if matches!(v.val, Val::Text(_)) {
             runs.into_iter().filter(|r| r.2 > 0).map(|(id, a, z)| (id, a.saturating_sub(1), if z == 0xFFFF { z } else { z - 1 })).collect()
         } else { runs };
         let f = if runs.len() == 1 && runs[0].1 == 0 { font(runs[0].0, pool) } else { plain };   // セルの全部にかかる見た目
-        let x = pool.xf((v.fmt, v.align, v.flags, v.fill, v.line, f));
+        // 【追加 0.18001】[V;3] の書式は、値の桁ごとに別の書式にする (上の 8 ビットに 1 + 単位の数)
+        let units = if k.fmts.get(&v.fmt).is_some_and(|s| s.contains(V3)) {
+            let n = match v.val { Val::Num(n) => n.abs(), _ => 0.0 };
+            1 + UNITS.iter().take_while(|u| n >= u.0).count() as u32
+        } else { 0 };
+        let x = pool.xf((v.fmt | units << 24, v.align, v.flags, v.fill, v.line, f));
         j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().num(x as f64).sep();
         match v.val {
             Val::Num(n) => { j.num(n); }
@@ -340,7 +359,7 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
 
 /// 三四郎のブックを読む。nums: [流れの番号, 長さ] (u32) の並びで、始めが Book (番号 0)、続きが WorkSheetN。data はその順につないだもの。cap: セルの数の上限。
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
-///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301), buttons: [[行, 列, 見出し]] (0.13931), objs: [[番号, 始めの列, 始めの行, 終わりの列, 終わりの行, x1, y1, x2, y2 (0.01 mm), 1 = セルの後ろ (0.13541)]] (0.13541) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色, 横 ÷ 縦の倍率]] }。
+///   cells: [[行, 列, 書式, 値, 文字の続き?]], merges: [[行, 列, 行, 列]] (0.13301), lines: [[列, 行, 列, 行, 半分 x1, y1, x2, y2, 線の種類, 色]] (0.13301), notes: [[行, 列, 文字]] (0.13301), buttons: [[行, 列, 見出し]] (0.18001), objs: [[番号, 始めの列, 始めの行, 終わりの列, 終わりの行, x1, y1, x2, y2 (0.01 mm), 1 = セルの後ろ (0.13541)]] (0.13541) }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体, 塗りの色か -1, 1 折り返し + 2 列をまたいで中央 + 4 縦書き + 8 × 縦の寄せ]], fonts: [[名前, 大きさ pt, 太字, 斜体, 色, 横 ÷ 縦の倍率]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
@@ -369,7 +388,11 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
     }
     j.raw("]").k("cut").raw(if cut { "true" } else { "false" }).k("xfs").raw("[");
     for (f, a, flags, fill, l, font) in &pool.xfs {
-        j.sep().raw("[").str(k.fmts.get(f).map_or("General", |s| s)).sep().num(*a as f64).sep();
+        let (id, units) = (f & 0xFF_FFFF, (f >> 24) as usize);
+        let code = k.fmts.get(&id).map_or("General", |s| s);
+        j.sep().raw("[");
+        if units > 0 { j.str(&units_of(code, units - 1)); } else { j.str(code); }
+        j.sep().num(*a as f64).sep();
         if *l == [0; 4] { j.raw("0"); } else { j.raw("["); for v in l { j.sep().num(*v as f64); } j.raw("]"); }
         j.sep().num(*font as f64).sep().num(if *fill == NO_FILL { -1.0 } else { *fill as f64 }).sep().num(*flags as f64).raw("]");
     }

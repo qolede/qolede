@@ -1,4 +1,4 @@
-// 【追加 0.13931】三四郎の貼り付けた物の控えの絵 (EmbedItems/Embedding k/\x03EmbeddedPress)。並びの説明は docs/formats/sanshiro-jsd.md
+// 【追加 0.18001】三四郎の貼り付けた物の控えの絵 (EmbedItems/Embedding k/\x03EmbeddedPress)。並びの説明は docs/formats/sanshiro-jsd.md
 import { metafileSvgSized } from './metafile';
 
 /** 控えの絵の中身 (SVG の文字か BMP のバイト列)。描けない形は null */
