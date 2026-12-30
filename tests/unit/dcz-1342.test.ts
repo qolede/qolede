@@ -1061,6 +1061,20 @@ test('DczReader: 9 行の形の 0xa4 は、7 行目の長さと角度の矢じ�
   }
 });
 
+test('DczReader: サブシート (0x22) の番号の項の中身は、移動量だけ動かして描く (rust と ref)', () => {
+  nextId = 1;
+  const sheet = [...head(0x22, 9, 1, 1, [0, 0], [10, 10]), bytes(u32(P(0x22, 13, -77), 4, 1), 0, [0x22]), P(0x22, 1, 1), ...Array.from({ length: 5 }, () => row())];
+  const part = line([1, 1], [9, 1], 1, 1, true);
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  const body = [...line([0, 50], [1, 50]), ...sheet];
+  const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+    ...entry(0, part.length, '1:1'), ...part]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y]).sort((a, b) => a[0]! - b[0]!)).toEqual([[0, 50], [14, -76]]);
+  }
+});
+
 test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
