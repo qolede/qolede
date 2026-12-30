@@ -1,6 +1,7 @@
 /* DynaCAD の図面を見ている間の、用紙の色の切り替え (図面どおり・白・黒・灰)。
    選んだ色の用紙の図面として読み直して差し替える。開いた時はいつも図面どおりで、印刷も図面どおりの図面から作る。 */
-import { fileOf, showToast } from '../../base/prelude';
+import { fileOf } from '../../base/file-rec';
+import { showToast } from '../../base/prelude';
 import type { CadDocument } from '../../../cad-engine/model';
 import { parseCadInWorker } from './cad-worker-pool';
 import type { CadRenderer } from './cad-renderer';
