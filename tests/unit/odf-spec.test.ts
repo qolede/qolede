@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { readFlatOdt } from '../../src/office-core/odt';
 import { readFlatOds } from '../../src/office-core/ods';
 import { readFlatOdp } from '../../src/office-core/odp';
-import { odfLibLayerZip } from '../../src/office-core/odf-lib-layers';
+import { odfLibHiddenZip } from '../../src/office-core/odf-lib-hidden';
 import { openZip } from '../../src/office-core/prelude';
 import { buildZip } from '../fixtures/zip-make.mjs';
 
@@ -77,6 +77,17 @@ describe('ODS (ODF 1.4)', () => {
     expect(j).toContain('"漢"');
     expect(j).not.toContain('かん');
   });
+  test('16.3 条件つきの書式 (style:map): 合う条件のスタイルを当てる', async () => {
+    const red = '<style:table-cell-properties fo:background-color="#ff0000"/>';
+    const auto = style('R', 'table-cell', red) + style('C', 'table-cell', '<style:map style:condition="cell-content()&gt;10" style:apply-style-name="R"/>')
+      + style('B', 'table-cell', '<style:map style:condition="cell-content-is-between(1,3)" style:apply-style-name="R"/>');
+    const cell = (s: string, v: number) => `<table:table-cell table:style-name="${s}" office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>`;
+    const s = await cellsOf(`<table:table-row>${cell('C', 11)}${cell('C', 9)}${cell('B', 2)}</table:table-row>`, auto);
+    const j = JSON.stringify(s, (_k, v) => v instanceof Map ? [...v] : v);
+    const xfs = [...j.matchAll(/"s":(\d+)/g)].map(m => m[1]);
+    expect(xfs[0]).toBe(xfs[2]);
+    expect(xfs[0]).not.toBe(xfs[1]);
+  });
   test('Part 4: 式の区切り (; は引数、~ は参照の和、| は配列の行、! は参照の交わり)', async () => {
     const f = (x: string) => `<table:table-cell table:formula="of:=${x}" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>`;
     const s = await cellsOf(`<table:table-row>${f('SUM([.A1];[.B1])')}${f('SUM({1;2|3;4})')}${f('SUM([.A1:.B2]![.B1:.C3])')}</table:table-row>`);
@@ -122,6 +133,18 @@ describe('ODP (ODF 1.4)', () => {
   });
 });
 
+describe('ODP の扇形・弧・透明度', () => {
+  test('draw:kind の section・arc と draw:opacity', async () => {
+    const auto = style('G', 'graphic', '<style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="50%"/>');
+    const circle = (kind: string) => `<draw:circle draw:style-name="G" ${wh} draw:kind="${kind}" draw:start-angle="0" draw:end-angle="90"/>`;
+    const s = (await odp(page(circle('section') + circle('arc')), auto, M)).slides[0]!.shapes;
+    expect(s.map(x => x.kind)).toEqual(['path', 'path']);
+    expect(s[0]!.d).toBe('M50 25 L100 25 A50 25 0 0 0 50 0 Z');
+    expect(s[0]!.fill).toEqual({ kind: 'solid', color: '#FF000080' });
+    expect(s[1]!.fill).toEqual({ kind: 'none' });
+  });
+});
+
 describe('表示用ライブラリへ渡す odp', () => {
   const layers = '<draw:layer-set><draw:layer draw:name="h" draw:display="none"/><draw:layer draw:name="v"/></draw:layer-set>';
   const zip = (master: string, body: string) => {
@@ -132,10 +155,32 @@ describe('表示用ライブラリへ渡す odp', () => {
   };
   test('隠した層の図形を除く。隠した層が無ければそのまま', async () => {
     const body = rect(`${wh} draw:layer="h"`, 'secret') + rect(`${wh} draw:layer="v"`, 'shown');
-    const out = await odfLibLayerZip(zip(layers + M, body));
+    const out = await odfLibHiddenZip(zip(layers + M, body), 'odp');
     const content = await (await openZip(out!.slice().buffer as ArrayBuffer)).text('content.xml');
     expect(content).toContain('shown');
     expect(content).not.toContain('secret');
-    expect(await odfLibLayerZip(zip(M, body))).toBe(null);
+    expect(await odfLibHiddenZip(zip(M, body), 'odp')).toBe(null);
+  });
+});
+
+describe('表示用ライブラリへ渡す ods・odt', () => {
+  const zip = (kind: string, content: string) => {
+    const z = buildZip([{ name: 'mimetype', data: Buffer.from('application/vnd.oasis.opendocument.' + kind), method: 0 as const }, { name: 'content.xml', data: Buffer.from(content) }]);
+    return z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer;
+  };
+  const read = async (out: Uint8Array | null) => (await openZip(out!.slice().buffer as ArrayBuffer)).text('content.xml');
+  const wrap = (kind: string, body: string, auto = '') => `<office:document-content${NS}><office:automatic-styles>${auto}</office:automatic-styles><office:body><office:${kind}>${body}</office:${kind}></office:body></office:document-content>`;
+  test('ods: 隠した文字を除き、セルの中の箇条書きの段落を出す', async () => {
+    const c = wrap('spreadsheet', '<table:table><table:table-row><table:table-cell><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list></table:table-cell>'
+      + '<table:table-cell><text:p>p<text:hidden-text text:is-hidden="true">secret1</text:hidden-text><text:span text:style-name="H">secret2</text:span>q</text:p></table:table-cell></table:table-row></table:table>',
+      style('H', 'text', '<style:text-properties text:display="none"/>'));
+    const out = await read(await odfLibHiddenZip(zip('spreadsheet', c), 'ods'));
+    expect(out).not.toMatch(/secret|text:list/);
+    expect(out).toMatch(/<table:table-cell[^>]*><text:p[^>]*>item</);
+  });
+  test('odt: 畳んだ行と隠した段落を除く。何も無ければそのまま', async () => {
+    const c = wrap('text', '<table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>secret</text:p></table:table-cell></table:table-row></table:table><text:p><text:hidden-paragraph text:is-hidden="true"/>secret</text:p><text:p>a</text:p>');
+    expect(await read(await odfLibHiddenZip(zip('text', c), 'odt'))).not.toContain('secret');
+    expect(await odfLibHiddenZip(zip('text', wrap('text', '<text:p>a</text:p>')), 'odt')).toBe(null);
   });
 });
