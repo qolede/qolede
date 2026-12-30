@@ -78,3 +78,19 @@ describe('円周だけのソリッド (111) の色', () => {
     expect(any.lineweight).toBe(ext.lineweight);
   });
 });
+
+describe('実点の画面の大きさ', () => {
+  // 後ろの 11 個の指定の 2 番目 (flags[1]) が「実点を指定の半径で描く」
+  const load = async (flags: Record<number, number>) => await JwwReader.parse(buf([...fullHeader({ flags, tenMm: [0, 1, 1] }), ...count(0), ...count(0)])) as any;
+  const radius = (doc: any, extra: object = {}) => CadRenderer.prototype._pointRadius.call({ doc, ...extra } as never);
+  test('指定の無い図面は画面で直径 7 画素。指定のある図面・印刷・一覧の絵・ほかの図面は今までどおり', async () => {
+    const plain = await load({}), spec = await load({ 1: 1 });
+    expect(spec._jww.pointSpec).toBe(true);
+    expect(radius(plain)).toBe(3.5);
+    expect(radius(spec)).toBe(0.75);
+    expect(radius(plain, { _printing: true })).toBe(0.75);
+    expect(radius(plain, { isThumbnail: true })).toBe(0.75);
+    expect(radius({})).toBe(0.75);
+    expect(radius({ _shp: {} })).toBe(2.5);
+  });
+});
