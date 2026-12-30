@@ -64,9 +64,13 @@ fn block_table(b: &[u8], ver: usize, base: usize, unit: usize) -> HashMap<usize,
     let num = |o: usize| if six { u32_at(b, o) } else { u16_at(b, o) };
     let (width, head) = if six { (4, 0x20) } else { (2, 0x10) };
     let mut at = 0x100;
+    let mut left = blocks * 2;   // 0.14101 書き込む回数の上限 (範囲の重なる壊れた表で 2 乗にならないように)。正しい表の範囲は重ならない
     for _ in 0..blocks {
         let (first, last, more) = (num(at), num(at + width), num(at + width * 2));
         if first == 0 || first > last || next.contains_key(&first) { break; }
+        let count = last.min(blocks).saturating_sub(first) + usize::from(first <= blocks);
+        if count > left { break; }
+        left -= count;
         for n in first..=last.min(blocks) { next.insert(n, num(at + head + (n - first) * width)); }
         if more == 0 || more > blocks { break; }
         at = base + (more - 1) * unit;
