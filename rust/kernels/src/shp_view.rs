@@ -183,8 +183,8 @@ fn zone_name(all: &[char]) -> Option<f64> {
     while let Some(i) = find_all(all, "JAPAN", from) {
         from = i + 1;
         let j = i + 5;
-        let rest: String = all[j..].iter().collect();
-        let k = if rest.starts_with("PLANERECTANGULARCS") { j + 18 } else if rest.starts_with("ZONE") { j + 4 } else { continue };
+        let after = |t: &str| all[j..].iter().copied().take(t.len()).eq(t.chars());   // 【変更 0.14101】残り全部を写さない (JAPAN が多いときに何度も写していた)
+        let k = if after("PLANERECTANGULARCS") { j + 18 } else if after("ZONE") { j + 4 } else { continue };
         let next = |e: usize| all.get(e).copied();
         // [IVX]+ (長い方から。後ろに IVX・数字が続かないこと)
         let mut e = k;
