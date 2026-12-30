@@ -32,7 +32,9 @@ struct Page<'a> { id: f64, back: Option<f64>, cells: Cells<'a>, secs: Vec<(T<'a>
 struct Fill<'a> { color: Option<T<'a>>, ph: bool, tint: f64, shade: f64, alpha: f64, w: f64, cap: f64 }   // テーマの塗り・線・文字の色 1 つ (色・差し替えの色か・明るさ・透け・太さ・端の形)
 /// テーマ (色・変化形の色・塗り・線・変化形の様式、コネクタの様式の線、線の追加の設定、文字の様式の色、塗りの模様)
 struct Theme<'a> { colors: Vec<Option<T<'a>>>, variations: Vec<Vec<T<'a>>>, fills: Vec<Fill<'a>>, lines: Vec<Fill<'a>>, var_styles: Vec<Vec<(f64, f64, f64)>>,
-    conn_lines: Vec<Fill<'a>>, line_ex: Vec<Vec<f64>>, conn_line_ex: Vec<Vec<f64>>, fonts: Vec<Fill<'a>>, conn_fonts: Vec<Fill<'a>>, fill_patterns: Vec<f64> }
+    conn_lines: Vec<Fill<'a>>, line_ex: Vec<Vec<f64>>, conn_line_ex: Vec<Vec<f64>>, fonts: Vec<Fill<'a>>, conn_fonts: Vec<Fill<'a>>, fill_patterns: Vec<f64>, fill_grads: Vec<Option<Grad<'a>>> }
+/// テーマの塗りのグラデーション (向きは度。停止点は位置と色)
+struct Grad<'a> { ang: f64, path: bool, stops: Vec<(f64, Fill<'a>)> }
 struct Doc<'a> { colors: Vec<(f64, T<'a>)>, fonts: Vec<(f64, T<'a>)>, theme: Option<Theme<'a>>, styles: Vec<Style<'a>>, shapes: Vec<Shape<'a>>, masters: Vec<Master>, pages: Vec<Page<'a>> }   // JS から受け取った文書 (packDoc の並びを読んだもの)
 
 struct In<'a> { n: &'a [f64], p: usize, s: &'a [u16] }   // JS の渡した数と文字の並びの読み手
@@ -75,7 +77,14 @@ fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {   // JS が詰めた数
         let (line_ex, conn_line_ex) = (r.num_lists(), r.num_lists());
         let (fonts, conn_fonts) = (r.fills(false), r.fills(false));
         let fill_patterns = r.nums();
-        Some(Theme { colors, variations, fills, lines, var_styles, conn_lines, line_ex, conn_line_ex, fonts, conn_fonts, fill_patterns })
+        let ng = r.u(); let fill_grads = (0..ng).map(|_| {
+            let k = r.u();
+            if k == 0 { return None; }
+            let (ang, path) = (r.f(), r.b());
+            let stops = (0..k).map(|_| (r.f(), Fill { color: r.os(), ph: r.b(), tint: r.f(), shade: r.f(), alpha: r.f(), w: 0.0, cap: -1.0 })).collect();
+            Some(Grad { ang, path, stops })
+        }).collect();
+        Some(Theme { colors, variations, fills, lines, var_styles, conn_lines, line_ex, conn_line_ex, fonts, conn_fonts, fill_patterns, fill_grads })
     } else { None };
     let nst = r.u();
     let styles = (0..nst).map(|_| Style { id: r.f(), ls: r.opt(), fs: r.opt(), ts: r.opt(), cells: r.cells(), secs: r.secs() }).collect();
@@ -787,7 +796,8 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
         }
     }
     if let Some(f) = &fill {
-        let paint = paint_of(cx, chain, g, f, m, w, hh);
+        let tg = if themed("FillForegnd") && fill_pattern == 1.0 { look.as_ref().and_then(|l| theme_grad(l, g)) } else { None };
+        let paint = paint_of(cx, chain, g, f, m, w, hh, tg);
         let o = &mut cx.o;
         o.f.push(1.0); o.astr(&fill_d); o.str(f); o.f.push(1.0 - fill_trans); o.ostr(None); o.f.push(1.0); o.f.push(0.0); o.ostr(None); o.f.push(0.0);
         match &paint { Some(p) => o.astr(p), None => o.ostr(None) }
@@ -818,12 +828,30 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
 }
 
 // ---- 1 色でない塗り (【追加 0.12324】グラデーションと模様) ----
+/// テーマのグラデーション (停止点の位置・色・濃さ、向き (度)、中心から広がるか)
+type ThemePaint = (Vec<(f64, S, f64)>, f64, bool);
+/// 塗りがテーマに従い、指す項目がグラデーションなら、その停止点の色を決める
+fn theme_grad<'a>(look: &Look<'a>, g: &dyn Fn(&str) -> Option<T<'a>>) -> Option<ThemePaint> {
+    if g("FillGradientEnabled").is_some_and(|x| !eq(x, "Themed")) { return None; }
+    let (idx, _) = look.entry(Part::Fill, num(g("QuickStyleFillMatrix"), 100.0));
+    if idx < 1.0 { return None; }
+    let gr = arr(&look.t.fill_grads, idx - 1.0)?.as_ref()?;
+    let base = theme_color(look.t, num(g("QuickStyleFillColor"), 100.0), look.vc);
+    let trans = if g("FillForegndTrans").is_some_and(|x| eq(x, "Themed")) { 0.0 } else { js_max(0.0, js_min(1.0, num(g("FillForegndTrans"), 0.0))) };
+    let mut stops: Vec<(f64, S, f64)> = gr.stops.iter().filter_map(|(p, f)| {
+        let c = if f.ph { base } else { f.color.filter(|x| !x.is_empty()).or(base) };
+        let c = c.filter(|x| !x.is_empty())?;
+        Some((js_max(0.0, js_min(1.0, *p)), adjust(c, f.tint, f.shade), js_max(0.0, js_min(1.0, f.alpha)) * (1.0 - trans)))
+    }).collect();
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (stops.len() >= 2).then_some((stops, gr.ang, gr.path))
+}
 /// 塗りの描き方を文字にしたもの。1 色なら None。
 ///   "L x1 y1 x2 y2|位置 色 濃さ|…"      まっすぐなグラデーション (ページの座標の 2 点)
 ///   "R a b c d e f|位置 色 濃さ|…"      丸いグラデーション (半径 1 の円をページに写す行列)
 ///   "H 線の向き 間隔|地の色 濃さ"       模様 (線の向きは 1 横・2 縦・4 右上がり・8 右下がり・16 点 の和。線の色は塗りの色)
 /// 番号と向きの対応・FillGradientDir の中心は libvisio (MPL-2.0) の VSDContentCollector.cpp を参考にした
-fn paint_of<'a>(cx: &Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, fg: &[u16], m: &M, w: f64, h: f64) -> Option<String> {
+fn paint_of<'a>(cx: &Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, fg: &[u16], m: &M, w: f64, h: f64, theme: Option<ThemePaint>) -> Option<String> {
     let n = |k: &str, dd: f64| num(g(k), dd);
     let pat = n("FillPattern", 1.0);
     let colors = &cx.d.colors;
@@ -847,7 +875,10 @@ fn paint_of<'a>(cx: &Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>
         dir = n("FillGradientDir", 0.0); ang = n("FillGradientAngle", PI / 2.0);
     }
     let mut center: Option<Pt> = None;   // 丸いグラデーションの中心 (箱の左上を 0,0、右下を 1,1 とする)
-    if stops.len() >= 2 {
+    if let Some((s, a, path)) = theme {   // テーマの塗りがグラデーション
+        stops = s; ang = a * PI / 180.0;
+        if path { center = Some([0.5, 0.5]); }
+    } else if stops.len() >= 2 {
         if (1.0..=13.0).contains(&dir) {
             center = Some(match dir as u32 { 1 | 8 => [1.0, 1.0], 2 | 9 => [0.0, 1.0], 4 => [0.5, 1.0], 5 => [0.5, 0.0], 6 | 11 => [1.0, 0.0], 7 | 12 => [0.0, 0.0], _ => [0.5, 0.5] });
         }

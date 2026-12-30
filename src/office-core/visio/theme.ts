@@ -17,6 +17,8 @@ import { takeResult, withKernels } from '../../common/kernels';
 interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; alpha?: number; }   // テーマの塗り 1 つ
 export type ThemeLine = ThemeFill & { w: number; cap?: number };   // テーマの線 1 つ (cap は Visio の LineCap の番号、無ければ -1)
 export type ThemeLineEx = number[];   // [線の模様, 角の丸み (inch), 始点の矢印, その大きさ, 終点の矢印, その大きさ] (無い値は -1)
+/* テーマの塗りのグラデーション。向きは度 (右から時計回り)。stops は [位置, 色, 差し替えの色か (0・1), tint, shade, 濃さ] */
+export type ThemeGrad = { ang: number; path: boolean; stops: [number, string | null, number, number, number, number][] };
 export interface VTheme {   // テーマ
   colors: (string | null)[];          // 0〜8
   variations: string[][];             // 変化ごとの 7 色
@@ -25,6 +27,7 @@ export interface VTheme {   // テーマ
   // コネクタの様式の組・線の追加の設定・文字の様式の色・塗りの模様 (Visio のテーマの拡張。無ければ空)
   connLines?: ThemeLine[]; lineEx?: ThemeLineEx[]; connLineEx?: ThemeLineEx[];
   fontStyles?: ThemeFill[]; connFontStyles?: ThemeFill[]; fillPatterns?: number[];
+  fillGrads?: (ThemeGrad | null)[];   // fills と同じ並び (グラデーションでない項目は null)
 }
 // テーマ (theme1.xml) の色の組・書体・線と塗りの既定を読む
 export function readTheme(doc: Document | null): VTheme | null {
