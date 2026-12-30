@@ -6,7 +6,7 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 ## 使い方 Usage
 
-[Releases](https://github.com/qolede/qolede/releases) から `Qolede0NNN.html` を入手し、ブラウザで開く。成果品のフォルダまたは ZIP を選ぶ。
+[Releases](https://github.com/qolede/qolede/releases) から `Qolede12831.html` のような名前の HTML (数字は版。0.12831 なら 12831) を入手し、ブラウザで開く。成果品のフォルダまたは ZIP を選ぶ。
 
 - 動作環境: Microsoft Edge・Google Chrome の 134 (2025 年 3 月) 以降 (JavaScript・WebAssembly)
 - オフラインで動く。オンラインのときは PDF の再現性が上がる場合があり、地図も表示できる。
@@ -15,8 +15,8 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 ## 入手と確かめ
 
-- 配布元は GitHub の [Releases](https://github.com/qolede/qolede/releases)。各版の説明に、HTML の SHA-256 の値を載せる。入手した HTML の値 (Windows の PowerShell で `Get-FileHash Qolede0NNN.html`) が同じなら、配布したものと同じファイル。
-- 組織の網で github.com が見られないときは、受注者から成果品と一緒に受け取る、組織の共有フォルダーに置いてもらうなどの方法で入手する。メールに付けるには大きい (約 28 MB)。
+- 配布元は GitHub の [Releases](https://github.com/qolede/qolede/releases)。各版の説明に、HTML の SHA-256 の値を載せる。入手した HTML の値 (Windows の PowerShell で `Get-FileHash` に HTML のファイル名を付けて実行する) が同じなら、配布したものと同じファイル。
+- 組織の網で github.com が見られないときは、受注者から成果品と一緒に受け取る、組織の共有フォルダーに置いてもらうなどの方法で入手する。メールに付けるには大きい (約 46 MB)。
 - ダウンロードのときに、ブラウザが「一般的ではない」「疑わしい」などと出すことがある。上の SHA-256 で確かめてから保存する。
 - まれに、ウイルス対策ソフトが誤って警告することがある (1 つの HTML に、PDF・Office・CAD を読む部品を圧縮して入れているため)。誤検知と思われるときは、ソフトの会社に届け出る。作者にも知らせてほしい。
 
