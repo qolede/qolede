@@ -74,6 +74,18 @@ const F_BASE_START2: u16 = 1299;
 const F_BASE_FINISH2: u16 = 1300;
 const R_NOTES: u16 = 20;
 const A_NOTES: u16 = 71;
+const PROPS_CURRENCY_SYMBOL: u32 = 37748752;
+const PROPS_CURRENCY_DIGITS: u32 = 37748754;
+// 実績・作業時間・費用の項目: 作業時間・実績の作業時間・基準の作業時間・費用・実績の費用・基準の費用の順
+const T_AMOUNTS: [u16; 6] = [0, 2, 1, 5, 7, 6];
+const R_AMOUNTS: [u16; 6] = [13, 14, 15, 12, 11, 17];
+const A_AMOUNTS: [u16; 6] = [8, 10, 16, 26, 28, 32];
+const F_FIXED_COST: u16 = 8;
+const F_PCT_WORK: u16 = 33;
+const F_ACT_START: u16 = 41;
+const F_ACT_FINISH: u16 = 42;
+const F_BASE_DUR: u16 = 27;
+const F_BASE_DUR2: u16 = 1301;
 // リソースと割り当ての項目の番号
 const R_UID: u16 = 27;
 const R_NAME: u16 = 1;
@@ -133,7 +145,7 @@ struct FieldMap { fixed: HashMap<u16, (usize, u32)>, var: HashMap<u16, u16>, bit
 /// 表が無い古いファイル (2000〜2007) の決まった位置。(項目, 塊 0 の位置) と (項目, 可変の値の鍵)
 type Defaults = (&'static [(u16, usize)], &'static [(u16, u16)]);
 const TASK_DEF: &[(u16, usize)] = &[(F_UID, 0), (F_ID, 4), (F_LATE_START, 12), (F_PARENT, 36), (F_LEVEL, 40), (F_DURATION, 60), (F_UNITS, 64),
-    (F_CONSTRAINT, 80), (F_BASE_START, 104), (F_BASE_FINISH, 108), (F_CONSTRAINT_DATE, 112), (F_PRIORITY, 120), (F_CALENDAR, 160), (F_DEADLINE, 164), (F_START, 88), (F_FINISH, 92), (F_PCT, 122), (F_CREATED, 130), (F_LATE_FINISH, 152)];
+    (F_CONSTRAINT, 80), (F_BASE_START, 104), (F_BASE_FINISH, 108), (F_CONSTRAINT_DATE, 112), (F_PRIORITY, 120), (F_CALENDAR, 160), (F_DEADLINE, 164), (F_BASE_DUR, 74), (5, 200), (F_ACT_START, 96), (F_ACT_FINISH, 100), (F_PCT_WORK, 124), (0, 168), (1, 176), (2, 184), (F_FIXED_COST, 208), (7, 216), (6, 232), (F_START, 88), (F_FINISH, 92), (F_PCT, 122), (F_CREATED, 130), (F_LATE_FINISH, 152)];
 const RSC_DEF: &[(u16, usize)] = &[(R_UID, 0), (R_MAX, 44)];
 const ASN_DEF: &[(u16, usize)] = &[(A_UID, 0), (A_TASK, 4), (A_RSC, 8), (A_UNITS, 54)];
 fn parse_field_map(d: Option<&&[u8]>, ver: u32, def: Defaults) -> FieldMap {   // 項目の表 (固定の位置と旗の位置) を読む
@@ -259,6 +271,12 @@ impl<'a> Klass<'a> {
         if let Some((s, o)) = self.at(i, f, n) { return Some(&s[o..o + n]); }
         if self.fm.fixed.contains_key(&f) { return None; }
         self.var(uid, f).ok().flatten().filter(|v| v.len() >= n).map(|v| &v[..n])
+    }
+    /// 数の項目 (作業時間・費用は f64)。2000〜2003 は、場所の分かる項目だけ
+    fn known(&self, f: u16, ver: u32) -> bool { ver != 9 || self.fm.fixed.contains_key(&f) || self.fm.var.contains_key(&f) }
+    fn amount(&self, i: usize, uid: u32, f: u16, ver: u32) -> f64 {
+        if !self.known(f, ver) { return f64::NAN; }
+        self.item(i, uid, f, 8).map_or(f64::NAN, |b| f64::from_le_bytes(b.try_into().unwrap()))
     }
     /// 可変の値の 8 ビットの並びを、1 バイトを 1 字にした並びに (RTF。長すぎる物は切る)
     fn bytes_of(&self, uid: u32, f: u16) -> Vec<u16> { self.var(uid, f).ok().flatten().map_or_default(|v| v.iter().take(65536).map(|&b| b as u16).collect()) }
@@ -514,6 +532,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     // 割り当て。消した物 (FixedMeta の頭が 0 でない) と、可変の値の無い物は出さない
     let mut asn: Vec<f64> = Vec::new();
     let mut asn_notes: Vec<Vec<u16>> = Vec::new();
+    let mut sums: HashMap<u32, [f64; 6]> = HashMap::new();
     let index = |recs: &[Rec]| { let mut m = HashMap::new(); for (i, r) in recs.iter().enumerate() { m.entry(r.off).or_insert(i); } m };
     let at = index(&ak.recs);
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
@@ -524,6 +543,11 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         let (Some(task), Some(r)) = (ak.u32(i, A_TASK), ak.u32(i, A_RSC)) else { continue };
         if (ver != 14 && !ak.u32(i, A_UID).is_some_and(|u| ak.uids.contains(&u))) || !known.contains(&task) || !names.contains(&r) || !seen.insert((task, r)) { continue; }
         asn.extend_from_slice(&[task as f64, r as f64, round4(ak.f64(i, A_UNITS).unwrap_or(PCT_SCALE) / PCT_SCALE)]);
+        let sum = sums.entry(r).or_insert([0.0; 6]);
+        for (s, f) in sum.iter_mut().zip(A_AMOUNTS) {
+            let v = ak.amount(i, ak.u32(i, A_UID).unwrap_or(0), f, ver);
+            if v.is_finite() { *s += v; }
+        }
         asn_notes.push(ak.u32(i, A_UID).map_or_default(|u| ak.bytes_of(u, A_NOTES)));
     }
 
@@ -581,8 +605,9 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     let mut seen: HashSet<u32> = HashSet::new();
     // 記録の区切りは FixedMeta の位置 (頭の 16 バイトの記録は UID が 0 以下なので下で飛ぶ)
     let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map(|m| split_fixed(&m, d, 0, 0)).unwrap_or_default(), _ => Vec::new() };
-    for r in crecs.iter().filter(|r| r.d.len() >= 12).take(2000) {
-        let v = [u32_at(r.d, 0) as i32, u32_at(r.d, 4) as i32, u32_at(r.d, 8) as i32];
+    for r in crecs.iter().flat_map(|r| r.d.chunks_exact(12)).take(20000) {
+        if cals.len() >= 2000 { break; }
+        let v = [u32_at(r, 0) as i32, u32_at(r, 4) as i32, u32_at(r, 8) as i32];
         let [uid, base, rsc_uid] = if old { v } else { [v[2], v[0], v[1]] };
         if uid > 0 && seen.insert(uid as u32) { cals.push((uid as u32, base, rsc_uid)); }
     }
@@ -591,6 +616,25 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         out.extend_from_slice(&[uid as f64, base as f64, rsc_uid as f64]);
         put(&ck.as_ref().and_then(|k| k.var(uid, 1).ok().flatten()).map_or_default(unicode), out);
         put(&ck.as_ref().and_then(|k| k.var(uid, if ver == 9 { 3 } else { 8 }).ok().flatten()).map_or_default(wide), out);
+    }
+    // 実績・作業時間・費用 (単位はファイルのまま: 作業時間は 1/1000 分、費用は 1/100。無ければ NaN)
+    put(&props.get(&PROPS_CURRENCY_SYMBOL).map_or_default(|t| unicode(t)), out);
+    out.push(props.get(&PROPS_CURRENCY_DIGITS).filter(|v| v.len() >= 2).map_or(f64::NAN, |v| u16_at(v, 0) as f64));
+    for t in tasks.iter().filter(|t| t.uid != 0) {
+        let (i, uid) = (t.rec, t.uid);
+        let date = |f: u16| if tk.known(f, ver) { tk.item(i, uid, f, 4).and_then(|b| timestamp(b, 0)).unwrap_or(f64::NAN) } else { f64::NAN };
+        let pct = if tk.known(F_PCT_WORK, ver) { tk.item(i, uid, F_PCT_WORK, 2).map_or(f64::NAN, |b| u16_at(b, 0) as f64) } else { f64::NAN };
+        let dur = |f: u16| if tk.known(f, ver) { tk.item(i, uid, f, 4).map_or(f64::NAN, |b| u32_at(b, 0) as i32 as f64 / cal.day) } else { f64::NAN };
+        let base = dur(F_BASE_DUR);
+        out.extend_from_slice(&[date(F_ACT_START), date(F_ACT_FINISH), pct, if base > 0.0 { base } else { dur(F_BASE_DUR2) }, tk.amount(i, uid, F_FIXED_COST, ver)]);
+        out.extend(T_AMOUNTS.iter().map(|&f| tk.amount(i, uid, f, ver)));
+    }
+    let rmap_of: HashMap<u32, usize> = rmap.iter().map(|(&u, &i)| (u, i)).collect();
+    for u in rsc.chunks_exact(6) {
+        let uid = u[0] as u32;
+        let own = rmap_of.get(&uid).copied();
+        let sum = sums.get(&uid).copied().unwrap_or([0.0; 6]);
+        out.extend(R_AMOUNTS.iter().zip(sum).map(|(&f, s)| { let v = own.map_or(f64::NAN, |i| rk.amount(i, uid, f, ver)); if v.is_finite() && v != 0.0 { v } else { s } }));
     }
     Ok(())
 }

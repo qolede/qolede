@@ -40,4 +40,16 @@ describe('計画の追加の項目', () => {
     await renderProject(plain, h2, []);
     for (const s of ['期限', '制約', '優先度', 'メモ', 'カレンダー']) expect(h2.textContent).not.toContain(s);
   });
+  test('XML: 実績・作業時間・費用があれば「実績と費用」のページを足す', async () => {
+    const x = `<Project><CurrencySymbol>¥</CurrencySymbol><CurrencyDigits>0</CurrencyDigits><Tasks><Task><UID>1</UID><ID>1</ID><Name>掘削</Name><Work>PT16H0M0S</Work><ActualWork>PT8H0M0S</ActualWork><Cost>5000000</Cost>
+      <ActualStart>2026-01-05T08:00:00</ActualStart><PercentWorkComplete>50</PercentWorkComplete></Task></Tasks></Project>`;
+    const doc = fromMspdi(new DOMParser().parseFromString(x, 'application/xml'));
+    expect(doc.tasks[0]).toMatchObject({ work: 16, actualWork: 8, cost: 50000, pctWork: 50 });
+    const host = document.createElement('div');
+    await renderProject(doc, host, []);
+    for (const s of ['実績と費用', '達成率', '実績開始日', '作業時間', '費用', '¥50,000']) expect(host.textContent).toContain(s);
+    const plain = document.createElement('div');
+    await renderProject(fromMspdi(new DOMParser().parseFromString('<Project><Tasks><Task><UID>1</UID><Name>a</Name></Task></Tasks></Project>', 'application/xml')), plain, []);
+    expect(plain.textContent).not.toContain('実績と費用');
+  });
 });
