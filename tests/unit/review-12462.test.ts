@@ -31,7 +31,7 @@ describe('書庫の Worker: 結果を渡せないときは本体に戻す', () =
     expect(src).toMatch(/try \{ post\(\{ out \}, out\.map\(o => o\.data\.buffer\)\); \} catch \{ post\(\{\}\); \}/);
   });
   test('空の返事を受けた本体は null を返す (その場で展開する)', async () => {
-    const { ArchiveOff } = await import('../../src/app/delivery/archive-off');
+    const { ArchiveOff } = await import('../../src/app/delivery/archive-offload');
     const make = ArchiveOff.make;
     let ended = 0;
     ArchiveOff.broken = false;

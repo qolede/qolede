@@ -3,7 +3,7 @@ import { JtdX } from './jtdx';
 import type { JtdxBlock, JtdxPageSetup, JtdxPara, JtdxStyle } from './jtdx';
 import type { Cfb } from '../common/cfb';
 import type { JtdVector } from './entry';
-import { jtdRead, jtdSheets, type JtdFigStore } from './kernels';   // 【追加 0.10652】(0.10731 jtdRead)
+import { jtdRead, jtdSheets, type JtdFigStore } from './wasm';   // 【追加 0.10652】(0.10731 jtdRead)
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /* 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */

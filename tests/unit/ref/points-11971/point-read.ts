@@ -137,16 +137,16 @@ class Sampler implements Sink {
   }
   /** 【追加 0.11941】E57 の点の組を部品 (pts_e57.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
   e57 = {
-    scan: (d: number[]) => this.nums(d, (p, n) => this.k.pe_scan(p, n)),
-    feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.pe_feed(p, n)),
-    constant: (lot: number) => this.k.pe_const(lot),
-    state: (i: number) => this.k.pe_state(i),
+    scan: (d: number[]) => this.nums(d, (p, n) => this.k.e57_scan_scan(p, n)),
+    feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.e57_scan_feed(p, n)),
+    constant: (lot: number) => this.k.e57_scan_const(lot),
+    state: (i: number) => this.k.e57_scan_state(i),
   };
   /** 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
   lines = {
-    begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pl_begin(mode, p, n)),
-    feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.pl_feed(p, n, last ? 1 : 0)),
-    state: (i: number) => this.k.pl_state(i),
+    begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pts_lines_begin(mode, p, n)),
+    feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.pts_lines_feed(p, n, last ? 1 : 0)),
+    state: (i: number) => this.k.pts_lines_state(i),
   };
   // 【追加 0.760】LAS 系のヘッダーの範囲 (間引く前の全体) を採る。ただし、有限で min <= max で、読んだ点の範囲を含むときだけ。
   // 範囲を 0 のまま書き出す道具の LAS では、0.755 までは原点・範囲が 0 になり、視点が (0, 0, 0)・半径 1e-6 で、数万 m 先の点が
@@ -896,7 +896,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
 // ---- 行ごとに流し読みする共通の部分 (文字の PLY・PCD・PTX・OBJ) ----
 // 【変更 0.11942】行に分ける・欄を数にする・点を足すのは部品 (rust/kernels の pts_lines.rs)。ここはファイルのバイトを流して渡し、中止と進み具合を見るだけ。
 //   0.11611 までの TypeScript (streamLines・plyLine・pcdLine) は tests/unit/ref/points-11941/point-read.ts
-const LINES = { obj: 0, ptx: 1, ply: 2, pcd: 3 };   // pl_begin の種類
+const LINES = { obj: 0, ptx: 1, ply: 2, pcd: 3 };   // pts_lines_begin の種類
 async function streamPoints(file: File, o: PointCtx, sp: Sampler, skip: number, info: () => string): Promise<boolean> {
   let done = 0;
   const ok = await streamBytes(file, async value => {
@@ -923,7 +923,7 @@ async function estimateLines(file: File): Promise<number> {
 // 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は pts_lines.rs の head_is が見る
 async function objColorMax(file: File): Promise<number> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
-  return withKernels((k, put) => { const d = put(head); return k.pl_obj_color_max(d.ptr, d.len); });
+  return withKernels((k, put) => { const d = put(head); return k.pts_lines_obj_color_max(d.ptr, d.len); });
 }
 // OBJ の頂点 (v x y z と色) を点として読む
 async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {

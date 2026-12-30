@@ -19,7 +19,7 @@ import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../ba
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
-import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-kernel';   // 【追加 0.10741】
+import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-wasm';   // 【追加 0.10741】
 import { glDraw } from './cad-gl';   // 【追加 0.10742】
 /* 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
 const POLY_SKIP_PX = 0.4;

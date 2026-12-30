@@ -10,7 +10,7 @@ import { ZIP_OFF_MAIN_BYTES } from '../../src/common/limits';
 import { buildZip } from '../fixtures/zip-make.mjs';
 
 vi.mock('../../src/app/delivery/zip-inflate-worker.ts?worker&inline', () => ({ default: class {} }));
-const { ZipInflateOff } = await import('../../src/app/delivery/zip-inflate-off');
+const { ZipInflateOff } = await import('../../src/app/delivery/zip-inflate-offload');
 
 const ab = (z: Buffer) => z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer;
 /** Worker の代わり: 受け取ったものを本物と同じ手順 (ZipReader._inflateKernels) で展開して返す。mode で落ち方を変える */

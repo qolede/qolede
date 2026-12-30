@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1215】DWG のファイルの情報を属性の欄に出す (app/formats/cad/dwg-info) の書き方
 import { describe, expect, test } from 'vitest';
-import { DwgInfo, editText, julianText } from '../../src/app/formats/cad/dwg-info';
+import { DwgInfo, editText, julianText } from '../../src/app/formats/cad/dwg-info-view';
 
 describe('0.1215 DWG のファイルの情報の行', () => {
   test('日時と編集時間の書き方', () => {

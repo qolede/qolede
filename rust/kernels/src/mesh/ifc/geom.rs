@@ -2,9 +2,9 @@
 //   断面の面・階の床の高さ。src/app/formats/ifc/ifc-geom.ts の addElement・Writer・addReserveElems・readAlignments・mainBox、ifc-gl.ts の clipPlanes・
 //   station・spanOn、ifc-view.ts の storeyLevels の計算 (0.11942 まで) を写した。web-ifc を呼ぶのと画面は JS のまま。
 //   ・頂点は 1 つ 32 バイト: 位置 3f・法線 3f・色 4ub・物の通し番号 1f。不透明 (0) と半透明 (1) を別の束に溜める。
-//   ・物 1 つの形は全部の部分を受け取ってから束に移す (途中の部分の取り出しに失敗したら ig_elem で捨てる)。
+//   ・物 1 つの形は全部の部分を受け取ってから束に移す (途中の部分の取り出しに失敗したら ifc_geom_elem で捨てる)。
 //   ・座標: web-ifc は高さが y。(x, y, z) → (x, -z, y) にして高さを z にする。
-//   呼び方: ig_begin → 物ごとに ig_elem → 部分ごとに ig_in・ig_in_idx の置き場へ写して ig_part → 部分ごとに (ig_full なら束を受け取って ig_clear) ig_commit
+//   呼び方: ifc_geom_begin → 物ごとに ifc_geom_elem → 部分ごとに ifc_geom_in・ifc_geom_in_idx の置き場へ写して ifc_geom_part → 部分ごとに (ifc_geom_full なら束を受け取って ifc_geom_clear) ifc_geom_commit
 //          → 残りの束を受け取る。0.11942 までの TypeScript は tests/unit/ref/ifc-11943/ (試験 wasm-kernels-11943 が結果を比べる)。
 use crate::cad::common::acis::{js_max, js_min};
 use crate::base::jsnum::js_round;
@@ -20,13 +20,13 @@ fn hypot3(a: f64, b: f64, c: f64) -> f64 { unsafe { js_hypot3(a, b, c) } }   // 
 
 const INF: f64 = f64::INFINITY;
 const VB: usize = 32;   // 頂点 1 つのバイト数 (ifc-geom.ts の IFC_VERTEX_BYTES)
-/// 溜めている束 (JS が受け取って ig_clear するまで)。置き場は使い回す
+/// 溜めている束 (JS が受け取って ifc_geom_clear するまで)。置き場は使い回す
 struct Out { data: Vec<u8>, idx: Vec<u32>, nv: usize }
 /// 物の部分 1 つ (置き場 V・I の中の位置)
 struct Part { alpha: usize, v0: usize, nv: usize, i0: usize, ni: usize }
 struct St { lim: usize, out: [Out; 2], v: Vec<u8>, i: Vec<u32>, parts: Vec<Part>, bx: [f64; 6], inv: Vec<f32>, ini: Vec<u32> }   // 立体を集める作業の状態 (1 組の頂点の上限・濃い色と透ける色の出力・置き場・部分・範囲)
 static mut ST: Option<St> = None;
-unsafe fn st() -> &'static mut St { unsafe { (*(&raw mut ST)).as_mut().unwrap() }}   // 今の溜め場 (ig_begin の後)
+unsafe fn st() -> &'static mut St { unsafe { (*(&raw mut ST)).as_mut().unwrap() }}   // 今の溜め場 (ifc_geom_begin の後)
 fn no_box() -> [f64; 6] { [INF, INF, INF, -INF, -INF, -INF] }   // まだ何も入っていない範囲
 fn grow(b: &mut [f64; 6], p: [f64; 3]) {   // 範囲 b を点 p が入るように広げる (NaN は広げない)
     for k in 0..3 { if p[k] < b[k] { b[k] = p[k]; } if p[k] > b[k + 3] { b[k + 3] = p[k]; } }
@@ -47,28 +47,28 @@ fn normal_matrix(t: &[f64]) -> [f64; 9] {
 
 /// 始める。lim は 1 つの束の頂点の数の上限
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_begin(lim: usize) { unsafe {
+pub unsafe extern "C" fn ifc_geom_begin(lim: usize) { unsafe {
     let o = || Out { data: Vec::new(), idx: Vec::new(), nv: 0 };
     ST = Some(St { lim, out: [o(), o()], v: Vec::new(), i: Vec::new(), parts: Vec::new(), bx: no_box(), inv: Vec::new(), ini: Vec::new() });
 }}
 /// 終わり (溜め場を放す)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_free() { unsafe { ST = None; }}
+pub unsafe extern "C" fn ifc_geom_free() { unsafe { ST = None; }}
 /// 物 1 つを始める (前の物の部分が残っていれば捨てる)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_elem() { unsafe { let s = st(); s.v.clear(); s.i.clear(); s.parts.clear(); s.bx = no_box(); }}
-/// web-ifc の頂点 (位置 3・法線 3 の f32) nf 個と番号 ni 個の置き場を用意し、頂点の置き場の位置を返す (番号は ig_in_idx)
+pub unsafe extern "C" fn ifc_geom_elem() { unsafe { let s = st(); s.v.clear(); s.i.clear(); s.parts.clear(); s.bx = no_box(); }}
+/// web-ifc の頂点 (位置 3・法線 3 の f32) nf 個と番号 ni 個の置き場を用意し、頂点の置き場の位置を返す (番号は ifc_geom_in_idx)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_in(nf: usize, ni: usize) -> *mut f32 { unsafe {
+pub unsafe extern "C" fn ifc_geom_in(nf: usize, ni: usize) -> *mut f32 { unsafe {
     let s = st();
     s.inv.resize(nf, 0.0); s.ini.resize(ni, 0);
     s.inv.as_mut_ptr()
 }}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_in_idx() -> *mut u32 { unsafe { st().ini.as_mut_ptr() }}   // 番号の置き場の位置
+pub unsafe extern "C" fn ifc_geom_in_idx() -> *mut u32 { unsafe { st().ini.as_mut_ptr() }}   // 番号の置き場の位置
 /// 置き場の部分 1 つを物に足す。m は 20 個の数: 置き方の行列 16 (列の順)・色 4 (0〜1)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) { unsafe {
+pub unsafe extern "C" fn ifc_geom_part(ord: f64, m: *const f64) { unsafe {
     let s = st();
     let t = std::slice::from_raw_parts(m, 20);
     let n = normal_matrix(t);
@@ -93,7 +93,7 @@ pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) { unsafe {
 }}
 /// 【0.1128】IfcOpenShell で取り直した部分 1 つ (高さが z の座標・三角形ごとに分けた頂点 nv 個、色は頂点ごとに 4 バイト) を物に足す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_reserve(ord: f64, pos: *const f32, nrm: *const f32, rgba: *const u8, nv: usize, alpha: usize) { unsafe {
+pub unsafe extern "C" fn ifc_geom_reserve(ord: f64, pos: *const f32, nrm: *const f32, rgba: *const u8, nv: usize, alpha: usize) { unsafe {
     let s = st();
     let (v0, i0) = (s.v.len(), s.i.len());
     if nv > 0 {
@@ -115,10 +115,10 @@ pub unsafe extern "C" fn ig_reserve(ord: f64, pos: *const f32, nrm: *const f32, 
 }}
 /// 物の部分の数
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_parts() -> usize { unsafe { st().parts.len() }}
+pub unsafe extern "C" fn ifc_geom_parts() -> usize { unsafe { st().parts.len() }}
 /// p 番目の部分を入れる前に、先に渡しておく束 (0 不透明・1 半透明)。無ければ -1
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_full(p: usize) -> i32 { unsafe {
+pub unsafe extern "C" fn ifc_geom_full(p: usize) -> i32 { unsafe {
     let s = st();
     let q = &s.parts[p];
     let n = s.out[q.alpha].nv;
@@ -126,7 +126,7 @@ pub unsafe extern "C" fn ig_full(p: usize) -> i32 { unsafe {
 }}
 /// p 番目の部分を束に移す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_commit(p: usize) { unsafe {
+pub unsafe extern "C" fn ifc_geom_commit(p: usize) { unsafe {
     let s = st();
     let q = &s.parts[p];
     let o = &mut s.out[q.alpha];
@@ -137,21 +137,21 @@ pub unsafe extern "C" fn ig_commit(p: usize) { unsafe {
 }}
 /// 物の範囲 (6 つの数) の位置
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_box() -> *const f64 { unsafe { st().bx.as_ptr() }}
+pub unsafe extern "C" fn ifc_geom_box() -> *const f64 { unsafe { st().bx.as_ptr() }}
 /// 束 a (0 不透明・1 半透明) の k: 0 頂点の数・1 頂点の位置・2 番号の数・3 番号の位置
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_out(a: usize, k: u32) -> usize { unsafe {
+pub unsafe extern "C" fn ifc_geom_out(a: usize, k: u32) -> usize { unsafe {
     let o = &st().out[a];
     match k { 0 => o.nv, 1 => o.data.as_ptr() as usize, 2 => o.idx.len(), _ => o.idx.as_ptr() as usize }
 }}
 /// 受け取った束を空にする (置き場は残す)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_clear(a: usize) { unsafe { let o = &mut st().out[a]; o.data.clear(); o.idx.clear(); o.nv = 0; }}
+pub unsafe extern "C" fn ifc_geom_clear(a: usize) { unsafe { let o = &mut st().out[a]; o.data.clear(); o.idx.clear(); o.nv = 0; }}
 
 /// 線形の点 n 個 (web-ifc の座標 x, y, z の f64) に線形自身の置き場所 w (高さが z、列の順に 16 個) を掛け、高さが z の f32 にして同じ所の頭から書く。
 /// c は原点へ寄せた分 (x, y, z)。いったん寄せる前の z の座標に戻して掛ける
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_align(p: *mut f64, n: usize, c: *const f64, w: *const f64) { unsafe {
+pub unsafe extern "C" fn ifc_geom_align(p: *mut f64, n: usize, c: *const f64, w: *const f64) { unsafe {
     let (c, w) = (std::slice::from_raw_parts(c, 3), std::slice::from_raw_parts(w, 16));
     let out = p.cast::<f32>();
     for i in 0..n {
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn ig_align(p: *mut f64, n: usize, c: *const f64, w: *cons
 /// 最初に見せる範囲 (mainBox)。e は物ごとに 7 つ (範囲 6・三角形の数)。三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、
 /// その範囲を OUT_F64 に入れて 1 を返す。それ以外は 0 (全体を見せる)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ig_main_box(e: *const f64, n: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn ifc_geom_main_box(e: *const f64, n: usize) -> u32 { unsafe {
     if n < 3 { return 0; }
     let e = std::slice::from_raw_parts(e, n * 7);
     let el = |i: usize| &e[i * 7..i * 7 + 7];
@@ -229,10 +229,10 @@ fn station(d: &[f32], at: f64) -> Option<[f64; 7]> {
 unsafe fn f32s<'a>(p: *const f32, n: usize) -> &'a [f32] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いた f32 の並び (無ければ空)
 /// 測点を OUT_F64 に (7 つ)。長さが無ければ空
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn iv_station(d: *const f32, n: usize, at: f64) { unsafe { crate::OUT_F64 = station(f32s(d, n), at).map_or(Vec::new(), |v| v.to_vec()); }}
+pub unsafe extern "C" fn ifc_geom_station(d: *const f32, n: usize, at: f64) { unsafe { crate::OUT_F64 = station(f32s(d, n), at).map_or(Vec::new(), |v| v.to_vec()); }}
 /// 範囲 b (6 つ) を向き n (3 つ) に当てた最小と最大を OUT_F64 に
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn iv_span(b: *const f64) { unsafe {
+pub unsafe extern "C" fn ifc_geom_span(b: *const f64) { unsafe {
     let b = std::slice::from_raw_parts(b, 9);
     let (lo, hi) = span(b, &b[6..9]);
     crate::OUT_F64 = vec![lo, hi];
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn iv_span(b: *const f64) { unsafe {
 /// a は 切り方 (0 X・1 Y・2 高さ・3 押した面・4 箱・5 測点・6 階)、v は 範囲 6・位置の割合・逆にするか・向き 3 (3 のとき)・箱の割合 6・床と次の床の高さ (6 のとき)、
 /// has は 3・6 の材料があるか、d は 5 のときの線形
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn iv_clip(a: i32, v: *const f64, has: u32, d: *const f32, nd: usize) { unsafe {
+pub unsafe extern "C" fn ifc_geom_clip(a: i32, v: *const f64, has: u32, d: *const f32, nd: usize) { unsafe {
     let v = std::slice::from_raw_parts(v, 19);
     let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
@@ -282,7 +282,7 @@ pub unsafe extern "C" fn iv_clip(a: i32, v: *const f64, has: u32, d: *const f32,
 }}
 /// 階の床の高さ (storeyLevels)。v は階ごとに 物の数・物ごとの (下, 上)。OUT_F64 に 階の番号・床・次の階の床 (無ければ物の一番上) を床の低い順に。物の無い階は出さない
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn iv_storeys(v: *const f64, n: usize) { unsafe {
+pub unsafe extern "C" fn ifc_geom_storeys(v: *const f64, n: usize) { unsafe {
     let v: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(v, n) };
     let mut out: Vec<(f64, f64, f64)> = Vec::new();
     let (mut i, mut no) = (0, 0.0);

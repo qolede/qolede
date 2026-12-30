@@ -1,7 +1,7 @@
 // 【追加 0.4143】DWG の円弧に沿う文字 (ARCALIGNEDTEXT) を DXF と同じく描く
 import { describe, test, expect } from 'vitest';
 import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
-import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgBitReader as RefBits } from './ref/dwg-ts/dwg-bits';   // 【追加 0.11001】読み切った所の後ろを読むのは凍結した写しで (本体から DwgBitReader は外した)
 import { CadText } from '../../src/cad-engine/index';
 import { buildArcText } from '../../src/cad-engine/common/annot';

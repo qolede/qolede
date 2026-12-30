@@ -3,7 +3,7 @@
 //   図形の線種の尺度・コードページの番号
 import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11461】assemblePages は部品に移した
 import { UserError } from '../../src/common/errors';
@@ -86,7 +86,7 @@ describe('ビットの読み方', () => {
   // 【変更 0.11001】BLL の読みは計算の部品 (dwg_bits.rs の bll)。部品は R2010 からの図形の見出しで代理図形の大きさを BLL で読むので、
   // その大きさ (REC 9) と、続く mode (BB、REC 10) がずれないかを見る。0.10962 までは DwgBitReader.readBLL を直に試した
   test('BLL の長さは 3 ビットの数 (1 は 001。3B なら 0 と読んでずれた)', () => {
-    const head = (w: W) => { for (let i = 0; i < 32; i++) w.rc(0); const u = w.bytes(); return new DwgKernel(u).head(0, u.length * 8, 24, 1 | 2, 1e6); };
+    const head = (w: W) => { for (let i = 0; i < 32; i++) w.rc(0); const u = w.bytes(); return new DwgWasm(u).head(0, u.length * 8, 24, 1 | 2, 1e6); };
     const gfx = (w: W, n: number) => { for (let i = 0; i < n; i++) w.rc(i); return w; };
     const R = head(gfx(new W().n(1, 1).n(1, 3).rc(0x0A), 0x0A).n(2, 2).bl(0));
     expect(R[9]).toBe(0x0A);

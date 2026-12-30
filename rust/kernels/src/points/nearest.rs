@@ -110,7 +110,7 @@ pub unsafe extern "C" fn cmp_begin(pos: *const f32, out: *mut f32, order: *const
     RUN = Run { pos, out, order, org: [ox, oy, oz], max_dist };
 }}
 /// i0 〜 i1 − 1 (order があればその位置) の点の差を結果の並びの点の番号の所に書く。相手の無い点は NO_DIFF。
-/// kind 0 = 面との高さの差 (tin_init)・1 = 同じで点の x を北、y を東として面を引く・2 = 最も近い点との距離 (near_init)・3 = 升の高さ (滑らか) との差 (hg_init)
+/// kind 0 = 面との高さの差 (tin_init)・1 = 同じで点の x を北、y を東として面を引く・2 = 最も近い点との距離 (near_init)・3 = 升の高さ (滑らか) との差 (pts_cmp_hg_init)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cmp_step(kind: u32, i0: usize, i1: usize) { unsafe {
     let r = &*(&raw const RUN);

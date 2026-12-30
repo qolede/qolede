@@ -14,7 +14,7 @@ import type { RvtGeometry } from './types';
 
 // メッシュの形 (RvtGeometry) を STEP の表示と同じ形 (部品・バッチ) にする
 // 【変更 0.10984】要素ごとに入れ物の範囲から三角形を集め、頂点の番号を付け替え、m を mm にし、面の色と画像の番号を決める所は
-//   計算の部品 (rust/kernels の step_geom.rs の sg_bucket・sg_els) に移し、続けて同じ部品の中で頂点の束にする (convertOcct と同じ芯)。
+//   計算の部品 (rust/kernels の step_geom.rs の step_geom_bucket・step_geom_els) に移し、続けて同じ部品の中で頂点の束にする (convertOcct と同じ芯)。
 //   0.10983 までの TypeScript は tests/unit/ref/mesh-10984/convert.ts。JS は入れ物の並びを部品に置き、名前と木を作るだけ
 export function meshToStepGeom(g: RvtGeometry): StepGeom {
   const out = withKernels((k) => {
@@ -25,27 +25,27 @@ export function meshToStepGeom(g: RvtGeometry): StepGeom {
       held.push([ptr, a.byteLength]);
       return ptr;
     };
-    k.sg_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
+    k.step_geom_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
     try {
       for (const bk of g.buckets) {
         const col = Float64Array.of(bk.color.length, ...[0, 1, 2].map(i => (typeof bk.color[i] === 'number' ? bk.color[i] : NaN)));
         const rs = new Float64Array(bk.ranges.length * 3);
         bk.ranges.forEach((r, i) => { rs[i * 3] = r.elementId; rs[i * 3 + 1] = r.start; rs[i * 3 + 2] = r.count; });
         const texNum = !!bk.uvs && typeof bk.texture === 'number';
-        k.sg_bucket(place(bk.positions), bk.positions.length, place(bk.normals), bk.normals.length, bk.uvs ? place(bk.uvs) : 0, bk.uvs ? bk.uvs.length : -1,
+        k.step_geom_bucket(place(bk.positions), bk.positions.length, place(bk.normals), bk.normals.length, bk.uvs ? place(bk.uvs) : 0, bk.uvs ? bk.uvs.length : -1,
           place(bk.indices), bk.indices.length, place(col), texNum ? 1 : 0, texNum ? bk.texture! : 0, place(rs), bk.ranges.length);
       }
       const ids = Float64Array.from(g.elements, el => el.id);
-      k.sg_els(place(ids), ids.length);
-      k.sg_els_out();
+      k.step_geom_els(place(ids), ids.length);
+      k.step_geom_els_out();
       const e = takeF64(k);
       const n = e[0], rest = e[1], els = e.subarray(2);
-      k.sg_end();
+      k.step_geom_end();
       const nameOf = (ord: number) => { const el = g.elements[els[ord]]; return el.name || el.typeName || el.categoryName || ''; };   // 物の表示の名前
       const kids: OcctNode[] = Array.from({ length: n }, (_, i) => ({ name: nameOf(i), meshes: [i] }));   // 木は部品ごとに 1 行 (打ち切った後も)
       return takeStepGeom(k, nameOf, { name: '', meshes: [], children: kids }, rest);
     } finally {
-      try { for (const [p, n] of held) k.free8(p, n); k.sg_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
+      try { for (const [p, n] of held) k.free8(p, n); k.step_geom_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
     }
   });
   if (g.textures?.length) out.textures = g.textures;   // 【追加 0.2062】

@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, mainBox } from '../../src/app/formats/ifc/ifc-geom';
 import { ifcNormalMatrix } from './ref/ifc-11943/ifc-geom';   // 【変更 0.11943】本体は rust/kernels の ifc_geom.rs (wasm-kernels-11943 が前の TypeScript と比べる)
-import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
+import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-offload';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 

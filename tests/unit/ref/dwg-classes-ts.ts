@@ -1,6 +1,6 @@
 // 【凍結 0.11331】0.11281 の src/cad-engine/dwg-base.ts の readClasses・_readClassItems と dwg-helpers.ts の stringStreamRange の写し
 //   (BaseDwgParser の代わりに小さな入れ物にし、import の位置だけ直した)。本体からは使わず、直さない。読みは rust/kernels の dwg_tbl.rs (dwg_classes_all)
-import { DwgKernel, DwgPos } from '../../../src/cad-engine/dwg/kernel';
+import { DwgWasm, DwgPos } from '../../../src/cad-engine/dwg/wasm';
 import { ParseWarn } from '../../../src/cad-engine/common/model';
 
 const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014, POSITIONMARKER: 1015 };   // 【追加 0.4146】1015 地理位置の印   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
@@ -8,9 +8,9 @@ const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH:
 export class ClassesTs {
   classMap: Map<number, number> | null = null;
   classNames: Map<number, string> | undefined;
-  _k: DwgKernel | null = null;
+  _k: DwgWasm | null = null;
   constructor(public ver: number, public maintRelease: number, public textDecoder: TextDecoder | null) {}
-  _kernOf(r: { data: Uint8Array }): DwgKernel { if (!this._k || this._k.data !== r.data) this._k = new DwgKernel(r.data); return this._k; }
+  _kernOf(r: { data: Uint8Array }): DwgWasm { if (!this._k || this._k.data !== r.data) this._k = new DwgWasm(r.data); return this._k; }
   static stringStreamRange(data: Uint8Array, start: number, end: number): [number, number] | null {
     const fb = end - 1;
     if (fb < start || ((data[fb >> 3] >> (7 - (fb & 7))) & 1) !== 1) return null;
@@ -68,7 +68,7 @@ export class ClassesTs {
     const dec = { textDecoder: this.textDecoder };
     let expect = 500, n = 0;
     for (let i = 0; i < cnt; i++) {
-      const num = F[4 * i], dxf = DwgKernel.text(F, 4 * i + 1, b, dec);
+      const num = F[4 * i], dxf = DwgWasm.text(F, 4 * i + 1, b, dec);
       if (num !== expect || !/^[A-Za-z0-9_$ ]*$/.test(dxf || '')) return false;
       expect++; n++;
       const c = CLASS_TYPE[(dxf || '').toUpperCase()];
@@ -76,7 +76,7 @@ export class ClassesTs {
       (this.classNames ||= new Map()).set(num, (dxf || '').toUpperCase());
     }
     if (st) {
-      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", DwgKernel.error(st));
+      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", DwgWasm.error(st));
       return false;
     }
     return !sr || n > 0;

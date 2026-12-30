@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-helpers.ts');
 const has = fs.existsSync(REF);
@@ -60,10 +60,10 @@ describe.skipIf(!has)('拡張データの中身 (0.10962)', async () => {
   const { DwgBitReader } = await import('./ref/dwg-ts/dwg-bits');
   const refDecode = (b: Uint8Array, ver: number) => { const out: Item[] = []; Ref.decodeEed(b, ver, out); return out; };
   const kernDecode = (b: Uint8Array, ver: number) => {
-    const K = new DwgKernel(b.length ? b : new Uint8Array(1));
+    const K = new DwgWasm(b.length ? b : new Uint8Array(1));
     K.k.dwg_eed_decode(0, b.length, ver);
     const n = K.R()[8];
-    return n > 0 ? DwgKernel.eedItems(K.takeBytes(), 0, n) : [];
+    return n > 0 ? DwgWasm.eedItems(K.takeBytes(), 0, n) : [];
   };
   /** 見出しの自己ハンドルの後に拡張データを書き、見出しの部品と凍結した readEed で読む */
   function viaHead(chunks: number[][], ver: number, cut: number) {
@@ -74,10 +74,10 @@ describe.skipIf(!has)('拡張データの中身 (0.10962)', async () => {
     if (cut) d = d.slice(0, Math.max(1, d.length - 64 - cut));
     let ref: Item[] | string, got: Item[] | string;
     try { const r = new DwgBitReader(d, 0, d.length * 8); r.readHandle(); ref = Ref.readEed(r as any, ver, true)!; } catch { ref = 'error'; }
-    const K = new DwgKernel(d);
+    const K = new DwgWasm(d);
     try {
       const R = K.head(0, d.length * 8, ver, 1 | 4, 1e6);
-      got = R[8] > 0 ? DwgKernel.eedItems(K.takeBytes(), 0, R[8]) : [];
+      got = R[8] > 0 ? DwgWasm.eedItems(K.takeBytes(), 0, R[8]) : [];
     } catch { got = 'error'; }
     // 凍結した readEed は拡張データの所だけ読むので、見出しの続きが足りずに止まったときは比べない
     if (got === 'error' && ref !== 'error') return null;
@@ -124,9 +124,9 @@ describe.skipIf(!has)('拡張データの中身 (0.10962)', async () => {
   });
   test('拡張データの無い・控えない見出し', () => {
     const d = new W().h().bs(0).bytes();
-    expect(new DwgKernel(d).head(0, d.length * 8, 24, 1 | 4, 1e6)[8]).toBe(0);
+    expect(new DwgWasm(d).head(0, d.length * 8, 24, 1 | 4, 1e6)[8]).toBe(0);
     const w = new W().h(); w.bs(3); w.h(); w.rc(70).rc(1).rc(0); w.bs(0);
     const d2 = w.bytes();
-    expect(new DwgKernel(d2).head(0, d2.length * 8, 24, 1, 1e6)[8]).toBe(-1);
+    expect(new DwgWasm(d2).head(0, d2.length * 8, 24, 1, 1e6)[8]).toBe(-1);
   });
 });

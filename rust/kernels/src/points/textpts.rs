@@ -116,7 +116,7 @@ fn text_fields(s: &[u8], mut a: usize, mut b: usize, delim: i32, fs: &mut [usize
     if nf <= 64 { nf } else { 0 }
 }
 
-/// 読みの途中の状態 (tp_begin で始め、tp_feed で続きを読む)
+/// 読みの途中の状態 (textpts_begin で始め、textpts_feed で続きを読む)
 struct Rows {
     nl: u8,               // 改行のバイト (LF か、CR だけの文字なら CR)
     delim: i32,           // 区切りの文字 (負なら空白)
@@ -220,7 +220,7 @@ impl Rows {
 /// # Safety
 /// cols は 8 個の i32
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tp_begin(nl: u32, delim: i32, cols: *const i32, skip: f64, k: f64, cs: f64, wide: u32) { unsafe {
+pub unsafe extern "C" fn textpts_begin(nl: u32, delim: i32, cols: *const i32, skip: f64, k: f64, cs: f64, wide: u32) { unsafe {
     let mut c = [0i32; 8];
     c.copy_from_slice(std::slice::from_raw_parts(cols, 8));
     ROWS = Some(Rows { nl: nl as u8, delim, cols: c, skip, line_no: 0.0, k, bad: 0.0, cs, wide: wide != 0, c16: 0.0, carry: Vec::new(), first: true, fs: [0; 64], fe: [0; 64], slow: Slow::default() });
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn tp_begin(nl: u32, delim: i32, cols: *const i32, skip: f
 /// # Safety
 /// b は n バイト
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) { unsafe {
+pub unsafe extern "C" fn textpts_feed(b: *const u8, n: usize, last: u32) { unsafe {
     #[allow(static_mut_refs)]
     let Some(r) = ROWS.as_mut() else { return };
     let mut b = crate::bytes(b, n);
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) { unsafe {
 }}
 /// 0 = 読んだ点の行の数 (間引く前)、1 = 数として読めず飛ばした行の数、2 = 色の最大
 #[unsafe(no_mangle)]
-pub extern "C" fn tp_state(i: u32) -> f64 {
+pub extern "C" fn textpts_state(i: u32) -> f64 {
     #[allow(static_mut_refs)]
     let Some(r) = (unsafe { ROWS.as_ref() }) else { return 0.0 };
     match i { 0 => r.line_no, 1 => r.bad, _ => r.c16 }

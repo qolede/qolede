@@ -125,21 +125,21 @@ const yieldNow = yieldToMain;   // 【変更 0.3756】K9
 //   部品の置き場へ写し、できた束を受け取って渡すだけ
 /* 溜めた束 a (0 不透明・1 半透明) を受け取って渡す (空なら何もしない) */
 function takeBatch(k: KernelsExports, a: number, sink: IfcGeomSink) {
-  const nV = k.ig_out(a, 0) >>> 0;
+  const nV = k.ifc_geom_out(a, 0) >>> 0;
   if (!nV) return;
-  const v = k.ig_out(a, 1) >>> 0, nI = k.ig_out(a, 2) >>> 0, i = k.ig_out(a, 3) >>> 0, mem = k.memory.buffer;
+  const v = k.ifc_geom_out(a, 1) >>> 0, nI = k.ifc_geom_out(a, 2) >>> 0, i = k.ifc_geom_out(a, 3) >>> 0, mem = k.memory.buffer;
   const data = mem.slice(v, v + nV * IFC_VERTEX_BYTES) as ArrayBuffer, idx = new Uint32Array(mem, i, nI).slice();
-  k.ig_clear(a);
+  k.ifc_geom_clear(a);
   sink.batch({ data, nV, idx, alpha: a === 1 });
 }
 /* 部品に入れ終えた物 1 つを束に移し (いっぱいになる束は先に渡す)、物の範囲を返す */
 function commitElem(k: KernelsExports, sink: IfcGeomSink): IfcElem['box'] {
-  for (let p = 0, n = k.ig_parts(); p < n; p++) {
-    const full = k.ig_full(p);
+  for (let p = 0, n = k.ifc_geom_parts(); p < n; p++) {
+    const full = k.ifc_geom_full(p);
     if (full >= 0) takeBatch(k, full, sink);
-    k.ig_commit(p);
+    k.ifc_geom_commit(p);
   }
-  return Array.from(new Float64Array(k.memory.buffer, k.ig_box() >>> 0, 6)) as IfcElem['box'];
+  return Array.from(new Float64Array(k.memory.buffer, k.ifc_geom_box() >>> 0, 6)) as IfcElem['box'];
 }
 
 /* 形状を取り出す。ids は formats/ifc/ifc-read の products。読み止めたら (alive が偽) null。
@@ -158,7 +158,7 @@ export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array
   if (model < 0) throw new Error('web-ifc がファイルを開けませんでした');
   const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [], reserve: null, coord: null };
   const k = openKernels();   // このファイルの間だけ使う部品 (大きくなったメモリーごと、終われば捨てる)
-  k.ig_begin(IFC_GEOM_BATCH_VERTS);
+  k.ifc_geom_begin(IFC_GEOM_BATCH_VERTS);
   const arg = k.alloc8(160) >>> 0;   // 置き方の行列と色 (数 20 個)
   let t0 = performance.now();
   let i = 0;
@@ -204,7 +204,7 @@ function addElement(mod: WebIfcMod, k: KernelsExports, arg: number, model: numbe
   const fm = mod.GetFlatMesh(model, id, true);
   const ord = res.elems;
   let tris = 0;
-  k.ig_elem();
+  k.ifc_geom_elem();
   try {
     const n = fm.geometries.size();
     for (let g = 0; g < n; g++) {
@@ -214,13 +214,13 @@ function addElement(mod: WebIfcMod, k: KernelsExports, arg: number, model: numbe
         const nf = geom.GetVertexDataSize(), ni = geom.GetIndexDataSize();
         if (!nf || !ni) continue;
         const c = pg.color, v = geom.GetVertexData() / 4, x = geom.GetIndexData() / 4;
-        const pv = k.ig_in(nf, ni) >>> 0, px = k.ig_in_idx() >>> 0;
+        const pv = k.ifc_geom_in(nf, ni) >>> 0, px = k.ifc_geom_in_idx() >>> 0;
         new Float32Array(k.memory.buffer, pv, nf).set(mod.HEAPF32.subarray(v, v + nf));
         new Uint32Array(k.memory.buffer, px, ni).set(mod.HEAPU32.subarray(x, x + ni));
         const m = new Float64Array(k.memory.buffer, arg, 20);
         for (let i = 0; i < 16; i++) m[i] = pg.flatTransformation[i];
         m[16] = c.x; m[17] = c.y; m[18] = c.z; m[19] = c.w;
-        k.ig_part(ord, arg);
+        k.ifc_geom_part(ord, arg);
         tris += ni / 3;
       } finally { geom.delete(); }
     }
@@ -239,17 +239,17 @@ export function addReserveElems(list: IosElem[], firstOrd: number, sink: IfcGeom
   return withKernels((k, put) => {
     let ord = firstOrd, tris = 0;
     const at = (a: Float32Array | Uint8Array) => put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).ptr;   // 並びを部品に置いて、その場所を返す
-    k.ig_begin(IFC_GEOM_BATCH_VERTS);
+    k.ifc_geom_begin(IFC_GEOM_BATCH_VERTS);
     try {
       for (const e of list) {
         if (!e.tris) continue;
-        k.ig_elem();
-        for (const pt of e.parts) k.ig_reserve(ord, at(pt.pos), at(pt.nrm), at(pt.rgba), pt.pos.length / 3, pt.alpha ? 1 : 0);
+        k.ifc_geom_elem();
+        for (const pt of e.parts) k.ifc_geom_reserve(ord, at(pt.pos), at(pt.nrm), at(pt.rgba), pt.pos.length / 3, pt.alpha ? 1 : 0);
         sink.element({ id: e.id, ord, tris: e.tris, box: commitElem(k, sink) });
         ord++; tris += e.tris;
       }
       takeBatch(k, 0, sink); takeBatch(k, 1, sink);
-    } finally { k.ig_free(); }
+    } finally { k.ifc_geom_free(); }
     return { elems: ord - firstOrd, tris };
   });
 }
@@ -272,7 +272,7 @@ function readAlignments(mod: WebIfcMod, model: number, k: KernelsExports) {
       for (let i = 0; i < n; i++) { const p = pts.get(i); f[i * 3] = p.x; f[i * 3 + 1] = p.y; f[i * 3 + 2] = p.z; }
       for (let i = 0; i < 3; i++) f[n * 3 + i] = c0[12 + i];
       for (let i = 0; i < 16; i++) f[n * 3 + 3 + i] = w[i];
-      k.ig_align(at, n, at + n * 24, at + n * 24 + 24);
+      k.ifc_geom_align(at, n, at + n * 24, at + n * 24 + 24);
       out.push(new Float32Array(k.memory.buffer, at, n * 3).slice());
       k.free8(at, bytes);
     }
@@ -287,5 +287,5 @@ export function mainBox(elems: IfcElem[]): number[] | null {
   if (elems.length < 3) return null;
   const f = new Float64Array(elems.length * 7);
   elems.forEach((e, i) => { f.set(e.box, i * 7); f[i * 7 + 6] = e.tris; });
-  return withKernels((k, put) => (k.ig_main_box(put(new Uint8Array(f.buffer)).ptr, elems.length) ? Array.from(takeF64(k)) : null));
+  return withKernels((k, put) => (k.ifc_geom_main_box(put(new Uint8Array(f.buffer)).ptr, elems.length) ? Array.from(takeF64(k)) : null));
 }

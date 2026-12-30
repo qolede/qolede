@@ -8,7 +8,7 @@ import { CadBlock, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 import { BaseDwgParser } from './base';
 import { DwgHelpers } from './helpers';
-import { DwgKernel } from './kernel';   // 【追加 0.10921】
+import { DwgWasm } from './wasm';   // 【追加 0.10921】
 
 // R13〜R2000 の DWG (AC1012〜AC1015) を読む。区切り (セクション) の位置の表から図面の変数・クラス・オブジェクトの位置の表を読み、図形は BaseDwgParser の共通の読み方で読む
 export class Dwg2000Parser extends BaseDwgParser {
@@ -56,13 +56,13 @@ export class Dwg2000Parser extends BaseDwgParser {
     // 【変更 0.10921】読み (見出し・名前・旗・基点・ハンドルの区画の最初と最後の図形) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2011)
     const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2011, info, this.ver);
     if (!Number.isNaN(R[2])) info.ds = R[2];
-    if (st) throw DwgKernel.error(st);
-    const name = DwgKernel.text(R, 5, b, r);
+    if (st) throw DwgWasm.error(st);
+    const name = DwgWasm.text(R, 5, b, r);
     const basePt = [R[13], R[14], R[15]];
     let first = 0n, last = 0n;
     if (R[8]) {
-      first = DwgHelpers.resolveHandle(DwgKernel.ref(R, 18)!, h);
-      last = DwgHelpers.resolveHandle(DwgKernel.ref(R, 23)!, h);
+      first = DwgHelpers.resolveHandle(DwgWasm.ref(R, 18)!, h);
+      last = DwgHelpers.resolveHandle(DwgWasm.ref(R, 23)!, h);
     }
     return { name, basePt, first, last };
   }

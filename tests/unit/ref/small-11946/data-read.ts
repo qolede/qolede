@@ -1,5 +1,5 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
-import { YamlError, yamlLoadAll } from '../../../../src/app/formats/data/yaml-kernels';   // 【変更 0.9931】YAML は rust/kernels の yaml.rs (0.9925 までは js-yaml)
+import { YamlError, yamlLoadAll } from '../../../../src/app/formats/data/yaml-wasm';   // 【変更 0.9931】YAML は rust/kernels の yaml.rs (0.9925 までは js-yaml)
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.846】
 import { xmlErrorText, xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../../src/common/limits';   // 【追加 0.769】

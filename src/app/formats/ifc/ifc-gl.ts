@@ -611,7 +611,7 @@ export class IfcGl extends Gl3d {
   /* 【追加 0.10812】範囲の角を向き n に当てた最小と最大 */
   private spanOn(n: number[]): [number, number] {
     // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (iv_span)
-    return withKernels((k, put) => { k.iv_span(put(f64Bytes([...this.bounds, ...n])).ptr); const o = takeF64(k); return [o[0], o[1]]; });
+    return withKernels((k, put) => { k.ifc_geom_span(put(f64Bytes([...this.bounds, ...n])).ptr); const o = takeF64(k); return [o[0], o[1]]; });
   }
   /* 【追加 0.10812】切る面の並び (1 つ 4 つの数 nx ny nz d、残す側は n·x <= d)。切っていなければ空 */
   clipPlanes(): number[][] {
@@ -621,7 +621,7 @@ export class IfcGl extends Gl3d {
     return withKernels((k, put) => {
       const v = put(f64Bytes([...this.bounds, c.at, c.flip ? 1 : 0, ...(f ? f.n.slice(0, 3) : [0, 0, 0]), ...c.box, sy ? sy.z0 : 0, sy ? sy.z1 : 0]));
       const d = a === 5 ? this.aligns[c.pick] : null, p = d ? put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)) : null;
-      k.iv_clip(a, v.ptr, f || sy ? 1 : 0, p ? p.ptr : 0, d ? d.length : 0);
+      k.ifc_geom_clip(a, v.ptr, f || sy ? 1 : 0, p ? p.ptr : 0, d ? d.length : 0);
       const o = takeF64(k), out: number[][] = [];
       for (let i = 0; i < o.length; i += 4) out.push([o[i], o[i + 1], o[i + 2], o[i + 3]]);
       return out;
@@ -638,7 +638,7 @@ export class IfcGl extends Gl3d {
     // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (iv_station)
     const d = this.aligns[this.cut.pick];
     if (!d) return null;
-    const o = withKernels((k, put) => { k.iv_station(put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)).ptr, d.length, this.cut.at); return takeF64(k); });
+    const o = withKernels((k, put) => { k.ifc_geom_station(put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)).ptr, d.length, this.cut.at); return takeF64(k); });
     return o.length ? [[o[0], o[1], o[2]], [o[3], o[4]], o[5], o[6]] : null;
   }
   /* 【追加 0.10815】階・測点で切ったときの見方 (階は上から、測点は線の向きに、正射影で) */

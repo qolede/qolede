@@ -2,7 +2,7 @@
 // 【追加 0.4611】DXF にも DWG と同じファイルの情報 (図面のプロパティ・作成日時・更新日時・編集時間・最終保存者・単位) を出す (作者の依頼)
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { DwgInfo } from '../../src/app/formats/cad/dwg-info';
+import { DwgInfo } from '../../src/app/formats/cad/dwg-info-view';
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const HEADER = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1032', '9', '$TDCREATE', '40', '2460000.875', '9', '$TDUCREATE', '40', '2460000.5',

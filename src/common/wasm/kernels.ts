@@ -38,29 +38,29 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
   e57_acc(i: number): number;
   e57_nb(): number;
-  pe_scan(d: number, n: number): void;   // 【追加 0.11941】E57 の走査を 1 つ始める (pts_e57.rs。点群ごとに起こした部品で使う)
-  pe_feed(b: number, n: number): number;
-  pe_const(lot: number): number;
-  pe_state(i: number): number;
-  ig_begin(lim: number): void;   // 【追加 0.11943】IFC の頂点の束・線形・最初に見せる範囲・断面の面・階の高さ (ifc_geom.rs)
-  ig_free(): void;
-  ig_elem(): void;
-  ig_in(nf: number, ni: number): number;
-  ig_in_idx(): number;
-  ig_part(ord: number, m: number): void;
-  ig_reserve(ord: number, pos: number, nrm: number, rgba: number, nv: number, alpha: number): void;
-  ig_parts(): number;
-  ig_full(p: number): number;
-  ig_commit(p: number): void;
-  ig_box(): number;
-  ig_out(a: number, k: number): number;
-  ig_clear(a: number): void;
-  ig_align(p: number, n: number, c: number, w: number): void;
-  ig_main_box(e: number, n: number): number;
-  iv_station(d: number, n: number, at: number): void;
-  iv_span(b: number): void;
-  iv_clip(a: number, v: number, has: number, d: number, nd: number): void;
-  iv_storeys(v: number, n: number): void;
+  e57_scan_scan(d: number, n: number): void;   // 【追加 0.11941】E57 の走査を 1 つ始める (pts_e57.rs。点群ごとに起こした部品で使う)
+  e57_scan_feed(b: number, n: number): number;
+  e57_scan_const(lot: number): number;
+  e57_scan_state(i: number): number;
+  ifc_geom_begin(lim: number): void;   // 【追加 0.11943】IFC の頂点の束・線形・最初に見せる範囲・断面の面・階の高さ (ifc_geom.rs)
+  ifc_geom_free(): void;
+  ifc_geom_elem(): void;
+  ifc_geom_in(nf: number, ni: number): number;
+  ifc_geom_in_idx(): number;
+  ifc_geom_part(ord: number, m: number): void;
+  ifc_geom_reserve(ord: number, pos: number, nrm: number, rgba: number, nv: number, alpha: number): void;
+  ifc_geom_parts(): number;
+  ifc_geom_full(p: number): number;
+  ifc_geom_commit(p: number): void;
+  ifc_geom_box(): number;
+  ifc_geom_out(a: number, k: number): number;
+  ifc_geom_clear(a: number): void;
+  ifc_geom_align(p: number, n: number, c: number, w: number): void;
+  ifc_geom_main_box(e: number, n: number): number;
+  ifc_geom_station(d: number, n: number, at: number): void;
+  ifc_geom_span(b: number): void;
+  ifc_geom_clip(a: number, v: number, has: number, d: number, nd: number): void;
+  ifc_geom_storeys(v: number, n: number): void;
   cad_spline_eval(p: number, n: number): number;   // 【追加 0.11944】図形の並びから計算する小さな処理 (cad_flat.rs)
   cad_curve_pts(p: number, n: number): void;
   cad_ellipse_pts(g: number): void;
@@ -89,11 +89,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   json_scan(p: number, n: number): number;   // 【追加 0.11946】JSON の確かめ (json_check.rs)
   json_error(p: number, n: number): void;
   json_reindent(p: number, n: number, budget: number): number;
-  xt_shared(p: number, n: number): void;   // 【追加 0.11946】検索・比べ合わせ用の xlsx (xlsx_text.rs)
-  xt_cells(p: number, n: number, fmt: number): void;
-  xt_sheets(w: number, wn: number, r: number, rn: number): void;
-  xt_numfmts(p: number, n: number): void;
-  xt_comments(p: number, n: number): void;
+  xlsx_text_shared(p: number, n: number): void;   // 【追加 0.11946】検索・比べ合わせ用の xlsx (xlsx_text.rs)
+  xlsx_text_cells(p: number, n: number, fmt: number): void;
+  xlsx_text_sheets(w: number, wn: number, r: number, rn: number): void;
+  xlsx_text_numfmts(p: number, n: number): void;
+  xlsx_text_comments(p: number, n: number): void;
   point_measure(kind: number, p: number, n: number, ox: number, oy: number, oz: number, ft: number): void;   // 【追加 0.11946】点群の測定 (point_measure.rs)
   point_measure_csv(s: number, sn: number, c: number, cn: number, p: number, pn: number, ox: number, oy: number, oz: number): void;
   point_kept_box(pos: number, keep: number, n: number): void;
@@ -117,10 +117,10 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   title_block(pool: number, pn: number, shape: number, sn: number): number;
   table_align(a: number, n: number): void;
   xls_xor_key(p: number, n: number): number;   // 【追加 0.11946】Excel の XOR 難読化の鍵 (office_crypt.rs)
-  pl_begin(mode: number, d: number, n: number): void;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行 (pts_lines.rs。同じく)
-  pl_feed(b: number, n: number, last: number): number;
-  pl_state(i: number): number;
-  pl_obj_color_max(b: number, n: number): number;
+  pts_lines_begin(mode: number, d: number, n: number): void;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行 (pts_lines.rs。同じく)
+  pts_lines_feed(b: number, n: number, last: number): number;
+  pts_lines_state(i: number): number;
+  pts_lines_obj_color_max(b: number, n: number): number;
   alloc8(n: number): number;   // 【追加 0.1596】8 バイト境界の受け皿
   free8(p: number, n: number): void;
   near_init(start: number, xyz: number, empty: number, nx: number, ny: number, i0: number, j0: number, cell: number, ox: number, oy: number, oz: number): void;
@@ -158,9 +158,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   w2d_emit(g: number, n: number): void;   // 【追加 0.11260】W2D の形を紙の座標の図形の記録に (takeF64)
   w2d_bounds(g: number, n: number): void;   // 【追加 0.11260】形全体の範囲 (takeF64 = [あるか, 左, 下, 右, 上])
   wav_peak_i16(s: number, n: number, channels: number): void;   // 【追加 0.11253】ADPCM を展開した標本の最小・最大 (takeF64 = 2 個)
-  hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
-  hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.11252】升の表を渡す
-  hg_z(x: number, y: number, mode: number): number;   // 【追加 0.11252】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
+  pts_cmp_hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
+  pts_cmp_hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.11252】升の表を渡す
+  pts_cmp_hg_z(x: number, y: number, mode: number): number;   // 【追加 0.11252】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
   volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
   empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
   near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け
@@ -168,26 +168,26 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   cmp_begin(pos: number, out: number, order: number, ox: number, oy: number, oz: number, maxDist: number): void;
   cmp_step(kind: number, i0: number, i1: number): void;
   tin_flip(xy: number, n: number, ox: number, oy: number): void;
-  pd_ptr(): number;
-  pd_ramp(t: number): number;
-  pd_diff_rgb(d: number, tol: number): number;
-  pd_class_counts(cls: number, n: number, out: number): void;
-  pd_percentile(v: number, len: number, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number): number;
-  pf_fit(z: number, n: number): void;
-  pf_pick(t: number, z: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number, x: number, y: number): number;
-  pf_draw(pw: number, ph: number, bg: number, r: number, dpr: number, t: number, z: number, idx: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number,
+  pts_draw_ptr(): number;
+  pts_draw_ramp(t: number): number;
+  pts_draw_diff_rgb(d: number, tol: number): number;
+  pts_draw_class_counts(cls: number, n: number, out: number): void;
+  pts_draw_percentile(v: number, len: number, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number): number;
+  pts_prof_fit(z: number, n: number): void;
+  pts_prof_pick(t: number, z: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number, x: number, y: number): number;
+  pts_prof_draw(pw: number, ph: number, bg: number, r: number, dpr: number, t: number, z: number, idx: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number,
     mode: number, lo: number, hi: number, tol: number, oz: number, data: number, total: number, tbl: number): void;
-  pm_build(pos: number, n: number, ox: number, oy: number, x0: number, y0: number, x1: number, y1: number, zone: number, swap: number, cap: number, cell: number, gmax: number): number;
-  pm_ptr(k: number): number;
-  pm_len(): number;
-  pm_free(): void;
-  pm_color(idx: number, m: number, mode: number, data: number, n: number, z0: number, z1: number, tbl: number, out: number): void;
-  pm_draw(w: number, h: number, scale: number, ox: number, oy: number, r: number, mx: number, my: number, rgb: number, idx: number, m: number, pos: number, n: number, axis: number, lo: number, hi: number): void;
+  pts_map_build(pos: number, n: number, ox: number, oy: number, x0: number, y0: number, x1: number, y1: number, zone: number, swap: number, cap: number, cell: number, gmax: number): number;
+  pts_map_ptr(k: number): number;
+  pts_map_len(): number;
+  pts_map_free(): void;
+  pts_map_color(idx: number, m: number, mode: number, data: number, n: number, z0: number, z1: number, tbl: number, out: number): void;
+  pts_map_draw(w: number, h: number, scale: number, ox: number, oy: number, r: number, mx: number, my: number, rgb: number, idx: number, m: number, pos: number, n: number, axis: number, lo: number, hi: number): void;
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
-  tp_begin(nl: number, delim: number, cols: number, skip: number, k: number, cs: number, wide: number): void;   // 【変更 0.11971】文字の点群 (前は text_points・text_state)
-  tp_feed(b: number, n: number, last: number): void;
-  tp_state(i: number): number;
+  textpts_begin(nl: number, delim: number, cols: number, skip: number, k: number, cs: number, wide: number): void;   // 【変更 0.11971】文字の点群 (前は text_points・text_state)
+  textpts_feed(b: number, n: number, last: number): void;
+  textpts_state(i: number): number;
   ccitt(data: number, len: number, width: number, height: number, mode: number, t4options: number, byteAlign: number): number;   // 【追加 0.1598】
   lzw(data: number, len: number, expected: number, compat: number, guard: number): void;
   jpeg_decode(data: number, len: number, maxPixels: number): number;   // 【追加 0.1599】
@@ -259,11 +259,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11121】MTEXT の書式の読み (cad_mtext.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
-  gt_begin(size: number): void;
-  gt_bounds(ptr: number, n: number): void;
-  gt_setup(): number;
-  gt_draw(ptr: number, n: number, idx: number, m: number): void;
-  gt_finish(): number;
+  geom_thumb_begin(size: number): void;
+  geom_thumb_bounds(ptr: number, n: number): void;
+  geom_thumb_setup(): number;
+  geom_thumb_draw(ptr: number, n: number, idx: number, m: number): void;
+  geom_thumb_finish(): number;
   points_thumb(pos: number, n: number, col: number, size: number): number;
   dxf_doc_tables(hs: number, he: number, ts: number, te: number, os: number, oe: number, maxDashes: number): number;   // 【追加 0.10621】HEADER と表 (dxf_tables.rs、結果は JSON)。【変更 0.10622】OBJECTS の範囲も (寸法スタイル・小さな表)
   dxf_doc_dimvars(): number;   // 【追加 0.10852】図形の寸法の変数の表 (結果は JSON)
@@ -440,8 +440,8 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   epub_part(p: number, n: number, b: number, bn: number, kind: number, max: number, depth: number): number;
   epub_flat(pool: number, pn: number, shape: number, sn: number): void;
   // 【追加 0.11972】画面に出す形・画素の小さな計算 (view_calc.rs)
-  px_mask(p: number, n: number): void;
-  px_fit(p: number, w: number, h: number, size: number): void;
+  view_px_mask(p: number, n: number): void;
+  view_px_fit(p: number, w: number, h: number, size: number): void;
   lx_gl(p: number, n: number, at: number, ox: number, oy: number, zmin: number, box: number): void;
   lx_tin_svg(pts: number, n: number, faces: number, nf: number, ox: number, oy: number, count: number, max: number): number;
   lx_tin_idx(faces: number, nf: number, n: number): void;
@@ -629,9 +629,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   wav_codec_name(tag: number): number;
   mpa_header(data: number, len: number, from: number): number;
   // 【追加 0.9971】文字コードの見分け (text_encoding.rs)。te_detect は 0 答え・1 次に置く所 (OUT_F64)。te_op は小さな確かめ
-  te_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
-  te_op(op: number, p: number, n: number): number;
-  te_names(mode: number, data: number, n: number, meta: number, count: number): number;
+  text_enc_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
+  text_enc_op(op: number, p: number, n: number): number;
+  text_enc_names(mode: number, data: number, n: number, meta: number, count: number): number;
   csv_parse(p: number, n: number, skipBom: number, delim: number, maxCells: number, info: number): number;   // 【追加 0.9973】CSV・TSV (csv.rs)。OUT_I32 = 欄ごとの位置と見分け、OUT_F64 = 行の数・cut・unclosed・列の幅・行ごとの欄の数
   svg_looks(p: number, n: number): number;   // 【追加 0.9974】SVG の文書らしいか (svgz.rs。先頭 64 KB)
   svg_skim(p: number, n: number, utf16: number, min: number): number;   // 【追加 0.9974】下見の文字の空にする値 (OUT_I32 = [頭, 終わり, data:,])
@@ -885,17 +885,17 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   /* 【追加 0.10982】TGA を RGBA に (takeResult)。返り値は 幅 << 16 | 高さ、読めなければ 0 */
   tga_decode(p: number, n: number, limit: number): number;
   /* 【追加 0.10983】STEP・メッシュの頂点の束 (step_geom.rs): 始め (束の頂点の上限・三角形の上限) */
-  sg_begin(limV: number, limT: number): void;
+  step_geom_begin(limV: number, limT: number): void;
   /* 【追加 0.10983】部品 1 つ (長さが負なら無い。kinds は並びの種類 2 ビットずつ、faces は面ごとに 8 つ、col は 4 つ)。2 = 三角形の上限 */
-  sg_mesh(ord: number, pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, ix: number, nIx: number, kinds: number, faces: number, nFaces: number, col: number): number;
+  step_geom_mesh(ord: number, pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, ix: number, nIx: number, kinds: number, faces: number, nFaces: number, col: number): number;
   /* 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
-  sg_end(): void;
-  sg_free(): void;
+  step_geom_end(): void;
+  step_geom_free(): void;
   /* 【追加 0.10984】3D メッシュの入れ物 1 つ (位置・法線・uv は Float32Array、番号は Uint32Array、col は [長さ, r, g, b]、ranges は [要素の id, 始まり, 数]…) */
-  sg_bucket(pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, idx: number, nIdx: number, col: number, texNum: number, tex: number, ranges: number, nRanges: number): void;
+  step_geom_bucket(pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, idx: number, nIdx: number, col: number, texNum: number, tex: number, ranges: number, nRanges: number): void;
   /* 【追加 0.10984】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
-  sg_els(ids: number, n: number): void;
-  sg_els_out(): void;
+  step_geom_els(ids: number, n: number): void;
+  step_geom_els_out(): void;
   /* 【追加 0.10985】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
   vsd_doc(p: number, n: number, lims: number): void;
   vsd_doc_bytes(): void;
@@ -936,34 +936,34 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
   // 【追加 0.10812】3D の形の断面と光線 (mesh_cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
-  mc_ptr(k: number): number;
-  mc_len(k: number): number;
-  mc_stat(k: number): number;
-  mc_free(): void;
-  mc_reset(): void;
-  mc_tris(): number;
-  mc_add(data: number, nv: number, idx: number, ni: number): number;
-  mc_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
-  mc_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
+  mesh_cut_ptr(k: number): number;
+  mesh_cut_len(k: number): number;
+  mesh_cut_stat(k: number): number;
+  mesh_cut_free(): void;
+  mesh_cut_reset(): void;
+  mesh_cut_tris(): number;
+  mesh_cut_add(data: number, nv: number, idx: number, ni: number): number;
+  mesh_cut_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
+  mesh_cut_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
   /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
-  mc_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
+  mesh_cut_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
   // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
-  pv_ptr(k: number): number;
-  pv_len(k: number): number;
-  pv_stat(k: number): number;
-  pv_free(): void;
+  pts_view_ptr(k: number): number;
+  pts_view_len(k: number): number;
+  pts_view_stat(k: number): number;
+  pts_view_free(): void;
   heap_reserve(n: number): void;
-  pv_shown(n: number, pos: number, keep: number, cls: number, hid: number, any: number, c0: number, byRange: number, lo: number, hi: number, height: number, oz: number, inten: number): number;
-  pv_count(n: number, keep: number, mask: number): number;
-  pv_band(n: number, pos: number, a0: number, a1: number, b0: number, b1: number, width: number, mask: number): number;
-  pv_band_csv(nb: number, t: number, z: number, off: number, idx: number, np: number, pos: number, o0: number, o1: number, o2: number): number;
-  pv_grid(n: number, pos: number, o0: number, o1: number, o2: number, swap: number, cell: number, stat: number, mask: number, maxCells: number): number;
-  pv_asc(z: number, nx: number, ny: number, cell: number, c: number, f: number): number;
-  pv_crop(n: number, pos: number, vp: number, swap: number, w: number, h: number, poly: number, npoly: number, keep: number, want: number): number;
-  pv_inside(x: number, y: number, poly: number, npoly: number): number;
-  pv_pick(n: number, pos: number, ca: number, cl0: number, cl1: number, mask: number, swap: number, vp: number, w: number, h: number, px: number, py: number, r2: number, h2: number): number;
-  pv_las(n: number, pos: number, o0: number, o1: number, o2: number, col: number, inten: number, cls: number, mask: number, epsg: number, doy: number, year: number): number;
-  pv_csv(n: number, pos: number, o0: number, o1: number, o2: number, inten: number, cls: number, col: number, diff: number, mask: number, from: number, maxRows: number): number;
+  pts_view_shown(n: number, pos: number, keep: number, cls: number, hid: number, any: number, c0: number, byRange: number, lo: number, hi: number, height: number, oz: number, inten: number): number;
+  pts_view_count(n: number, keep: number, mask: number): number;
+  pts_view_band(n: number, pos: number, a0: number, a1: number, b0: number, b1: number, width: number, mask: number): number;
+  pts_view_band_csv(nb: number, t: number, z: number, off: number, idx: number, np: number, pos: number, o0: number, o1: number, o2: number): number;
+  pts_view_grid(n: number, pos: number, o0: number, o1: number, o2: number, swap: number, cell: number, stat: number, mask: number, maxCells: number): number;
+  pts_view_asc(z: number, nx: number, ny: number, cell: number, c: number, f: number): number;
+  pts_view_crop(n: number, pos: number, vp: number, swap: number, w: number, h: number, poly: number, npoly: number, keep: number, want: number): number;
+  pts_view_inside(x: number, y: number, poly: number, npoly: number): number;
+  pts_view_pick(n: number, pos: number, ca: number, cl0: number, cl1: number, mask: number, swap: number, vp: number, w: number, h: number, px: number, py: number, r2: number, h2: number): number;
+  pts_view_las(n: number, pos: number, o0: number, o1: number, o2: number, col: number, inten: number, cls: number, mask: number, epsg: number, doy: number, year: number): number;
+  pts_view_csv(n: number, pos: number, o0: number, o1: number, o2: number, inten: number, cls: number, col: number, diff: number, mask: number, from: number, maxRows: number): number;
   js_num_text(x: number, k: number): number;   // 試験用 (String(x)・x.toFixed(3) と比べる)
   // 【追加 0.9821】Office の暗号 (office_crypt.rs)
   md5_digest(p: number, n: number): void;

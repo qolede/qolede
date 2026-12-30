@@ -93,12 +93,12 @@ function xlsxText<T>(xmls: string[], fn: (k: KernelsExports, a: number[]) => voi
 }
 /* xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ。空の <si/> も 1 つに数える。ふりがなは除く) */
 export function xlsxSharedStrings(xml: string): string[] {
-  return xlsxText([xml], (k, [p, n]) => k.xt_shared(p, n), (f, t) => lines(0, f, t));
+  return xlsxText([xml], (k, [p, n]) => k.xlsx_text_shared(p, n), (f, t) => lines(0, f, t));
 }
 /* xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
 // 【変更 0.3481】Target はブックの部品 (base) から解く (../ や xl 以外の置き場も。0.2480 までは xl/ の下とみなした)
 export function xlsxSheets(workbook: string, rels: string, base = 'xl/workbook.xml'): { name: string; path: string }[] {
-  const v = xlsxText([workbook, rels], (k, [w, wn, r, rn]) => k.xt_sheets(w, wn, r, rn), (f, t) => lines(0, f, t));
+  const v = xlsxText([workbook, rels], (k, [w, wn, r, rn]) => k.xlsx_text_sheets(w, wn, r, rn), (f, t) => lines(0, f, t));
   return v.flatMap((name, i) => i % 2 ? [] : [{ name, path: resolvePart(base, v[i + 1]) }]);
 }
 /* 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
@@ -106,7 +106,7 @@ export type XlsxCellFormat = (v: number, s: number) => string | null;
 /* シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、
  *  省いたものは前の行・前のセルの次とする。数は fmt があれば書式を当てる (日付が 45383 でなく 2024/4/1 で探せる) */
 export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
-  return xlsxText([xml], (k, [p, n]) => k.xt_cells(p, n, fmt ? 1 : 0), (f, t) => {
+  return xlsxText([xml], (k, [p, n]) => k.xlsx_text_cells(p, n, fmt ? 1 : 0), (f, t) => {
     const out = new Map<string, string>();
     for (let i = 0; i < f.length; i += 7) {
       const v = f[i] === 1 ? shared[f[i + 5]] ?? '' : (f[i] === 2 ? fmt!(f[i + 5], f[i + 6]) : null) ?? t(f[i + 3], f[i + 4]);
@@ -117,7 +117,7 @@ export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | 
 }
 /* 【追加 0.3481】xl/styles.xml の cellXfs の表示形式の番号 (s の順) と、自前の表示形式 (numFmts)。数値のセルを表示の文字にするのに使う (I3) */
 export function xlsxNumFmts(xml: string): { xf: number[]; custom: Map<number, string> } {
-  return xlsxText([xml], (k, [p, n]) => k.xt_numfmts(p, n), (f, t) => {
+  return xlsxText([xml], (k, [p, n]) => k.xlsx_text_numfmts(p, n), (f, t) => {
     const custom = new Map<number, string>(), e = 1 + f[0] * 3;
     for (let i = 1; i < e; i += 3) custom.set(f[i], t(f[i + 1], f[i + 2]));
     return { xf: Array.from(f.subarray(e)), custom };
@@ -125,7 +125,7 @@ export function xlsxNumFmts(xml: string): { xf: number[]; custom: Map<number, st
 }
 /* 【追加 0.3481】セルのコメント (xl/comments*.xml。ふりがなは除く) と、スレッドのコメント (threadedComments の text) の文字 (I2) */
 export function xlsxCommentTexts(xml: string): string[] {
-  return xlsxText([xml], (k, [p, n]) => k.xt_comments(p, n), (f, t) => lines(0, f, t));
+  return xlsxText([xml], (k, [p, n]) => k.xlsx_text_comments(p, n), (f, t) => lines(0, f, t));
 }
 /* 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
 export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }

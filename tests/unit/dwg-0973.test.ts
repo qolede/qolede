@@ -1,6 +1,6 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
-import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import type { DwgMLeader } from '../../src/cad-engine/dwg/annot';
 import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';

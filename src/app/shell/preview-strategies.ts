@@ -4,7 +4,7 @@ import { html, setHtml } from '../../common/text/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { DczPaper } from '../formats/cad/dcz-paper';
+import { DczPaper } from '../formats/cad/dcz-paper-view';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
@@ -65,7 +65,7 @@ import { SxfRedlineView } from '../formats/cad/sxf-redline-view';
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
 import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
 import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
-import { DwgInfo } from '../formats/cad/dwg-info';   // 【追加 0.1215】
+import { DwgInfo } from '../formats/cad/dwg-info-view';   // 【追加 0.1215】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.947】
 import { SimaView } from '../formats/geo/sima-view';   // 【追加 0.956】
 import { DmView } from '../formats/geo/dm-view';   // 【追加 0.957】

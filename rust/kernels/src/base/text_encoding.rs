@@ -4,7 +4,7 @@
 // Shift_JIS と EUC-JP の比べ (かな・漢字の点))・短い文字列の UTF-8 か Shift_JIS か・Shift_JIS として日本語らしいか。
 // UTF-8・UTF-16 の正しさと読めない所の数は Encoding Standard の決まりのとおりに部品の中で数える。Shift_JIS・EUC-JP・ISO-2022-JP の
 // 字にする所と、文字コードの名前を TextDecoder が知っているか (と本当の名前) は【変更 0.10041】encoding_rs (textdec.rs。0.10031 までは JS の TextDecoder を呼んだ)。
-// 受け渡し: te_detect (推し量り。見る範囲を部品が JS に頼み、JS がその切れ端を置いて呼び直す) と te_op (小さな確かめ)。
+// 受け渡し: text_enc_detect (推し量り。見る範囲を部品が JS に頼み、JS がその切れ端を置いて呼び直す) と text_enc_op (小さな確かめ)。
 use std::vec::Vec;
 use crate::{bytes, text_clear, text_push, text_push_u16, OUT_F64};
 use crate::base::mime::{js_space, lower, td, trim};
@@ -416,7 +416,7 @@ static mut DET: Det = Det { phase: 0, last_nl: -1.0, a: None };
 /// OUT_F64 = [名前の長さ, 理由の長さ, ASCII だけか])、1 は次に置く所 (OUT_F64 = [位置, 長さ]。JS はその切れ端を置いて step 1 で呼び直す)。
 /// 先頭が ASCII だけで後ろがあれば、後ろを sniff ずつ見て最初の ASCII でないバイトの行から sniff を頼む (0.2501 の E4)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn te_detect(p: *const u8, n: usize, off: f64, total: f64, sniff: f64, step: u32) -> u32 { unsafe {
+pub unsafe extern "C" fn text_enc_detect(p: *const u8, n: usize, off: f64, total: f64, sniff: f64, step: u32) -> u32 { unsafe {
     let b = bytes(p, n);
     let st = &mut *(&raw mut DET);
     if step == 0 {
@@ -528,7 +528,7 @@ fn out_str(t: Option<&str>) -> i32 { out(t.map(s)) }   // &str 版の out
 ///   11 encodingDisplayName 12 utf8LooksLikeSjisKana (0・1) 13 jisEscapes (0・1・2) 14 firstHigh (最初の 0x80 以上の位置)
 ///   15 cp437 (ZIP の名前の既定の文字コード) 16 nameText (書庫の名前 1 つ: decodeShortText、読めなければ Shift_JIS)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 { unsafe {
+pub unsafe extern "C" fn text_enc_op(op: u32, p: *const u8, n: usize) -> i32 { unsafe {
     if (8..=12).contains(&op) {
         let u: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p.cast::<u16>(), n) };
         return match op {
@@ -596,7 +596,7 @@ fn name_text(b: &[u8]) -> S {
 /// mode 0 は LZH・tar・ISO・RAR (archiveNameMode)、1 は ZIP (_nameAll。Unicode Path のある名前は空にする。JS がそれを使う)。
 /// 名前は OUT_TEXT につなぎ、OUT_F64 に名前ごとの長さ
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn te_names(mode: u32, data: *const u8, n: usize, meta: *const f64, count: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn text_enc_names(mode: u32, data: *const u8, n: usize, meta: *const f64, count: usize) -> u32 { unsafe {
     let d = bytes(data, n);
     let m: &[f64] = if count == 0 { &[] } else { std::slice::from_raw_parts(meta, count * 2) };
     let mut names: Vec<&[u8]> = Vec::with_capacity(count);

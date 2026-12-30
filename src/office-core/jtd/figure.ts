@@ -15,7 +15,7 @@
 // 形・模様・曲線・テクスチャ・外形・枠との結び方の説明 (上の説明の続き) も jtd_fig.rs に移した。結果は 0.10650 までと同じ。
 // 0.10650 までの TypeScript は tests/unit/ref/jtd-figure-ts.ts に凍結してある。ここは結果を物にするだけ
 import type { JtdxFrame } from './jtdx';
-import { jtdFigures, jtdFrameFigures } from './kernels';
+import { jtdFigures, jtdFrameFigures } from './wasm';
 
 /* 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき) */
 interface JtdFigure { w: number; h: number; svg: string; alt: [number, number, string] | null; }

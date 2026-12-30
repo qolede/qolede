@@ -3,7 +3,7 @@
 // src/app/formats/points/point-view.ts の shownTest・pickAt・countKept・applyCrop、point-profile.ts の extractBand・bandCsv、
 // point-crop.ts の polygonMask・lasBytes・pointsCsv、point-grid.ts の cloudToGrid・gridAsc (0.1071〜0.9810) をそのまま写した。
 // 移す前の TypeScript は tests/unit/ref/point-ops-ts.ts に凍結し、試験 wasm-kernels-9811 が比べる。画面・文字の見出し・日本語の文は TypeScript。
-// 点は JS の PointSet と同じ「原点からの差」の f32。結果は U8 (印・バイト)・F32・U32・ST (数) に置き、JS は pv_ptr・pv_len で写す。
+// 点は JS の PointSet と同じ「原点からの差」の f32。結果は U8 (印・バイト)・F32・U32・ST (数) に置き、JS は pts_view_ptr・pts_view_len で写す。
 
 use crate::base::jsnum::js_round;
 use crate::base::jsutil::{js_num_push, js_to_fixed_push};
@@ -27,23 +27,23 @@ unsafe fn sl<'a, T>(p: *const T, n: usize) -> Option<&'a [T]> { unsafe { if p.is
 /// 結果の並び (0 U8・1 F32A・2 F32B・3 F32C・4 U32) の位置と長さ
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn pv_ptr(k: u32) -> usize { unsafe {
+pub unsafe extern "C" fn pts_view_ptr(k: u32) -> usize { unsafe {
     match k { 0 => U8.as_ptr() as usize, 1 => F32A.as_ptr() as usize, 2 => F32B.as_ptr() as usize, 3 => F32C.as_ptr() as usize, _ => U32.as_ptr() as usize }
 }}
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn pv_len(k: u32) -> usize { unsafe {   // 種類 k の出力の並びの長さ
+pub unsafe extern "C" fn pts_view_len(k: u32) -> usize { unsafe {   // 種類 k の出力の並びの長さ
     match k { 0 => U8.len(), 1 => F32A.len(), 2 => F32B.len(), 3 => F32C.len(), _ => U32.len() }
 }}
 #[unsafe(no_mangle)]
-pub extern "C" fn pv_stat(k: usize) -> f64 { st()[k.min(15)] }   // 統計の値 k 番目 (15 を超えたら 15 番目)
+pub extern "C" fn pts_view_stat(k: usize) -> f64 { st()[k.min(15)] }   // 統計の値 k 番目 (15 を超えたら 15 番目)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_free() { unsafe { U8 = Vec::new(); F32A = Vec::new(); F32B = Vec::new(); F32C = Vec::new(); U32 = Vec::new(); }}   // 出力の並びをすべて解放する
+pub unsafe extern "C" fn pts_view_free() { unsafe { U8 = Vec::new(); F32A = Vec::new(); F32B = Vec::new(); F32C = Vec::new(); U32 = Vec::new(); }}   // 出力の並びをすべて解放する
 
 /// 描いている点の印 (1 描く・0 描かない)。keep は切り出しで残す点 (0 で外す)、hid は隠した分類の 256 ビット (any = 隠した分類があるか)、
 /// c0 は分類の無い点群で分類 0 を隠したか。by_range なら高さ (height) か強度の値が lo〜hi の外の点を隠す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_shown(n: usize, pos: *const f32, keep: *const u8, cls: *const u8, hid: *const u32, any: u32, c0: u32,
+pub unsafe extern "C" fn pts_view_shown(n: usize, pos: *const f32, keep: *const u8, cls: *const u8, hid: *const u32, any: u32, c0: u32,
                                   by_range: u32, lo: f64, hi: f64, height: u32, oz: f64, inten: *const f32) -> usize { unsafe {
     let pos: &[f32] = if pos.is_null() { &[] } else { std::slice::from_raw_parts(pos, n * 3) };   // 高さで隠すときだけ要る
     let (keep, cls, inten) = (sl(keep, n), sl(cls, n), sl(inten, n));
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn pv_shown(n: usize, pos: *const f32, keep: *const u8, cl
 
 /// 印の数 (keep と use の両方が 0 でない点。無い方は全部)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_count(n: usize, keep: *const u8, mask: *const u8) -> f64 { unsafe {
+pub unsafe extern "C" fn pts_view_count(n: usize, keep: *const u8, mask: *const u8) -> f64 { unsafe {
     let (k, m) = (sl(keep, n), sl(mask, n));
     let mut c = 0f64;
     for i in 0..n { if k.is_none_or(|k| k[i] != 0) && m.is_none_or(|m| m[i] != 0) { c += 1.0; } }
@@ -94,7 +94,7 @@ fn hypot2(x: f64, y: f64) -> f64 {
 /// 断面の帯 (線 a → b、幅 width) の点。F32A = A からの距離・F32B = 高さ・F32C = 線からのずれ (左が正)・U32 = 点の番号
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn pv_band(n: usize, pos: *const f32, a0: f64, a1: f64, b0: f64, b1: f64, width: f64, mask: *const u8) -> usize { unsafe {
+pub unsafe extern "C" fn pts_view_band(n: usize, pos: *const f32, a0: f64, a1: f64, b0: f64, b1: f64, width: f64, mask: *const u8) -> usize { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let m = sl(mask, n);
     let (t, z, off, idx) = (&mut F32A, &mut F32B, &mut F32C, &mut U32);
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn pv_band(n: usize, pos: *const f32, a0: f64, a1: f64, b0
 
 /// 帯の点の CSV の行 (見出しの行は JS)。距離の順 (同じなら元の順。距離が NaN の点は最後)。org を足して座標にする
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_band_csv(nb: usize, t: *const f32, z: *const f32, off: *const f32, idx: *const u32, np: usize, pos: *const f32, o0: f64, o1: f64, o2: f64) -> usize { unsafe {
+pub unsafe extern "C" fn pts_view_band_csv(nb: usize, t: *const f32, z: *const f32, off: *const f32, idx: *const u32, np: usize, pos: *const f32, o0: f64, o1: f64, o2: f64) -> usize { unsafe {
     let (t, z, off, idx) = (std::slice::from_raw_parts(t, nb), std::slice::from_raw_parts(z, nb), std::slice::from_raw_parts(off, nb), std::slice::from_raw_parts(idx, nb));
     let pos = std::slice::from_raw_parts(pos, np * 3);
     let mut order: Vec<usize> = (0..nb).collect();
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn pv_band_csv(nb: usize, t: *const f32, z: *const f32, of
 /// ST: 0 点の数・1 nx・2 ny・3 i0・4 j1・5 升の大きさ・6 埋めた升・7 値のある升・8 最低・9 最高。F32A = 高さ (行 0 が北、値なしは NaN)
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn pv_grid(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, swap: u32, cell: f64, stat: u32, mask: *const u8, max_cells: f64) -> f64 { unsafe {
+pub unsafe extern "C" fn pts_view_grid(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, swap: u32, cell: f64, stat: u32, mask: *const u8, max_cells: f64) -> f64 { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let m = sl(mask, n);
     let org = [org0, org1, org2];
@@ -214,7 +214,7 @@ pub unsafe extern "C" fn pv_grid(n: usize, pos: *const f32, org0: f64, org1: f64
 
 /// 格子の ESRI ASCII グリッドの文字 (値なしは −9999)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_asc(z: *const f32, nx: usize, ny: usize, cell: f64, c: f64, f: f64) -> usize { unsafe {
+pub unsafe extern "C" fn pts_view_asc(z: *const f32, nx: usize, ny: usize, cell: f64, c: f64, f: f64) -> usize { unsafe {
     let z = std::slice::from_raw_parts(z, nx * ny);
     let mut sb = text_begin();
     let o = &mut sb;
@@ -274,7 +274,7 @@ fn inside_polygon(x: f64, y: f64, poly: &[f64]) -> bool {
 /// 画面の多角形の内 (want = 1) か外 (want = 0) に写る点だけを残す印 (前の keep と重ねる。keep が無ければ全部 1 から)。
 /// vp は描いたときの行列 (列優先 16)、W・H は画面の大きさ。カメラの後ろの点は外。U8 に残す印
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_crop(n: usize, pos: *const f32, vp: *const f64, swap: u32, w: f64, h: f64, poly: *const f64, npoly: usize, keep: *const u8, want: u32) -> usize { unsafe {
+pub unsafe extern "C" fn pts_view_crop(n: usize, pos: *const f32, vp: *const f64, swap: u32, w: f64, h: f64, poly: *const f64, npoly: usize, keep: *const u8, want: u32) -> usize { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let vp = std::slice::from_raw_parts(vp, 16);
     let poly: &[f64] = if poly.is_null() || npoly == 0 { &[] } else { std::slice::from_raw_parts(poly, npoly) };
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn pv_crop(n: usize, pos: *const f32, vp: *const f64, swap
 /// クリックした所 (px, py) の点: 描いた点の上 (h2 の内) で一番手前、無ければ r2 の内でカーソルに一番近い点 (同じ近さなら手前)。無ければ −1。
 /// ca は切り取りの軸 (−1 なし)、cl0〜cl1 はその範囲
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_pick(n: usize, pos: *const f32, ca: i32, cl0: f64, cl1: f64, mask: *const u8, swap: u32, vp: *const f64,
+pub unsafe extern "C" fn pts_view_pick(n: usize, pos: *const f32, ca: i32, cl0: f64, cl1: f64, mask: *const u8, swap: u32, vp: *const f64,
                                  w: f64, h: f64, px: f64, py: f64, r2: f64, h2: f64) -> f64 { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let vp = std::slice::from_raw_parts(vp, 16);
@@ -350,7 +350,7 @@ fn to_i32(v: f64) -> i32 { if v > -2147483649.0 && v < 2147483648.0 { v as i32 }
 /// LAS 1.2 (点形式 0、色があれば 2)。mask の点だけ (無ければ全部)。座標は 1 mm 刻み、ずらしは原点。epsg があれば GeoKeyDirectory の VLR。
 /// doy・year は作った日 (UTC の年の何日目と年)。U8 に置く
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_las(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, col: *const u8, inten: *const f32, cls: *const u8, mask: *const u8,
+pub unsafe extern "C" fn pts_view_las(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, col: *const u8, inten: *const f32, cls: *const u8, mask: *const u8,
                                 epsg: f64, doy: f64, year: f64) -> usize { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let (col, inten, cls, m) = (sl(col, n * 3), sl(inten, n), sl(cls, n), sl(mask, n));
@@ -406,7 +406,7 @@ pub unsafe extern "C" fn pv_las(n: usize, pos: *const f32, org0: f64, org1: f64,
 /// 点の CSV の行 (見出しの行は JS)。点の番号 from から、行を max_rows 行まで U8 に。ST[0] に次の番号 (終われば n)。
 /// 列: x, y, z (org を足す、1 mm に丸めて小数 3 桁)、強度 (1/10000 に丸め)・分類・R・G・B・差 (1e37 を超える差は空)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_csv(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, inten: *const f32, cls: *const u8, col: *const u8,
+pub unsafe extern "C" fn pts_view_csv(n: usize, pos: *const f32, org0: f64, org1: f64, org2: f64, inten: *const f32, cls: *const u8, col: *const u8,
                                 diff: *const f32, mask: *const u8, from: usize, max_rows: usize) -> usize { unsafe {
     let pos = std::slice::from_raw_parts(pos, n * 3);
     let (inten, cls, col, diff, m) = (sl(inten, n), sl(cls, n), sl(col, n * 3), sl(diff, n), sl(mask, n));
@@ -435,7 +435,7 @@ pub unsafe extern "C" fn pv_csv(n: usize, pos: *const f32, org0: f64, org1: f64,
 
 /// 点 (x, y) が多角形 (x0, y0, x1, y1, …) の内か (1・0)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pv_inside(x: f64, y: f64, poly: *const f64, npoly: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn pts_view_inside(x: f64, y: f64, poly: *const f64, npoly: usize) -> u32 { unsafe {
     let poly: &[f64] = if poly.is_null() || npoly == 0 { &[] } else { std::slice::from_raw_parts(poly, npoly) };
     inside_polygon(x, y, poly) as u32
 }}

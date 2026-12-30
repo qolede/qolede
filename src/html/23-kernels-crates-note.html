@@ -2,7 +2,7 @@
      【追加 0.9931】計算の芯 (rust/kernels、id="qd-kernels-pack"。19-kernels-note) に組み込んだ第三者の Rust の crate の使用許諾。
      作り方は npm run wasm -- --only kernels、使用許諾の文は node tools/jxl-licenses.mjs kernels (このファイルもそれが書く)。
 
-     ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-kernels.ts →
+     ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-wasm.ts →
        rust/kernels/src/base/yaml.rs)。0.9925 までは js-yaml (MIT) を使っていた。
      ・【追加 0.9951】Deflate・Deflate64 の展開に zlib-rs (zlib を Rust に移したもの、https://github.com/trifectatechfoundation/zlib-rs) と
        deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/codec/inflate.rs)。0.9943 までは自前の展開だった。

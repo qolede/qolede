@@ -4,7 +4,7 @@ import { DocumentPostProcessor } from '../common/post-process';
 import { cadMesh, cadOcs, ellipseParams, ocsMatrix } from '../common/geom';   // 【追加 0.11481】押し出しの向き (OCS) の計算【追加 0.11511】cadMesh
 import type { SxfRaster } from '../common/model';
 import type { DwgHandleRef, DwgLayoutInfo } from './base';
-import { DwgKernel } from './kernel';   // 【追加 0.10954】ヘッダーの変数の読み
+import { DwgWasm } from './wasm';   // 【追加 0.10954】ヘッダーの変数の読み
 import { ParseWarn } from '../common/model';   // 【追加 0.1212】
 import type { DwgMLeader } from './annot';   // 【追加 0.973】
 import { annotRawColor } from '../common/annot';   // 【追加 0.973】
@@ -497,7 +497,7 @@ export class DwgHelpers {
   // ここは値を受け取って形にするだけ (後ろの読みが途中で止まったときは、そこまでの値を使い、止まった知らせを出す)
   static readHeaderVars(data: Uint8Array | null, ver: number, maint: number, decoder: TextDecoder | null): DwgHeaderVars | null {
     if (!data) return null;
-    const K = new DwgKernel(data);
+    const K = new DwgWasm(data);
     K.k.dwg_header(ver, maint);
     const R = K.R(), b = K.takeBytes();
     if (R[8] !== 1) return null;
@@ -512,9 +512,9 @@ export class DwgHelpers {
     if (has(18)) out.tdInDwg = R[18];   // 【追加 0.4612】編集時間
     if (has(19)) { out.extMin = [R[19], R[20]]; out.extMax = [R[21], R[22]]; }
     if (has(23)) Object.assign(out, { dimScale: R[23], dimAsz: R[24], dimTxt: R[25], dimGap: R[26] });
-    if (R[27] === 1) { const hb = DwgKernel.text(R, 27, b, { textDecoder: decoder }).trim(); if (hb) out.hyperlinkBase = hb; }   // 【変更 0.4612】残す
+    if (R[27] === 1) { const hb = DwgWasm.text(R, 27, b, { textDecoder: decoder }).trim(); if (hb) out.hyperlinkBase = hb; }   // 【変更 0.4612】残す
     if (has(30)) { out.insUnits = R[30]; out.lwDisplay = R[31] === 1; }
-    if (R[32]) ParseWarn.skip('DwgHelpers.readHeaderVars', DwgKernel.error(R[32]));
+    if (R[32]) ParseWarn.skip('DwgHelpers.readHeaderVars', DwgWasm.error(R[32]));
     return out;
   }
   // -------------------------------------------------------------------------------------------------

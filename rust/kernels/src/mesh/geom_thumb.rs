@@ -2,7 +2,7 @@
 // (src/common/geom-thumb.ts の renderGeomThumb・renderPointsThumb・heightColor。0.10863 までは TypeScript)。
 // 前の TypeScript と 1 画素も違わないよう、三角関数と hypot は JS の Math を呼び、Math.round・Math.min・Math.max (NaN を通す)・
 // Float32Array (奥行き) と Uint8ClampedArray (色、半分は偶数へ) の丸めを同じに書く。
-//   形: gt_begin(size) → 形の束ごとに gt_bounds(頂点, 数) → gt_setup() → 束ごとに gt_draw(頂点, 数, 番号, 数) → gt_finish()。
+//   形: geom_thumb_begin(size) → 形の束ごとに geom_thumb_bounds(頂点, 数) → geom_thumb_setup() → 束ごとに geom_thumb_draw(頂点, 数, 番号, 数) → geom_thumb_finish()。
 //   頂点は 1 つ 32 バイト (位置 3f・法線 3f・色 4ub・部品の番号 1f。occt/convert の StepBatch)。束を 1 つずつ置けばよい。
 //   点群: points_thumb(位置 3n の f32, n, 色 3n の u8 か 0, size)。
 // 結果は RESULT に size × size × 4 の RGBA (描く物が無ければ空)。
@@ -52,7 +52,7 @@ impl Geo {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gt_begin(size: f64) { unsafe {   // 縮小画像 (1 辺 size) の描き始め: 見る向きと光の向きを決め、範囲を空にする
+pub unsafe extern "C" fn geom_thumb_begin(size: f64) { unsafe {   // 縮小画像 (1 辺 size) の描き始め: 見る向きと光の向きを決め、範囲を空にする
     let (az, el) = (std::f64::consts::PI / 4.0, std::f64::consts::PI / 6.0);
     let v = [-0.45, 0.75, -0.5];
     let n = js_hypot3(v[0], v[1], v[2]);
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn gt_begin(size: f64) { unsafe {   // 縮小画像 (1 辺
 }}
 /// 束の頂点 (ptr に n 個) の範囲を足す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gt_bounds(ptr: *const u8, n: usize) {
+pub unsafe extern "C" fn geom_thumb_bounds(ptr: *const u8, n: usize) {
     let g = geo();
     for i in 0..n {
         let v = g.vert(ptr, i);
@@ -75,7 +75,7 @@ pub unsafe extern "C" fn gt_bounds(ptr: *const u8, n: usize) {
 }
 /// 描く準備。形が無ければ 0、あれば画素の幅
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gt_setup() -> u32 {
+pub unsafe extern "C" fn geom_thumb_setup() -> u32 {
     let g = geo();
     if !g.any { return 0; }
     let s = max(8.0, round(g.size));
@@ -91,7 +91,7 @@ pub unsafe extern "C" fn gt_setup() -> u32 {
 }
 /// 束の三角形 (頂点 ptr に n 個、番号 idx に m 個) を塗る
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gt_draw(ptr: *const u8, n: usize, idx: *const u32, m: usize) { unsafe {
+pub unsafe extern "C" fn geom_thumb_draw(ptr: *const u8, n: usize, idx: *const u32, m: usize) { unsafe {
     let g = geo();
     let sf = g.s as f64;
     let idx = std::slice::from_raw_parts(idx, m);
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn gt_draw(ptr: *const u8, n: usize, idx: *const u32, m: u
 }}
 /// 縁に細い線を引いて RESULT に RGBA を置く。描いた所が無ければ 0 (RESULT は空)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gt_finish() -> u32 { unsafe {
+pub unsafe extern "C" fn geom_thumb_finish() -> u32 { unsafe {
     let g = geo();
     if g.drew == 0 { crate::set_result(Vec::new()); GEO = None; return 0; }
     let s = g.s;

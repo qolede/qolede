@@ -67,7 +67,7 @@ export const SxfRasterView = {
   maskFrom(d: Uint8ClampedArray) {
     for (let i = 0; i < d.length; i += 1 << 20) withKernels((k, put) => {   // 1 MB ずつ (部品のメモリーを膨らませない)
       const part = d.subarray(i, i + (1 << 20)), p = put(new Uint8Array(part.buffer, part.byteOffset, part.length));
-      k.px_mask(p.ptr, p.len);
+      k.view_px_mask(p.ptr, p.len);
       part.set(new Uint8Array(k.memory.buffer, p.ptr, p.len));
     });
   },

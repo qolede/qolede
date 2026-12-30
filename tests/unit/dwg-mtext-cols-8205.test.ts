@@ -3,17 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadMtext, DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';
 
 const OMD = process.env.QD_OMD_SAMPLES || '';
 const omd = (f: string) => path.join(OMD, f);
 const has = (...fs0: string[]) => !!OMD && fs0.every(f => fs.existsSync(omd(f)));
 /** 【変更 0.10962】拡張データの中身の読みは計算の部品 (dwg_eed_decode) に移した (0.10961 までは DwgHelpers.decodeEed) */
 function decodeEed(b: Uint8Array, ver: number, out: { code: number; value: string }[]) {
-  const K = new DwgKernel(b);
+  const K = new DwgWasm(b);
   K.k.dwg_eed_decode(0, b.length, ver);
   const n = K.R()[8];
-  if (n > 0) out.push(...DwgKernel.eedItems(K.takeBytes(), 0, n));
+  if (n > 0) out.push(...DwgWasm.eedItems(K.takeBytes(), 0, n));
 }
 const load = async (f: string) => (/\.dwg$/.test(f) ? DwgReader : DxfReader).parse(fs.readFileSync(omd(f)).buffer.slice(0) as ArrayBuffer, f);
 

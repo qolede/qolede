@@ -10,13 +10,13 @@ let seed = 1597;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % n; };
 const pick = <T,>(a: readonly T[]) => a[rnd(a.length)];
 const enc = new TextEncoder();
-/** 1 行ずつ部品 (tp_begin・tp_feed) に読ませ、読めた点の数・読めない行の数・行の番号と、点の値 (x・y・z は 1 ビットまで、強度は f32、分類は u8) を返す */
+/** 1 行ずつ部品 (textpts_begin・textpts_feed) に読ませ、読めた点の数・読めない行の数・行の番号と、点の値 (x・y・z は 1 ビットまで、強度は f32、分類は u8) を返す */
 function run(line: Uint8Array, nl: number, delim: number, cols: number[]) {
   const k = openKernels(), put = (b: Uint8Array) => { const p = k.alloc8(Math.max(1, b.length)) >>> 0; new Uint8Array(k.memory.buffer, p, b.length).set(b); return p; };
   k.pts_new(10, 10, 0, 1, 1);
-  k.tp_begin(nl, delim, put(new Uint8Array(Int32Array.from(cols).buffer)), 0, 1, 1, 0);
-  k.tp_feed(put(line), line.length, 0); k.tp_feed(0, 0, 1);
-  return { n: k.pts_state(0), lines: k.tp_state(0), bad: k.tp_state(1), min: [1, 2, 3].map(i => k.pts_state(i)), col: k.tp_state(2) };
+  k.textpts_begin(nl, delim, put(new Uint8Array(Int32Array.from(cols).buffer)), 0, 1, 1, 0);
+  k.textpts_feed(put(line), line.length, 0); k.textpts_feed(0, 0, 1);
+  return { n: k.pts_state(0), lines: k.textpts_state(0), bad: k.textpts_state(1), min: [1, 2, 3].map(i => k.pts_state(i)), col: k.textpts_state(2) };
 }
 /** 0.1596 の readText の行の扱い (飛ばす・空行・番号・間引き・textFields・fastProc) を同じ形の記録にする */
 function old(buf: Uint8Array, nl: number, delim: number, cols: number[], skip: number, lineNo: number, k: number, last: boolean) {

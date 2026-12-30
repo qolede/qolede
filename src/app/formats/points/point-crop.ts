@@ -8,13 +8,13 @@
 //   0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts (試験 wasm-kernels-9811 が結果を比べる)
 // =================================================================================================
 import type { PointSet } from './point-read';
-import { withPts } from './point-kernels';   // 【追加 0.9811】
+import { withPts } from './point-wasm';   // 【追加 0.9811】
 
 const CSV_PART_ROWS = 1e5;   // CSV を 10 万行ずつ文字にする
 
 /* 点 (x, y) が多角形 (x0, y0, x1, y1, …) の内か (偶奇の規則) */
 export function insidePolygon(x: number, y: number, poly: ArrayLike<number>): boolean {
-  return withPts((q) => q.k.pv_inside(x, y, q.f64(poly), poly.length) !== 0);
+  return withPts((q) => q.k.pts_view_inside(x, y, q.f64(poly), poly.length) !== 0);
 }
 
 /*
@@ -27,7 +27,7 @@ export function polygonMask(pos: Float32Array, n: number, vp: ArrayLike<number>,
 /* 多角形の内 (inside) か外に写る点だけを残す印。keep (前に残した点) があれば重ねる (keep は変えない) */
 export function cropKeep(pos: Float32Array, n: number, vp: ArrayLike<number>, swap: boolean, W: number, H: number, poly: ArrayLike<number>, keep: Uint8Array | null, inside: boolean): Uint8Array {
   return withPts((q) => {
-    q.k.pv_crop(n, q.hold(pos), q.f64(vp), swap ? 1 : 0, W, H, q.f64(poly), poly.length, q.put(keep), inside ? 1 : 0);
+    q.k.pts_view_crop(n, q.hold(pos), q.f64(vp), swap ? 1 : 0, W, H, q.f64(poly), poly.length, q.put(keep), inside ? 1 : 0);
     return q.u8();
   }, pos);
 }
@@ -48,7 +48,7 @@ export function epsgOf(cs: string | undefined, wktRoot: (w: string) => string): 
 export function lasBytes(ps: PointSet, use: Uint8Array | null, epsg = 0): Uint8Array<ArrayBuffer> {
   const now = new Date(), doy = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(now.getUTCFullYear(), 0, 1)) / 86400000) + 1;
   return withPts((q) => {
-    q.k.pv_las(ps.n, q.hold(ps.pos), ps.org[0], ps.org[1], ps.org[2], q.hold(ps.col), q.hold(ps.inten), q.hold(ps.cls), q.put(use), epsg, doy, now.getUTCFullYear());
+    q.k.pts_view_las(ps.n, q.hold(ps.pos), ps.org[0], ps.org[1], ps.org[2], q.hold(ps.col), q.hold(ps.inten), q.hold(ps.cls), q.put(use), epsg, doy, now.getUTCFullYear());
     return q.u8();
   }, ps.pos);
 }
@@ -67,8 +67,8 @@ export function pointsCsv(ps: PointSet, use: Uint8Array | null, unit: string, di
   withPts((q) => {
     const pos = q.hold(ps.pos), inten = q.hold(ps.inten), cls = q.hold(ps.cls), col = q.hold(ps.col), d = q.put(diff), m = q.put(use);
     for (let from = 0; from < ps.n;) {
-      if (q.k.pv_csv(ps.n, pos, ps.org[0], ps.org[1], ps.org[2], inten, cls, col, d, m, from, CSV_PART_ROWS)) parts.push(q.u8());
-      from = q.k.pv_stat(0);
+      if (q.k.pts_view_csv(ps.n, pos, ps.org[0], ps.org[1], ps.org[2], inten, cls, col, d, m, from, CSV_PART_ROWS)) parts.push(q.u8());
+      from = q.k.pts_view_stat(0);
     }
   }, ps.pos);
   return parts;

@@ -31,7 +31,7 @@ import type { ProfilePaint } from './point-profile';
 import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
-import { classBits, releasePts, withPts } from './point-kernels';   // 【追加 0.9811】
+import { classBits, releasePts, withPts } from './point-wasm';   // 【追加 0.9811】
 import { takeF64 } from '../../../common/wasm/kernels';   // 【追加 0.11946】
 import { GRID_STAT_LABEL, cloudToGrid, gridAsc } from './point-grid';   // 【追加 0.1077】
 import type { GridStat } from './point-grid';
@@ -636,7 +636,7 @@ export const PointView = {
     return m ? (i: number) => m[i] !== 0 : null;
   },
   /* 【追加 0.9811】描いている点の印 (0 で描かない。断面は見ない)。隠した分類も範囲の外を隠すことも切り出しも無ければ null (全部描く)。
-   *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の pts_view.rs の pv_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
+   *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の pts_view.rs の pts_view_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
   shownMask(): Uint8Array | null {
     const P = PointView, ps = P.ps;
     if (!ps) return null;
@@ -647,7 +647,7 @@ export const PointView = {
     const [lo, hi] = P.colorRange();
     return withPts((q) => {
       const height = P.mode === 'height';
-      q.k.pv_shown(ps.n, byRange && height ? q.hold(ps.pos) : 0, q.put(keep), q.hold(ps.cls), q.put(classBits(hid)), hid.size ? 1 : 0, hid.has(0) ? 1 : 0,
+      q.k.pts_view_shown(ps.n, byRange && height ? q.hold(ps.pos) : 0, q.put(keep), q.hold(ps.cls), q.put(classBits(hid)), hid.size ? 1 : 0, hid.has(0) ? 1 : 0,
         byRange ? 1 : 0, lo, hi, height ? 1 : 0, ps.org[2], byRange && !height ? q.hold(ps.inten) : 0);
       return q.u8();
     }, ps.pos);
@@ -1132,7 +1132,7 @@ export const PointView = {
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
     // 【変更 0.9811】点を探す回りは計算の部品 (pts_view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
     const shown = P.shownMask();
-    const best = withPts((q) => q.k.pv_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
+    const best = withPts((q) => q.k.pts_view_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
     if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端
     P.addPick(best);
@@ -1401,7 +1401,7 @@ export const PointView = {
     const P = PointView, ps = P.ps;
     if (!ps) return 0;
     const keep = P.keep;
-    return withPts((q) => q.k.pv_count(ps.n, q.put(keep), q.put(use)), ps.pos);
+    return withPts((q) => q.k.pts_view_count(ps.n, q.put(keep), q.put(use)), ps.pos);
   },
   syncCrop() {   // 切り出しの欄を今の状態に合わせる
     const P = PointView, ps = P.ps;

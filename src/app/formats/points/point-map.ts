@@ -10,14 +10,14 @@ import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
 import { takeF64 } from '../../../common/wasm/kernels';
 import { checkZone } from '../geo/plane-coords';
-import { canvasPixels, withPts } from './point-kernels';
+import { canvasPixels, withPts } from './point-wasm';
 import type { PointSet } from './point-read';
 
 export type PointColor = 'rgb' | 'height' | 'inten' | 'class';   // 点の色の付け方
 const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };
 /* 地図の分類の色の表 (256 × RGBA。A は使わない) */
 const classTable = () => { const t = new Uint8Array(1024); for (let k = 0; k < 256; k++) t.set(CLASS_RGB[k] || [153, 153, 179], k * 4); return t; };
-const MODES: Record<PointColor, number> = { rgb: 0, height: 1, inten: 2, class: 3 };   // 色の付け方の番号 (rust/kernels の pm_color)
+const MODES: Record<PointColor, number> = { rgb: 0, height: 1, inten: 2, class: 3 };   // 色の付け方の番号 (rust/kernels の pts_map_color)
 
 // 【変更 0.11971】間引き・位置の計算・色・画素に描く所は rust/kernels の pts_draw.rs (pm_*)。0.11951 までの TypeScript は tests/unit/ref/points-11971/
 // 点群を地図 (Leaflet) の上に canvas で重ねる (平面直角座標を緯度経度にして)
@@ -42,11 +42,11 @@ export class PointMap {
     const g = withPts(q => {
       const k = q.k;
       try {
-        const st = k.pm_build(q.hold(ps.pos), ps.n, ps.org[0], ps.org[1], ps.min[0], ps.min[1], ps.max[0], ps.max[1], zone, swap ? 1 : 0, POINT_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX);
+        const st = k.pts_map_build(q.hold(ps.pos), ps.n, ps.org[0], ps.org[1], ps.min[0], ps.min[1], ps.max[0], ps.max[1], zone, swap ? 1 : 0, POINT_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX);
         if (st) return st;
-        const n = k.pm_len(), f = (kind: number) => new Float64Array(k.memory.buffer, k.pm_ptr(kind) >>> 0, n).slice();   // 0 = 横・1 = 縦
-        return { range: takeF64(k), mx: f(0), my: f(1), idx: new Uint32Array(k.memory.buffer, k.pm_ptr(2) >>> 0, n).slice() };
-      } finally { k.pm_free(); }
+        const n = k.pts_map_len(), f = (kind: number) => new Float64Array(k.memory.buffer, k.pts_map_ptr(kind) >>> 0, n).slice();   // 0 = 横・1 = 縦
+        return { range: takeF64(k), mx: f(0), my: f(1), idx: new Uint32Array(k.memory.buffer, k.pts_map_ptr(2) >>> 0, n).slice() };
+      } finally { k.pts_map_free(); }
     }, ps.pos);
     if (g === 1) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
     if (typeof g === 'number') throw new Error('日本の外になります (第 ' + zone + ' 系では、この座標は地図に載りません。系か X↔Y を確かめてください)');
@@ -84,7 +84,7 @@ export class PointMap {
     const data = by === 'rgb' ? ps.col : by === 'inten' ? ps.inten : by === 'class' ? ps.cls : ps.pos;
     this.rgb = withPts(q => {
       const out = q.put(new Uint8Array(m * 3));
-      q.k.pm_color(q.slot('map.idx', this.idx), m, MODES[by], q.hold(data), ps.n, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], q.put(classTable()), out);
+      q.k.pts_map_color(q.slot('map.idx', this.idx), m, MODES[by], q.hold(data), ps.n, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], q.put(classTable()), out);
       return new Uint8Array(q.k.memory.buffer, out, m * 3).slice();
     }, ps.pos);
     this.schedule();
@@ -110,7 +110,7 @@ export class PointMap {
     // 【追加 0.769】断面の外の点は描かない (3D と同じ点)。0.766 までは断面を見ず、板の外の点まで地図に出した (0.680 のレビューの点群地図の断面表示)
     const cl = this.clip && this.clip.axis >= 0 ? this.clip : null, ps = this.ps;
     c.putImageData(withPts(q => {
-      q.k.pm_draw(W, H, scale, o.x, o.y, this.size, q.slot('map.x', this.mx), q.slot('map.y', this.my), q.slot('map.rgb', this.rgb), q.slot('map.idx', this.idx), this.idx.length,
+      q.k.pts_map_draw(W, H, scale, o.x, o.y, this.size, q.slot('map.x', this.mx), q.slot('map.y', this.my), q.slot('map.rgb', this.rgb), q.slot('map.idx', this.idx), this.idx.length,
         cl ? q.hold(ps.pos) : 0, ps.n, cl ? cl.axis : -1, cl ? cl.lo : 0, cl ? cl.hi : 0);
       return canvasPixels(q.k, W, H);
     }, ps.pos), 0, 0);

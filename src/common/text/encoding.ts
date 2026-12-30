@@ -47,16 +47,16 @@ function withTe<T>(f: (k: KernelsExports, put: (b: Uint8Array) => number) => T):
 function teText(k: KernelsExports, n: number): string {
   return u16String(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n));
 }
-/* バイトを渡す小さな確かめ (te_op。文字の答え、無ければ null) */
+/* バイトを渡す小さな確かめ (text_enc_op。文字の答え、無ければ null) */
 function opBytes(op: number, b: Uint8Array): string | null {
-  return withTe((k, put) => { const n = k.te_op(op, put(b), b.length); return n < 0 ? null : teText(k, n); });
+  return withTe((k, put) => { const n = k.text_enc_op(op, put(b), b.length); return n < 0 ? null : teText(k, n); });
 }
-function opBytesNum(op: number, b: Uint8Array): number {   // バイトを渡す小さな確かめ (te_op) の、数の答え
-  return withTe((k, put) => k.te_op(op, put(b), b.length));
+function opBytesNum(op: number, b: Uint8Array): number {   // バイトを渡す小さな確かめ (text_enc_op) の、数の答え
+  return withTe((k, put) => k.text_enc_op(op, put(b), b.length));
 }
 /* 文字列を渡す小さな確かめ */
 function opStr(op: number, t: string): string | null {
-  return withTe((k, put) => { const n = k.te_op(op, put(utf16Bytes(t)), t.length); return n < 0 ? null : teText(k, n); });
+  return withTe((k, put) => { const n = k.text_enc_op(op, put(utf16Bytes(t)), t.length); return n < 0 ? null : teText(k, n); });
 }
 
 export type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';   // BOM で分かる文字コード
@@ -133,7 +133,7 @@ export function firstHigh(u: Uint8Array, from: number) {
 /*
  * 【追加 0.2501】文字コードを推し量る。u8 はファイル全体か、使う側が読んだ先頭。答えは TextDecoder に渡せる名前と理由。
  * 順 (BOM → BOM 無しの UTF-16 の XML → XML の宣言 → HTML の meta → 先頭 4 MB (ASCII だけなら最初に ASCII でない字の出る行から 4 MB)
- * の中身で UTF-16・JIS・UTF-8・Shift_JIS・EUC-JP を見分ける) は text_encoding.rs の te_detect。見る範囲は部品が頼み、JS はその切れ端を置くだけ
+ * の中身で UTF-16・JIS・UTF-8・Shift_JIS・EUC-JP を見分ける) は text_encoding.rs の text_enc_detect。見る範囲は部品が頼み、JS はその切れ端を置くだけ
  */
 export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   return withTe((k) => {
@@ -144,7 +144,7 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
     try {
       for (;;) {
         new Uint8Array(k.memory.buffer, p, len).set(u8.subarray(off, off + len));
-        const r = k.te_detect(p, len, off, total, TEXT_SNIFF_BYTES, step);
+        const r = k.text_enc_detect(p, len, off, total, TEXT_SNIFF_BYTES, step);
         const o = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);
         if (r === 0) {
           const t = teText(k, o[0] + o[1]);
@@ -172,7 +172,7 @@ export function encodingDisplayName(enc: string): string {
 
 /* 【追加 0.2501】UTF-8 として読めた字が、Shift_JIS の半角カナの見間違いらしいか (短い文字列の見方。P7) */
 export function utf8LooksLikeSjisKana(t: string): boolean {
-  return withTe((k, put) => k.te_op(12, put(utf16Bytes(t)), t.length)) === 1;
+  return withTe((k, put) => k.text_enc_op(12, put(utf16Bytes(t)), t.length)) === 1;
 }
 
 const sharedDecoders = new Map<string, TextDecoder>();
@@ -212,7 +212,7 @@ export function archiveNames(names: Uint8Array[], zipFlags?: number[]): string[]
   let p = 0;
   names.forEach((b, i) => { all.set(b, p); p += b.length; meta[2 * i] = b.length; meta[2 * i + 1] = zipFlags?.[i] ?? 0; });
   return withTe((k, put) => {
-    k.te_names(zipFlags ? 1 : 0, put(all), all.length, put(new Uint8Array(meta.buffer)), names.length);
+    k.text_enc_names(zipFlags ? 1 : 0, put(all), all.length, put(new Uint8Array(meta.buffer)), names.length);
     const lens = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     let n = 0;
     for (const l of lens) n += l;

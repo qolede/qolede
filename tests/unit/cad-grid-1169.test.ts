@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-wasm';
 import { CadGrid } from '../../src/app/formats/cad/cad-grid';
 
 const ascii = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

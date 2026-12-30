@@ -23,21 +23,21 @@ const VB = 32;   // 頂点 1 つのバイト数 (occt/convert の STEP_VERTEX_BY
 export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPixels | null {
   return withKernels(k => {
     const place = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return ptr; };   // バイト列を部品のメモリーに置く
-    k.gt_begin(size);
+    k.geom_thumb_begin(size);
     for (const b of batches) {
       const v = new Uint8Array(b.data, 0, b.nV * VB), p = place(v);
-      k.gt_bounds(p, b.nV);
+      k.geom_thumb_bounds(p, b.nV);
       k.free8(p, v.length);
     }
-    const S = k.gt_setup() >>> 0;
+    const S = k.geom_thumb_setup() >>> 0;
     if (!S) return null;
     for (const b of batches) {
       const v = new Uint8Array(b.data, 0, b.nV * VB), ix = new Uint8Array(b.idx.buffer, b.idx.byteOffset, b.idx.byteLength);
       const p = place(v), q = place(ix);
-      k.gt_draw(p, b.nV, q, b.idx.length);
+      k.geom_thumb_draw(p, b.nV, q, b.idx.length);
       k.free8(p, v.length); k.free8(q, ix.length);
     }
-    if (!k.gt_finish()) { takeResult(k); return null; }
+    if (!k.geom_thumb_finish()) { takeResult(k); return null; }
     return { w: S, h: S, rgba: new Uint8ClampedArray(takeResult(k).buffer) };
   });
 }

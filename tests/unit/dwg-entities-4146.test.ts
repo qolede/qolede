@@ -1,7 +1,7 @@
 // 【追加 0.4146】地理位置の印 (GEOPOSITIONMARKER、クラスの名前は POSITIONMARKER) を描く
 import { describe, test, expect } from 'vitest';
 import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
-import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgBitReader as RefBits } from './ref/dwg-ts/dwg-bits';   // 【追加 0.11001】読み切った所の後ろを読むのは凍結した写しで (本体から DwgBitReader は外した)
 import { CadCircle, CadLine, CadMtext, CadPoint } from '../../src/cad-engine/index';
 import { DwgBitWriter } from './dwg-bitwriter';

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-wasm';
 import { CadPrint, SvgPrintContext } from '../../src/app/shell/print';
 import { makeDxf } from './cad-draw-make';
 

@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { Exif } from '../../src/app/formats/image/exif';
 import { PhotoAuth } from '../../src/app/delivery/photo-auth';
-import { exifDateOfSeg, exifOrientOf } from '../../src/common/wasm/exif-kernels';
+import { exifDateOfSeg, exifOrientOf } from '../../src/common/wasm/exif-wasm';
 import { jpegFacts } from '../../src/common/delivery/photo-check';
 import { jpegKindOf } from '../../src/app/formats/image/jpeg-fallback';
 import { ExifTs, exifDateTs, exifOrientTs, exifRawTs } from './ref/exif-ts';

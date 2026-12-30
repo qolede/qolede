@@ -11,7 +11,7 @@
 import { POINT_RASTER_CELLS } from '../../../common/limits';
 import type { GridCrs, GridData } from '../geo/grid-read';
 import type { PointSet } from './point-read';
-import { withPts } from './point-kernels';   // 【追加 0.9811】
+import { withPts } from './point-wasm';   // 【追加 0.9811】
 
 export type GridStat = 'mean' | 'min' | 'max';   // 升の高さの取り方 (平均・最小・最大)
 export const GRID_STAT_LABEL: Record<GridStat, string> = { mean: '平均', min: '最低 (地表に近い)', max: '最高 (上面)' };
@@ -25,9 +25,9 @@ export const GRID_STAT_LABEL: Record<GridStat, string> = { mean: '平均', min: 
  */
 export function cloudToGrid(ps: PointSet, cell: number, stat: GridStat, use: Uint8Array | null, swap: boolean, crs: GridCrs, maxCells = POINT_RASTER_CELLS): GridData | null {
   const r = withPts((q) => {
-    const cnt = q.k.pv_grid(ps.n, q.hold(ps.pos), ps.org[0], ps.org[1], ps.org[2], swap ? 1 : 0, cell, stat === 'min' ? 1 : stat === 'max' ? 2 : 0, q.put(use), maxCells);
+    const cnt = q.k.pts_view_grid(ps.n, q.hold(ps.pos), ps.org[0], ps.org[1], ps.org[2], swap ? 1 : 0, cell, stat === 'min' ? 1 : stat === 'max' ? 2 : 0, q.put(use), maxCells);
     if (!cnt) return null;
-    const v = (k: number) => q.k.pv_stat(k);   // 格子の集計の k 番目の値
+    const v = (k: number) => q.k.pts_view_stat(k);   // 格子の集計の k 番目の値
     return { cnt, nx: v(1), ny: v(2), i0: v(3), j1: v(4), cell: v(5), filled: v(6), valid: v(7), lo: v(8), hi: v(9), z: q.f32(1) };
   }, ps.pos);
   if (!r) return null;
@@ -43,5 +43,5 @@ export function cloudToGrid(ps: PointSet, cell: number, stat: GridStat, use: Uin
 
 /* 格子を ESRI ASCII グリッドに (値なしは −9999)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
 export function gridAsc(g: GridData): BlobPart[] {
-  return [withPts((q) => { q.k.pv_asc(q.put(g.z), g.nx, g.ny, g.aff.a, g.aff.c, g.aff.f); return q.u8(); })];
+  return [withPts((q) => { q.k.pts_view_asc(q.put(g.z), g.nx, g.ny, g.aff.a, g.aff.c, g.aff.f); return q.u8(); })];
 }

@@ -6,7 +6,7 @@
 //   ・ふた: 物ごとに線分を端点でつないで輪にし、閉じた輪を面の上の 2 次元に移して、入れ子の深さ (偶数 = 外、奇数 = 穴) で組み、
 //     earcut (mapbox/earcut の Rust 版) で三角形に割る。閉じない輪 (開いた形) は線だけ。
 //   ・光線: 物の範囲の箱で先に省き、三角形と交わる一番近い点 (隠した物と、切って消した側の点は除く)。
-// 結果は F32A (線: 1 頂点 x y z 通し番号 面の番号)・F32B (ふた: 同じ形)・U8 (ふたの頂点の色 RGBA)・ST (光線の答え) に置き、JS は mc_ptr・mc_len で写す。
+// 結果は F32A (線: 1 頂点 x y z 通し番号 面の番号)・F32B (ふた: 同じ形)・U8 (ふたの頂点の色 RGBA)・ST (光線の答え) に置き、JS は mesh_cut_ptr・mesh_cut_len で写す。
 
 static mut POS: Vec<f32> = Vec::new();
 static mut TRI: Vec<u32> = Vec::new();
@@ -32,25 +32,25 @@ fn st() -> &'static mut [f64; 8] { unsafe { &mut ST } }   // 状態の数 (8 個
 /// 結果の並び (0 F32A・1 F32B・2 U8) の位置と長さ
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_ptr(k: u32) -> usize { unsafe { match k { 0 => F32A.as_ptr() as usize, 1 => F32B.as_ptr() as usize, _ => U8.as_ptr() as usize } }}
+pub unsafe extern "C" fn mesh_cut_ptr(k: u32) -> usize { unsafe { match k { 0 => F32A.as_ptr() as usize, 1 => F32B.as_ptr() as usize, _ => U8.as_ptr() as usize } }}
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_len(k: u32) -> usize { unsafe { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }}   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
+pub unsafe extern "C" fn mesh_cut_len(k: u32) -> usize { unsafe { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }}   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
 #[unsafe(no_mangle)]
-pub extern "C" fn mc_stat(k: usize) -> f64 { st()[k.min(7)] }   // 光線の答えなどの数の k 番目 (7 を超えたら 7 番目)
+pub extern "C" fn mesh_cut_stat(k: usize) -> f64 { st()[k.min(7)] }   // 光線の答えなどの数の k 番目 (7 を超えたら 7 番目)
 /// 結果を放す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_free() { unsafe { F32A = Vec::new(); F32B = Vec::new(); U8 = Vec::new(); }}
+pub unsafe extern "C" fn mesh_cut_free() { unsafe { F32A = Vec::new(); F32B = Vec::new(); U8 = Vec::new(); }}
 /// 持っている形を全部捨てる
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_reset() { unsafe { POS = Vec::new(); TRI = Vec::new(); RUNS = Vec::new(); mc_free(); }}
+pub unsafe extern "C" fn mesh_cut_reset() { unsafe { POS = Vec::new(); TRI = Vec::new(); RUNS = Vec::new(); mesh_cut_free(); }}
 /// 持っている三角形の数
 #[unsafe(no_mangle)]
-pub extern "C" fn mc_tris() -> f64 { (tri().len() / 3) as f64 }
+pub extern "C" fn mesh_cut_tris() -> f64 { (tri().len() / 3) as f64 }
 
 /// 描くのと同じ頂点の並び (nv 個 × 32 バイト) と三角形の索引 (ni 個) を足す。足した三角形の数を返す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni: usize) -> f64 { unsafe {
+pub unsafe extern "C" fn mesh_cut_add(data: *const u8, nv: usize, idx: *const u32, ni: usize) -> f64 { unsafe {
     if data.is_null() || idx.is_null() { return 0.0; }
     let d = std::slice::from_raw_parts(data, nv * 32);
     let ix = std::slice::from_raw_parts(idx, ni - ni % 3);
@@ -206,12 +206,12 @@ fn fill(rings: &[Vec<P3>], n: &[f64], tris: &mut Vec<P3>) {
 }
 
 /// 面 (n_planes 個、1 つ 4 つの数 nx ny nz d、残す側は n·x <= d) ごとの切り口の線とふた。flags は物ごとの印 (2 = 隠した物は切らない)。
-/// caps が 0 ならふたは作らない。線の数 (線分) を返し、ふたの三角形の数は mc_stat(0)
+/// caps が 0 ならふたは作らない。線の数 (線分) を返し、ふたの三角形の数は mesh_cut_stat(0)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize, caps: u32) -> f64 { unsafe {
+pub unsafe extern "C" fn mesh_cut_section(planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize, caps: u32) -> f64 { unsafe {
     let pl = std::slice::from_raw_parts(planes, n_planes * 4);
     let flags: &[u8] = if flags.is_null() { &[] } else { std::slice::from_raw_parts(flags, n_flags) };
-    mc_free();
+    mesh_cut_free();
     #[allow(static_mut_refs)]
     let (la, lb, lc) = (&mut F32A, &mut F32B, &mut U8);
     let mut segs: Vec<(P3, P3)> = Vec::new();
@@ -258,9 +258,9 @@ pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: 
 }}
 
 /// 光線 (o + t·dir) が当たる一番近い三角形。隠した物と、面 (残す側は n·x <= d) の外の点は除く。
-/// 当たれば 1 を返し、mc_stat(0..7) = t, 点 x y z, 面の法線 x y z (光線に向けた向き), 物の通し番号。当たらなければ 0
+/// 当たれば 1 を返し、mesh_cut_stat(0..7) = t, 点 x y z, 面の法線 x y z (光線に向けた向き), 物の通し番号。当たらなければ 0
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn mesh_cut_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize) -> u32 { unsafe {
     let pl: &[f64] = if planes.is_null() { &[] } else { std::slice::from_raw_parts(planes, n_planes * 4) };
     let flags: &[u8] = if flags.is_null() { &[] } else { std::slice::from_raw_parts(flags, n_flags) };
     let (o, dir) = ([ox, oy, oz], [dx, dy, dz]);
@@ -322,7 +322,7 @@ pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz:
 /// 平らな面を割った三角形の間の辺・なめらかな曲面の細かい辺は出さない。線分は [x y z 通し番号 -1] × 2 (面の番号 -1 = どの面でも切る)。
 #[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_edges(data: *const u8, nv: usize, idx: *const u32, ni: usize, cos_max: f64) -> f64 { unsafe {
+pub unsafe extern "C" fn mesh_cut_edges(data: *const u8, nv: usize, idx: *const u32, ni: usize, cos_max: f64) -> f64 { unsafe {
     F32A = Vec::new();
     if data.is_null() || idx.is_null() || nv == 0 { return 0.0; }
     let d = std::slice::from_raw_parts(data, nv * 32);

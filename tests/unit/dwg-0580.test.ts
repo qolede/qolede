@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgKernel, DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgWasm, DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg/helpers';
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
@@ -38,7 +38,7 @@ const headEnc = (enc: (w: W) => W, ltScale: number) => {
   const w = enc(new W().b(0).n(0, 2).bl(0).b(0)).bd(ltScale);
   const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 16);
   w.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
-  return new DwgKernel(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
+  return new DwgWasm(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
 };
 describe('色 (ENC)', () => {
   test('0x8000 は実 RGB の BL。続く値がずれない', () => {

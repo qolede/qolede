@@ -4,7 +4,7 @@
 //   ・色は面の色 → 部品の色 → 既定の灰色。真っ黒は少し明るくする (lift)。貼る画像のある部品の面は画像ごとの束 (uv と tex) に入れる。
 //   ・JS の値の決まりを写した: 頂点の番号は JS の数のまま (f64。比べる < ・Map の SameValueZero・Uint8Array の添字・Uint32Array への ToUint32)、
 //     配列の外や半端な番号の値は undefined → NaN。
-//   呼び方: sg_begin → 部品ごとに sg_mesh (2 を返したら三角形の上限で止める) → sg_end (OUT_F64 に部品と束の並び) → sg_free。
+//   呼び方: step_geom_begin → 部品ごとに step_geom_mesh (2 を返したら三角形の上限で止める) → step_geom_end (OUT_F64 に部品と束の並び) → step_geom_free。
 //   0.10982 までの TypeScript は tests/unit/ref/occt-10983/ (試験 wasm-kernels-10983 が結果を比べる)。
 use std::collections::HashMap;
 
@@ -51,7 +51,7 @@ fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {   // 外枠 bx を点 (
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) { unsafe {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・三角形の上限)
+pub unsafe extern "C" fn step_geom_begin(lim_v: f64, lim_t: f64) { unsafe {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・三角形の上限)
     ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0, bks: Vec::new(), els: Vec::new() });
 }}
 /// JS の数の並び (種類 0 = Float64Array・1 = Float32Array・2 = Uint32Array。JS の配列は Float64Array にして渡す)
@@ -74,7 +74,7 @@ unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> { unsafe { 
 /// 部品 1 つ。長さが負なら無い。kinds は 位置・法線・uv・番号の種類 (2 ビットずつ)。faces は面ごとに 8 つ [first, last, 色の長さか -1, c0, c1, c2, tex が数なら 1, tex]、col は部品の色 4 つ。
 /// 返り値: 0 = 続ける、2 = 三角形の上限 (この部品は入れない。JS は止める)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *const u8, nnor: f64, uv: *const u8, nuv: f64, ix: *const u8, nix: f64, kinds: u32, faces: *const f64, nfaces: usize, col: *const f64) -> u32 { unsafe {
+pub unsafe extern "C" fn step_geom_mesh(ord: f64, pos: *const u8, npos: f64, nor: *const u8, nnor: f64, uv: *const u8, nuv: f64, ix: *const u8, nix: f64, kinds: u32, faces: *const f64, nfaces: usize, col: *const f64) -> u32 { unsafe {
     let st = (*(&raw mut ST)).as_mut().unwrap();
     let fcs: &[f64] = if nfaces == 0 { &[] } else { std::slice::from_raw_parts(faces, nfaces * 8) };
     mesh(st, ord, sl(pos, npos, kinds & 3), sl(nor, nnor, kinds >> 2 & 3), sl(uv, nuv, kinds >> 4 & 3), sl(ix, nix, kinds >> 6 & 3), fcs, std::slice::from_raw_parts(col, 4))
@@ -182,7 +182,7 @@ fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Sr
 
 /// 終わり。OUT_F64 = [部品の数, (ord, tris, 箱 6, 色があれば 1, r, g, b, 面の数)…, 三角形の数, 束の数, (data の位置, 頂点の数, idx の位置, 番号の数, uv の位置 (無ければ 0), tex (無ければ -1))…]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_end() { unsafe {
+pub unsafe extern "C" fn step_geom_end() { unsafe {
     let st = (*(&raw mut ST)).as_mut().unwrap();
     st.main.flush(&mut st.batches);
     for (_, a) in st.tex.iter_mut() { a.flush(&mut st.batches); }
@@ -202,17 +202,17 @@ pub unsafe extern "C" fn sg_end() { unsafe {
     crate::OUT_F64 = o;
 }}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_free() { unsafe { ST = None; }}   // 組み立ての状態を捨てる
+pub unsafe extern "C" fn step_geom_free() { unsafe { ST = None; }}   // 組み立ての状態を捨てる
 
 // ---- 【追加 0.10984】3D メッシュの読み取り結果 (入れ物と要素) から部品を作る所 (src/mesh/convert.ts の meshToStepGeom、0.10983 まで) ----
 //   要素 1 つを部品 1 つにする。要素の三角形は入れ物の範囲に散っているので集め、頂点の番号を部品の中の番号に付け替える (範囲ごとに付け替えの表を作り直す)。
 //   長さは m → mm。法線の || 0、範囲の外の頂点は undefined → NaN も前と同じ。貼る画像のある入れ物があれば頂点ごとのテクスチャーの座標と面ごとの画像の番号。
-//   入れ物の並びは JS が置いた所を読む (sg_els が終わるまで JS は放さない)。範囲の始まりと数は整数 (読み手が作る)
+//   入れ物の並びは JS が置いた所を読む (step_geom_els が終わるまで JS は放さない)。範囲の始まりと数は整数 (読み手が作る)
 struct Bk { pos: Src<'static>, nor: Src<'static>, uv: Option<Src<'static>>, idx: &'static [u32], col: [f64; 4], tex: Option<f64>, ranges: Vec<[f64; 3]> }
 /// 入れ物 1 つ。位置・法線・uv は Float32Array (uv が無ければ nuv = -1)、番号は Uint32Array、col は [長さ, r, g, b]、
 /// tex_num は「uv があり texture が数」なら 1 (tex がその値)、ranges は [要素の id, 始まり, 数] の並び
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32, nnor: usize, uv: *const f32, nuv: f64, idx: *const u32, nidx: usize, col: *const f64, tex_num: u32, tex: f64, ranges: *const f64, nr: usize) { unsafe {
+pub unsafe extern "C" fn step_geom_bucket(pos: *const f32, npos: usize, nor: *const f32, nnor: usize, uv: *const f32, nuv: f64, idx: *const u32, nidx: usize, col: *const f64, tex_num: u32, tex: f64, ranges: *const f64, nr: usize) { unsafe {
     let st = (*(&raw mut ST)).as_mut().unwrap();
     let f = |p: *const f32, n: usize| -> &'static [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } };
     let rs: &[f64] = if nr == 0 { &[] } else { std::slice::from_raw_parts(ranges, nr * 3) };
@@ -223,9 +223,9 @@ pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32
         tex: if tex_num != 0 { Some(tex) } else { None }, ranges: rs.chunks(3).map(|r| [r[0], r[1], r[2]]).collect(),
     });
 }}
-/// 要素の id の並び (g.elements の順) で部品を作る。終わりに sg_end。sg_els_out (OUT_F64) = [部品の数, 打ち切りの残り, (部品ごとの要素の番号。打ち切った後も)…]
+/// 要素の id の並び (g.elements の順) で部品を作る。終わりに step_geom_end。step_geom_els_out (OUT_F64) = [部品の数, 打ち切りの残り, (部品ごとの要素の番号。打ち切った後も)…]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) { unsafe {
+pub unsafe extern "C" fn step_geom_els(ids: *const f64, n: usize) { unsafe {
     let st = (*(&raw mut ST)).as_mut().unwrap();
     let ids: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(ids, n) };
     let mut by: Vec<Vec<(usize, f64, f64)>> = Vec::new();
@@ -312,9 +312,9 @@ pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) { unsafe {
     st.els.insert(0, rest as f64);
     st.els.insert(0, total as f64);
 }}
-/// sg_els の結果 (OUT_F64 = [部品の数, 打ち切りの残り, (要素の番号)…])
+/// step_geom_els の結果 (OUT_F64 = [部品の数, 打ち切りの残り, (要素の番号)…])
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sg_els_out() { unsafe {
+pub unsafe extern "C" fn step_geom_els_out() { unsafe {
     let st = (*(&raw mut ST)).as_mut().unwrap();
     crate::OUT_F64 = std::mem::take(&mut st.els);
 }}

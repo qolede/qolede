@@ -71,9 +71,9 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
   const q: PtsK = {
     k, put, hold, slot,
     f64: (a) => put(Float64Array.from(a)),
-    u8: () => new Uint8Array(k.memory.buffer, k.pv_ptr(0) >>> 0, k.pv_len(0) >>> 0).slice(),
-    f32: (kind) => new Float32Array(k.memory.buffer, k.pv_ptr(kind) >>> 0, k.pv_len(kind) >>> 0).slice(),
-    u32: () => new Uint32Array(k.memory.buffer, k.pv_ptr(4) >>> 0, k.pv_len(4) >>> 0).slice(),
+    u8: () => new Uint8Array(k.memory.buffer, k.pts_view_ptr(0) >>> 0, k.pts_view_len(0) >>> 0).slice(),
+    f32: (kind) => new Float32Array(k.memory.buffer, k.pts_view_ptr(kind) >>> 0, k.pts_view_len(kind) >>> 0).slice(),
+    u32: () => new Uint32Array(k.memory.buffer, k.pts_view_ptr(4) >>> 0, k.pts_view_len(4) >>> 0).slice(),
   };
   try {
     return f(q);
@@ -86,7 +86,7 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
 }
 
 /* 【追加 0.11971】描いた画素 (pts_draw.rs) を画像にする */
-export const canvasPixels = (k: KernelsExports, w: number, h: number): ImageData => new ImageData(new Uint8ClampedArray(k.memory.buffer, k.pd_ptr() >>> 0, w * h * 4).slice(), w, h);
+export const canvasPixels = (k: KernelsExports, w: number, h: number): ImageData => new ImageData(new Uint8ClampedArray(k.memory.buffer, k.pts_draw_ptr() >>> 0, w * h * 4).slice(), w, h);
 
 /* 隠した分類の集まりを 256 ビット (u32 × 8) に */
 export function classBits(hid: Set<number>): Uint32Array {

@@ -5,7 +5,7 @@ import * as L from '../../src/common/limits';
 import { TextView } from '../../src/app/formats/text/text-view';
 import { openMobi } from '../../src/app/formats/ebook/mobi-read';
 import { mobi } from '../fixtures/ebook-make.mjs';
-import { playMetafile } from '../../src/common/wasm/metafile-kernels';
+import { playMetafile } from '../../src/common/wasm/metafile-wasm';
 import * as g from './metafile-gen';
 import fs from 'node:fs';
 import path from 'node:path';

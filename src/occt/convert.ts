@@ -40,7 +40,7 @@ export interface StepGeom {   // 表示に渡す形の全体
 }
 
 // 【変更 0.10983】頂点の束を作る所 (頂点の 32 バイトの形・面の色と部品の色・真っ黒を持ち上げる所・貼る画像ごとの束・束の頂点の上限・
-//   三角形の上限・部品の箱) は計算の部品 (rust/kernels の step_geom.rs の sg_begin・sg_mesh・sg_end) に移した。
+//   三角形の上限・部品の箱) は計算の部品 (rust/kernels の step_geom.rs の step_geom_begin・step_geom_mesh・step_geom_end) に移した。
 //   0.10982 までの TypeScript (TexAcc・rgbOf・lift を含む) は tests/unit/ref/occt-10983/convert.ts。
 //   JS は値を数の並び (Float64Array。+値 と同じ Number の決まり) にして部品に置き、返った束を写して物を作るだけ。木 (nodeOf) は JS
 const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
@@ -65,7 +65,7 @@ export function convertOcct(res: OcctResult): StepGeom {
       held.push([ptr, f.byteLength]);
       return [ptr, f.length, f instanceof Float32Array ? 1 : f instanceof Uint32Array ? 2 : 0];
     };
-    k.sg_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
+    k.step_geom_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
     let rest = 0;
     try {
       for (let ord = 0; ord < meshes.length; ord++) {
@@ -84,15 +84,15 @@ export function convertOcct(res: OcctResult): StepGeom {
         const has = !!(at?.position && m.index);
         const N = place(has && at.normal ? at.normal.array : null), U = place(has && at.uv ? at.uv.array : null);
         const F = place(fa), C = place(col);
-        const r = k.sg_mesh(ord, P[0], P[1], N[0], N[1], U[0], U[1], I[0], I[1], P[2] | N[2] << 2 | U[2] << 4 | I[2] << 6, F[0], fcs.length, C[0]);
+        const r = k.step_geom_mesh(ord, P[0], P[1], N[0], N[1], U[0], U[1], I[0], I[1], P[2] | N[2] << 2 | U[2] << 4 | I[2] << 6, F[0], fcs.length, C[0]);
         for (const [p, n] of held) k.free8(p, n);
         held.length = 0;
         if (r === 2) { rest = meshes.length - ord; break; }
       }
-      k.sg_end();
+      k.step_geom_end();
       return takeStepGeom(k, ord => meshes[ord].name || '', res.root || { meshes: meshes.map((_, i) => i) }, rest);
     } finally {
-      try { for (const [p, n] of held) k.free8(p, n); k.sg_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
+      try { for (const [p, n] of held) k.free8(p, n); k.step_geom_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
     }
   });
 }

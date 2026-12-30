@@ -6,7 +6,7 @@ import * as Ref from './ref/point-ops-ts';
 import { cropKeep, insidePolygon, lasBytes, pointsCsv, polygonMask } from '../../src/app/formats/points/point-crop';
 import { cloudToGrid, gridAsc, type GridStat } from '../../src/app/formats/points/point-grid';
 import { bandCsv, extractBand } from '../../src/app/formats/points/point-profile';
-import { classBits, withPts } from '../../src/app/formats/points/point-kernels';
+import { classBits, withPts } from '../../src/app/formats/points/point-wasm';
 import { openKernels } from '../../src/common/wasm/kernels';
 import type { PointSet } from '../../src/app/formats/points/point-read';
 
@@ -68,12 +68,12 @@ describe('点群の画面の操作 (0.9811) と凍結した TypeScript', () => {
       // 描く点の印
       const refShown = Ref.shownTest(ps, hid, byRange, lo, hi, height, keep);
       const m = (!hid.size && !byRange && !keep) ? null : withPts((q) => {
-        q.k.pv_shown(n, q.put(ps.pos), q.put(keep), q.put(ps.cls), q.put(classBits(hid)), hid.size ? 1 : 0, hid.has(0) ? 1 : 0, byRange ? 1 : 0, lo, hi, height ? 1 : 0, ps.org[2], q.put(ps.inten));
+        q.k.pts_view_shown(n, q.put(ps.pos), q.put(keep), q.put(ps.cls), q.put(classBits(hid)), hid.size ? 1 : 0, hid.has(0) ? 1 : 0, byRange ? 1 : 0, lo, hi, height ? 1 : 0, ps.org[2], q.put(ps.inten));
         return q.u8();
       });
       expect(Array.from(m ?? []), tag).toEqual(Array.from(maskOf(n, refShown) ?? []));
       // 数え
-      expect(withPts((q) => q.k.pv_count(n, q.put(keep), q.put(m))), tag).toBe(Ref.countKept(n, keep, refShown));
+      expect(withPts((q) => q.k.pts_view_count(n, q.put(keep), q.put(m))), tag).toBe(Ref.countKept(n, keep, refShown));
       // 断面の帯と CSV
       const a = [frac() * 4 - 2, frac() * 4 - 2, 0], b = rnd(10) === 0 ? a.slice() : [frac() * 4 - 2, frac() * 4 - 2, 0];
       const w = pick([0, 0.5, 1, 3, frac() * 2, -1]);
@@ -100,7 +100,7 @@ describe('点群の画面の操作 (0.9811) と凍結した TypeScript', () => {
       // 選ぶ点
       const ca = pick([-1, 0, 1, 2]), cl: [number, number] = [frac() - 1, frac() * 3], size = pick([1, 3, 8]);
       const R2 = 14 * 14, hit = Math.max(1, size) / 2 + 1;
-      const best = withPts((q) => q.k.pv_pick(n, q.put(ps.pos), ca, cl[0], cl[1], q.put(m), swap ? 1 : 0, q.f64(vp), W, H, x, y, R2, hit * hit));
+      const best = withPts((q) => q.k.pts_view_pick(n, q.put(ps.pos), ca, cl[0], cl[1], q.put(m), swap ? 1 : 0, q.f64(vp), W, H, x, y, R2, hit * hit));
       expect(best, tag).toBe(Ref.pickIndex(ps, vp, W, H, x, y, cl, ca, size, swap, refShown));
       // LAS・CSV
       const epsg = pick([0, 6677, 0, 70000]);

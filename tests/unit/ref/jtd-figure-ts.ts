@@ -13,7 +13,7 @@
 //   単位は 1/40 mm。図形の外形 × 2.5 が枠の大きさ (1/100 mm) になるので、それで枠と図形を結ぶ
 import { JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS } from '../../../src/common/limits';
 import type { JtdxFrame } from '../../../src/office-core/jtd/jtdx';
-import { jtdB64 } from '../../../src/office-core/jtd/kernels';   // 【追加 0.9371】
+import { jtdB64 } from '../../../src/office-core/jtd/wasm';   // 【追加 0.9371】
 
 /** 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき) */
 interface JtdFigure { w: number; h: number; svg: string; alt: [number, number, string] | null; }

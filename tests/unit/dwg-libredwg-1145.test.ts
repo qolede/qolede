@@ -10,14 +10,14 @@ import { FormatError } from '../../src/common/errors';
 import { readAcDsSolids } from '../../src/cad-engine/dwg/acds';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { ParseWarn } from '../../src/cad-engine/common/model';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';
 
 describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
   // 【変更 0.11331】DwgHelpers.objectSize を消したので、部品の object_size (dwg_obj_open の頭) で確かめる。返すのは [大きさ, 中身の始まり] か誤りの文
   const u = (...v: number[]) => new Uint8Array(v);
   const size = (d: Uint8Array, at: number) => {
-    const K = new DwgKernel(d), st = K.k.dwg_obj_open(at, 0), R = K.R();
-    if (st === 3 || st === 4) throw DwgKernel.error(st);
+    const K = new DwgWasm(d), st = K.k.dwg_obj_open(at, 0), R = K.R();
+    if (st === 3 || st === 4) throw DwgWasm.error(st);
     return [(R[3] - R[2]) / 8, R[2] / 8];
   };
   test('1 語・2 語・3 語を読む (3 語目は 2^30 の桁。後ろは型を読む分の 0)', () => {

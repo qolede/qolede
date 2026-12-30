@@ -26,7 +26,7 @@ vi.mock('../../src/common/wasm/bundled-code', async (orig) => {
 });
 
 import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
-import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
+import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-offload';
 import type { IfcBatch, IfcElem } from '../../src/app/formats/ifc/ifc-geom';
 
 describe('X14 物の途中の失敗', () => {

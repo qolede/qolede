@@ -33,7 +33,7 @@ import { RefStrip, renderRefButtons } from '../delivery/ref-strip';
 import { ImageHold } from './image-hold';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
-import { DczPaper } from '../formats/cad/dcz-paper';
+import { DczPaper } from '../formats/cad/dcz-paper-view';
 import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
 import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
 // =================================================================================================

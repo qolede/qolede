@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CORE_SCHEMA, intCoreTag, loadAll } from 'js-yaml';
-import { YamlError, yamlLoadAll } from '../../src/app/formats/data/yaml-kernels';
+import { YamlError, yamlLoadAll } from '../../src/app/formats/data/yaml-wasm';
 import { DataRead, JsonNum } from '../../src/app/formats/data/data-read';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);

@@ -141,7 +141,7 @@ fn col_name(mut c: f64) -> S {   // 列の番号 (1 始まり) を A・B…AA �
 
 /// xl/sharedStrings.xml の文字列。OUT_F64 に [位置, 長さ]…
 #[unsafe(no_mangle)]
-pub extern "C" fn xt_shared(p: *const u16, n: usize) {
+pub extern "C" fn xlsx_text_shared(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();
     let mut o = Vec::new();
@@ -156,7 +156,7 @@ pub extern "C" fn xt_shared(p: *const u16, n: usize) {
 /// シートの XML のセル。OUT_F64 に 7 つずつ [種類, 番地の位置, 長さ, 値の位置, 長さ, 数, 書式の番号]。空のセルは出さない。
 /// 種類: 0 = 値の文字、1 = 共有文字列 (数 = 番号)、2 = 数 (fmt が 1 のとき。書式を当てて、当てられなければ値の文字)
 #[unsafe(no_mangle)]
-pub extern "C" fn xt_cells(p: *const u16, n: usize, fmt: i32) {
+pub extern "C" fn xlsx_text_cells(p: *const u16, n: usize, fmt: i32) {
     let s = sl(p, n);
     text_clear();
     let mut o: Vec<f64> = Vec::new();
@@ -204,7 +204,7 @@ pub extern "C" fn xt_cells(p: *const u16, n: usize, fmt: i32) {
 }
 /// xl/workbook.xml のシートと、関係の部品の Target。OUT_F64 に 4 つずつ [シートの名前の位置, 長さ, Target の位置, 長さ]
 #[unsafe(no_mangle)]
-pub extern "C" fn xt_sheets(w: *const u16, wn: usize, r: *const u16, rn: usize) {
+pub extern "C" fn xlsx_text_sheets(w: *const u16, wn: usize, r: *const u16, rn: usize) {
     text_clear();
     let mut target: Vec<(S, S)> = Vec::new();   // 同じ Id は後のもの
     tags(sl(r, rn), "Relationship", |m| if let (Some(id), Some(t)) = (attr(m, "Id", some), attr(m, "Target", some)) { target.push((id.to_vec(), decode_ents(t))); });
@@ -230,7 +230,7 @@ fn rel_id(s: &[u16]) -> Option<&[u16]> {
 }
 /// xl/styles.xml の表示形式。OUT_F64 に [自前の数 k, (番号, 位置, 長さ)×k, cellXfs の番号…]
 #[unsafe(no_mangle)]
-pub extern "C" fn xt_numfmts(p: *const u16, n: usize) {
+pub extern "C" fn xlsx_text_numfmts(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();
     let mut o = vec![0.0];
@@ -242,7 +242,7 @@ pub extern "C" fn xt_numfmts(p: *const u16, n: usize) {
 }
 /// セルのコメント (comment) とスレッドのコメント (text) の文字。OUT_F64 に [位置, 長さ]… (空は除く)
 #[unsafe(no_mangle)]
-pub extern "C" fn xt_comments(p: *const u16, n: usize) {
+pub extern "C" fn xlsx_text_comments(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();
     let mut o = Vec::new();

@@ -3,7 +3,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import type { IfcBatch, IfcElem } from '../../src/app/formats/ifc/ifc-geom';
-import { ifcGeomParts, type IfcGeomMsg, readIfcGeometry, readIfcGeometryOffMain } from '../../src/app/formats/ifc/ifc-geom-run';
+import { ifcGeomParts, type IfcGeomMsg, readIfcGeometry, readIfcGeometryOffMain } from '../../src/app/formats/ifc/ifc-geom-offload';
 import { IfcView } from '../../src/app/formats/ifc/ifc-view';
 import { OfficeThumb } from '../../src/app/shell/thumbnails';
 import { OfficeCore } from '../../src/office-core/index';

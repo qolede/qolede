@@ -135,7 +135,7 @@ describe('断面 (0.11943)', () => {
       const s0 = seed, base = rnd(50) - 25;
       const list = Array.from({ length: rnd(6) }, (_, k) => Array.from({ length: rnd(3) ? rnd(30) : 0 }, () => { const z = base + (rnd(9) ? k * 3 : rnd(10)) + pick([0, 0, 0.001, 0.1, -0.2]); return [0, 0, z, 1, 1, z + rnd(40) / 9]; }));
       const f = list.flatMap(b => [b.length, ...b.flatMap(x => [x[2], x[5]])]);
-      const o = withKernels((k, put) => { k.iv_storeys(put(f64Bytes(f)).ptr, f.length); return takeF64(k); });
+      const o = withKernels((k, put) => { k.ifc_geom_storeys(put(f64Bytes(f)).ptr, f.length); return takeF64(k); });
       expect(bits(Array.from(o)), 'seed ' + s0).toBe(bits(levels(list).flatMap(x => [Number(x.name), x.z0, x.z1])));
     }
   });

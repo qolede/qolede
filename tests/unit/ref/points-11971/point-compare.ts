@@ -222,7 +222,7 @@ export class HeightGrid {
     const mask = shown ? maskOf(shown, n) : null;
     const { h, b } = withKernels((k, put) => {
       const p = put(rawBytes(padF32(pos, n * 3))), m = mask ? put(mask) : null;
-      k.hg_build(p.ptr, n, org[0], org[1], org[2], cell, m ? m.ptr : 0, maxCells);
+      k.pts_cmp_hg_build(p.ptr, n, org[0], org[1], org[2], cell, m ? m.ptr : 0, maxCells);
       return { h: takeF64(k), b: takeResult(k) };
     });
     this.i0 = h[1]; this.j0 = h[2]; this.nx = h[3]; this.ny = h[4]; this.cell = h[5];
@@ -235,7 +235,7 @@ export class HeightGrid {
   kernel(): KernelsExports {   // 計算の芯 (初めて使うときに格子を写す)
     if (!this.k) {
       const k = openKernels();
-      k.hg_init(upload(k, this.sum), upload(k, this.cnt), this.nx, this.ny, this.i0, this.j0, this.cell);
+      k.pts_cmp_hg_init(upload(k, this.sum), upload(k, this.cnt), this.nx, this.ny, this.i0, this.j0, this.cell);
       this.k = k;
     }
     return this.k;
@@ -243,7 +243,7 @@ export class HeightGrid {
   dropKernel() { this.k = null; }   // 部品の中で止まったときに捨てる
   private z(x: number, y: number, mode: number): number {   // (x, y) の面の高さ
     const k = this.kernel();
-    try { return k.hg_z(x, y, mode); } catch (e) { this.dropKernel(); throw e; }
+    try { return k.pts_cmp_hg_z(x, y, mode); } catch (e) { this.dropKernel(); throw e; }
   }
   /** 世界座標 (x, y) の升の番号 (外は −1) */
   index(x: number, y: number): number {

@@ -1,7 +1,7 @@
 // dwg-ent-body*.test.ts が分け合う部品 (読み手の組み立て・乱数・ビット列の書き手)。
 import fs from 'node:fs';
 import path from 'node:path';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';
 
 export const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 export const has = fs.existsSync(REF);
@@ -384,14 +384,14 @@ export function tblInfo(R: any, data: Uint8Array, ver: number, rnd: () => number
   return { reader, type, dsAlreadyConsumed: mode >= 1, selfHandleAndEedConsumed: mode === 2, stringReader: sr, handleReader: hr, start, ds };
 }
 // 部品 (WebAssembly のインスタンス) はバイト列ごとに 1 つを使い回す (呼ぶたびに起こすと 1 つの版で 1 分を越える)
-export const tblKern = new WeakMap<Uint8Array, DwgKernel>();
+export const tblKern = new WeakMap<Uint8Array, DwgWasm>();
 export function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, type: number, call: (p: any) => unknown) {
   const rnd = rng(seed);
   const p = Object.create(P.prototype);
   Object.assign(p, { ver, objectsData: data, data, objectMap: new Map(), textDecoder: null, _prev: 0n, _next: 0n });
   if (typeof p._kern === 'function') {
     let K = tblKern.get(data);
-    if (!K) tblKern.set(data, K = new DwgKernel(data));
+    if (!K) tblKern.set(data, K = new DwgWasm(data));
     p._dwgK = K;
   }
   p.objectMap = new Map([[0x10n, 1]]);

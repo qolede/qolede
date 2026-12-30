@@ -2,7 +2,7 @@
 // src/app/formats/points/point-read.ts の E57Stream (項目ごとの値の取り出し) と readE57 の emit (無効の印・球座標・走査の向きと位置・色の換算) と
 // パケットの切り分け (0.503〜0.11611) をそのまま写した。移す前の TypeScript は tests/unit/ref/points-11941/point-read.ts に凍結し、
 // 試験 wasm-kernels-11941 と wasm-kernels-10977 が結果を比べる。
-// JS は走査ごとに pe_scan で項目と位置・向き・色の範囲を渡し、ファイルから 4 MB ずつ読んだバイト (検査の 4 バイトを除いたもの) を pe_feed に渡すだけ。
+// JS は走査ごとに e57_scan_scan で項目と位置・向き・色の範囲を渡し、ファイルから 4 MB ずつ読んだバイト (検査の 4 バイトを除いたもの) を e57_scan_feed に渡すだけ。
 // 使う部品は間引きと同じもの (点群を 1 つ読むごとに openKernels で起こす)。三角関数は JS の Math を呼ぶ (最後の桁まで前と同じにするため)。
 use crate::points::e57::unpack;
 use crate::points::thin::{s as sampler, to_i32};
@@ -125,7 +125,7 @@ impl Scan {
 /// # Safety
 /// d は n 個の f64
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pe_scan(d: *const f64, n: usize) { unsafe {
+pub unsafe extern "C" fn e57_scan_scan(d: *const f64, n: usize) { unsafe {
     let d = std::slice::from_raw_parts(d, n);
     let m = d[0] as usize;
     let st: Vec<Stream> = d[29..29 + m * 7].as_chunks::<7>().0.iter().map(|f| Stream {
@@ -147,11 +147,11 @@ pub unsafe extern "C" fn pe_scan(d: *const f64, n: usize) { unsafe {
 }}
 
 /// 続きのバイトを受けて、そろった組を点にする。戻り: 0 = 渡した分を読み終えた (続きが要る)、1 = 走査の点がそろった、
-/// 2 = 全部の項目が同じ値 (中身が無い) なので pe_const で並べる、3 = 組の本数が項目の数と合わない (pe_state(3) が本数)、4 = 組の見出しが組の長さの外
+/// 2 = 全部の項目が同じ値 (中身が無い) なので e57_scan_const で並べる、3 = 組の本数が項目の数と合わない (e57_scan_state(3) が本数)、4 = 組の見出しが組の長さの外
 /// # Safety
 /// b は n バイト
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pe_feed(b: *const u8, n: usize) -> u32 { unsafe {
+pub unsafe extern "C" fn e57_scan_feed(b: *const u8, n: usize) -> u32 { unsafe {
     let s = p();
     let (k, idx, invalid) = (s.k, &mut s.idx, &mut s.invalid);
     let Some(sc) = s.sc.as_mut() else { return 1 };
@@ -192,7 +192,7 @@ pub unsafe extern "C" fn pe_feed(b: *const u8, n: usize) -> u32 { unsafe {
 /// 全部の項目が同じ値の走査: 間引きで捨てる点は番号だけ進め、取る点を lot 個まで並べる。まだ残っていれば 1、並べ終われば 0
 /// (宣言の点の数だけの配列は作らない。lot ごとに JS が中止と進み具合を見る)
 #[unsafe(no_mangle)]
-pub extern "C" fn pe_const(lot: f64) -> u32 {
+pub extern "C" fn e57_scan_const(lot: f64) -> u32 {
     let s = p();
     let k = s.k;
     let Some(sc) = s.sc.as_mut() else { return 0 };
@@ -211,9 +211,9 @@ pub extern "C" fn pe_const(lot: f64) -> u32 {
     0
 }
 
-/// 0 = 読んだ点の通しの数 (走査をまたぐ)、1 = 無効の印の付いた点の数、2 = 今の走査で読んだ点の数、3 = 合わなかった組の本数 (pe_feed が 3 を返したとき)
+/// 0 = 読んだ点の通しの数 (走査をまたぐ)、1 = 無効の印の付いた点の数、2 = 今の走査で読んだ点の数、3 = 合わなかった組の本数 (e57_scan_feed が 3 を返したとき)
 #[unsafe(no_mangle)]
-pub extern "C" fn pe_state(i: u32) -> f64 {
+pub extern "C" fn e57_scan_state(i: u32) -> f64 {
     let s = p();
     match i { 0 => s.idx, 1 => s.invalid, 3 => s.bad, _ => s.sc.as_ref().map_or(0.0, |c| c.emitted) }
 }

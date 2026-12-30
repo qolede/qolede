@@ -8,7 +8,7 @@
 //   ・画像 (PNG) と、帯の点の CSV (A からの距離・高さ・座標) を保存する
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品 (shell など) は読まない。
 // =================================================================================================
-import { withPts } from '../../../../src/app/formats/points/point-kernels';   // 【追加 0.9811】
+import { withPts } from '../../../../src/app/formats/points/point-wasm';   // 【追加 0.9811】
 import { downloadBlob } from '../../../../src/common/dispose';
 import { niceTick, percentileRange } from './point-style';
 import { fmtPointLen } from '../../../../src/app/formats/points/point-measure';
@@ -29,7 +29,7 @@ export interface Band {
  */
 export function extractBand(pos: Float32Array, n: number, a: number[], b: number[], width: number, shown?: Uint8Array | null): Band {
   return withPts((q) => {
-    const cnt = q.k.pv_band(n, q.hold(pos), a[0], a[1], b[0], b[1], width, q.put(shown));
+    const cnt = q.k.pts_view_band(n, q.hold(pos), a[0], a[1], b[0], b[1], width, q.put(shown));
     return { n: cnt, t: q.f32(1), z: q.f32(2), off: q.f32(3), idx: q.u32() };
   }, pos);
 }
@@ -46,7 +46,7 @@ export function shiftLine(a: number[], b: number[], d: number): [number[], numbe
 export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
   const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
   return [head, withPts((q) => {
-    q.k.pv_band_csv(band.n, q.put(band.t), q.put(band.z), q.put(band.off), q.put(band.idx), pos.length / 3, q.hold(pos), org[0], org[1], org[2]);
+    q.k.pts_view_band_csv(band.n, q.put(band.t), q.put(band.z), q.put(band.off), q.put(band.idx), pos.length / 3, q.hold(pos), org[0], org[1], org[2]);
     return q.u8();
   }, pos)];
 }

@@ -3,7 +3,7 @@ import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PPTX_PRINT_SLIDES, PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, hidePop, holdNavKeys, initPop, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showPop, showToast } from '../base/prelude';
-import { DczPaper } from '../formats/cad/dcz-paper';
+import { DczPaper } from '../formats/cad/dcz-paper-view';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../delivery/record-table';

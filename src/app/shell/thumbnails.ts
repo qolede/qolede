@@ -632,7 +632,7 @@ export const CadEarlyThumb = {
   // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_fit (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
     const px = withKernels((k, put) => {
-      k.px_fit(put(new Uint8Array(t.rgba.buffer, t.rgba.byteOffset, t.rgba.length)).ptr, t.width, t.height, size);
+      k.view_px_fit(put(new Uint8Array(t.rgba.buffer, t.rgba.byteOffset, t.rgba.length)).ptr, t.width, t.height, size);
       return takeResult(k);
     });
     return new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), size, size);

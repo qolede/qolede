@@ -77,7 +77,7 @@ static mut L: Option<Lines> = None;
 /// # Safety
 /// d は n 個の f64
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pl_begin(mode: u32, d: *const f64, n: usize) { unsafe {
+pub unsafe extern "C" fn pts_lines_begin(mode: u32, d: *const f64, n: usize) { unsafe {
     let d = std::slice::from_raw_parts(d, n);
     let mut l = Lines {
         mode, k: d[0], f: Fields { at: Vec::new() }, rest: Vec::new(), fresh: true, lines: 0.0, row: 0.0, bad: 0.0, faces: 0.0, col_max: 0.0, csc: 1.0,
@@ -208,7 +208,7 @@ const BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 /// # Safety
 /// b は n バイト
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pl_feed(b: *const u8, n: usize, last: u32) -> u32 { unsafe {
+pub unsafe extern "C" fn pts_lines_feed(b: *const u8, n: usize, last: u32) -> u32 { unsafe {
     #[allow(static_mut_refs)]
     let Some(l) = L.as_mut() else { return 1 };
     let mut b = crate::bytes(b, n);
@@ -246,7 +246,7 @@ pub unsafe extern "C" fn pl_feed(b: *const u8, n: usize, last: u32) -> u32 { uns
 /// 0 = 行の数 (最後の改行の無い行は含めない)、1 = 点の行の数 (OBJ・PTX は間引いたときだけ)、2 = 飛ばした行の数、3 = OBJ の面の数、4 = 色の最大、
 /// 5 = PTX の走査の数、6 = 走査の残りの点の数、7 = PTX の見出しの何行目か
 #[unsafe(no_mangle)]
-pub extern "C" fn pl_state(i: u32) -> f64 {
+pub extern "C" fn pts_lines_state(i: u32) -> f64 {
     #[allow(static_mut_refs)]
     let Some(l) = (unsafe { L.as_ref() }) else { return 0.0 };
     match i { 0 => l.lines, 1 => l.row, 2 => l.bad, 3 => l.faces, 4 => l.col_max, 5 => l.scans, 6 => l.left, _ => l.hdr }
@@ -255,7 +255,7 @@ pub extern "C" fn pl_state(i: u32) -> f64 {
 /// # Safety
 /// b は n バイト
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pl_obj_color_max(b: *const u8, n: usize) -> f64 { unsafe {
+pub unsafe extern "C" fn pts_lines_obj_color_max(b: *const u8, n: usize) -> f64 { unsafe {
     let b = crate::bytes(b, n);
     let b = b.strip_prefix(&BOM).unwrap_or(b);
     let mut mx = 0.0;

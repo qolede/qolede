@@ -19,7 +19,7 @@
 //   各所の読み方の説明 (どの文書で確かめたかなど) は jtdx.rs と ref/jtdx-ts.ts に残した
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.313】型
-import { jtdxJson, jtdxNormalize } from './kernels';   // 【変更 0.9861】読みは全部 rust/kernels (jtdx.rs)
+import { jtdxJson, jtdxNormalize } from './wasm';   // 【変更 0.9861】読みは全部 rust/kernels (jtdx.rs)
 /* 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /* 文字の書式の見た目 */

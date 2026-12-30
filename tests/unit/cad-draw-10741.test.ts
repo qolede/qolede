@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CadColor, CadPolyline, CadText, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { JwwColor } from '../../src/app/base/view-prefs';
-import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-wasm';
 import { makeDxf } from './cad-draw-make';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

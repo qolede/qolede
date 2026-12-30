@@ -7,7 +7,7 @@ import { Dwg2000Parser } from '../../src/cad-engine/dwg/r2000';
 import { Dwg2004Parser } from '../../src/cad-engine/dwg/r2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg/r2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg/r2010';
-import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { has, pick, N, ONLY, KINDS, rng, show, make, run, W, splineBits, hatchBits, hatchEdgeBits } from './dwg-ent-body-lib';
 
 describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', () => {

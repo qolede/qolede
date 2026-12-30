@@ -10,7 +10,7 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { djvuInfo, djvuPage, isDjvuName } from './djvu-read';
 import type { DjvuPageInfo } from './djvu-read';
-import { DjvuOff } from './djvu-off';   // 【追加 0.12461】
+import { DjvuOff } from './djvu-offload';   // 【追加 0.12461】
 
 export const DjvuPage = {
   isName: isDjvuName,

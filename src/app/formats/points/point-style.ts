@@ -8,7 +8,7 @@
 // 画面の部品は読まない (formats/points/point-view が使う)。
 // =================================================================================================
 import { takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11971】
-import { withPts } from './point-kernels';
+import { withPts } from './point-wasm';
 
 /* ASPRS の分類の名前 (LAS 1.4 R15 の表 17)。無い番号は「分類 N」 */
 const CLASS_NAMES: Record<number, string> = {
@@ -32,7 +32,7 @@ export function classCounts(cls: Uint8Array | null, n: number, key?: ArrayBuffer
   if (!cls) { const c = new Uint32Array(256); c[0] = n; return c; }
   return withPts(q => {
     const c = q.hold(cls), out = q.put(new Uint32Array(256));
-    q.k.pd_class_counts(c, n, out);
+    q.k.pts_draw_class_counts(c, n, out);
     return new Uint32Array(q.k.memory.buffer, out, 256).slice();
   }, key);
 }
@@ -54,7 +54,7 @@ export function classTable(hidden: ReadonlySet<number>): Uint8Array {
 export function percentileRange(v: Float32Array, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number, key?: ArrayBufferView): [number, number] | null {
   // 【変更 0.11971】計算は rust/kernels の pd_percentile (断面図の合わせも同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)。key は classCounts と同じ
   return withPts(q => {
-    if (!q.k.pd_percentile(q.hold(v), v.length, n, stride, off, min, max, lo, hi)) return null;
+    if (!q.k.pts_draw_percentile(q.hold(v), v.length, n, stride, off, min, max, lo, hi)) return null;
     const r = takeF64(q.k);
     return [r[0], r[1]];
   }, key);
@@ -63,7 +63,7 @@ export function percentileRange(v: Float32Array, n: number, stride: number, off:
 /* 部品の色 (下から R・G・B の 8 ビットずつ) を [R, G, B] に */
 export const unpackRgb = (c: number): [number, number, number] => [c & 255, c >> 8 & 255, c >> 16 & 255];
 /* 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pd_ramp (断面図の点の色と同じもの) */
-export const rampRgb = (t: number): [number, number, number] => unpackRgb(withKernels(k => k.pd_ramp(t)));
+export const rampRgb = (t: number): [number, number, number] => unpackRgb(withKernels(k => k.pts_draw_ramp(t)));
 
 /* 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */
 export function niceTick(range: number): number {

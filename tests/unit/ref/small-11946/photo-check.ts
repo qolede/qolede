@@ -18,7 +18,7 @@ import type { SpecFinding, SpecXml } from '../../../../src/common/delivery/spec-
 import { bareXml } from '../../../../src/common/text/xml-prolog';
 const specDoc = (x: SpecXml, docs?: Map<SpecXml, Document>): Document => { let d = docs?.get(x); if (!d) { d = new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); docs?.set(x, d); } return d; };
 import { xmlParserError } from '../../../../src/common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
-import { exifDateOfSeg } from '../../../../src/common/wasm/exif-kernels';   // 【追加 0.9471】
+import { exifDateOfSeg } from '../../../../src/common/wasm/exif-wasm';   // 【追加 0.9471】
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];

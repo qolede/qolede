@@ -10,7 +10,7 @@ import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAG
 import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc } from './ifc-read';
 import { f64Bytes, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】
 import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
-import { readIfcGeometryOffMain } from './ifc-geom-run';   // 【追加 0.3981】
+import { readIfcGeometryOffMain } from './ifc-geom-offload';   // 【追加 0.3981】
 import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
@@ -441,7 +441,7 @@ export const IfcView = {
       f.push(boxes.length);
       for (const b of boxes) f.push(b[2], b[5]);
     }
-    const o = withKernels((k, put) => { k.iv_storeys(put(f64Bytes(f)).ptr, f.length); return takeF64(k); });
+    const o = withKernels((k, put) => { k.ifc_geom_storeys(put(f64Bytes(f)).ptr, f.length); return takeF64(k); });
     const out: { name: string; z0: number; z1: number }[] = [];
     for (let i = 0; i < o.length; i += 3) out.push({ name: m.label(ids[o[i]]), z0: o[i + 1], z1: o[i + 2] });
     return out;

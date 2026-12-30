@@ -17,7 +17,7 @@ import type { JpegImage } from '../../../../src/common/jpeg-decode';
 import { FormatError } from '../../../../src/common/errors';
 import { ignored } from '../../../../src/common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../../src/common/limits';
-import { exifOrientOf } from '../../../../src/common/wasm/exif-kernels';   // 【追加 0.9471】
+import { exifOrientOf } from '../../../../src/common/wasm/exif-wasm';   // 【追加 0.9471】
 
 /** 先頭の印から分かる JPEG の作り */
 export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }

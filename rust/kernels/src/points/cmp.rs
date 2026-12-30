@@ -217,7 +217,7 @@ fn cell_at(x: f64, y: f64, org: [f64; 2], cell: f64, i0: f64, j0: f64, nx: f64) 
 /// HeightGrid の升分け (点群を平面の升に分けた高さの平均)。
 /// F64 = [有る (0 なら空: 升が 0)、i0, j0, nx, ny, cell]、RESULT = 升ごとの和 (f64 × 升の数) に続けて 数 (u32 × 升の数)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn hg_build(pos: *const f32, n: usize, o0: f64, o1: f64, o2: f64, cell: f64, shown: *const u8, max_cells: f64) { unsafe {
+pub unsafe extern "C" fn pts_cmp_hg_build(pos: *const f32, n: usize, o0: f64, o1: f64, o2: f64, cell: f64, shown: *const u8, max_cells: f64) { unsafe {
     let pos = f32s(pos, n * 3);
     let mask: Option<&[u8]> = if shown.is_null() { None } else { Some(bytes(shown, n)) };
     let (x0, y0, x1, y1) = xy_range(pos, n, mask);
@@ -248,7 +248,7 @@ static mut HG: Hg = Hg { sum: std::ptr::null(), cnt: std::ptr::null(), i0: 0.0, 
 
 /// 升の表 (HeightGrid の sum・cnt) を受け取る (ポインターはこの部品のメモリーの中)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn hg_init(sum: *const f64, cnt: *const u32, nx: f64, ny: f64, i0: f64, j0: f64, cell: f64) { unsafe {
+pub unsafe extern "C" fn pts_cmp_hg_init(sum: *const f64, cnt: *const u32, nx: f64, ny: f64, i0: f64, j0: f64, cell: f64) { unsafe {
     HG = Hg { sum, cnt, i0, j0, nx, ny, cell };
 }}
 #[inline]
@@ -294,7 +294,7 @@ pub(crate) unsafe fn hg_zsmooth(x: f64, y: f64) -> f64 { unsafe {
 }}
 /// 1 点の高さ。mode 0 = 升の平均・1 = 周りも使う・2 = 滑らか
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn hg_z(x: f64, y: f64, mode: i32) -> f64 { unsafe { match mode { 0 => hg_zat(x, y), 1 => hg_znear(x, y), _ => hg_zsmooth(x, y) } }}
+pub unsafe extern "C" fn pts_cmp_hg_z(x: f64, y: f64, mode: i32) -> f64 { unsafe { match mode { 0 => hg_zat(x, y), 1 => hg_znear(x, y), _ => hg_zsmooth(x, y) } }}
 /// volumeBetween: 点ごとの差を平面の升ごとに平均し、盛土・切土の量。F64 = [cell, 升の数, 面積, 盛土, 切土, 盛土の面積, 切土の面積]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn volume_between(pos: *const f32, n: usize, o0: f64, o1: f64, cell: f64, shown: *const u8, diff: *const f32, max_cells: f64) { unsafe {

@@ -25,7 +25,7 @@ function withPut<T>(bufs: (ArrayBufferView | null)[], f: (ptrs: number[]) => T):
 }
 const take = <T extends Float32Array | Uint8Array>(C: new (b: ArrayBuffer, o: number, n: number) => T, i: number): T => {   // 部品の i 番目の答えの配列 (写し)
   const kk = k as KernelsExports;
-  return new C(kk.memory.buffer, kk.mc_ptr(i) >>> 0, kk.mc_len(i) >>> 0).slice() as T;
+  return new C(kk.memory.buffer, kk.mesh_cut_ptr(i) >>> 0, kk.mesh_cut_len(i) >>> 0).slice() as T;
 };
 
 self.onmessage = (e: MessageEvent) => {
@@ -36,31 +36,31 @@ self.onmessage = (e: MessageEvent) => {
     if (d.t === 'add') {
       if (!d.data || !d.idx) return;
       const nv = d.data.byteLength / 32, ni = d.idx.length;
-      const keep = !full && k.mc_tris() + ni / 3 <= MESH_CUT_TRIS;
+      const keep = !full && k.mesh_cut_tris() + ni / 3 <= MESH_CUT_TRIS;
       if (!full && !keep) { full = true; post({ t: 'full' }); }
       withPut([new Uint8Array(d.data), d.idx], ([pd, pi]) => {
         // 【追加 0.10813】縁の線は持てる三角形の上限に関わらず束ごとに作る
-        if (d.edges !== undefined && k!.mc_edges(pd, nv, pi, ni, d.edges) > 0) {
+        if (d.edges !== undefined && k!.mesh_cut_edges(pd, nv, pi, ni, d.edges) > 0) {
           const lines = take(Float32Array, 0);
-          k!.mc_free();
+          k!.mesh_cut_free();
           post({ t: 'edges', key: d.key, lines }, [lines.buffer]);
         }
-        if (keep) k!.mc_add(pd, nv, pi, ni);
+        if (keep) k!.mesh_cut_add(pd, nv, pi, ni);
       });
       return;
     }
     if (d.t === 'cut') {
       const planes = d.planes as Float64Array, flags = d.flags as Uint8Array;
-      withPut([planes, flags], ([pp, pf]) => k!.mc_section(pp, planes.length / 4, pf, flags.length, d.caps ? 1 : 0));
+      withPut([planes, flags], ([pp, pf]) => k!.mesh_cut_section(pp, planes.length / 4, pf, flags.length, d.caps ? 1 : 0));
       const lines = take(Float32Array, 0), caps = take(Float32Array, 1), cols = take(Uint8Array, 2);
-      k.mc_free();
+      k.mesh_cut_free();
       post({ t: 'cut', seq: d.seq, lines, caps, cols }, [lines.buffer, caps.buffer, cols.buffer]);
       return;
     }
     if (d.t === 'ray') {
       const planes = d.planes as Float64Array, flags = d.flags as Uint8Array, o = d.o as number[], dir = d.dir as number[];
-      const got = withPut([planes, flags], ([pp, pf]) => k!.mc_ray(o[0], o[1], o[2], dir[0], dir[1], dir[2], pp, planes.length / 4, pf, flags.length));
-      const s = (i: number) => k!.mc_stat(i);   // 部品の結果の i 番目の値
+      const got = withPut([planes, flags], ([pp, pf]) => k!.mesh_cut_ray(o[0], o[1], o[2], dir[0], dir[1], dir[2], pp, planes.length / 4, pf, flags.length));
+      const s = (i: number) => k!.mesh_cut_stat(i);   // 部品の結果の i 番目の値
       post({ t: 'ray', seq: d.seq, hit: got ? { t: s(0), p: [s(1), s(2), s(3)], n: [s(4), s(5), s(6)], ord: s(7) } : null });
     }
   } catch (err) {

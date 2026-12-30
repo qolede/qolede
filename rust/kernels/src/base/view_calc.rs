@@ -1,5 +1,5 @@
 // 【追加 0.11972】画面に出す形・画素を作る小さな計算 (0.11951 までは TypeScript)。JS は物から数を拾って f64 の並びにするだけで、計算はここ。
-//   ・px_mask・px_fit      図面に貼った白黒の絵の透かし (sxf-raster.ts の maskFrom)、中の縮小画像の拡大縮小 (thumbnails.ts の CadEarlyThumb.fit)
+//   ・view_px_mask・view_px_fit      図面に貼った白黒の絵の透かし (sxf-raster.ts の maskFrom)、中の縮小画像の拡大縮小 (thumbnails.ts の CadEarlyThumb.fit)
 //   ・lx_gl・lx_tin_svg・lx_tin_idx・lx_plan_z・lx_zrange  LandXML の面の頂点・辺の線・線形の高さ・高さの範囲 (landxml-draw.ts)
 //   ・lx_map_begin・lx_map_pos  LandXML を地図に重ねる位置 (landxml-gl.ts の MapOverlay の格子と補間)
 //   ・shp_scene            Shapefile の 3D の場面 (shapefile-view.ts の scene3d)
@@ -34,7 +34,7 @@ fn or1(v: f64) -> f64 { if v == 0.0 || v.is_nan() { 1.0 } else { v } }   // JS �
 // ---- 画素 ----
 /// RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。その場で書き直す
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn px_mask(p: *mut u8, n: usize) { unsafe {
+pub unsafe extern "C" fn view_px_mask(p: *mut u8, n: usize) { unsafe {
     for q in slm(p, n).as_chunks_mut::<4>().0 {
         let a = 255.0 - js_round((q[0] as f64 * 299.0 + q[1] as f64 * 587.0 + q[2] as f64 * 114.0) / 1000.0);
         q[0] = 0; q[1] = 0; q[2] = 0; q[3] = a as u8;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn px_mask(p: *mut u8, n: usize) { unsafe {
 }}
 /// 画像 s (sw × sh の RGBA) を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形) を RESULT に
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn px_fit(s: *const u8, sw: usize, sh: usize, size: usize) { unsafe {
+pub unsafe extern "C" fn view_px_fit(s: *const u8, sw: usize, sh: usize, size: usize) { unsafe {
     let s = sl(s, sw * sh * 4);
     let mut d = vec![255u8; size * size * 4];
     let (szf, swf, shf) = (size as f64, sw as f64, sh as f64);

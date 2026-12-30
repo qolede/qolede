@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { addReserveElems, IfcBatch, IfcElem, IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
-import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
+import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-offload';
 import { fileSchemaOf, iosSchemaOf } from '../../src/app/formats/ifc/ifc-reserve';
 import { iosElem, IosElem, iosPlace } from '../../src/ios/convert';
 import { runIos } from '../../src/ios/run';

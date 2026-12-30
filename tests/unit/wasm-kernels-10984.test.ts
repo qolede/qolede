@@ -1,5 +1,5 @@
 // 【追加 0.10984】3D メッシュの読み取り結果 (入れ物と要素) を STEP の表示の形にする所 (src/mesh/convert.ts の meshToStepGeom) を rust/kernels
-// (step_geom.rs の sg_bucket・sg_els) に移したものが、0.10983 までの TypeScript (tests/unit/ref/mesh-10984/ に凍結。convertOcct も 0.10982 の
+// (step_geom.rs の step_geom_bucket・step_geom_els) に移したものが、0.10983 までの TypeScript (tests/unit/ref/mesh-10984/ に凍結。convertOcct も 0.10982 の
 // TypeScript) と同じ部品・木・束・三角形の数・残りの数を返すかを比べる。乱数で作った入れ物 (範囲の外の番号・短い法線と uv・NaN と -0 の値・
 // 範囲が番号の外まで・同じ要素がいくつもの入れ物に・画像の有り無し) と要素 (同じ id・範囲の無い要素) を両方に渡す。
 // 束の頂点の上限と三角形の上限は小さくする。回数は KERNELS_FUZZ (既定 2000)、種は KERNELS_SEED。

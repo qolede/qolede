@@ -1,6 +1,6 @@
 import { EMF_RECORDS_JTD, PARA_HEAD_SCAN } from '../../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.9891】画像・図の上限は jtd-kernels.ts から部品へ。0.10611 枠の数の上限も)
-import { jtdFragments, jtdGci, jtdLayoutBoxes, jtdLinkMatch, jtdParagraphs, jtdParse, jtdPic, snapOf } from './kernels';   // 【追加 0.9371】rust/kernels に移した所 (0.10611 jtdParagraphs・jtdLayoutBoxes)
-import { emfSvgK, pressSvgK, wmfSvgK } from '../../common/wasm/metafile-kernels';   // 【追加 0.9771】EMF・WMF の図は rust/kernels (metafile.rs)
+import { jtdFragments, jtdGci, jtdLayoutBoxes, jtdLinkMatch, jtdParagraphs, jtdParse, jtdPic, snapOf } from './wasm';   // 【追加 0.9371】rust/kernels に移した所 (0.10611 jtdParagraphs・jtdLayoutBoxes)
+import { emfSvgK, pressSvgK, wmfSvgK } from '../../common/wasm/metafile-wasm';   // 【追加 0.9771】EMF・WMF の図は rust/kernels (metafile.rs)
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------

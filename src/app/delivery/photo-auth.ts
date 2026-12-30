@@ -10,7 +10,7 @@ import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/wasm/base64';   // 【追加 0.1241】
 import { sha256Stream, type Sha256Stream } from '../../common/wasm/sha256-wasm';   // 【追加 0.1891】
 import { takeF64, takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11256】
-import { exifRawOf } from '../../common/wasm/exif-kernels';   // 【追加 0.9471】
+import { exifRawOf } from '../../common/wasm/exif-wasm';   // 【追加 0.9471】
 import { xmlParserError } from '../../common/text/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。

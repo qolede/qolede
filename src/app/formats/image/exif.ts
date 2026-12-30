@@ -5,12 +5,12 @@
 //  ・JPEG の APP1(Exif) と TIFF の IFD を読む
 //  ・IFD0 / ExifIFD / GPSIFD の主要タグのみを人間可読な形にして返す
 // 【変更 0.9471】読み方・項目の名前・表示の文字 (F 値・mm・露出時間・向き・GPS の度と高さ) はすべて計算の芯
-// (rust/kernels の exif.rs。受け渡しは common/wasm/exif-kernels)。0.9462 までここにあった TAGS・_readTiff・_readIfd・_value・_pretty・
+// (rust/kernels の exif.rs。受け渡しは common/wasm/exif-wasm)。0.9462 までここにあった TAGS・_readTiff・_readIfd・_value・_pretty・
 // _exposure・_formatGps (TypeScript) は exif.rs に移した (控えは tests/unit/ref/exif-ts.ts)。直すときは exif.rs だけを直す。
 // ここに残したのは、ファイルから読む所 (headOf) だけ。
 // =================================================================================================
 import { EXIF_HEAD_BYTES, EXIF_TIFF_WHOLE_BYTES } from '../../../common/limits';   // 【追加 0.948】
-import { exifFields } from '../../../common/wasm/exif-kernels';   // 【追加 0.9471】
+import { exifFields } from '../../../common/wasm/exif-wasm';   // 【追加 0.9471】
 export const Exif = {
   // JPEG の APP1 から Exif の項目 (撮影日時・機種・GPS など) を読む (名前 → 表示の値)。Exif が無ければ null
   fromJpeg(buf: ArrayBuffer): Record<string, any> | null {

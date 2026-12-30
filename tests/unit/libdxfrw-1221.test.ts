@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadCircle, CadHatch, CadLine, CadMtext, CadPolyline, CadText, CadWipeout, DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { DwgDecompressor } from '../../src/cad-engine/dwg/bits';
-import { DwgKernel } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgWasm } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];
@@ -122,7 +122,7 @@ describe('0.1223 LibreCAD が書いた DWG・色見本の色', () => {
     for (let i = 0; i < 16; i++) w.rc(0);
     const u = new Uint8Array(Math.ceil(w.bits.length / 8));
     w.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
-    return new DwgKernel(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
+    return new DwgWasm(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
   };
   test('ENC の 0x4000 (色見本) は 0x8000 が立っていても RGB の BL を読まない (LibreDWG・ACadSharp・libdxfrw と同じ)', () => {
     const R = headEnc(w => w.bs(0x4000 | 0x8000 | 0x2000 | 5).bl(0x03000080), 4.25);

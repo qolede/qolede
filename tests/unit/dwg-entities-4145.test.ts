@@ -1,7 +1,7 @@
 // 【追加 0.4145】R13・R14 の OLE (OLEFRAME, 型 43) の枠。データの頭が OLE2FRAME と同じ長方形の角のときだけ描く
 import { describe, test, expect } from 'vitest';
 import { BaseDwgParser } from '../../src/cad-engine/dwg/base';
-import { DwgPos } from '../../src/cad-engine/dwg/kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgPos } from '../../src/cad-engine/dwg/wasm';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { CadPolyline } from '../../src/cad-engine/index';
 import { DwgBitWriter } from './dwg-bitwriter';
 

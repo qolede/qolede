@@ -8,8 +8,8 @@
 //   ・WebGL2 が無い・失われた・倍率が大きすぎて GPU の数 (f32) の桁が足りないときは、偽を返して命令の束 (canvas) で描く。
 import { CadHatch } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
-import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-kernel';
-import type { Cache, CadDrawScene } from './cad-draw-kernel';
+import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-wasm';
+import type { Cache, CadDrawScene } from './cad-draw-wasm';
 import { DrawEngine } from '../../base/view-prefs';
 import { DASH_ROW, MAX_DASH, webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】

@@ -7,7 +7,7 @@
 //   ・画像 (PNG) と、帯の点の CSV (A からの距離・高さ・座標) を保存する
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品 (shell など) は読まない。
 // =================================================================================================
-import { canvasPixels, withPts } from './point-kernels';   // 【追加 0.9811】
+import { canvasPixels, withPts } from './point-wasm';   // 【追加 0.9811】
 import { downloadBlob } from '../../../common/dispose';
 import { takeF64 } from '../../../common/wasm/kernels';
 import { niceTick } from './point-style';
@@ -29,7 +29,7 @@ export interface Band {   // 断面の帯に入った点
  */
 export function extractBand(pos: Float32Array, n: number, a: number[], b: number[], width: number, shown?: Uint8Array | null): Band {
   return withPts((q) => {
-    const cnt = q.k.pv_band(n, q.hold(pos), a[0], a[1], b[0], b[1], width, q.put(shown));
+    const cnt = q.k.pts_view_band(n, q.hold(pos), a[0], a[1], b[0], b[1], width, q.put(shown));
     return { n: cnt, t: q.f32(1), z: q.f32(2), off: q.f32(3), idx: q.u32() };
   }, pos);
 }
@@ -46,12 +46,12 @@ export function shiftLine(a: number[], b: number[], d: number): [number[], numbe
 export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
   const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
   return [head, withPts((q) => {
-    q.k.pv_band_csv(band.n, q.put(band.t), q.put(band.z), q.put(band.off), q.put(band.idx), pos.length / 3, q.hold(pos), org[0], org[1], org[2]);
+    q.k.pts_view_band_csv(band.n, q.put(band.t), q.put(band.z), q.put(band.off), q.put(band.idx), pos.length / 3, q.hold(pos), org[0], org[1], org[2]);
     return q.u8();
   }, pos)];
 }
 
-/* 点の色の付け方 (rust/kernels の pf_draw が読む)。data は色の並び (点の番号で引く。RGB・強度・分類・差。高さは null) */
+/* 点の色の付け方 (rust/kernels の pts_prof_draw が読む)。data は色の並び (点の番号で引く。RGB・強度・分類・差。高さは null) */
 export interface ProfilePaint {
   mode: 0 | 1 | 2 | 3 | 4;                           // 0 RGB・1 高さ・2 強度・3 分類・4 差
   data: Uint8Array | Float32Array | null;
@@ -164,7 +164,7 @@ export class ProfileView {
   fit() {   // 断面図の全体が入る大きさに合わせる
     const b = this.band, W = this.cv.clientWidth || 1, H = this.cv.clientHeight || 1;
     // 帯の高さの範囲。飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除く (【変更 0.11971】計算は rust/kernels の pf_fit)
-    const [lo, hi] = b ? withPts(q => { q.k.pf_fit(q.slot('band.z', b.z), b.n); return takeF64(q.k); }, this.o.pos) : [0, 1];
+    const [lo, hi] = b ? withPts(q => { q.k.pts_prof_fit(q.slot('band.z', b.z), b.n); return takeF64(q.k); }, this.o.pos) : [0, 1];
     const zr = Math.max(hi - lo, 1e-3), tr = Math.max(this.L, 1e-3);
     this.k = Math.min((W - 100) / tr, (H - 50) / (zr * this.vex));
     if (!(this.k > 0)) this.k = 1;
@@ -184,7 +184,7 @@ export class ProfileView {
     const b = this.band;
     if (!b || !b.n) return;
     // 14 画素の内で一番近い点。無ければ、その縦の筋 (左右 6 画素) の点のうち、高さの近いもの (地面などに吸い付く)。【変更 0.11971】rust/kernels の pf_pick
-    const best = withPts(q => q.k.pf_pick(q.slot('band.t', b.t), q.slot('band.z', b.z), b.n, this.cv.clientWidth, this.cv.clientHeight, this.cx, this.cz, this.k, this.vex, x, y), this.o.pos);
+    const best = withPts(q => q.k.pts_prof_pick(q.slot('band.t', b.t), q.slot('band.z', b.z), b.n, this.cv.clientWidth, this.cv.clientHeight, this.cx, this.cz, this.k, this.vex, x, y), this.o.pos);
     if (best < 0) return;
     if (this.picks.length >= 2) this.picks = [];
     this.picks.push([b.t[best], b.z[best]]);
@@ -212,7 +212,7 @@ export class ProfileView {
       const at = b ? [q.slot('band.t', b.t), q.slot('band.z', b.z), q.slot('band.idx', b.idx)] : [0, 0, 0];
       // 差は比べ直すたびに替わるので名前つきの置き場に、他は点群の間は同じなので置いたままに
       const data = p.mode === 4 ? q.slot('diff', p.data) : q.hold(p.data);
-      q.k.pf_draw(pw, ph, bg, r, dpr, at[0], at[1], at[2], b ? b.n : 0, W, H, this.cx, this.cz, this.k, this.vex,
+      q.k.pts_prof_draw(pw, ph, bg, r, dpr, at[0], at[1], at[2], b ? b.n : 0, W, H, this.cx, this.cz, this.k, this.vex,
         p.mode, p.lo, p.hi, p.tol, this.o.org[2], data, this.o.pos.length / 3, q.put(p.table));
       return canvasPixels(q.k, pw, ph);
     }, this.o.pos);

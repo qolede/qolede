@@ -116,7 +116,7 @@ export class ZipReader {   // ZIP の読み手
   }
   // 【変更 0.8441】名前の文字コードの決め方を、目次から読むときと頭からたどるときで共有する (中身は 0.8431 までの _readCentral のまま)
   // 【変更 0.9972】決め方 (UTF-8 の印・Unicode Path・どれも UTF-8 として正しいか・Shift_JIS の半角カナの見間違いらしいか・Shift_JIS・CP437) と
-  //   文字にする所は rust/kernels の text_encoding.rs (te_names)。0.9971 までの TypeScript は tests/unit/ref/archive-names-ts.ts
+  //   文字にする所は rust/kernels の text_encoding.rs (text_enc_names)。0.9971 までの TypeScript は tests/unit/ref/archive-names-ts.ts
   static _nameAll(raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[], out: ZipEntry[]) {
     const names = archiveNames(raws.map(r => r.bytes), raws.map(r => (r.utf8 ? 1 : 0) | (r.uni !== null ? 2 : 0)));
     raws.forEach((r, i) => { out[i].name = r.uni ?? names[i]; });

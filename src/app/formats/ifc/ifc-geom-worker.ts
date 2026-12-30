@@ -6,7 +6,7 @@
 // =================================================================================================
 import { type IfcElem, readIfcGeometryWith, setIfcBooleanReserve } from './ifc-geom';
 import { provideKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】
-import type { IfcGeomJob, IfcGeomMsg } from './ifc-geom-run';
+import type { IfcGeomJob, IfcGeomMsg } from './ifc-geom-offload';
 
 self.onmessage = async (e: MessageEvent) => {
   const job = e.data as IfcGeomJob;

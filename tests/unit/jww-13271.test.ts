@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww/reader';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-wasm';
 import { ascii, base, buf, header, line, newClass, text, w } from './jww-make';
 
 const all = (doc: any): any[] => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;
