@@ -104,7 +104,7 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
     fn has_text(n: &Node) -> bool { n.body.as_ref().is_some_and(|b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }   // 文字のある図形が中にあるか
     if !sr.outline.is_empty() && (sr.rec.is_none() || !t.as_ref().is_some_and(has_text)) {
         // 文字だけのスライド (スライドの入れ物が無い・図に文字が 1 つも無い・壊れて一覧を指す印が読めない):
-        //   一覧の組を順に本文にする (@web-ppt/core の兜底と同じ考え)
+        //   一覧の組を順に本文にする (@web-ppt/core の予備の扱いと同じ考え)
         let root = t.get_or_insert_with(|| Node { art: Art::default(), ph: None, body: None, kids: vec![] });
         for g in &sr.outline { root.kids.push(Node { art: Art::default(), ph: None, body: Some(text::body_from(s, g)), kids: vec![] }); }
     }
