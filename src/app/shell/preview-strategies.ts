@@ -499,6 +499,18 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【変更 0.12182】参照図面のボタン・ページの帯などがそろってから 1 回だけ描く (0.12181 までは render ですぐ描き、覆う高さが変わって次のコマで全部を描き直していた)
       // DynaCAD の用紙の欄は、図面を全体に合わせる前に出して上の帯の並びを決める (後から出すと、帯が一時 2 段になった高さで合わせてしまい、図面が下に寄る)
       DczPaper.attach(renderer, fileData, doc);
+      {   // 調べ用 (main に入れない)
+        document.getElementById('dcz-diag')?.remove();
+        const diag = (doc as { _dcz?: { diag?: string[] } })._dcz?.diag;
+        if (diag) {
+          const pre = document.createElement('pre');
+          pre.id = 'dcz-diag';
+          pre.textContent = diag.join('\n');
+          pre.style.cssText = 'position:fixed;left:8px;bottom:30px;max-width:70vw;max-height:55vh;overflow:auto;z-index:99999;background:#fff;color:#000;border:2px solid #c00;padding:6px;font:11px/1.4 monospace;white-space:pre-wrap';
+          pre.ondblclick = () => pre.remove();
+          document.body.appendChild(pre);
+        }
+      }
       TouchUi.fitToolbarNow?.();
       renderer.drawAfter(() => {
         renderer.render(doc);

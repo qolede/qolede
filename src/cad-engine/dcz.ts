@@ -340,6 +340,29 @@ export const DczReader = {
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
     if (!all.length && !unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
+    {   // 調べ用 (main に入れない): 0x87 の記録がどう扱われたか
+      const body = new Uint8Array(k.memory.buffer, k.dcz_body_ptr() >>> 0, k.dcz_body_len() >>> 0), dv = new DataView(body.buffer, body.byteOffset, body.length);
+      const B = (r: number, o: number) => body[r * ROW + o], U = (r: number, o: number) => dv.getUint32(r * ROW + o, true);
+      const drawn = new Set(all.map(e => Number(e.properties().handle.slice(1))));
+      const hex = (t: number) => t.toString(16);
+      const where = (r: number) => tab.layout.defs.map((d, i) => d.ents.some(e => e.rows === r) ? i : -1).filter(i => i >= 0).join('/');
+      const rs = recs.filter(x => x.t === 0x87);
+      const out = ['0x87: ' + rs.length + ' 件、描いた ' + rs.filter(x => drawn.has(x.r)).length + '、版 ' + head.version + '、部品 ' + defs.length + '、配置 ' + recs.filter(x => x.t === 0x10).length];
+      // 配置される部品ごとの中身の種類と数
+      const placed = new Map<number, number>();
+      for (const x of recs) if (x.t === 0x10 && x.n >= 7) { const no = U(x.r + 2, 4); placed.set(no, (placed.get(no) || 0) + 1); }
+      for (const [no, c] of [...placed].slice(0, 12)) {
+        const kinds: Record<string, number> = {};
+        for (const [di, d] of tab.layout.defs.entries()) if (di === no - 1) for (const e of d.ents) kinds[hex(e.t)] = (kinds[hex(e.t)] || 0) + 1;
+        out.push('部品番号 ' + no + ' x' + c + ': ' + JSON.stringify(kinds));
+      }
+      // 描かなかった 0x87 (部品の中のものは描いても出す)
+      for (const x of rs.filter(y => y.part || !drawn.has(y.r)).slice(0, 30)) out.push('行 ' + x.r + ' n=' + x.n + ' c=' + U(x.r + 2, 4) + ' b1..3=' + [1, 2, 3].map(o => hex(B(x.r, o))).join(',') + ' b8..15=' + [8, 9, 10, 11, 12, 13, 14, 15].map(o => hex(B(x.r, o))).join(',') + ' part=' + +x.part + ' hidden=' + +x.hidden + ' sub=' + +!!x.sub + ' def=' + where(x.r) + ' drawn=' + +drawn.has(x.r));
+      // 部品の表の行の範囲の外にある 0x87 の前後の手がかり: 直前の配置・直前の 0x20
+      const refs = recs.filter(x => x.t === 0x20 && !x.hidden && x.n >= 3);
+      out.push('0x20: ' + refs.length + ' 件、うち部品の中 ' + refs.filter(x => x.part).length + '、まとまりの表 ' + (grp ? grp.starts.length : 0));
+      (meta as DczMeta & { diag?: string[] }).diag = out;
+    }
     doc._dcz = meta;
     if (!v7 || levelFill) doc._drawOrder = true;   // 【追加 0.13051】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
