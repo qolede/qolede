@@ -453,11 +453,13 @@ impl Book {
         let s: Vec<char> = src.chars().collect();
         let mut t: Vec<Tok> = Vec::with_capacity(s.len());
         let mut open: Vec<(String, usize)> = Vec::new();
+        // 【追加 0.14101】閉じの字の最後の位置 (無い所で毎回行の終わりまで探さない)
+        let last = ['《', '》', '〕', '］'].map(|x| s.iter().rposition(|&c| c == x));
         let mut bar: Option<usize> = None;   // ｜ の後ろの最初の位置
         let mut i = 0;
         while i < s.len() {
             let c = s[i];
-            if c == '※' && s.get(i + 1) == Some(&'［') && s.get(i + 2) == Some(&'＃') && let Some(e) = note_end(&s, i + 1) {   // 外字
+            if c == '※' && s.get(i + 1) == Some(&'［') && s.get(i + 2) == Some(&'＃') && last[3] >= Some(i) && let Some(e) = note_end(&s, i + 1) {   // 外字
                 let n: String = s[i + 3..e].iter().collect();
                 i = e + 1;
                 match gaiji(&n) {
@@ -466,14 +468,14 @@ impl Book {
                 }
                 continue;
             }
-            if c == '［' && s.get(i + 1) == Some(&'＃') && let Some(e) = note_end(&s, i) {
+            if c == '［' && s.get(i + 1) == Some(&'＃') && last[3] >= Some(i) && let Some(e) = note_end(&s, i) {
                 let n: String = s[i + 2..e].iter().collect();
                 self.inline(&n, &mut t, &mut open, plain_only);
                 i = e + 1;
                 continue;
             }
-            if c == '｜' { bar = Some(t.len()); i += 1; if !s[i..].contains(&'《') { t.push(ch('｜')); bar = None; } continue; }
-            if c == '《' && let Some(e) = s[i..].iter().position(|&x| x == '》') {
+            if c == '｜' { bar = Some(t.len()); i += 1; if last[0] < Some(i) { t.push(ch('｜')); bar = None; } continue; }
+            if c == '《' && last[1] >= Some(i) && let Some(e) = s[i..].iter().position(|&x| x == '》') {
                 let rt = self.line(&s[i + 1..i + e].iter().collect::<String>(), true);
                 let b = t.len();
                 let a = bar.take().filter(|&a| a < b).unwrap_or_else(|| {
@@ -495,7 +497,7 @@ impl Book {
             }
             if c == '／' && s.get(i + 1) == Some(&'＼') { t.push(Tok::C('〳', "〳〵".into())); i += 2; continue; }
             if c == '／' && s.get(i + 1) == Some(&'″') && s.get(i + 2) == Some(&'＼') { t.push(Tok::C('〴', "〴〵".into())); i += 3; continue; }
-            if c == '〔' && let Some(e) = s[i..].iter().position(|&x| x == '〕') && !s[i..i + e].contains(&'［') && let Some(v) = accents(&s[i + 1..i + e]) {
+            if c == '〔' && last[2] >= Some(i) && let Some(e) = s[i..].iter().position(|&x| x == '〕') && !s[i..i + e].contains(&'［') && let Some(v) = accents(&s[i + 1..i + e]) {
                 // 直した字の並び。中のルビ・注記は無いものだけ
                 if !v.contains(&'《') { t.extend(v.into_iter().map(ch)); i += e + 1; continue; }
             }
