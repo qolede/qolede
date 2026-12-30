@@ -1148,10 +1148,15 @@ export class BaseDwgParser {
       const m = pend.ml;
       let blockName: string | null = null;
       try {
-        const hs = this._hseq(hr, Math.max(0, m.lineHandles || 0) + 1, selfH);
+        // ハンドルは 線ごとの線種・矢印、中身 (文字の様式かブロック。あるときだけ)、340 (様式)・341 (線種)・342 (矢印のブロック。ODA 20.4.48)
+        const hs = this._hseq(hr, Math.max(0, m.lineHandles || 0) + 4, selfH);
         for (let i = 0; i < m.lineHandles; i++) hs.next();
-        const h = hs.next();
+        const h = m.block || m.text ? hs.next() : 0n;
         if (m.block) blockName = this.readBlockHeaderName(h);
+        // 【追加 0.13901】矢印のブロック。0.13851 までは読まず、ブロックの矢印も塗りの三角で描いた
+        hs.next(); hs.next();
+        const a = hs.next();
+        if (a) m.arrowBlock = this.readBlockHeaderName(a);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
@@ -1887,9 +1892,19 @@ export class BaseDwgParser {
         if (weightPresent) weights.push(F[at + 2]);   // 【バグ修正 0.580】重みは制御点ごとに続けて入る
       }
     }
+    // 【追加 0.13901】周期のスプラインは、DWG では制御点 n 個・ノット n+1 個で持つ (DXF は回り込んだ形)。頭に終わりの次数分の制御点を足して
+    // 開いた形にする。0.13851 まではノットが足りず、制御点をつないだ折れ線を描いた
+    const n = controlPoints.length;
+    if (degree >= 1 && n > degree && knots.length === n + 1) {
+      const T = knots[n] - knots[0], at = (j: number) => knots[((j % n) + n) % n] + Math.floor(j / n) * T;
+      const full = Array.from({ length: n + 2 * degree + 1 }, (_, i) => at(i - degree));
+      knots.length = 0; knots.push(...full);
+      controlPoints.unshift(...controlPoints.slice(n - degree));
+      if (weights.length === n) weights.unshift(...weights.slice(n - degree));
+    }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
-    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
+    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp, periodic: true }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
     // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)

@@ -1273,8 +1273,11 @@ export class BaseDwgParser {
       let blockName: string | null = null;
       try {
         for (let i = 0; i < m.lineHandles; i++) hr.readHandle();
-        const h = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        const h = m.block || m.text ? DwgHelpers.resolveHandle(hr.readHandle(), selfH) : 0n;
         if (m.block) blockName = this.readBlockHeaderName(h);
+        hr.readHandle(); hr.readHandle();   // 【追加 0.13901】340・341
+        const a = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        if (a) m.arrowBlock = this.readBlockHeaderName(a);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
@@ -2274,6 +2277,15 @@ export class BaseDwgParser {
     }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
+    // 【追加 0.13901】周期のスプライン (制御点 n 個・ノット n+1 個) を開いた形にする
+    const n = controlPoints.length;
+    if (degree >= 1 && n > degree && knots.length === n + 1) {
+      const T = knots[n] - knots[0], at = (j: number) => knots[((j % n) + n) % n] + Math.floor(j / n) * T;
+      const full = Array.from({ length: n + 2 * degree + 1 }, (_, i) => at(i - degree));
+      knots.length = 0; knots.push(...full);
+      controlPoints.unshift(...controlPoints.slice(n - degree));
+      if (weights.length === n) weights.unshift(...weights.slice(n - degree));
+    }
     const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? fromFitPointsRef(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     ent = sp;

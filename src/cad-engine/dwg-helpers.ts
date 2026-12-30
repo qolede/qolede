@@ -576,7 +576,7 @@ export class DwgHelpers {
     return {
       leaders,
       arrowSize: m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize * (m.scale > 0 ? m.scale : 1),
-      arrowBlock: null,
+      arrowBlock: m.arrowBlock || null,
       spline: m.leaderType === 2,
       lineColor: cc(m.leaderColor),
       text: t ? { ins: P(t.loc), height: m.textHeight, content: t.content, width: t.width, attachment: 1 + align, rotation: t.rot * 180 / Math.PI, color: cc(t.color) } : null,
