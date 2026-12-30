@@ -114,23 +114,35 @@ fn image_name(s: &str) -> Option<(f64, String)> {
 fn lower(recs: &[Rec], from: u64) -> usize { recs.partition_point(|x| (x.r as u64) < from) }
 
 /// readPartTable: 部品の表 (縮尺の文字で終わる 7 行)
-fn read_part_table(rs: &Rows, part_rows: &[u32]) -> (Vec<Def>, usize, Option<Vec<i64>>, Option<Vec<usize>>) {
+fn read_part_table(rs: &Rows, part_rows: &[u32], max_no: u64) -> (Vec<Def>, usize, Option<Vec<i64>>, Option<Vec<usize>>) {
     let mut defs: Vec<Def> = Vec::new();
     let (mut by_no, mut rows_all): (Vec<i64>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut angled = false;
     let mut defs_end = rs.n;
+    let mut found: Vec<usize> = Vec::new();
     for &r in part_rows {
-        let r = r as usize;
+        let lab: Vec<u16> = rs.str(r as usize, 8, 1).encode_utf16().collect();
+        if scale_label(&lab) || scale_angle_label(&lab) { found.push(r as usize); }
+    }
+    // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+    let mut unnamed = 0;
+    while let Some(&r0) = found.first() {
+        if (found.len() as u64) >= max_no || r0 < 13 || (r0 - 13..r0 - 6).any(|r| rs.u(r, 0) != 0) || rs.u(r0 - 7, 4) != 0 { break; }
+        let (start, count) = (rs.u(r0 - 13, 4) as u64, rs.u(r0 - 13, 8) as u64);
+        if count == 0 || start + count != rs.u(r0 - 6, 4) as u64 { break; }
+        found.insert(0, r0 - 7);
+        unnamed += 1;
+    }
+    for (i, &r) in found.iter().enumerate() {
         let lab: Vec<u16> = rs.str(r, 8, 1).encode_utf16().collect();
         let sl = scale_label(&lab);
         let angle = !sl && scale_angle_label(&lab);
-        if !sl && !angle { continue; }
         rows_all.push(r);
         if angle { by_no.push(-1); angled = true; continue; }
         by_no.push(defs.len() as i64);
         let (mn, mx, base) = (rs.pt(r - 6), rs.pt(r - 5), rs.pt(r - 4));
         defs.push(Def { base: base.unwrap_or((0.0, 0.0)), min: mn.unwrap_or((f64::INFINITY, f64::INFINITY)), max: mx.unwrap_or((f64::NEG_INFINITY, f64::NEG_INFINITY)),
-            ents: Vec::new(), flagged: false, row: r, prefixed: !lab.first().is_some_and(|&c| digit(c)) });
+            ents: Vec::new(), flagged: false, row: r, prefixed: i >= unnamed && !lab.first().is_some_and(|&c| digit(c)) });
         defs_end = r;
     }
     (defs, defs_end, if angled { Some(by_no) } else { None }, if angled { Some(rows_all) } else { None })
@@ -392,7 +404,8 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
     }
     j.raw("]");
     // ---- 部品の表・部分図・部品の中身 ----
-    let (mut defs, defs_end, by_no, rows_all) = read_part_table(&rs, part_rows);
+    let max_no = recs.iter().filter(|x| x.t == 0x10 && !x.part && !x.hidden && x.n >= 7).map(|x| rs.u(x.r + 2, 4) as u64).max().unwrap_or(0);
+    let (mut defs, defs_end, by_no, rows_all) = read_part_table(&rs, part_rows, max_no);
     let sub = match mark_sub_views(&rs, &mut recs, &mut defs, v7 != 0 && part_file == 0, layers) { Ok(v) => v, Err(OutOfRange) => { set_result(Vec::new()); return 1; } };
     assign_parts(&rs, &mut recs, &mut defs, defs_end, part_file != 0, &by_no, &rows_all);
     via_placed(&rs, &mut recs, &mut defs, &by_no);

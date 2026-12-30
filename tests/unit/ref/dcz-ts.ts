@@ -512,16 +512,16 @@ export const DczReader = {
     };
     layerNames.forEach((_, k) => { if (head.version === '7' || !layerUnused[k]) layerOf(k + 1); });
     const { secLayer, secRows } = readLayerSections(rows);
-    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows);
-    // 【追加 0.6732】部品の番号 (1 から) → defs の位置
-    const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
-
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: 0, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const grp = findGroupTable(rows);
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
+    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows, recs.reduce((m, x) => x.t === 0x10 && !x.part && !x.hidden && x.n >= 7 ? Math.max(m, rows.U32(x.r + 2, 4)) : m, 0));
+    // 【追加 0.6732】部品の番号 (1 から) → defs の位置
+    const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
+    meta.parts = defs.length;
     // 【変更 0.10911】部品のファイル (.pzd) は部品の中身をその場に描くので、部分図の中身と見ない (0.4501〜0.10910 は版 7 の .pzd の中身を
     //   部分図の中身として描かず、「描ける図形が見つかりません」で開けないものがあった)
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
@@ -609,6 +609,29 @@ const REPAIR_MAX = 8;
 const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
 const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
 // 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+/** 点を順に全部通る閉じた曲線 (弦の長さを目安にした周期 3 次スプライン) の折れ線の点 */
+function closedSpline(v: Point2D[]): Point2D[] {
+  const n = v.length;
+  const h = v.map((a, i) => { const b = v[(i + 1) % n]!; return Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)); });
+  const mx = new Array<number>(n).fill(0), my = new Array<number>(n).fill(0);
+  for (let it = 0; it < 40; it++) for (let i = 0; i < n; i++) {
+    const p = (i + n - 1) % n, q = (i + 1) % n;
+    const dx = 6 * ((v[q]!.x - v[i]!.x) / h[i]! - (v[i]!.x - v[p]!.x) / h[p]!);
+    const dy = 6 * ((v[q]!.y - v[i]!.y) / h[i]! - (v[i]!.y - v[p]!.y) / h[p]!);
+    const d = 2 * (h[p]! + h[i]!);
+    mx[i] = (dx - h[p]! * mx[p]! - h[i]! * mx[q]!) / d; my[i] = (dy - h[p]! * my[p]! - h[i]! * my[q]!) / d;
+  }
+  const steps = Math.min(16, Math.max(2, Math.floor(4096 / n))), out: Point2D[] = [];
+  for (let i = 0; i < n; i++) {
+    const q = (i + 1) % n;
+    for (let k = 0; k < steps; k++) {
+      const b = k / steps, a = 1 - b, ca = a * a * a - a, cb = b * b * b - b, w = h[i]! * h[i]! / 6;
+      out.push(new Point2D(a * v[i]!.x + b * v[q]!.x + (ca * mx[i]! + cb * mx[q]!) * w, a * v[i]!.y + b * v[q]!.y + (ca * my[i]! + cb * my[q]!) * w));
+    }
+  }
+  return out;
+}
+
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
 /** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
@@ -928,26 +951,40 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
+function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
   // 【追加 0.6732】部品の番号 − 1 → defs の位置 (角度の付いた行は -1)。角度の付いた行が無ければ null (番号 − 1 がそのまま位置)
   const byNo: number[] = [], rowsAll: number[] = [];
   let angled = false;
   let defsEnd = nRows;   // 部品の表の最後の行
+  const found: number[] = [];
   for (let r = 6; r < nRows; r++) {
     if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) === 0) continue;
     const lab = str(r, 8, 1, SJIS_WHATWG);
-    const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
-    if (!SCALE_LABEL.test(lab) && !angle) continue;
+    if (!SCALE_LABEL.test(lab) && !SCALE_ANGLE_LABEL.test(lab)) continue;
     let all = true;
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
-    if (!all) continue;
+    if (all) found.push(r);
+  }
+  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+  let unnamed = 0;
+  while (found.length && found.length < maxNo) {
+    const r0 = found[0]!;
+    if (r0 < 13 || [13, 12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
+    const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);
+    if (!n || start + n !== U32(r0 - 6, 4)) break;
+    found.unshift(r0 - 7);
+    unnamed++;
+  }
+  for (const [i, r] of found.entries()) {
+    const lab = str(r, 8, 1, SJIS_WHATWG);
+    const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
     rowsAll.push(r);
     if (angle) { byNo.push(-1); angled = true; continue; }
     byNo.push(defs.length);
     const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
-    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: !/^\d/.test(lab) });
+    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: i >= unnamed && !/^\d/.test(lab) });
     defsEnd = r;
   }
   return { defs, defsEnd, byNo: angled ? byNo : null, rowsAll: angled ? rowsAll : null };
@@ -1460,6 +1497,13 @@ function dczEmitter(c: {
         for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
         if (vs.length < 2) throw new Error('曲線の点が足りない');
         push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), false, pr)); count('曲線'); return true;
+      }
+      case 0x87: {   // 閉じたなめらかな曲線 (並びは 0x86 と同じ)
+        const c = U32(h0 + 2, 4), vs: Point2D[] = [];
+        for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k), q = vs[vs.length - 1]; if (p && (!q || q.x !== p.x || q.y !== p.y)) vs.push(p); }
+        if (vs.length > 1 && vs[0]!.x === vs[vs.length - 1]!.x && vs[0]!.y === vs[vs.length - 1]!.y) vs.pop();
+        if (vs.length < 3) throw new Error('閉じた曲線の点が足りない');
+        push(new CadPolyline(closedSpline(vs).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('曲線'); return true;
       }
       case 0x98: {
         // 【追加 0.1677】模様のハッチングを線分に分けたもの (まとまりの中だけ): 2 行目の 4 バイト目 = 線分の数 c、2 行目から 2c 行が端の点の組。
