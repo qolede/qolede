@@ -67,13 +67,14 @@ describe('輪郭線と余白 (要件書 5-2 (7)(8))', () => {
 
 describe('AP202 の P21 の図面確認', () => {
   const p21 = (body: string) => P21Reader.parse(enc(`ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 AP202_mode'),'2;1');\nFILE_NAME('a.p21','t',(''),(''),'SCADEC_API_Ver3.30$$3.1','t','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n${body}\nENDSEC;\nEND-ISO-10303-21;\n`), 'a.p21');
-  test('用紙・レイヤ名・版・ユーザ定義色を確かめる', async () => {
+  test('用紙・レイヤ名・版を確かめる', async () => {
     const doc: any = await p21("#1=CARTESIAN_POINT('',(0.,0.));\n#2=CARTESIAN_POINT('',(10.,0.));\n#3=POLYLINE('',(#1,#2));\n#4=PRESENTATION_LAYER_ASSIGNMENT('dimen','',(#3));\n" +
       "#5=COLOUR_RGB('$$SXF_red',1.,0.,0.);\n#6=COLOUR_RGB('mine',0.5,0.5,0.5);\n#7=PLANAR_BOX('',420.,297.,#8);\n#8=AXIS2_PLACEMENT_2D('',#1,$);\n");
     const items = doc._sxfCheck.map((n: any) => n.item);
-    expect(items).toEqual(expect.arrayContaining(['図面の大きさ', 'レイヤ名', '色', 'SXF の版']));
+    expect(items).toEqual(expect.arrayContaining(['図面の大きさ', 'レイヤ名', 'SXF の版']));
     expect(doc._sxfCheck.find((n: any) => n.item === '図面の大きさ').text).toMatch(/^A3/);
-    expect(doc._sxfCheck.find((n: any) => n.item === '色').text).toContain('1 個');
+    // 【変更 0.14381】色は定義の数ではなく、使っている図形で確かめる (用紙に並べた後)
+    expect(items).not.toContain('色');
   });
 });
 

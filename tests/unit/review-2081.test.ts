@@ -97,32 +97,35 @@ describe('R2 Worker から渡す前に、同じ値の色・属性を 1 つにす
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('R3 SXF の図面確認 (用紙に並べた後) の鍵の作り方を替えても、結果は前と同じ', () => {
-  // 0.2030 までの afterLayout の数え方 (そのまま写したもの)
+  // 0.2030 までの afterLayout の数え方を写したもの (0.14381 で、文字の重なりと、続いている短い線分だけを数える形にした)
   const EXCLUDED = /^(SUV|[SDCM]-SUV(-.*)?|C-ORD(-.*)?)$/i;   // sxf-check と同じ
   function ref(ents: CadEntity[], sheetW: number, sheetH: number) {
-    let outside = 0, small = 0, big = 0, shortV = 0, dup = 0;
+    let outside = 0, small = 0, big = 0, dup = 0;
+    const stubs: string[][] = [];
     const seen = new Set<string>();
     const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
     for (const e of ents) {
       const p: any = e.properties();
       if (EXCLUDED.test(p.layerName || '')) continue;
       if (sheetW > 0 && sheetH > 0) { const b: any = (e as any).bounds(); if (b && isFinite(b.minX) && (b.minX < -0.5 || b.minY < -0.5 || b.maxX > sheetW + 0.5 || b.maxY > sheetH + 0.5)) outside++; }
-      if (e instanceof CadText) { if (e.h < 0.6 - 0.01) small++; else if (e.h > 20 + 0.01) big++; }
-      let key = '';
+      if (e instanceof CadText && !e.isVert) { if (e.h < 0.6 - 0.01) small++; else if (e.h > 20 + 0.01) big++; }
+      let key = e instanceof CadText ? 'T' + [e.h, e.pos.x, e.pos.y, e.rot].map(r6).join(',') + ',' + e.txt : '';
       const a = [p.layerName, p.color ? String(p.color.r) + ',' + p.color.g + ',' + p.color.b : '', p.lineTypeName, p.lineWeightMm].join('|');
       if (e instanceof CadLine) {
-        if (Math.hypot(e.endPt.x - e.startPt.x, e.endPt.y - e.startPt.y) < 0.01) shortV++;
+        if (Math.hypot(e.endPt.x - e.startPt.x, e.endPt.y - e.startPt.y) < 0.01) stubs.push([e.startPt, e.endPt].map(q => r6(q.x) + ',' + r6(q.y)));
         const [s, t] = [e.startPt, e.endPt].sort((m, n) => m.x - n.x || m.y - n.y);
         key = 'L' + [s.x, s.y, t.x, t.y].map(r6).join(',');
       } else if (e instanceof CadArc) key = 'A' + [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0].map(Number).map(r6).join(',');
       else if (e instanceof CadCircle) key = 'C' + [e.centerPt.x, e.centerPt.y, e.r].map(r6).join(',');
       else if (e instanceof CadPolyline && e.verticesArr.length >= 2) {
         const v = e.verticesArr;
-        for (let i = 1; i < v.length; i++) if (Math.hypot(v[i].point.x - v[i - 1].point.x, v[i].point.y - v[i - 1].point.y) < 0.01) { shortV++; break; }
+        if (v.length === 2 && Math.hypot(v[1].point.x - v[0].point.x, v[1].point.y - v[0].point.y) < 0.01) stubs.push(v.map(q => r6(q.point.x) + ',' + r6(q.point.y)));
         if (v.length <= 64) key = 'P' + v.map(q => r6(q.point.x) + ',' + r6(q.point.y)).join(';');
       }
       if (key) { key += '|' + a; if (seen.has(key)) dup++; else seen.add(key); }
     }
+    const at = (k: string) => stubs.filter(s => s.includes(k)).length;
+    const shortV = stubs.filter(s => s.some(k => at(k) > 1)).length;
     return { outside, small, big, shortV, dup };
   }
   const num = (notes: { item: string; text: string }[], item: string) => { const n = notes.find(x => x.item === item); return n ? Number((/([\d,]+) 個/.exec(n.text) || ['', '0'])[1].replaceAll(',', '')) : 0; };
@@ -139,7 +142,7 @@ describe('R3 SXF の図面確認 (用紙に並べた後) の鍵の作り方を�
       else if (k < 0.65) ents.push(new CadArc(pt(), pick([1, 2, NaN]), pick([0, 90]), pick([180, 270]), props(), rnd() < 0.5));
       else if (k < 0.8) ents.push(new CadCircle(pt(), pick([1, 3]), props()));
       else if (k < 0.9) ents.push(new CadPolyline([new CadPolyline.Vertex(pt()), new CadPolyline.Vertex(pt()), new CadPolyline.Vertex(pt())], false, props()));
-      else { const t: any = new CadText(pt(), pick([0.5, 3, 25]), 'x', 0, 1, '', 0, 0, null, props()); ents.push(t); }
+      else { const t: any = new CadText(pt(), pick([0.5, 3, 25]), 'x', 0, 1, '', 0, 0, null, false, props()); ents.push(t); }
     }
     const want = ref(ents, 420, 297);
     const got = SxfCheck.afterLayout(ents, 420, 297);

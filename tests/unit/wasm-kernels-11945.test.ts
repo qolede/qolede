@@ -90,7 +90,7 @@ describe('0.11945 SXF の図面確認 (Rust と前の TypeScript)', () => {
       const x = () => (rnd(60) ? pick([10, 20, 20.005, 19.98, W - 20, W - 10, W / 2, W, W + 0.4, W + 0.6, W + 0.5, -0.5, -0.4, -0.6, rnd(900)]) + near() : pick([NaN, Infinity, -0]));
       const y = () => (rnd(60) ? pick([10, 20, 20.005, 19.98, H - 20, H - 10, H / 2, H, H + 0.4, H + 0.6, H + 0.5, -0.5, -0.4, -0.6, rnd(900)]) + near() : pick([NaN, -Infinity, -0]));
       const pt = () => new Point2D(x(), y());
-      const P = () => { const p = EntityProperties.of('0', pick(names), pick(['#000000', '#ff0000']), pick(['CONTINUOUS', 'continuous', 'DASHED', '']), pick(WIDTH)); if (!rnd(8)) (p as any).lineWeightMm = pick([null, undefined]); if (!rnd(8)) (p as any).lineTypeName = null; if (!rnd(12)) (p as any).color = null; if (!rnd(20)) (p as any).layerName = pick([null, undefined, '']); return p; };
+      const P = () => { const p = EntityProperties.of('0', pick(names), pick(['#000000', '#ff0000', '#ffffff', '#fbfbfb', '#123456', '#c40080']), pick(['CONTINUOUS', 'continuous', 'DASHED', '', 'SXF_USER_17', 'SXF_USER_18']), pick(WIDTH)); if (!rnd(8)) (p as any).lineWeightMm = pick([null, undefined]); if (!rnd(8)) (p as any).lineTypeName = null; if (!rnd(12)) (p as any).color = null; if (!rnd(20)) (p as any).layerName = pick([null, undefined, '']); return p; };
       const V = (q: Point2D) => new M.CadPolyline.Vertex(q);
       const ents: M.CadEntity[] = many(rnd(10) ? 14 : 120, () => {
         const k = rnd(12);
@@ -99,16 +99,19 @@ describe('0.11945 SXF の図面確認 (Rust と前の TypeScript)', () => {
         if (k === 5) { const a = pick([10, 20, 20.005, 5]); return new M.CadPolyline([[a, a], [W - a, a], [W - a, H - a], [a, H - a]].map(q => V(new Point2D(q[0], q[1]))), rnd(6) > 0, P()); }
         if (k === 6) return new M.CadCircle(pt(), rnd(9) + near(), P());
         if (k === 7) return new M.CadArc(pt(), rnd(9), rnd(4) * 90, rnd(4) * 90, P(), rnd(2) === 1);
-        if (k < 10) return new M.CadText(pt(), pick([0.5, 0.58, 0.59, 0.6, 20, 20.01, 20.02, 3, NaN]), 'あ', 0, 1, '', 0, 0, null, P());
+        if (k < 10) return new M.CadText(pt(), pick([0.5, 0.58, 0.59, 0.6, 20, 20.01, 20.02, 3, NaN]), pick(['あ', 'い']), pick([0, 90]), 1, '', 0, 0, null, rnd(3) === 0, P());
         if (k === 10) return new M.CadHatch(rnd(2) ? [] : [[pt(), pt(), pt()]], 1, 'SOLID', 0, 1, P());
         return new M.CadPoint(pt(), P());
       });
       const all = rnd(2) ? ents.concat(ents.filter(() => rnd(3) === 0)) : ents;   // 同じ図形
-      const want = Ref.afterLayout(all, W, H);
+      const bg = pick([0xffffff, 0, 0x123456]);
+      const len = () => pick([0.2, 1, 1.01, 3, 6]);
+      const pats = { SXF_USER_17: Array.from({ length: pick([2, 4, 6, 8]) }, (_, j) => (j % 2 ? -1 : 1) * len()), SXF_USER_18: pick([[6, -1, 6, -1, 1, -1], [6, -1, 1, -1, 3, -1], [1, -1, 1, -1, 1, -1, 6, -1]]) };
+      const want = Ref.afterLayout(all, W, H, bg, pats);
       count(want);
-      expect(SxfCheck.afterLayout(all, W, H), JSON.stringify([i, W, H])).toEqual(want);
+      expect(SxfCheck.afterLayout(all, W, H, bg, pats), JSON.stringify([i, W, H, bg, pats])).toEqual(want);
     }
-    for (const k of ['用紙error', '図面の大きさinfo', '図面の大きさwarn', '図面の正位warn', 'レイヤ名warn', '色warn', '線種warn', '線幅warn', '線幅の比率info', '文字コードwarn', '文字配置warn', 'SXF の版info', 'SXF の版warn', '用紙外図形warn', '重複図形warn', 'ショートベクトルinfo', '文字の大きさwarn', '輪郭線warn', '輪郭線info', '余白warn', '余白info'])
+    for (const k of ['用紙error', '図面の大きさinfo', '図面の大きさwarn', '図面の正位warn', 'レイヤ名warn', '色warn', '背景同色warn', '線種warn', '線幅warn', '線幅の比率info', '文字コードwarn', '文字配置warn', 'SXF の版info', 'SXF の版warn', '用紙外図形warn', '重複図形warn', 'ショートベクトルinfo', '文字の大きさwarn', '輪郭線warn', '輪郭線info', '余白warn', '余白info'])
       expect([k, (items.get(k) || 0) > 0]).toEqual([k, true]);
   });
 });
