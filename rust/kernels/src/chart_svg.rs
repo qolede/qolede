@@ -507,6 +507,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         let col = color_of(si, x);
         let mut pts: Vec<(f64, f64)> = Vec::new();
         let prev = acc.clone();
+        let mut pt_at: Vec<usize> = Vec::new();   // 【追加 0.14101】点ごとの項目の番号 (空の項目を飛ばすと点の順番とずれる)
         let st = stk(x) && !x.axis2;
         let mut runs: Vec<Vec<(f64, f64)>> = vec![vec![]];
         let mut i = 0usize;
@@ -522,6 +523,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             let pt = if horizontal { (vv, cpos(i)) } else { (cpos(i), vv) };
             pts.push(pt);
             runs.last_mut().unwrap().push(pt);
+            pt_at.push(i);
             // 【追加 0.13701】折れ線で値が枠の外の点の札は出さない (Excel と同じ。面は変えない)
             if x.labels >= 0 && (k == "area" || in_box(pt, area_box)) { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name), "middle"); }
             i += stepu;
@@ -531,7 +533,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         if k == "area" {
             let back: Vec<(f64, f64)> = if stk(x) {
                 let mut b: Vec<(f64, f64)> = pts.iter().enumerate().map(|(j, p)| {
-                    let b = prev.get(j * stepu).copied().unwrap_or(0.0);
+                    let b = prev.get(pt_at[j]).copied().unwrap_or(0.0);   // 【変更 0.14101】下の線は同じ項目の値から
                     if horizontal { (inside(vy(b)), p.1) } else { (p.0, inside(vy(b))) }
                 }).collect();
                 b.reverse(); b
