@@ -312,7 +312,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
     const solidFill = (es: CadEntity[]) => es.some(e => e instanceof CadHatch && e.hType === 0);   // 【追加 0.14281】塗りのある図面は定義の順に描く
-    if (solidFill(expanded) || Object.values(blocks).some(b => solidFill(b.entities()))) p21Doc._drawOrder = true;
+    if (solidFill(expanded) || Object.values(blocks).some(b => solidFill(b.entities()))) p21Doc._drawOrder = p21Doc._fillsUnder = true;
     // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
     //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
     const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);

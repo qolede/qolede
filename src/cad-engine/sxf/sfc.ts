@@ -246,6 +246,7 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
   DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
   const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
   sxfDoc._sxfOrder = true;   // 【追加 0.974】定義の順に描く (実装規約 2-1)
+  sxfDoc._fillsUnder = true;   // 【追加 0.14281】塗りだけは線と字より先に描く (濃い塗りが下の図形を消さないように)
   // 【追加 0.974】図面確認 (要件書 表 2) のうち読み取りで分かるもの
   sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
     userColors, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths, vertHoriz, nonJis, version });
