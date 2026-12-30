@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.14381】SXF の図面確認を表示確認要件書 (R7.12) の 5-1・5-2 に合わせる
 import { describe, expect, test } from 'vitest';
-import { CadLine, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
+import { CadLine, CadSpline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { SxfCheck } from '../../src/cad-engine/sxf/check';
 
 const facts = (o: object) => ({ sheetSeen: true, sheetType: 9, orient: 1, sheetW: 841, sheetH: 594, layers: [], userColors: 0, userFonts: [], userWidths: [], usedWidths: [], vertHoriz: 0, nonJis: 0, version: '3.1', ...o });
@@ -39,5 +39,15 @@ describe('SXF の図面確認', () => {
     const t = (vert: boolean) => new CadText(new Point2D(10, 10), 30, 'あ', 0, 1, '', 0, 0, null, vert, P());
     expect(items([t(true)])).not.toContain('文字の大きさ');
     expect(items([t(false)])).toContain('文字の大きさ');
+  });
+  test('用紙の外: 回した文字は回した矩形で、スプラインは曲線の上で確かめる', () => {
+    const t = (x: number, rot: number, ha: number) => { const e = new CadText(new Point2D(x, 100), 5, '長い図面名', rot, 1, '', ha, 1, null, false, P()); e.fitW = 100; return e; };
+    expect(items([t(10, 90, 0)])).not.toContain('用紙外図形');
+    expect(items([t(3, 90, 0)])).toContain('用紙外図形');
+    expect(items([t(30, 0, 1)])).toContain('用紙外図形');
+    expect(items([t(800, 90, 0)])).not.toContain('用紙外図形');
+    const sp = (y: number) => new CadSpline(3, 0, [0, 0, 0, 0, 1, 1, 1, 1], [new Point2D(10, 10), new Point2D(20, y), new Point2D(30, y), new Point2D(40, 10)], [], P());
+    expect(items([sp(-8)])).toContain('用紙外図形');   // 曲線の下の端は y = -3.5
+    expect(items([sp(-0.5)])).not.toContain('用紙外図形');   // 制御点は外でも曲線は中 (下の端 y = 2.1)
   });
 });

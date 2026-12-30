@@ -3,7 +3,7 @@
 // CAD 製図基準に沿っているかを一括で確かめ、合わない内容を文で返す (属性の欄に出す)。電子納品チェックシステムの代わりではない。
 //   許容差 (要件書 5-1 (1)): 整数は 0。用紙の大きさは ±2 mm (A2〜A4)・±3 mm (A0・A1)、線幅は ±10 %、文字の高さは ±0.01 mm
 //   SUV・C-ORD のレイヤ (測量の基準点・座標) は用紙外図形などの確認から外す (要件書 5-2 の注)
-import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from '../../../../src/cad-engine/common/model';
+import { Bounds2D, CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../../../../src/cad-engine/common/model';
 import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { SxfConstants } from '../sxf-10971/sxf-constants';
 import { p21DecodeStepString } from '../cad-11944/p21-text';   // 【追加 0.2544】
@@ -47,6 +47,24 @@ function patternOk(p: number[], tol: number): boolean {
   if (p.length === 6) return [0, 1, 2].some(k => eq(line[(k + 1) % 3], line[(k + 2) % 3]) && !eq(line[k], line[(k + 1) % 3])) || (all(line) && all(gap));
   if (p.length === 8) return [0, 1, 2, 3].some(k => { const o = [1, 2, 3].map(j => line[(k + j) % 4]); return all(o) && line[k] > o[0] + tol; }) || [0, 1].some(k => eq(line[k], line[k + 1]) && eq(line[k + 2], line[(k + 3) % 4])) || (all(line) && all(gap));
   return false;
+}
+
+/** 【追加 0.14381】本体と同じ: 文字は文字範囲の矩形を回した所、ベジェのスプラインは曲線の上の点で範囲を取る */
+function sheetBounds(e: CadEntity) {
+  if (e instanceof CadText && e.fitW > 0) {
+    const w = e.isVert ? e.h : e.fitW, h = e.isVert ? e.fitW : e.h, x0 = -w * (e.ha === 1 ? 0.5 : e.ha === 2 ? 1 : 0), y0 = -h * (e.va === 2 ? 0.5 : e.va === 3 ? 1 : 0);
+    const a = e.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return Bounds2D.ofPoints([[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]].map(([x, y]) => new Point2D(e.pos.x + x * c - y * s, e.pos.y + x * s + y * c)));
+  }
+  if (e instanceof CadSpline && e.cpts.length >= 4) {
+    const c = e.cpts, pts = [c[0]];
+    for (let k = 0; k + 3 < c.length; k += 3) for (let i = 1; i <= 16; i++) {
+      const t = i / 16, u = 1 - t, q = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+      pts.push(new Point2D(q.reduce((s, v, j) => s + v * c[k + j].x, 0), q.reduce((s, v, j) => s + v * c[k + j].y, 0)));
+    }
+    return Bounds2D.ofPoints(pts);
+  }
+  return e.bounds();
 }
 
 export const SxfCheck = {
@@ -138,7 +156,7 @@ export const SxfCheck = {
       const p = e.properties();
       if (EXCLUDED.test(p.layerName || '')) continue;
       if (sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length)) {
-        const b = typeof (e as { bounds?: () => { minX: number; minY: number; maxX: number; maxY: number } }).bounds === 'function' ? (e as unknown as { bounds(): { minX: number; minY: number; maxX: number; maxY: number } }).bounds() : null;
+        const b = typeof (e as { bounds?: unknown }).bounds === 'function' ? sheetBounds(e) : null;
         if (b && Number.isFinite(b.minX) && (b.minX < -0.5 || b.minY < -0.5 || b.maxX > sheetW + 0.5 || b.maxY > sheetH + 0.5)) outside++;
       }
       const col = p.color, lw = p.lineWeightMm, lt = p.lineTypeName || '';
