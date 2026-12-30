@@ -333,6 +333,7 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
     let mut layer_of: Vec<(f64, String)> = Vec::new();   // 分類コード → レイヤーの名前 (最初に出た順)
     let mut std_of: Vec<(f64, f64)> = Vec::new();        // 使用分類コード → 標準の分類コード (インデックス (c))
     let (mut grids, mut tins, mut attrs) = (0.0, 0.0, 0.0);
+    let mut erased = 0.0;
     let (mut ox, mut oy, mut uu, mut level) = (0.0f64, 0.0f64, 0.01f64, 2500.0f64);   // 図郭の左下 (m)・座標の単位 (m)・地図情報レベル
     let mut budget = limit;
     let bump = |v: &mut Vec<(f64, f64)>, k: f64| match v.iter().position(|e| e.0 == k) { Some(p) => v[p].1 += 1.0, None => v.push((k, 1.0)) };
@@ -438,6 +439,10 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
         let line = i + 1;
         i = k;
         if sheets.is_empty() { o.warn(format!("{line} 行目"), "図郭 (M) の前にある要素".into()); continue; }
+        // 消去年月 (要素レコードは 74 バイト目、TIN は 41 バイト目から 4 桁。未入力は "0000") のある要素は、追加形式の更新で
+        // 「存在しなくなったことが確認された」ものなので描かない
+        let del = if t == 12 { 40 } else { 73 };
+        if r[del..del + 4].iter().all(u8::is_ascii_digit) && r[del..del + 4] != *b"0000" { erased += 1.0; continue; }
         budget -= 1.0;
         if budget < 0.0 { o.warn(format!("{line} 行目から後ろ"), format!("要素の数が上限 ({}) を超えたので読むのをやめた", ja_int(limit as u64))); break; }
         let code = ni(r, 2, 6, 0.0);
@@ -570,6 +575,7 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
         if let Err(m) = res { o.warn(format!("{} 行目 ({} {})", line, tn, code_key(code)), m); }
         elems.push(el);
     }
+    if erased > 0.0 { o.warn("消去された要素".into(), format!("消去年月のある要素 {} 個は描いていません", ja_int(erased as u64))); }
     // 系・測地系
     let (mut zone, mut zone_why) = (None::<f64>, String::new());
     if let Some(ix) = index.as_ref().filter(|ix| ix.zone >= 1.0 && ix.zone <= 19.0) { zone = Some(ix.zone); zone_why = "インデックスレコードの座標系".into(); }
