@@ -258,7 +258,7 @@ function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
         tw[0] = t[i + 1]; tw[1] = t[i + 2]; i += 3;
         return { ref: tf[0] };
       case 4: { const v = raw.slice(t[i + 1], t[i + 2]); i += 3; return { en: v }; }
-      case 5: { const v = raw.slice(t[i + 1], t[i + 2]); i += 3; return p21DecodeStepString(v); }
+      case 5: { const v = raw.slice(t[i + 1], t[i + 2]); i += 3; return p21DecodeStepString(v, true); }   // ISO 10303-21 の文字 (\\ と \S\ も戻す)
       case 6: { const n = t[i + 1]; i += 2; return list(n); }
       case 7: {
         const ty = raw.slice(t[i + 1], t[i + 2]).toUpperCase(), n = t[i + 3];
