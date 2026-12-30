@@ -317,9 +317,9 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     if (u8.length >= 400 && String.fromCharCode(...u8.subarray(200, 399)).split('\0')[0].split(',').length < 9) return '';
     if (await badSjis(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'))) return '';
     if (jwkChanged(u8)) return '';   // 【追加 0.13871】読み方を変えた所 (ペン 90 以上・文字) に当たる入力は比べない (jwc-13871.test.ts)
-    const noText = async (p: Promise<object>) => {   // 文字の長さ (始点と終点の距離に合わせない) は比べない
+    const noText = async (p: Promise<object>) => {   // 文字の長さと字の大きさ (始点と終点の距離に合わせて決める) は比べない (jwk-4521.test.ts)
       const doc = await p as { _entities: object[] };
-      for (const e of doc._entities) if (e.constructor.name.endsWith('CadText')) Object.assign(e, { fitW: null });
+      for (const e of doc._entities) if (e.constructor.name.endsWith('CadText')) Object.assign(e, { fitW: null, fitSp: null, h: null, wf: null });
       return doc;
     };
     const a = await run(() => noText(JwkReader.parse(u8.slice().buffer, 'x.jwk')));
