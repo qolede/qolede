@@ -7,6 +7,7 @@
 //     ハッチングと、後に GPU の塗り (SOLID・WIPEOUT) がある図形は描く順を守り、その所で GPU の絵を区切って重ねる (区切りが多すぎる図面は canvas で描く)。
 //   ・WebGL2 が無い・失われた・倍率が大きすぎて GPU の数 (f32) の桁が足りないときは、偽を返して命令の束 (canvas) で描く。
 import { CadHatch } from '../../../cad-engine/index';
+import { jwwKeepOrder } from './cad-gl-order';   // 【追加 0.14311】
 import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-wasm';
 import type { Cache, CadDrawScene } from './cad-draw-wasm';
@@ -341,10 +342,13 @@ function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene 
   for (let i = n - 1; i >= 0; i--) if (inst[i * STRIDE] >= 1.5) { lastFill = i; break; }
   const breaks: GlScene['breaks'] = [];
   let runs = 1, prevAt = -1;
+  // 【追加 0.14311】Jw_cad の図面は、後で描くと見た目が変わる図形だけ順を守る (cad-gl-order)
+  const R = r.constructor;
+  const keep = r.doc?._jww ? jwwKeepOrder(r.doc, sc.ents, jsl.filter((_, i) => i % 2 === 1), e => R.cullBounds(e)) : null;
   for (let i = 0; i < jsl.length; i += 2) {
     const ent = sc.ents[jsl[i + 1]];
     const at = jsl[i];
-    const hatch = ent instanceof CadHatch || at <= lastFill;
+    const hatch = keep ? keep.has(jsl[i + 1]!) : ent instanceof CadHatch || at <= lastFill;
     if (hatch && at !== prevAt) { runs++; prevAt = at; }
     breaks.push({ at, ent: jsl[i + 1], hatch });
   }
