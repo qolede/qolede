@@ -221,7 +221,7 @@ impl Book {
     fn look(&mut self, l: Look) -> usize { let looks = &mut self.looks; *self.seen.entry(l).or_insert_with(|| { looks.push(l); looks.len() - 1 }) }   // 書式の番号 (初めてのものは足す)
     // 書式を付ける。セルが無ければ、線のある書式のときだけ値の無いセルを作る
     fn dress(&mut self, key: (usize, usize, usize), l: Look) {
-        if !self.map.contains_key(&key) { if l.line == [0; 4] && painted(l.st.fill).is_none() && !l.across { return; } self.put(key.0, key.1, key.2, 0xFF, 0, Val::Blank); }
+        if !self.map.contains_key(&key) { if l.line == [0; 4] && painted(l.st.fill).is_none() && !l.across { return; } if self.cells.len() >= self.cap { return; }   /* 書式だけのセルは、上限に当たっても「一部しか表示していません」にしない */ self.put(key.0, key.1, key.2, 0xFF, 0, Val::Blank); }
         if let Some(&i) = self.map.get(&key) { let n = self.look(l); self.cells[i].look = n; }
     }
 }
@@ -731,8 +731,11 @@ fn apply_fm3(b: &[u8], fm: Fm3, bk: &mut Book) {
             let l = Look { line, font: if has { key } else { 0xFF }, under, ..PLAIN };
             if l != PLAIN {
                 for c in col..(col + n).min(256) {
-                    if room == 0 { bk.cut = true; return; }
-                    room -= 1;
+                    // 書体だけの書式は、今あるセルに付けるだけ。値の無いセルを作る分だけを数え、超えても「一部しか表示していません」にしない
+                    if !bk.map.contains_key(&(sh, row, c)) {
+                        if l.line == [0; 4] || room == 0 { continue; }
+                        room -= 1;
+                    }
                     bk.dress((sh, row, c), l);
                 }
             }

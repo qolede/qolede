@@ -34,6 +34,16 @@ describe('.wk3 の書式 (.fm3)', () => {
     expect(sh.rows.get(1)!.ht).toBe(22);
     expect(sh.rows.get(501)).toBeUndefined();   // 使っていない行は作らない
   });
+  test('全部の行に書式があっても「一部しか表示していません」にしない', async () => {
+    const all = (line: number) => [bof(0x8007), rec(0xAE, [0, ...z('Base')]), rec(0xAF, w(10, 0, 0, 0, 0, 0, 0, 0)), rec(0xC3, [...w(0), ...new Array(32).fill(0)]),
+      ...Array.from({ length: 8192 }, (_, r) => row(r, 0, [0, 0, 0, line, 255])), rec(1, [])];
+    for (const line of [0, 0b01]) {
+      const { wb, cut } = readLotus(bytes(bof(0x1000), num(0, 0, 1), num(8191, 255, 2), rec(1, [])), bytes(...all(line)));
+      expect(cut).toBe(false);
+      const sh = await wb.sheets[0]!.load();
+      expect(wb.xfs[sh.rows.get(8192)!.cells.get(256)!.s]!.font).toMatchObject({ name: 'Base' });
+    }
+  }, 60_000);
   test('.fm3 が無いか崩れていれば、書式なし', async () => {
     const whole = bytes(...fm);
     for (const side of [undefined, whole.subarray(0, whole.length - 9), bytes(bof(0x8006), ...fm.slice(1)), bytes(bof(0x8007), rec(0xC5, [0, 0, 22, 0, 1, 2, 3]))]) {
