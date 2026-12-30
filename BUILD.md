@@ -142,6 +142,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/cad/dwg-info | DWG の図面のプロパティ・保存したアプリ・単位を属性の欄に出す (DwgInfo)。0.1215 から |
 | formats/cad/sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
 | formats/cad/sxf-redline-view | SXF の朱書きファイルを開いたときに、同じフォルダの元の図面を下に重ねて出す (重ねる組み立ては cad-engine/sxf-redline)。 |
+| formats/cad/dcz-paper | 図面が地の色を指定しているとき (DynaCAD の用紙の色、SXF の背景色) の「図面どおり・白・黒」の切り替え (DczPaper)。 |
 | formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (rust/jxl の jxl-oxide・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | formats/image/jxl-worker | JPEG XL を復号する Worker (入口 `src/entry/tiff-main.ts` が window.QdJxlWorker に載せ、jxl-jxr が使う)。0.2161 から。0.2141 までは本体のスレッドで復号していた |
 | shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
