@@ -31,14 +31,6 @@ export function decodeDgn8Text(raw: Uint8Array) {
 // レベルの表の印 (0x28)。0x00200000: 表示する。0x40000000: 凍結 (0x00400000 の印刷するは写さない。下の画層の所)
 const LEVEL_SHOWN = 0x00200000, LEVEL_FROZEN = 0x40000000;
 
-const LINE_TYPES: Record<string, number[]> = {
-  DGN_1: [0.5, -1.5], DGN_2: [4, -2], DGN_3: [8, -2], DGN_4: [4, -1.5, 0.5, -1.5], DGN_5: [2, -1.5],
-  DGN_6: [4, -1.5, 0.5, -1.5, 0.5, -1.5], DGN_7: [8, -2, 3, -2]
-};
-/* 【追加 0.3232】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
-function fmtDimValue(v: number) {
-  return Number.isFinite(v) ? String(Number(v.toFixed(4))) : '';
-}
 
 /*
  * 【追加 0.593】実物に、長さ 7,800 万単位ほどの線がある (無限に伸ばした補助線)。これを範囲に入れると図面が点になる。
@@ -85,6 +77,10 @@ export function dgnDashPattern(segs: [number, boolean][]): number[] | null {
   return runs.map(([len, on]) => on ? len : -len);
 }
 
+const LINE_TYPES: Record<string, number[]> = {
+  DGN_1: [0.5, -1.5], DGN_2: [4, -2], DGN_3: [8, -2], DGN_4: [4, -1.5, 0.5, -1.5], DGN_5: [2, -1.5],
+  DGN_6: [4, -1.5, 0.5, -1.5, 0.5, -1.5], DGN_7: [8, -2, 3, -2]
+};
 // DGN V8 を読む。【変更 0.9421】部品 (dgn8_read) の手順を、モデルごとに図形にして 1 枚ずつのシートにする
 class DgnV8Reader extends DgnReplay {
   colors = dgnDefaultColors();
@@ -247,32 +243,6 @@ class DgnV8Reader extends DgnReplay {
         this.out.push(t);
         return;
       }
-      case DGN_OP.DIMTEXT: {
-        const cx = n(), cy = n(), up: [number, number] = [n(), n()], ang = n(), th = n(), gap = n(), lifted = n() === 1, meas = n();
-        const runsRaw: Uint8Array[] = [], tailRaw: Uint8Array[] = [];
-        for (let k = n(); k > 0; k--) runsRaw.push(this.bytes());
-        for (let k = n(); k > 0; k--) tailRaw.push(this.bytes());
-        const pq = this.raw4();
-        if (dead) return;
-        const props = this.props(...pq);
-        const { upper, lower } = dimTexts(runsRaw, tailRaw);
-        const top = upper ?? (lower === null ? fmtDimValue(meas) : '');
-        const put = (str: string, off: number) => {   // 文字を 1 行、上の向きに off だけずらして置く
-          const t = str.trim();
-          if (!t) return;
-          const p = new Point2D(cx + up[0] * off, cy + up[1] * off);
-          const e = new CadText(p, th, t, ang * 180 / Math.PI, 1, '', 1, 2, p, false, props);
-          e.literal = true;
-          this.out.push(e);
-        };
-        const lines = lower ?? [];
-        // 文字の中心が寸法線から離してあれば (値 2 が 0 でない)、上の文字はそこ、下の文字はその下に。
-        // 寸法線の上にあれば、上の文字は寸法線の上 (すき間 + 高さの半分)、下の文字は寸法線の下 (DXF の書き出しと同じ並び)
-        const first = lifted ? 0 : gap + th / 2, below = lifted ? -th * 1.5 : -(gap + th / 2);
-        put(top, first);
-        lines.forEach((l, i) => put(l, below - i * th * 1.5));
-        return;
-      }
       case DGN_OP.LEVEL: {
         const id = n(), o = n(), l = n(), flags = n();
         if (dead) return;
@@ -305,10 +275,8 @@ class DgnV8Reader extends DgnReplay {
   }
   extraSkip(op: number) {   // V8 だけの記録を読み飛ばす
     const n = () => this.t[this.i++];   // 並びの次の数
-    const by = () => { this.i += 2; };   // 文字の場所の組 (2 つ) を読み飛ばす
     switch (op) {
       case DGN_OP.TAG: this.i += 1 + 2 + 10 + 4; return;
-      case DGN_OP.DIMTEXT: { this.i += 9; for (let k = n(); k > 0; k--) by(); for (let k = n(); k > 0; k--) by(); this.i += 4; return; }
       case DGN_OP.LEVEL: this.i += 4; return;
       case DGN_OP.MODEL: this.i += 3; return;
       case DGN_OP.MODEL_OK: this.i += 4; return;
@@ -321,19 +289,6 @@ class DgnV8Reader extends DgnReplay {
   }
 }
 
-/*
- * 【追加 0.3232】寸法の文字。上 = 属性 0x56de の種類 5 の切れ端 (+70 から NUL まで) をつないだもの、
- * 下 = 本体の末尾 (点と向きの表の後ろ、属性の前) の文字列。切れ端が無いときは本体の 1 つ目が上、2 つ目以降が下。
- * 【変更 0.9421】切れ目を探すのは rust/kernels (dgn.rs の dimension)。ここは文字にしてつなぐ
- */
-function dimTexts(runsRaw: Uint8Array[], tailRaw: Uint8Array[]): { upper: string | null; lower: string[] | null } {
-  const runs = runsRaw.map(r => decodeDgn8Text(r).replace(/ $/, ''));
-  const tail = tailRaw.map(r => decodeDgn8Text(r));
-  const joined = runs.join('').replace(/\s+/g, ' ').trim();
-  if (joined) return { upper: joined, lower: tail.length ? tail : null };
-  if (tail.length) return { upper: tail[0], lower: tail.length > 1 ? tail.slice(1) : null };
-  return { upper: null, lower: null };
-}
 
 /* 入口。先頭のバイトで V7 2D・3D・V8 を見分ける */
 export class DgnReader {

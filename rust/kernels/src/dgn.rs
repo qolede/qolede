@@ -361,6 +361,109 @@ impl<'a> V7<'a> {
         self.t.p4(pr);
         Ok(())
     }
+    /**
+     * 型 33 の寸法 (2D。種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D・ほかの種類・ほかの図形に結び付いた点
+     * (点の旗の下の 1 ビット。座標ではない) のある寸法・範囲の足りない記録は false。値はふつうのリトルエンディアン
+     */
+    fn dimension(&mut self, r: &Rec) -> R<bool> {
+        let b = self.rb(r);
+        if self.three || b.len() < 136 { return Ok(false); }
+        let end = Self::attr_offset(b);
+        let end = if end >= 0 { end as usize } else { b.len() };
+        let (kind, n) = (b[47], b[49] as usize);
+        if (kind != 1 && kind != 53) || !(2..=64).contains(&n) || 136 + 20 * n > end { return Ok(false); }
+        let int = |o: usize| i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64;
+        let (mut pts, mut values) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for k in 0..n {
+            let q = 136 + 20 * k;
+            if b[q + 18] & 1 != 0 { return Ok(false); }
+            pts.push(self.master(int(q), int(q + 4), None));
+            values.push(int(q + 12) * self.scale);
+        }
+        let size = |k: usize| (int(72 + 4 * k) * self.scale).max(0.0);
+        let (ext_off, ext_ext, gap, arrow_l) = (size(0), size(1), size(2), size(5));
+        let arrow_w = if size(6) > 0.0 { size(6) } else { arrow_l / 3.0 };
+        let props = self.props(r, -1);
+        if kind == 53 {
+            self.t.n(PROPS); self.t.p4(props);
+            self.polyline(&pts, false, props);
+            self.arrow_head(pts[0], pts[1], arrow_l, arrow_w, props);
+            return Ok(true);
+        }
+        // 向き: 寸法線 = (1 つ目, 3 つ目)、補助線 = (2 つ目, 4 つ目)。最大の整数が 1
+        let dir = |i: usize, j: usize| -> Option<Xy> {
+            let (x, y) = (int(120 + 4 * i) / INT_UNIT, int(120 + 4 * j) / INT_UNIT);
+            let l = hypot(x, y);
+            (l > 1e-6).then(|| (x / l, y / l))
+        };
+        let (Some(mut xv), Some(yv)) = (dir(0, 2), dir(1, 3)) else { return Ok(false); };
+        let dot = |a: Xy, v: Xy| a.0 * v.0 + a.1 * v.1;
+        if dot((pts[n - 1].0 - pts[0].0, pts[n - 1].1 - pts[0].1), xv) < 0.0 { xv = (-xv.0, -xv.1); }
+        let base: Xy = (pts[0].0 + yv.0 * values[0], pts[0].1 + yv.1 * values[0]);
+        let on: Vec<Xy> = pts.iter().map(|p| { let t = dot((p.0 - base.0, p.1 - base.1), xv); (base.0 + xv.0 * t, base.1 + xv.1 * t) }).collect();
+        self.t.n(PROPS); self.t.p4(props);
+        for k in 0..n {
+            let dy = dot((on[k].0 - pts[k].0, on[k].1 - pts[k].1), yv); let sg = if dy >= 0.0 { 1.0 } else { -1.0 };
+            if dy.abs() <= ext_off { continue; }
+            self.t.n(LINE);
+            self.t.n(pts[k].0 + yv.0 * sg * ext_off); self.t.n(pts[k].1 + yv.1 * sg * ext_off);
+            self.t.n(on[k].0 + yv.0 * sg * ext_ext); self.t.n(on[k].1 + yv.1 * sg * ext_ext);
+            self.t.p4(props);
+        }
+        for k in 1..n {
+            let (a, c) = (on[k - 1], on[k]);
+            if hypot(c.0 - a.0, c.1 - a.1) < 1e-12 { continue; }
+            self.t.n(LINE); self.t.n(a.0); self.t.n(a.1); self.t.n(c.0); self.t.n(c.1); self.t.p4(props);
+            self.arrow_head(a, c, arrow_l, arrow_w, props);
+            self.arrow_head(c, a, arrow_l, arrow_w, props);
+        }
+        // 文字列: 点の表の後の塊 ([語数][種類 0x20 以下]…) を飛ばした後の、NUL 終わりの並び
+        let mut p = 136 + 20 * n;
+        while p + 2 <= end && b[p] > 0 && b[p + 1] <= 0x20 && p + 2 * b[p] as usize <= end { p += 2 * b[p] as usize; }
+        // 点の旗の 0x0800・0x0100 が 1 つにつき文字列 1 個をその点に付ける (点の順)。文字列は NUL 終わりですき間なく並び、
+        // 詰め物は塊全体の後ろにだけあるので、旗の数だけ読んで残りは捨てる。数に足りなければ文字列は使わない
+        let bits: Vec<usize> = (0..n).map(|k| (u16::from_le_bytes([b[136 + 20 * k + 18], b[136 + 20 * k + 19]]) & 0x0900).count_ones() as usize).collect();
+        let total: usize = bits.iter().sum();
+        let mut all: Vec<&[u8]> = Vec::new();
+        while p < end && all.len() < total { let Some(l) = b[p..end].iter().position(|&c| c == 0) else { break }; all.push(&b[p..p + l]); p += l + 1; }
+        let mut owned: Vec<Vec<&[u8]>> = vec![Vec::new(); n];   // 区間 (点の番号。1 から) ごと
+        if all.len() == total {
+            let mut next = all.into_iter();
+            for k in 0..n { for _ in 0..bits[k] { if let Some(s) = next.next() { owned[k.max(1)].push(s); } } }
+        }
+        let th = int(60) * self.scale;
+        if !(th > 0.0) { return Ok(true); }
+        let mut ang = atan2(xv.1, xv.0);
+        if ang > PI / 2.0 + 1e-9 || ang <= -PI / 2.0 + 1e-9 { ang += PI; }
+        let up_n: Xy = (-sin(ang), cos(ang));
+        let up = if dot(yv, up_n) < 0.0 { (-yv.0, -yv.1) } else { yv };
+        let scale = vax(b, 36);
+        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        // 区間ごとに文字を 1 つ (付いた文字列。無ければ測った長さ)
+        for k in 1..n {
+            let (a, c) = (on[k - 1], on[k]);
+            let own: &[&[u8]] = &owned[k];
+            // 値が 0 なら区間の中央。0 でなければ、前の補助線から文字の始まりまでの距離 (字の幅は見積もり)
+            let (cx, cy) = if values[k] == 0.0 { ((a.0 + c.0) / 2.0, (a.1 + c.1) / 2.0) } else {
+                let chars = own.first().map_or(6, |s| s.len());
+                let back = dot((c.0 - a.0, c.1 - a.1), xv) < 0.0;   // 寸法線の向きと逆へ戻る区間は、前の点から今の点への向きに測る
+                let t = (values[k] + th * 0.3 * chars as f64) * if back { -1.0 } else { 1.0 };
+                (a.0 + xv.0 * t, a.1 + xv.1 * t)
+            };
+            let meas = dot((c.0 - a.0, c.1 - a.1), xv).abs() * scale;
+            self.t.n(DIMTEXT);
+            for v in [cx, cy, up.0, up.1, ang, th, gap, 0.0, meas, 0.0, own.len() as f64] { self.t.n(v); }
+            for s in own { self.t.bytes(s); }
+            self.t.p4(props);
+        }
+        Ok(true)
+    }
+    fn arrow_head(&mut self, tip: Xy, from: Xy, len: f64, wid: f64, p: P4) {   // 矢じり (先端・向き・長さ・幅) を塗りの三角形の手順にする
+        let dx = tip.0 - from.0; let dy = tip.1 - from.1; let l = hypot(dx, dy);
+        if !(len > 0.0) || !(l > 0.0) { return; }
+        let ux = dx / l; let uy = dy / l; let bx = tip.0 - ux * len; let by = tip.1 - uy * len; let hw = wid / 2.0;
+        self.t.n(HATCH); self.t.pts(&[tip, (bx - uy * hw, by + ux * hw), (bx + uy * hw, by - ux * hw)]); self.t.p4(p);
+    }
     fn fill_complex_shape(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<()> {   // 型 14 (複合の形) の塗りの手順 (H7B…H7END) を作る。続く部品 (線・形・曲線・円弧) を点の並びにして集め、塗らない印があれば何も出さない
         let h = recs[i];
         let hb = self.rb(&h);
@@ -506,7 +609,12 @@ impl<'a> V7<'a> {
         while i < recs.len() {
             let r = recs[i];
             if r.deleted { i += 1; continue; }
-            if r.typ == DIMENSION { dims += 1.0; i += 1; continue; }
+            if r.typ == DIMENSION {   // 描けない寸法は、今までどおり数える
+                self.t.begin(1.0, r.typ as f64, r.off as f64);
+                match self.dimension(&r) { Ok(true) => {} Ok(false) => dims += 1.0, Err(e) => self.t.fail(&e, 0.0) }
+                self.t.n(END);
+                i += 1; continue;
+            }
             let kind = if r.typ == SC_INST { 2.0 } else { 1.0 };
             if r.typ == SC_DEF { i = *end_index.get(&i).unwrap_or(&i) + 1; continue; }
             self.t.begin(kind, r.typ as f64, r.off as f64);
@@ -1493,6 +1601,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
     let mut defs: HashMap<i64, Def> = HashMap::new();
     let mut colors: Option<Vec<f64>> = None;
     let mut tables = LineTables::default();
+    let mut model_lt = 1.0;   // 図面全体の線種の尺度 (ファイルの設定の要素)。要素ごとの尺度に掛ける
     for n in sorted_pages(&cf.names, &units("/Dgn^Nm/")) {
         t.begin(5.0, 0.0, 0.0); t.bytes(&units_bytes(&n));
         let res = (|| -> R<()> {
@@ -1508,6 +1617,11 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
                     while j < objs.len() && objs[j].role == 0x40000000 { parts.push(objs[j]); j += 1; }
                     let id = names.id(raw);
                     if id >= 0.0 { defs.insert(id as i64, (buf.clone(), parts)); }
+                    continue;
+                }
+                if o.typ == 9 && b.len() >= 0x138 {   // ファイルの設定 (型 9) の +0x130。0・負・数でないときは 1 のまま
+                    let v = f64le(b, 0x130)?;
+                    if v.is_finite() && v > 0.0 { model_lt = v; }
                     continue;
                 }
                 if o.typ == 5 && b.len() == 868 && u32le(b, 0x0c) == 1 { colors = Some(color_table(b)); continue; }
@@ -1586,9 +1700,6 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
             let uor = if off + 0xe8 <= hl { f64le(&h, off + 0xe0)? } else { 1.0 };
             let origin = if off + 0xe0 <= hl { (f64le(&h, off + 0xc8)?, f64le(&h, off + 0xd0)?) } else { (0.0, 0.0) };
             let scale = if uor > 0.0 && uor.is_finite() { 1.0 / uor } else { 1.0 };
-            // 図面 (モデル) 全体の線種の尺度 (+0x130)。要素ごとの尺度に掛ける。無い・0・負・数でないときは 1
-            let model_lt = if off + 0x138 <= hl { f64le(&h, off + 0x130)? } else { 1.0 };
-            let model_lt = if model_lt.is_finite() && model_lt > 0.0 { model_lt } else { 1.0 };
             let is2d = u32le(&h, off) & 0x00800000 != 0;
             if dim == 0.0 || !is2d { dim = if is2d { 1.0 } else { 2.0 }; }
             t.n(MODEL);
