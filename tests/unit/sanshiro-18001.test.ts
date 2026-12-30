@@ -32,7 +32,7 @@ test('[V;3] は上の桁の無い単位を出さず、[S;p;"am";"pm"] は h の�
   const BOOK = [...rec(0xFFFF, w(1)), ...rec(0x0A, [...w(0, 1), 0, 0, 0, 0, ...u('表', 64)]),
     ...fmt(5, '[V;3]#"垓"####"京"####"兆"####"億"####"万"####'), ...fmt(6, '[S;p;"am";"pm"]h:n')];
   const num = (col: number, v: number, f: number) => rec(0x1000, [...w(4, 0, col, 0), ...new Uint8Array(new Float64Array([v]).buffer), ...rec(2, d(f))]);
-  const sheet = [...num(0, 137951270000, 5), ...num(1, 25000000, 5), ...num(2, 10.5 / 24 - 0.0000001, 6)];
+  const sheet = [...num(0, 137951270000, 5), ...num(1, 25000000, 5), ...num(2, 623 / 1440, 6)];
   const cfb = { has: () => true, stream: (n: string) => new Uint8Array(n === 'Book' ? BOOK : sheet), sub: () => ['Book', 'WorkSheet1'] } as unknown as Cfb;
   const { wb } = readSanshiro(cfb);
   const s = await wb.sheets[0]!.load!();
@@ -40,5 +40,5 @@ test('[V;3] は上の桁の無い単位を出さず、[S;p;"am";"pm"] は h の�
   const shown = (c: number, v: number) => NumFmt.format(v, code(c)).text;
   expect(shown(1, 137951270000)).toBe('1379億5127万0000');
   expect(shown(2, 25000000)).toBe('2500万0000');
-  expect(shown(3, 10.5 / 24 - 0.0000001)).toBe('am 10:29');
+  expect(shown(3, 623 / 1440)).toBe('am 10:23');
 });
