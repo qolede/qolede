@@ -876,12 +876,12 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
 /// LTSCALE までが読めて値がもっともらしいものを採り、その後ろは読めた所までを返す。REC: 8 = 1 採れた (0 なら無し)、9 LTSCALE・10 TEXTSIZE・
 /// 11 LUNITS・12 ATTMODE・13 PDMODE・14 PDSIZE・15 作った日時・16 更新した日時・17 日時の所まで来た・18 編集時間・19〜22 図形の範囲・
 /// 23〜26 DIMSCALE・DIMASZ・DIMTXT・DIMGAP・27〜29 HYPERLINKBASE の文字 (種類・位置・長さ)・30 INSUNITS・31 線の太さを出す・
-/// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)、33〜35 FILLMODE・PSLTSCALE・SPLFRAME。値の無い所は NaN。RESULT = 文字のバイト
+/// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)、33〜35 FILLMODE・PSLTSCALE・SPLFRAME、36 XCLIPFRAME (R2004 以降)。値の無い所は NaN。RESULT = 文字のバイト
 #[unsafe(no_mangle)]
 pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
     let d = data();
     let o = rec();
-    for i in 8..=35 { o[i] = f64::NAN; }
+    for i in 8..=36 { o[i] = f64::NAN; }
     o[8] = 0.0; o[17] = 0.0; o[27] = 0.0; o[32] = 0.0;
     const SENT: [u8; 16] = [0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F];
     let Some(s_pos) = d.windows(16).position(|w| w == SENT) else { set_result(Vec::new()); return 0; };
@@ -1018,6 +1018,14 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッ�
     let flags = r.bl()?;
     let iu = r.bs()?;
     if (0..=24).contains(&iu) { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
+    // 【追加 0.13901】ODA 9 章: CEPSNTYPE (3 なら CPSNID)・FINGERPRINTGUID・VERSIONGUID の後、R2004 以降は SORTENTS・INDEXCTL・HIDETEXT・XCLIPFRAME (RC)
+    if v >= 18 {
+        if r.bs()? == 3 { h!(); }
+        tv!(); tv!();
+        for _ in 0..3 { r.ub()?; }
+        let xc = r.ub()?;
+        if (0..=2).contains(&xc) { o[36] = xc as f64; }
+    }
     Ok(())
 }
 

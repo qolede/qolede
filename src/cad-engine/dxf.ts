@@ -841,6 +841,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * 寸法のブロック (*D…) の点 (寸法の定義点) と DEFPOINTS の画層の点はそのまま */
   static applyPointDisplay(header: CadHeader, model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
     this.applyFillMode(header, model, paper, blocks);   // 【追加 0.13901】
+    // 【追加 0.13901】DXF Reference の $XCLIPFRAME が 1 (表示する) なら切り抜きの境界を描く。AutoCAD の 2 (画面には出すが印刷しない) は前と同じく描かない
+    if (String(header.variable('$XCLIPFRAME') ?? '').trim() === '1') {
+      for (const list of [model, paper, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadInsert && e.clip) e.clipFrame = true;
+    }
     const mode = parseInt(header.variable('$PDMODE') || '0') || 0;
     if (mode === 0) return;
     let size = parseFloat(header.variable('$PDSIZE') || '0') || 0;

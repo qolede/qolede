@@ -17,7 +17,7 @@ import { kernelsF64, takeF64, takeResult, withKernels } from '../common/kernels'
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
-  fillMode?: number; psLtScale?: number; splFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
+  fillMode?: number; psLtScale?: number; splFrame?: number; xclipFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
   tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
@@ -520,6 +520,7 @@ export class DwgHelpers {
     if (has(23)) Object.assign(out, { dimScale: R[23], dimAsz: R[24], dimTxt: R[25], dimGap: R[26] });
     if (R[27] === 1) { const hb = DwgKernel.text(R, 27, b, { textDecoder: decoder }).trim(); if (hb) out.hyperlinkBase = hb; }   // 【変更 0.4612】残す
     if (has(30)) { out.insUnits = R[30]; out.lwDisplay = R[31] === 1; }
+    if (has(36)) out.xclipFrame = R[36];   // 【追加 0.13901】切り抜きの枠
     if (R[32]) ParseWarn.skip('DwgHelpers.readHeaderVars', DwgKernel.error(R[32]));
     return out;
   }
@@ -534,7 +535,7 @@ export class DwgHelpers {
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
     put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
     put('$INSUNITS', hv.insUnits);
-    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame);   // 【追加 0.13901】
+    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame); put('$XCLIPFRAME', hv.xclipFrame);   // 【追加 0.13901】
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
     put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
