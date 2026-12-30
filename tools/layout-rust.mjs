@@ -122,7 +122,8 @@ function apply(root) {
     const before = fs.readFileSync(at(f), 'utf8');
     let s = f === `${SRC}/lib.rs` ? lib : before;
     if (f.startsWith(`${SRC}/`)) s = rewriteRust(s);
-    s = s.replace(/rust\/kernels\/src\/[A-Za-z0-9_./]+?\.(?:rs|txt|bin)\b/g, (p) => newPath.get(p) ?? p);
+    s = s.split('\n').map((line) => (line.includes('【') ? line   // 【追加 …】などの履歴の行は古い名前のまま (docs/naming.md)
+      : line.replace(/rust\/kernels\/src\/[A-Za-z0-9_./]+?\.(?:rs|txt|bin)\b/g, (p) => newPath.get(p) ?? p))).join('\n');
     if (s !== before) fs.writeFileSync(at(f), s);
   }
 
