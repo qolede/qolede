@@ -271,12 +271,15 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     // 0.952 まではどれも 50 % で、薄い網掛けが濃い灰色になって字が読みにくかった (0.952 のレビュー F-5)
     else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', ({ 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 } as Record<number, number>)[fls] || 0.5);
     const ifmt = dv.getUint16(2, true);
+    // 【変更】斜めの罫線 (向き w10 の上 2 ビット、線と色は w14)
+    const dg = w10 >>> 30, diag = side((w14 >>> 21) & 15, (w14 >>> 14) & 0x7F);
     return {
       font: fontObjAt(dv.getUint16(0, true)),
       fill,
       border: {
         l: side(w10 & 15, (w10 >>> 16) & 0x7F), r: side((w10 >>> 4) & 15, (w10 >>> 23) & 0x7F),
-        t: side((w10 >>> 8) & 15, w14 & 0x7F), b: side((w10 >>> 12) & 15, (w14 >>> 7) & 0x7F)
+        t: side((w10 >>> 8) & 15, w14 & 0x7F), b: side((w10 >>> 12) & 15, (w14 >>> 7) & 0x7F),
+        ...(dg & 1 && diag ? { down: diag } : {}), ...(dg & 2 && diag ? { up: diag } : {})
       },
       align: { h: BIFF_H[b6 & 7], v: BIFF_V[(b6 >> 4) & 7], wrap: !!(b6 & 8), indent: b8 & 15, rot: d[7], shrink: !!(b8 & 16) },
       fmt: NumFmt.codeFor(ifmt, fmts)
@@ -351,7 +354,7 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
           break;
         case 0x0055: sh.baseColW = dv.getUint16(0, true); break;                  // DEFCOLWIDTH
         case 0x0099: sh.defColW = dv.getUint16(0, true) / 256; break;             // STANDARDWIDTH
-        case 0x0225: sh.defRowHt = dv.getUint16(2, true) / 20; break;             // DEFAULTROWHEIGHT
+        case 0x0225: sh.defRowHt = dv.getUint16(2, true) / 20; sh.zeroHeight = !!(dv.getUint16(0, true) & 2); break;   // DEFAULTROWHEIGHT
         case 0x00E5: {                                              // MERGEDCELLS
           const n = dv.getUint16(0, true);
           for (let i = 0; i < n && 2 + i * 8 + 8 <= d.length; i++) {

@@ -241,7 +241,9 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { 
                     xfs.extend_from_slice(&[g(0) as f64, g(2) as f64, (b6 & 7) as f64, ((b6 >> 4) & 7) as f64, ((b6 & 8) != 0) as u8 as f64, (b8 & 15) as f64, x[7] as f64, ((b8 & 16) != 0) as u8 as f64,
                         (w10 & 15) as f64, ((w10 >> 16) & 0x7F) as f64, ((w10 >> 4) & 15) as f64, ((w10 >> 23) & 0x7F) as f64,
                         ((w10 >> 8) & 15) as f64, (w14 & 0x7F) as f64, ((w10 >> 12) & 15) as f64, ((w14 >> 7) & 0x7F) as f64,
-                        ((w14 >> 26) & 0x3F) as f64, (w18 & 0x7F) as f64, ((w18 >> 7) & 0x7F) as f64]);
+                        ((w14 >> 26) & 0x3F) as f64, (w18 & 0x7F) as f64, ((w18 >> 7) & 0x7F) as f64,
+                        // 斜めの罫線: 向き (1 左上から右下、2 左下から右上、3 両方)・線の種類・色の番号
+                        (w10 >> 30) as f64, ((w14 >> 21) & 15) as f64, ((w14 >> 14) & 0x7F) as f64]);
                     nx += 1;
                 }
                 0x0092 => {
@@ -294,7 +296,7 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { 
                     for _ in 0..n {
                         let (place, cb) = (u16_at(d, at)?, u16_at(d, at + 2)? as usize);
                         if cb < 4 { break; }
-                        if matches!(place, 4 | 5 | 7..=10 | 13) && cb >= 12 && ext.len() < 100_000 {
+                        if matches!(place, 4 | 5 | 7..=11 | 13) && cb >= 12 && ext.len() < 100_000 {
                             ext.push([ixfe as f64, place as f64, u16_at(d, at + 4)? as f64, u16_at(d, at + 6)? as u16 as i16 as f64, u32_at(d, at + 8)? as f64]);
                         }
                         at += cb;
