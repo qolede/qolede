@@ -1124,8 +1124,8 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       const wari = !it.ruby && !it.encl && it.R?.warichu && it.text && it.text.length > 1;
       const s = htmlEl('span', null, it.ruby || it.encl || wari ? null : it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
-      // 【追加】タブ位置の指定がある段落は、タブを後で幅を合わせる箱にする
-      if (P.tabs?.length && !it.ruby && !it.encl && !wari && it.text?.includes('\t')) {
+      // 【追加】タブ位置の指定かぶら下げがある段落は、タブを後で幅を合わせる箱にする (ぶら下げでは左の字下げの位置で止まる)
+      if ((P.tabs?.length || (P.indF || 0) < 0) && !it.ruby && !it.encl && !wari && it.text?.includes('\t')) {
         s.textContent = '';
         it.text.split('\t').forEach((part, i) => {
           if (i) {
@@ -1308,7 +1308,7 @@ function layoutDocTabs(items: DocTabItem[]) {
       rg.setStartAfter(t);
       const next = a[round + 1]?.span;
       if (next && p.contains(next)) rg.setEndBefore(next); else rg.setEnd(p, p.childNodes.length);
-      const segW = Array.from(rg.getClientRects?.() || []).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height)).reduce((s, r) => s + r.width, 0);
+      const segW = docLineSpan(Array.from(rg.getClientRects?.() || []).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height)));
       return { x: tr.left - pr.left, segW };
     });
     work.forEach(([, a, t], i) => {
@@ -1323,6 +1323,11 @@ function layoutDocTabs(items: DocTabItem[]) {
       if (ld) t.classList.add(ld === 2 ? 'ofd-ld-dash' : ld === 3 || ld === 4 ? 'ofd-ld-line' : 'ofd-ld-dot');
     });
   }
+}
+
+// 【追加】同じ行の矩形を合わせた幅。範囲の矩形は、span の箱と中の字の箱が重なって返るので、幅を足すと 2 倍になる
+export function docLineSpan(rects: { left: number; right: number }[]) {
+  return rects.length ? Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left)) : 0;
 }
 
 // 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
