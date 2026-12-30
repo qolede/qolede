@@ -15,13 +15,16 @@ const pick = <T>(a: T[]): T => a[Math.floor(rnd() * a.length)];
 /** 0.10972 の JwwReader.tenMarker */
 function oldTen(code: number, x: number, y: number, cos: number, sin: number, deg: number, scale: number, p: EntityProperties): CadEntity[] {
   let out: CadEntity[] = [];
-  if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, cos, sin, scale, p);
+  // 【変更 0.14101】Jw_cad の 8 (波形) は SXF の 1/√2 倍、10 (斜線) は 2 倍
+  const k = scale > 0 && Number.isFinite(scale) ? scale : 1;
+  if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, cos, sin, code === 8 ? k * Math.SQRT1_2 : code === 10 ? k * 2 : scale, p);
   else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, deg, scale, p);
   if (!out.length) return [new CadPoint(new Point2D(x, y), p)];
   for (const e of out) {
     const q = e.properties();
     if (q === p) continue;
     q.penNumber = p.penNumber;
+    q.jwwMark = true;   // 【追加 0.14101】
     if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
   }
   return out;
