@@ -162,8 +162,9 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   const sheets: XlSheetEntry[] = raw.sheets.map(([name, state, kind, part]) => ({
     name, state, kind,
     load: kind === 'sheet' && part ? async () => {
-      const sh = await readXlsxSheet(z, part, sst, theme, styles, media, date1904);
-      const cf = await readCondFormat(z, part, stylesPart, theme, styles);
+      const bytes = await z.bytes(part);   // 【変更 0.14101】展開は 1 回だけ (行の読みと条件付き書式で使う)
+      const sh = await readXlsxSheet(z, part, sst, theme, styles, media, date1904, bytes);
+      const cf = await readCondFormat(z, part, stylesPart, theme, styles, bytes);
       if (cf.length) sh.condFmt = cf;
       return sh;
     } : null,
@@ -220,12 +221,12 @@ interface RawSheet {
 }
 const THEME_KEYS = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
 // シート 1 枚 (part) を読んで XlSheet にする。行・セル・列・結合・リンク・図・枠固定を読み、大きなシートは分けて読む
-export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
+export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean, pre?: Uint8Array | null): Promise<XlSheet> {   // pre = 展開済みの部品 (呼ぶ側も使うとき)
   const big = z.size(part) > XLSX_SHEET_SPLIT_BYTES;
   // 【変更 0.12244】UTF-8 のシート (ふつうはこれ) はバイトのまま部品に渡し、部品が文字にする (xlsx_sheet8)。0.12243 までは z.text で文字にしてから
   //   1 字ずつ UTF-16 に写していて、20 万行のシートで約 0.9 秒かかった。UTF-16 など別の文字コードの宣言・BOM のあるシートは今までどおり
   //   (バイトを返さない書庫の口 = 試験用の代わりの物 では、今までどおり文字で読む)
-  const bytes = await z.bytes(part);
+  const bytes = pre !== undefined ? pre : await z.bytes(part);
   const enc = bytes ? xmlHeadEncoding(bytes) : null;
   const text = !bytes ? await z.text(part) : enc === null || enc === 'utf-8' ? null : new TextDecoder(enc).decode(bytes);
   if (!bytes && text === null) throw new OfficeError('シートの中身が見つかりませんでした。');
@@ -288,8 +289,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
 
 // 【追加 0.14011】条件付き書式 (18.3.1.18)。conditionalFormatting は行の並び (sheetData) の後ろにあるので、根の開きの札と後ろの部分だけを
 // 文字にして抜き出し、部品 (xlsx_cf) に渡す (大きなシートをもう 1 度まるごと読まない)。無ければ空
-async function readCondFormat(z: OfficeZip, part: string, styles: [string, string | null] | null, theme: OfficeTheme, book: XlStyles): Promise<XlCfRaw[]> {
-  const bytes = await z.bytes(part);
+async function readCondFormat(z: OfficeZip, part: string, styles: [string, string | null] | null, theme: OfficeTheme, book: XlStyles, bytes: Uint8Array | null): Promise<XlCfRaw[]> {
   let head: string, tail: string;
   if (bytes) {
     const enc = xmlHeadEncoding(bytes) || 'utf-8';
@@ -304,6 +304,10 @@ async function readCondFormat(z: OfficeZip, part: string, styles: [string, strin
       tail = dec.decode(bytes.subarray(Math.max(0, at)));
     }
   } else head = tail = (await z.text(part)) || '';
+  // 【追加 0.14101】最後の閉じの札の後ろは見ない (閉じの無い開きの札を並べた壊れたファイルで、札ごとに終わりまで探して固まらないように)
+  const end = tail.lastIndexOf('conditionalFormatting>');
+  if (end < 0) return [];
+  tail = tail.slice(0, end + 'conditionalFormatting>'.length);
   const found = tail.match(/<((?:[\w.-]+:)?)conditionalFormatting\b(?:[^>]*?\/>|[\s\S]*?<\/\1conditionalFormatting>)/g);
   const root = /<((?:[\w.-]+:)?worksheet)\b[^>]*>/.exec(head);
   if (!found || !root) return [];

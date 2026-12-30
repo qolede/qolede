@@ -230,7 +230,7 @@ pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 { unsafe {
     }
     if r.bad > 0 { let m = format!("壊れた塊 {} 個を読み飛ばしました", r.bad); r.warn(&m); }
     // キーフレームの親子 (番号 → 名前は後のものが勝つ)
-    // 【変更 0.14011】番号と名前の表を 1 回だけ作る。物ごとに節の並びを見直すと、節が数万ある壊れたファイルで終わらなかった
+    // 【変更 0.14101】番号と名前の表を 1 回だけ作る。物ごとに節の並びを見直すと、節が数万ある壊れたファイルで終わらなかった
     let by_nid: std::collections::HashMap<i32, &Vec<u16>> = r.hier.iter().map(|h| (h.2, &h.0)).collect();
     let dummy = xml::u("$$$DUMMY");
     let mut parents: std::collections::HashMap<&[u16], &Vec<u16>> = Default::default();

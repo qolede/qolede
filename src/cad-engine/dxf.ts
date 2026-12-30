@@ -152,7 +152,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const u8 = new Uint8Array(buffer);
     const enc = withKernels((k, put) => { const d = put(u8); k.dxf_enc(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfEnc; });
     if (enc.bin) { const codes = this.tokenizeBinary(buffer, enc.enc as string); ParseProgress.report(0.7); return this.parseCodes(codes); }
-    // 【変更 0.14011】字を読むのは文字コードが決まってから 1 回。0.14001 までは先に UTF-8 で読み、Shift_JIS を確かめた字も捨てて読み直した
+    // 【変更 0.14101】字を読むのは文字コードが決まってから 1 回。0.14001 までは先に UTF-8 で読み、Shift_JIS を確かめた字も捨てて読み直した
     //   (Chrome は 60 MB の Shift_JIS を読むのに約 0.5 秒かかる)
     let encoding = enc.enc, sjis: string | null = null;
     if (enc.ask === 1 && sjisLooksJapanese(u8)) encoding = 'shift_jis';
