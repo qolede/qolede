@@ -449,7 +449,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     const an = !label && ce > cs && anld ? anld(P) : null;
     if (an) {
       if (an.hang && P.indL === undefined && P.indF === undefined) { P.indL = an.hang; P.indF = -an.hang; }
-      items.push({ text: an.text + '\t', R: R0 });
+      items.push(an.width ? { text: an.text, R: R0, lw: [an.width, an.space] } : { text: an.text + '\t', R: R0 });
     }
     const toks = F.toks, rt = F.rt;
     for (let t = 0; t < toks.length; t += 5) {
@@ -710,7 +710,7 @@ const DOC_NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLet
 // 同じ段・形・前後の字の段落を、1 つの並びとして数える。始まりの番号を途中で別の値にした段落では、そこから数え直す
 export function docAnldLabeler(wd: Uint8Array, fontName: (i: number) => string, decode: (b: Uint8Array) => string) {
   const counts = new Map<string, { start: number; n: number }>();
-  return (P: DocPap): { text: string; hang: number } | null => {
+  return (P: DocPap): { text: string; hang: number; width: number; space: number } | null => {
     if (!P.anld || !P.nlvl || P.anld[1] - P.anld[0] < 52 || P.anld[1] > wd.length) return null;
     const a = wd.subarray(P.anld[0], P.anld[0] + 52), u = (i: number) => a[i]! | a[i + 1]! << 8;
     const nfc = a[0]!, nb = Math.min(32, a[1]!), na = Math.min(32 - nb, a[2]!);
@@ -721,13 +721,13 @@ export function docAnldLabeler(wd: Uint8Array, fontName: (i: number) => string, 
       return sym ? Array.from(b, c => mapSymbol(font, 0xF000 | c)).join('') : decode(b);
     };
     const before = chars(0, nb), after = chars(nb, na);
-    const hang = a[3]! & 0x08 ? u(12) : 0;
-    if (P.nlvl === 11 || nfc === 23 || nfc === 0xFF) return before + after ? { text: before + after, hang } : null;
+    const hang = a[3]! & 0x08 ? u(12) : 0, width = u(12), space = u(14);
+    if (P.nlvl === 11 || nfc === 23 || nfc === 0xFF) return before + after ? { text: before + after, hang, width, space } : null;
     const key = [P.nlvl, nfc, before, after].join('\x00'), start = u(10);
     let c = counts.get(key);
     if (!c || (start > 1 && start !== c.start)) counts.set(key, c = { start, n: start });
     else c.n++;
-    return { text: before + fmtListNum(c.n, DOC_NFC[nfc] || 'decimal') + after, hang };
+    return { text: before + fmtListNum(c.n, DOC_NFC[nfc] || 'decimal') + after, hang, width, space };
   };
 }
 
@@ -1124,8 +1124,16 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       const wari = !it.ruby && !it.encl && it.R?.warichu && it.text && it.text.length > 1;
       const s = htmlEl('span', null, it.ruby || it.encl || wari ? null : it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
-      // 【追加】タブ位置の指定がある段落は、タブを後で幅を合わせる箱にする
-      if (P.tabs?.length && !it.ruby && !it.encl && !wari && it.text?.includes('\t')) {
+      // 【追加】Word 6.0 / 95 の番号は ANLD の字下げの幅の箱に入れ、本文はその後ろから (番号が長ければ箱が伸びる)
+      if (it.lw) {
+        s.style.display = 'inline-block';
+        s.style.boxSizing = 'border-box';
+        s.style.textIndent = '0';
+        s.style.minWidth = twPx(it.lw[0]) + 'px';
+        s.style.paddingRight = it.lw[1] ? twPx(it.lw[1]) + 'px' : '0.25em';
+      }
+      // 【追加】タブ位置の指定かぶら下げがある段落は、タブを後で幅を合わせる箱にする (ぶら下げでは左の字下げの位置で止まる)
+      if ((P.tabs?.length || (P.indF || 0) < 0) && !it.ruby && !it.encl && !wari && it.text?.includes('\t')) {
         s.textContent = '';
         it.text.split('\t').forEach((part, i) => {
           if (i) {
@@ -1302,27 +1310,40 @@ function layoutDocTabs(items: DocTabItem[]) {
     const work: [HTMLElement, DocTabItem[], HTMLElement][] = [];
     for (const [p, a] of byP) if (a.length > round) work.push([p, a, a[round]!.span]);
     if (!work.length) break;
+    // 測る間はそのタブの幅を 0 にする (元の幅のままだと、後ろの字が次の行に回って幅が測れない)
+    for (const [, , t] of work) { t.textContent = '\u200B'; t.style.width = '0px'; }
     const reads = work.map(([p, a, t]) => {
       const pr = p.getBoundingClientRect(), tr = t.getBoundingClientRect();
       const rg = document.createRange();
       rg.setStartAfter(t);
       const next = a[round + 1]?.span;
       if (next && p.contains(next)) rg.setEndBefore(next); else rg.setEnd(p, p.childNodes.length);
-      const segW = Array.from(rg.getClientRects?.() || []).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height)).reduce((s, r) => s + r.width, 0);
-      return { x: tr.left - pr.left, segW };
+      const segW = docLineSpan(Array.from(rg.getClientRects?.() || []).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height)));
+      return { x: tr.left - pr.left, segW, pw: pr.width };
     });
-    work.forEach(([, a, t], i) => {
-      const { x, segW } = reads[i]!, P = a[0]!.P, indL = twPx(P.indL || 0);
+    work.forEach(([p, a, t], i) => {
+      const { x, segW, pw } = reads[i]!, P = a[0]!.P, indL = twPx(P.indL || 0);
       const st = docTabStops(P).map(s => ({ ...s, px: twPx(s.pos) - indL })).find(s => s.px > x + 1);
       let w = (st ? st.px : -indL + (Math.floor((x + indL) / defPx) + 1) * defPx) - x;
       if (st && (st.jc === 2 || st.jc === 3)) w -= segW;
       else if (st?.jc === 1) w -= segW / 2;
       t.textContent = '';
       t.style.width = Math.max(4, w).toFixed(1) + 'px';
+      // 右端ちょうど (や外) の右・中央のタブで後ろの字が次の行に回らないように、段落の右を少し広げる
+      const over = st?.jc ? x + Math.max(4, w) + segW - pw : -Infinity;
+      if (pw && over > -1 && !p.dataset.wide) {
+        p.dataset.wide = '1';
+        p.style.marginRight = 'calc(' + (p.style.marginRight || '0px') + ' - ' + (Math.ceil(Math.max(0, over)) + 2) + 'px)';
+      }
       const ld = st?.tlc;
       if (ld) t.classList.add(ld === 2 ? 'ofd-ld-dash' : ld === 3 || ld === 4 ? 'ofd-ld-line' : 'ofd-ld-dot');
     });
   }
+}
+
+// 【追加】同じ行の矩形を合わせた幅。範囲の矩形は、span の箱と中の字の箱が重なって返るので、幅を足すと 2 倍になる
+export function docLineSpan(rects: { left: number; right: number }[]) {
+  return rects.length ? Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left)) : 0;
 }
 
 // 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は

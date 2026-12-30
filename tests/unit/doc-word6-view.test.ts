@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { docAnldLabeler, docTabStops, readDoc, renderDoc } from '../../src/office-core/doc';
+import { docAnldLabeler, docLineSpan, docTabStops, readDoc, renderDoc } from '../../src/office-core/doc';
 import type { OfficeUrls } from '../../src/office-core/prelude';
 import { docSprmReader } from './doc-sprm-ops';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
-const has = ['Bug60942.doc', 'Word6_sections.doc', 'Bug51890.doc'].every(f => fs.existsSync(path.join(FX, f)));
+const has = ['Bug60942.doc', 'Word6_sections.doc', 'Bug51890.doc', 'Bug50936_1.doc'].every(f => fs.existsSync(path.join(FX, f)));
 const render = async (f: string) => {
   const b = fs.readFileSync(path.join(FX, f));
   const host = document.createElement('div');
@@ -37,7 +37,7 @@ describe('Word 6.0 / 95 の自動の番号', () => {
   it('前後の字を付けて数え、始まりの番号が変わった所で数え直す', () => {
     const { wd, P } = anlds([{ nfc: 0, before: '4.', hang: 360 }, { nfc: 0, after: '.0' }, { nfc: 0, before: '4.', start: 5 }]);
     const f = label(wd);
-    expect(f(P(0, 1))).toEqual({ text: '4.1', hang: 360 });
+    expect(f(P(0, 1))).toEqual({ text: '4.1', hang: 360, width: 360, space: 0 });
     expect(f(P(1, 2))!.text).toBe('1.0');
     expect(f(P(0, 1))!.text).toBe('4.2');
     expect(f(P(1, 2))!.text).toBe('2.0');
@@ -65,6 +65,24 @@ describe('タブ位置', () => {
   });
 });
 
+describe('番号の箱', () => {
+  it('ANLD の字下げの幅の箱に番号を入れ、タブは付けない', async () => {
+    const m = { blocks: [{ para: { P: {}, items: [{ text: '4.2', lw: [360, 0] }, { text: '本文' }] } }], sects: [{ cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null }], notes: [], txbx: [], data: null, mainLen: 0, word6: true, comments: [] } as never;
+    const host = document.createElement('div');
+    await renderDoc(m, host, [] as OfficeUrls);
+    const box = [...host.querySelectorAll<HTMLElement>('.ofd-p span')].find(x => x.textContent === '4.2')!;
+    expect(box.style.display).toBe('inline-block');
+    expect(box.style.minWidth).toBe('24px');
+  });
+});
+
+describe('タブの後の幅', () => {
+  it('重なって返る矩形は、合わせた幅にする', () => {
+    expect(docLineSpan([{ left: 10, right: 50 }, { left: 10, right: 50 }, { left: 50, right: 70 }])).toBe(60);
+    expect(docLineSpan([])).toBe(0);
+  });
+});
+
 describe.skipIf(!has)('POI の見本', () => {
   it('罫線の指定が無い Word 95 の表は線を描かない', async () => {
     const td = (await render('Bug60942.doc')).querySelectorAll<HTMLElement>('td');
@@ -75,6 +93,11 @@ describe.skipIf(!has)('POI の見本', () => {
     const host = await render('Word6_sections.doc');
     expect(host.querySelectorAll('.ofd-body').length).toBeGreaterThanOrEqual(host.querySelectorAll('.ofd-page').length);
     expect(host.querySelectorAll('.ofd-page').length).toBe(1);
+  });
+  it('ぶら下げの段落のタブは、タブ位置の指定が無くても幅を合わせる箱にする', async () => {
+    const hang = [...(await render('Bug50936_1.doc')).querySelectorAll<HTMLElement>('.ofd-p')].filter(p => p.style.textIndent.startsWith('-'));
+    expect(hang.filter(p => p.querySelector('.ofd-tab')).length).toBeGreaterThan(0);
+    for (const p of hang) expect(p.textContent, p.textContent!.slice(0, 60)).not.toContain('\t');   // 幅を合わせた箱は中の字が空になる
   });
   it('画像の無い図形の水平線を描く', async () => {
     expect((await render('Bug51890.doc')).querySelectorAll('.ofd-docshape').length).toBe(6);
