@@ -1019,6 +1019,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   ooxml_theme(tp: number, tn: number, has: number): number;
   xlsx_sheet(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.9915】
   xlsx_sheet8(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.12244】シートを UTF-8 のバイトで渡す
+  xlsx_cf(tp: number, tn: number, yp: number, yn: number, cp: number, cn: number): number;   // 【追加 0.17731】条件付き書式
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
   /* 【追加 0.9931】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
   yaml_read(ptr: number, len: number): number;

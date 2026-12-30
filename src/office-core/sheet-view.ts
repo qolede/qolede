@@ -1,4 +1,6 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { makeCondFormat } from './xlsx-cf';
+import type { XlCfHit } from './xlsx-cf';
 import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMediaRef } from './prelude';
@@ -125,6 +127,7 @@ export const xlsGeneralWidth = (v: number, chars: number) => (v < 0 ? 12 : Math.
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;
+  declare cf: ((r: number, c: number) => XlCfHit | null) | null;   // 【追加 0.17731】条件付き書式の判定
   declare sh: XlSheet;
   declare scroller: HTMLElement;
   declare id: string;
@@ -179,6 +182,7 @@ export class SheetView {
   constructor(wb: XlWorkbook, sh: XlSheet, scroller: HTMLElement) {
     this.wb = wb;
     this.sh = sh;
+    this.cf = makeCondFormat(sh, wb.date1904);
     this.scroller = scroller;
     this.id = 'ocs' + (++sheetSeq);
     this.rulesDone = new Set();
@@ -659,6 +663,43 @@ export class SheetView {
     for (const b of this.bigMerges) if (r >= b.r0 && r <= b.rl && c >= b.c0 && c <= b.cl && (r !== b.r0 || c !== b.c0)) return true;
     return false;
   }
+  /* 【追加 0.17731】条件付き書式の性質 (書体・塗り・罫線・表示形式) を td に当て、中身を書くのに使う書式を返す */
+  _cfApply(td: HTMLElement, xf: XlXf, cf: XlCfHit): XlXf {
+    const d = cf.dxf, fill = cf.fill || d.fill;
+    if (fill) td.style.backgroundColor = fill;
+    if (d.color) td.style.color = d.color;
+    if (d.b !== undefined) td.style.fontWeight = d.b ? 'bold' : 'normal';
+    if (d.i !== undefined) td.style.fontStyle = d.i ? 'italic' : 'normal';
+    if (d.u !== undefined || d.strike !== undefined) {
+      const deco = [(d.u ?? !!xf.font?.u) && 'underline', (d.strike ?? !!xf.font?.strike) && 'line-through'].filter(Boolean);
+      td.style.textDecoration = deco.join(' ') || 'none';
+    }
+    const b = xf.border || { l: null, r: null, t: null, b: null };
+    return {
+      ...xf, fill: fill || xf.fill, fmt: d.fmt || xf.fmt,
+      border: d.bl || d.br || d.bt || d.bb ? { ...b, l: d.bl || b.l, r: d.br || b.r, t: d.bt || b.t, b: d.bb || b.b } : xf.border,
+    };
+  }
+  /* 【追加 0.17731】データバーとアイコン */
+  _cfMarks(td: HTMLElement, cf: XlCfHit, hPx: number) {
+    let div = td.firstElementChild as HTMLElement | null;
+    if (!div) { div = htmlEl('div', 'cv'); div.style.height = Math.max(0, hPx - 1) + 'px'; td.appendChild(div); }
+    if (cf.hideValue) div.textContent = '';
+    if (cf.bar) {
+      const p = (cf.bar.ratio * 100).toFixed(1) + '%';
+      div.style.backgroundImage = 'linear-gradient(to right, ' + cf.bar.color + ' ' + p + ', transparent ' + p + ')';
+      div.style.backgroundSize = '100% 80%';
+      div.style.backgroundPosition = 'center';
+      div.style.backgroundRepeat = 'no-repeat';
+    }
+    if (cf.icon) {
+      const e = htmlEl('span', null, cf.icon.ch);
+      e.style.color = cf.icon.color;
+      e.style.marginRight = 'auto';
+      e.style.alignSelf = 'center';
+      div.prepend(e);
+    }
+  }
   _cell(r: number, c: number) {   // (r, c) のセル (無ければ undefined)
     const row = this.sh.rows.get(r);
     return row ? row.cells.get(c) : undefined;
@@ -698,8 +739,11 @@ export class SheetView {
       if (merge && this.lastRow && merge.rl > this.lastRow) merge = { ...merge, rl: this.lastRow, rs: lowerIdx(this.vr, this.lastRow + 1) - lowerIdx(this.vr, merge.r0) };   // 【追加 0.962】
       const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
       const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
-      const xf = this.wb.xfs[s] || this.wb.xfs[0];
+      let xf = this.wb.xfs[s] || this.wb.xfs[0];
       const td = htmlEl('td', this._cls(s));
+      // 【追加 0.17731】条件付き書式: 当たった性質をセルの書式に重ねる (結合は左上のセルで判定)
+      const cf = this.cf?.(merge ? merge.m.r1 : r, merge ? merge.m.c1 : c) || null;
+      if (cf) xf = this._cfApply(td, xf, cf);
       let hPx = rh, wPx = this.colPx(c);
       let rightC = c, bottomR = r;
       if (merge) {
@@ -739,6 +783,7 @@ export class SheetView {
         if (fzr && fzc) td.style.zIndex = '3';
       }
       if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
+      if (cf) this._cfMarks(td, cf, hPx);
       if (cell?.f) td.title = '=' + cell.f.replace(/^=/, '');   // 【追加 0.614】数式 (ods)。xlsx・xls は数式を持たない
       // 【追加 0.3534】セルのメモ: 右上の赤い三角と、上に置くと出る文字 (作者: 本文)
       const note = sh.notes?.get(r + ',' + c);
