@@ -13,7 +13,8 @@ function file(dim: Uint8Array) {
 }
 interface Dim { kind?: number; pts: [number, number, number, number][]; dirs?: number[]; strings?: string[] }
 function dim({ kind = 1, pts, dirs = [1, 0, 0, 1], strings = [] }: Dim) {
-  const text = strings.flatMap(s => { const t = [...new TextEncoder().encode(s), 0]; if (t.length % 2) t.push(0xB8); return t; });
+  const text = strings.flatMap(s => [...new TextEncoder().encode(s), 0]);
+  if (text.length % 2) text.push(0xB8);   // 詰め物は塊全体の後ろにだけ
   // 文字列の数だけ、2 つ目の点に旗 (0x0800・0x0100) を付ける
   const b = new Uint8Array(136 + 20 * pts.length + text.length), v = new DataView(b.buffer);
   b[0] = 1; b[1] = 33; v.setUint16(2, (b.length - 4) / 2, true); v.setUint16(30, (b.length - 32) / 2, true);
@@ -59,6 +60,9 @@ describe('DGN V7 の寸法の文字', () => {
     const e = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['A'] });
     new DataView(e.buffer).setUint16(136 + 20 + 18, 0, true);
     expect(texts(read(e))[0]).toMatch(/^\d/);
+  });
+  test('奇数の長さの文字列が 2 つ続いても、2 つ目の頭は欠けない', () => {
+    expect(texts(read(dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0]], strings: ['6"', '6"'] })))).toEqual(['6"', '6"']);
   });
   test('文字列は旗の付いた点の手前の区間に書く', () => {
     const d = dim({ pts: [[0, 0, 2000, 0], [10000, 0, 0, 0], [16000, 0, 0, 0x0800]] });

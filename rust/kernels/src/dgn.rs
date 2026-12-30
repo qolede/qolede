@@ -420,13 +420,12 @@ impl<'a> V7<'a> {
         // 文字列: 点の表の後の塊 ([語数][種類 0x20 以下]…) を飛ばした後の、NUL 終わりの並び
         let mut p = 136 + 20 * n;
         while p + 2 <= end && b[p] > 0 && b[p + 1] <= 0x20 && p + 2 * b[p] as usize <= end { p += 2 * b[p] as usize; }
-        // 文字列は 1 つずつ「NUL で終わり、偶数の長さになるまで詰め物 1 バイト (0 とは限らない)」。NUL の無い末尾は捨てる
-        let mut all: Vec<&[u8]> = Vec::new();
-        while p < end { let Some(l) = b[p..end].iter().position(|&c| c == 0) else { break }; all.push(&b[p..p + l]); p += (l + 2) & !1; }
-        // 点の旗の 0x0800・0x0100 が 1 つにつき文字列 1 個をその点に付ける (点の順)。数が合わなければ文字列は使わない
+        // 点の旗の 0x0800・0x0100 が 1 つにつき文字列 1 個をその点に付ける (点の順)。文字列は NUL 終わりですき間なく並び、
+        // 詰め物は塊全体の後ろにだけあるので、旗の数だけ読んで残りは捨てる。数に足りなければ文字列は使わない
         let bits: Vec<usize> = (0..n).map(|k| (u16::from_le_bytes([b[136 + 20 * k + 18], b[136 + 20 * k + 19]]) & 0x0900).count_ones() as usize).collect();
         let total: usize = bits.iter().sum();
-        while all.len() > total && all.last().is_some_and(|s| s.is_empty()) { all.pop(); }
+        let mut all: Vec<&[u8]> = Vec::new();
+        while p < end && all.len() < total { let Some(l) = b[p..end].iter().position(|&c| c == 0) else { break }; all.push(&b[p..p + l]); p += l + 1; }
         let mut owned: Vec<Vec<&[u8]>> = vec![Vec::new(); n];   // 区間 (点の番号。1 から) ごと
         if all.len() == total {
             let mut next = all.into_iter();
