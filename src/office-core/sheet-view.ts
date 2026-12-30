@@ -36,7 +36,7 @@ const BORDER_CSS: Record<string, [number, string]> = {
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
 /* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
-function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: XlLine) {
+function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pick<XlLine, 'style' | 'color'>) {
   const NS = 'http://www.w3.org/2000/svg';
   const left = Math.min(a.x, b.x), top = Math.min(a.y, b.y);
   const svg = document.createElementNS(NS, 'svg');
@@ -858,7 +858,8 @@ export class SheetView {
     // 【追加 0.1139】選択範囲内で中央 (centerContinuous): 右に続く空のセルのうち、同じく「選択範囲内で中央」のものまでを
     // 1 つの幅として、その真ん中に置く (折り返す文字はその幅で折り返す)。0.1138 までは、そのセルの中の中央にした
     let across = 0;
-    if (al.h === 'centerContinuous' && !merge && rot !== 255) {
+    const spanning = !!al.across && cell.t === 's' && !!txt;   // 1-2-3 の「列にまたがる寄せ」(寄せは左・中央・右のまま)
+    if ((al.h === 'centerContinuous' || spanning) && !merge && rot !== 255) {
       let cc = c;
       for (let k = 0; k < 256; k++) {
         const vi = this.vcIdx.get(cc);
@@ -866,7 +867,7 @@ export class SheetView {
         cc = this.vc[vi + 1];
         if (!cc || !this._empty(r, cc) || this.isCovered(r, cc) || this.mergeAt.has(this.K(r, cc))) break;
         const x = this._xf(r, cc);
-        if (!x.align || x.align.h !== 'centerContinuous') break;
+        if (!x.align || (spanning ? !x.align.across : x.align.h !== 'centerContinuous')) break;
         across += this.colPx(cc);
       }
       if (across) {
@@ -940,6 +941,10 @@ export class SheetView {
         if (d.kind === 'twoCellAnchor' && d.to) box = { x: x1, y: y1, w: colX(d.to.c, d.to.cOff) - x1, h: rowY(d.to.r, d.to.rOff) - y1 };
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
+      if (d.diag && box) {   // 1-2-3 の直線 (幅か高さが 0 の横線・縦線もある)
+        this.draw.appendChild(lineSvg({ x: box.x, y: d.diag.up ? box.y + box.h : box.y }, { x: box.x + box.w, y: d.diag.up ? box.y : box.y + box.h }, d.diag));
+        continue;
+      }
       if (!box || box.w <= 0 || box.h <= 0) continue;
       const layer = d.behind && this.back || this.draw;
       if (d.text !== undefined) {   // 【追加 0.13541】文字の枠
@@ -953,6 +958,9 @@ export class SheetView {
             const [top, bottom, left, right] = t.pad.map(v => +(v * 96 / 2540).toFixed(2));
             Object.assign(e.style, { padding: top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px', boxSizing: 'border-box' });
           }
+          if (t.border) Object.assign(e.style, { border: t.border, boxSizing: 'border-box' });
+          if (t.radius) e.style.borderRadius = t.radius;
+          if (t.center) Object.assign(e.style, { display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' });
         }
         layer.appendChild(e);
         continue;

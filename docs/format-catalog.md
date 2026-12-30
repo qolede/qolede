@@ -1,6 +1,6 @@
 # Qolédé 対応拡張子一覧 ― 形式解説と規格・参考URL
 
-Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全拡張子について、形式の簡単な説明・規格・参考URLを中身の種類ごと（大分類 9 と小分類）にまとめたものです。同じ形式の別名拡張子は1行にまとめています。参考URLは原則として Wikipedia（日本語版優先）、無ければ公式仕様・専門解説ページです。その後に、形式の仕様を詳しく知りたい方のために、規格・仕様書の公式の所（標準化団体・官公庁・開発元が公開する仕様書や規格の案内のページ）を空白で区切って続けます（2026-12-17 に開いて確かめたもの。ISO の規格は有料で、リンク先は規格の案内のページ）。仕様が公開されていない形式（一太郎・DynaCAD・DocuWorks・Access・Visio 2010 以前・FBX・3DS など）は、解説のページだけにしています（DWG は開発元の仕様が非公開なので、ODA が公開する解析の資料を載せています）。さらにその後に、Qolédé が使っている・読み取りの参考にしたオープンソースのソフトウェアのリポジトリ（出典は ATTRIBUTION.md）と、そのプロジェクトが公開している形式の解説（XDW-FORMAT.md・JTD-FORMAT.md・DGN の FORMAT_NOTES.md・ezdxf の DXF Internals など）を続けます。
+Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全拡張子について、形式の簡単な説明・規格・参考URLを中身の種類ごと（大分類 9 と小分類）にまとめたものです。同じ形式の別名拡張子は1行にまとめています。参考URLは原則として Wikipedia（日本語版優先）、�公式仕様・専門解説ページです。その後に、形式の仕様を詳しく知りたい方のために、規格・仕様書の公式の所（標準化団体・官公庁・開発元が公開する仕様書や規格の案内のページ）を空白で区切って続けます（2026-12-17 に開いて確かめたもの。ISO の規格は有料で、リンク先は規格の案内のページ）。仕様が公開されていない形式（一太郎・DynaCAD・DocuWorks・Access・Visio 2010 以前・FBX・3DS など）は、解説のページだけにしています（DWG は開発元の仕様が非公開なので、ODA が公開する解析の資料を載せています）。さらにその後に、Qolédé が使っている・読み取りの参考にしたオープンソースのソフトウェアのリポジトリ（出典は ATTRIBUTION.md）と、そのプロジェクトが公開している形式の解説（XDW-FORMAT.md・JTD-FORMAT.md・DGN の FORMAT_NOTES.md・ezdxf の DXF Internals など）を続けます。
 
 分類の基準は、開き方ではなくファイルに何が入っているかです。両方に当てはまる形式は次のように置きます。PLY は面も持てますが点群、DBF は Shapefile の属性にも使いますが表、SAF は中身が XML ですが SXF の図面の属性なので図面、XML は LandXML や柱状図の入れ物にもなりますが構造化データ、漫画の書庫（cbz など）は中身がページなので電子書籍です。起動画面の欄の分け方はこれとは別で、末尾の「起動画面のまとまり」で決めます。
 
@@ -79,14 +79,14 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 | odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html |
 | jsd, jst | 三四郎のブック | ジャストシステムの表計算ソフト「三四郎」（8 以降）のブックとテンプレート。セルの値・表示形式・列の幅・行の高さ・罫線・書体・塗り・文字の色・結合・線・コメント・縦書き・貼り付けた画像と文字の枠を出す（式は保存された結果。グラフは出さない）。圧縮した jsdc は対象外。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29 |
 | jac | 三四郎のワークシート（古い形） | 三四郎の古い版のワークシート（一太郎 Ver.4〜6 と同じ入れ物の形と、Multiplan の形の 2 つ）。セルの値・小数の桁・そろえ・列の幅・罫線を出す（式は保存された結果。書体・グラフは出さない）。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E4%B8%89%E5%9B%9B%E9%83%8E_%28%E8%A1%A8%E8%A8%88%E7%AE%97%E3%82%BD%E3%83%95%E3%83%88%29 |
-| wk1, wks, wj2, wk3, wj3, wk4, wj4, 123 | Lotus 1-2-3 ワークシート | 表計算ソフト Lotus 1-2-3 のワークシート。wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す。.123 と .wk4 は行の高さ・地の色・字の色と飾りも、.wk4 はグラフも出す（色は既定。シートの後ろのグラフのシートに出す）。式は保存された結果。 | Lotus（リリース 2 までの資料は公開、後の版は非公開） | https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/ |
+| wk1, wks, wj2, wk3, wj3, wk4, wt4, wj4, 123 | Lotus 1-2-3 ワークシート | 表計算ソフト Lotus 1-2-3 のワークシート。wt4 はひな形、wj2・wj3 は日本語版。セルの値・列の幅・表示形式・罫線を出す。.123・.wk4・.wt4 は行の高さ・地の色・字の色と飾りも出す。.wk4・.wt4 はグラフ（色は既定。シートの後ろのグラフのシートに出す）と、図形の一部（直線・四角・ボタン・文字の箱・枠飾り。ボタンは見た目だけ）も出す。.wk3 は同じフォルダーの同じ名前の .fm3 があれば、書体・大きさ・罫線・行の高さを出す。.123 は図形の直線も出す。式は保存された結果。 | Lotus（リリース 2 までの資料は公開、後の版は非公開） | https://ja.wikipedia.org/wiki/Lotus_1-2-3 https://libwps.sourceforge.net/ |
 
 ### データベース・表
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
 | mdb, accdb, mde, accde, accdr | Access データベース | Microsoft Access のデータベース。テーブルの一覧と中身を表で見る (Access 97〜2019 以降)。フォーム・レポート・クエリの結果は出さない。パスワードで暗号化した accdb は開けない。 | 非公開（Jet・ACE の内部形式。読み取りは mdb-reader による） | https://ja.wikipedia.org/wiki/Microsoft_Access https://github.com/andipaetzold/mdb-reader |
-| dbf | DBF（dBASE の表） | dBASE のデータベースの表の形式。シェープファイルの属性（地物ごとの 1 行）を持つ。Qolédé では CSV と同じ表にして表示する。文字コードは .cpg、無ければ言語ドライバ ID、それも無ければ中身から推定（UTF-8 か Shift_JIS）。 | dBASE III+ のファイル構造（シェープファイルの属性は Esri Shapefile Technical Description） | https://en.wikipedia.org/wiki/.dbf https://www.dbase.com/Knowledgebase/INT/db7_file_fmt.htm https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf |
+| dbf | DBF（dBASE の表） | dBASE のデータベースの表の形式。シェープファイルの属性（地物ごとの 1 行）を持つ。Qolédé では CSV と同じ表にして表示する。文字コードは .cpg、�言語ドライバ ID、それも無ければ中身から推定（UTF-8 か Shift_JIS）。 | dBASE III+ のファイル構造（シェープファイルの属性は Esri Shapefile Technical Description） | https://en.wikipedia.org/wiki/.dbf https://www.dbase.com/Knowledgebase/INT/db7_file_fmt.htm https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf |
 
 ### 区切りテキストの表
 
