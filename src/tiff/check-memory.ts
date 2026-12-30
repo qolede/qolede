@@ -2,7 +2,7 @@ import { FormatError, UserError } from '../common/errors';   // 【追加 0.567�
 import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PIXELS, TIFF_THUMB_MEMORY_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // TIFF の展開の前に、寸法とメモリの概算で開けるかを決める。【移動 0.289】本体の 10-tiff.js から移した
 // (0.288 までは関数の文字を Worker のコードにつないでいた)。Worker の中でだけ使う。
-// Workerにも同じ関数を渡し、Canvasや展開配列を確保する前に判定する。
+// Canvas や展開配列を確保する前に判定する。
 // 主表示は利用者が選んだ1枚、一覧は自動処理なので別の上限とする。
 // 【変更 0.160】主表示には概算メモリの上限をかけず、デコーダと同じ
 // 「画素数 120e6 まで」だけで判定する。codex 0.159 は主表示に概算 1024MiB

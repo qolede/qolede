@@ -9,14 +9,19 @@ import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // �
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
 
  対応:
-   ・バイト順 II / MM、マルチページ(IFDチェーン)、SubIFD(縮小版)の除外
-   ・圧縮 1(無圧縮) / 2(CCITT modified Huffman) / 3(CCITT G3 T.4)
-           / 4(CCITT G4 T.6) / 5(LZW) / 7(JPEG) / 8,32946(Deflate) / 32773(PackBits)
-   ・PhotometricInterpretation 0(WhiteIsZero) / 1(BlackIsZero) / 2(RGB)
-           / 3(Palette) / 5(CMYK)
-   ・BitsPerSample 1 / 2 / 4 / 8 / 16、SamplesPerPixel 1 / 3 / 4
+   ・バイト順 II / MM、BigTIFF、マルチページ(IFDチェーン)。縮小版 (概観。SubIFD を含む) と透明のマスクは
+     ページに数えず、前のページに付けて読み込みに使う
+   ・圧縮 1(無圧縮) / 2・32771(CCITT 1D) / 3(CCITT G3 T.4) / 4(CCITT G4 T.6) / 5(LZW)
+           / 6(旧方式の JPEG) / 7(JPEG) / 8,32946(Deflate) / 32773(PackBits)
+           / 9,34661(JBIG) / 34715(JBIG2) / 32766(NeXT) / 32809(ThunderScan) / 32909(PixarLog)
+           / 34676,34677(SGILog) / 34887(LERC) / 34925(LZMA) / 34926,50000(ZSTD) / 34933(PNG)
+           / 34712,33003〜33005(JPEG 2000) / 50001(WebP) / 50002,52546(JPEG XL)
+   ・PhotometricInterpretation 0(WhiteIsZero) / 1(BlackIsZero) / 2(RGB) / 3(Palette)
+           / 5(CMYK) / 6(YCbCr) / 8,9(CIELab・ICCLab) / 32844,32845(LogL・LogLuv)
+   ・BitsPerSample 1〜32 と 64 (符号なし・符号つき・浮動小数点・複素数)、SamplesPerPixel は 32 まで
    ・PlanarConfiguration 1(chunky) / 2(planar)
-   ・ストリップ配置・タイル配置、Predictor 2(水平差分)、FillOrder 2(LSB first)
+   ・ストリップ配置・タイル配置、Predictor 2(水平差分)・3(浮動小数点の差分)、FillOrder 2(LSB first)、向き (Orientation)
+   組み合わせによっては対応できないものがある (理由つきの UserError にする)
 
  電子納品の図面ラスタは CCITT G4 の白黒が圧倒的に多いため、G4 を最優先で
  実装・検証している。
@@ -85,7 +90,6 @@ function decodeLZW(u8: Uint8Array, expected: number, compat = false) {
   return withKernels((k, put) => { const d = put(u8); k.lzw(d.ptr, d.len, expected, compat ? 1 : 0, TIFF_LZW_CODES); return takeResult(k); });
 }
 
-// ThunderScan 圧縮 (4 ビット) を解く
 // 【変更 0.6931】展開は rust/kernels (tiff_page.rs の thunder・next2)。ページの復号では tiff_block の中で呼ぶ。ここは試験のための入口
 // 【追加 0.6931】ThunderScan は 4 ビット、NeXT は 2 ビットのものだけ読める (ページの復号と試験の入口の両方が確かめる)
 function codecBits(comp: number, bps: number) {
@@ -238,7 +242,6 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
 // 対応できない組み合わせは、黒く出さずに理由つきで断る (UserError)。
 // =================================================================================================
 
-// YCbCr (8 ビット) の 1 画素を RGB にする。係数 (529) と黒白の基準 (532) は規格の既定を使える
 // 【削除 0.10974】yccConverter (YCbCr → RGB の画素ごとの変換) は部品 (tiff_page.rs の Ycc。tiff_block・tiff_ycc_merge・tiff_ycc_rgba・tiff_ycc_row) に
 
 // 【追加 0.6931】yccConverter と同じ係数を、rust/kernels (tiff_block・tiff_ycc_merge) に渡す 13 個の数にする:

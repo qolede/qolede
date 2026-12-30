@@ -12,7 +12,7 @@
 // 【変更 0.9964】見出し・パレットと行の並べ替えは rust/kernels の tiff_pdf.rs (tiff_bmp_head・tiff_bmp_rows) に移した。行は 4 MB ずつ
 //   部品に渡す。幅・高さが 0 以上の整数でないときは RangeError。前の TypeScript は tests/unit/ref/bmp-ts.ts に凍結。
 // TIFF の Worker の中で使う (画面を読まない)。
-// 【変更 0.9964】頭と行の並べ替えは rust/kernels (tiff_pdf.rs)。色の深さを決める所 (bmpBitsFor) はここ。
+// 色の深さを決める所 (bmpBitsFor) は部品に移さず、ここに置く。
 // =================================================================================================
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
