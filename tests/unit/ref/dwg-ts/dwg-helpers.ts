@@ -19,7 +19,7 @@ export const dwgKernelTuning = { kernel: true, last: '' };
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
-  fillMode?: number; psLtScale?: number; splFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
+  fillMode?: number; psLtScale?: number; splFrame?: number; xclipFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
   tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
@@ -791,7 +791,7 @@ export class DwgHelpers {
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
     put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
     put('$INSUNITS', hv.insUnits);
-    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame);
+    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame); put('$XCLIPFRAME', hv.xclipFrame);
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
     put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
@@ -890,6 +890,13 @@ export class DwgHelpers {
     const flags = r.readBL();
     const insUnits = r.readBS();
     if (insUnits >= 0 && insUnits <= 24) { out.insUnits = insUnits; out.lwDisplay = (flags & 0x200) === 0; }
+    if (ver >= 18) {   // 【追加 0.13901】XCLIPFRAME
+      if (r.readBS() === 3) H();
+      TV(); TV();
+      for (let i = 0; i < 3; i++) r.readUnsignedByte();
+      const xc = r.readUnsignedByte();
+      if (xc >= 0 && xc <= 2) out.xclipFrame = xc;
+    }
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.970】全体の線種の尺度を線種の表に掛ける (DXF の 0.952 と同じ扱い)
