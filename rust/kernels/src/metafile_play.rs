@@ -73,7 +73,7 @@ impl Gdi {
     fn get_obj(&self, i: u32) -> Option<Obj> { if i & 0x80000000 != 0 { Some(stock(i & 0x7fffffff)) } else { self.objs.get(i as usize)?.clone() } }   // 道具を取り出す
     fn select(&mut self, i: u32) { match self.get_obj(i) { Some(Obj::Pen(p)) => self.dc.pen = p, Some(Obj::Brush(b)) => self.dc.brush = b, Some(Obj::Font(f)) => self.dc.font = f,
         Some(Obj::Region(r)) => { self.dc.clip = None; self.dc.clip = self.cv.clip_and(None, &r.clone(), false); } _ => {} } }   // SelectObject
-    fn skip(&mut self, t: u32) { if !self.skipped.contains(&t) { self.skipped.push(t); } }   // 描かなかった命令を覚える
+    fn skip(&mut self, t: u32) { if self.skipped.len() < 1000 && !self.skipped.contains(&t) { self.skipped.push(t); } }   // 描かなかった命令を覚える
 
     fn brush_paint(&mut self, b: &Brush) -> Option<String> {   // ブラシの塗りの値 (空のブラシは None)
         Some(match b {
