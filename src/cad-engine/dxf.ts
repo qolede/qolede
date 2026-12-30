@@ -152,10 +152,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const u8 = new Uint8Array(buffer);
     const enc = withKernels((k, put) => { const d = put(u8); k.dxf_enc(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfEnc; });
     if (enc.bin) { const codes = this.tokenizeBinary(buffer, enc.enc as string); ParseProgress.report(0.7); return this.parseCodes(codes); }
-    let text = new TextDecoder('utf-8').decode(buffer);
-    let encoding = enc.enc;
-    if ((enc.ask === 1 && sjisLooksJapanese(u8)) || (enc.ask === 2 && !new TextDecoder('shift-jis').decode(buffer).includes('\ufffd'))) encoding = 'shift_jis';
-    if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // UTF-8 は読み直さない
+    // 【変更 0.14011】字を読むのは文字コードが決まってから 1 回。0.14001 までは先に UTF-8 で読み、Shift_JIS を確かめた字も捨てて読み直した
+    //   (Chrome は 60 MB の Shift_JIS を読むのに約 0.5 秒かかる)
+    let encoding = enc.enc, sjis: string | null = null;
+    if (enc.ask === 1 && sjisLooksJapanese(u8)) encoding = 'shift_jis';
+    else if (enc.ask === 2) {
+      const s = new TextDecoder('shift-jis').decode(buffer);
+      if (!s.includes('\ufffd')) { encoding = 'shift_jis'; sjis = s; }
+    }
+    const text = sjis ?? new TextDecoder(encoding || 'utf-8').decode(buffer);
     // 【変更 0.10052】行に分けて群コードと値の組にする所 (tokenizeText・dxf_lines) と節に分ける所 (splitSections) は rust/kernels の dxf_doc.rs。
     //   部品には読んだ文字を UTF-8 で置き (正しい UTF-8 のファイルはそのバイト)、値は文字列の位置で受け取って切り出す
     ParseProgress.report(0.1);   // 【変更 0.10052】字句は部品が 1 度に行うので、割合は字を読んだ所 (0.1) と節に分けた所 (0.7) だけ (0.10051 までは行ごと)
