@@ -4,6 +4,7 @@
 //! 画像・グラフの枠 (draw:frame) は、元の文字の位置と、そこで効いている名前空間の宣言を返す (JS がその小片だけを DOMParser で読み、
 //! 画像・グラフを作る。グラフの読みを移すまでの橋)。
 
+use crate::odt::{hidden_field, hidden_para, transform, transform_of, Ws};
 use crate::set_result;
 use crate::xml::{eq, json_num, json_str, parse, trim, js_ws, Child, Doc};
 use crate::xmlss::{clean_font, days_from_civil, hex6, jmax, jmin, js_round, num};
@@ -378,7 +379,7 @@ fn format_code(d: &Doc, name: &str, data: &HashMap<String, usize>, depth: u32) -
 
 // ---- 書式 ----
 #[derive(Default)]
-struct Set { cell: HashMap<String, usize>, text: HashMap<String, usize>, table: HashMap<String, usize>, col: HashMap<String, usize>, row: HashMap<String, usize>, data: HashMap<String, usize>, defaults: HashMap<String, usize>, fonts: HashMap<String, String> }
+struct Set { cell: HashMap<String, usize>, text: HashMap<String, usize>, table: HashMap<String, usize>, col: HashMap<String, usize>, row: HashMap<String, usize>, data: HashMap<String, usize>, defaults: HashMap<String, usize>, fonts: HashMap<String, String>, any_tt: bool }
 fn collect_styles(d: &Doc, set: &mut Set, root: usize) {   // styles・automatic-styles・font-face-decls を読み、書体・既定のスタイル・データスタイル・セルのスタイルの表を set に集める
     for sec in kids(d, Some(root)) {
         let n = lname(d, sec);
@@ -398,7 +399,8 @@ fn collect_styles(d: &Doc, set: &mut Set, root: usize) {   // styles・automatic
                 if sn == "default-style" { if let Some(f) = oas(d, Some(s), "family").filter(|x| !x.is_empty()) { set.defaults.insert(f, s); } continue; }
                 let Some(name) = name else { continue };
                 if ["number-style", "currency-style", "percentage-style", "date-style", "time-style", "boolean-style", "text-style"].contains(&sn.as_str()) { set.data.insert(name, s); continue; }
-                if sn != "style" { continue; }
+                if sn != "style" && sn != "default-style" { continue; }
+                if oas(d, kid(d, Some(s), "text-properties"), "text-transform").is_some() { set.any_tt = true; }
                 match oas(d, Some(s), "family").as_deref() {
                     Some("table-cell") => { set.cell.insert(name, s); }
                     Some("text") => { set.text.insert(name, s); }
@@ -418,6 +420,16 @@ pub(crate) fn rget<'a>(r: &'a Rec, k: &str) -> Option<&'a str> { r.iter().find(|
 #[inline(never)]
 pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {   // 要素 e の属性を記録 into に足す
     let Some(e) = e else { return };
+    // まとめ書き (fo:margin・fo:padding) は先に 4 辺に広げる。同じ要素の辺ごとの指定が勝つ
+    for a in &d.els[e].attrs {
+        let n = st(&a.local);
+        if n != "margin" && n != "padding" { continue; }
+        let v = st(&a.value);
+        for side in ["left", "right", "top", "bottom"] {
+            let k = format!("{n}-{side}");
+            match into.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v.clone(), None => into.push((k, v.clone())) }
+        }
+    }
     for a in &d.els[e].attrs {
         let n = st(&a.local);
         if n == "border" { into.retain(|x| !["border-left", "border-right", "border-top", "border-bottom"].contains(&x.0.as_str())); }
@@ -604,9 +616,11 @@ fn formula_text(f: &str) -> String {
         if q { out.push_str(&part); continue; }
         let mut t = String::new();
         let mut rest = part.as_str();
+        // [] の外の区切り: ; → ,、配列の行の区切り | → ;、参照の和 ~ → ,、共通部分 ! → 空白
+        let ops = |x: &str| -> String { x.chars().map(|c| match c { ';' | '~' => ',', '|' => ';', '!' => ' ', c => c }).collect() };
         while let Some(a) = rest.find('[') {
             let Some(b) = rest[a + 1..].find(']') else { break };
-            t.push_str(&rest[..a]);
+            t.push_str(&ops(&rest[..a]));
             let inner = &rest[a + 1..a + 1 + b];
             let conv: Vec<String> = inner.split(':').map(|p| {
                 let k = p.rfind('.');
@@ -622,8 +636,8 @@ fn formula_text(f: &str) -> String {
             t.push_str(&conv.join(":"));
             rest = &rest[a + 1 + b + 1..];
         }
-        t.push_str(rest);
-        out.push_str(&t.replace(';', ","));
+        t.push_str(&ops(rest));
+        out.push_str(&t);
     }
     out
 }
@@ -638,23 +652,24 @@ pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {   // http・https・
     if l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:") { Some(t) } else { None }
 }
 #[inline(never)]
-fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText {   // セルの段落 (p・h) を順にたどって文字の並び (書体が変わるごとの区切り) とリンクを作る。深さの限りで入れ子の span・a・改行などを読む
+fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>, base_tt: u8) -> CellText {   // セルの段落 (p・h) を順にたどって文字の並び (書体が変わるごとの区切り) とリンクを作る。深さの限りで入れ子の span・a・改行などを読む
     let mut runs: Vec<(String, Option<usize>)> = Vec::new();
     let mut link: Option<String> = None;
     let mut styled = false;
     let mut bad = false;
     let mut cache: HashMap<String, Option<usize>> = HashMap::new();
     let mut hidden: Vec<String> = Vec::new();
+    let mut fonts_tt: HashMap<usize, u8> = HashMap::new();   // 文字スタイルの fo:text-transform (書体の番号ごと)
     let push = |runs: &mut Vec<(String, Option<usize>)>, s: &str, f: Option<usize>| {
         if s.is_empty() { return; }
         match runs.last_mut() { Some(l) if l.1 == f => l.0.push_str(s), _ => runs.push((s.to_string(), f)) }
     };
     let mut first = true;
-    for p in kids(d, Some(cell)) {
-        let k = lname(d, p);
-        if k != "p" && k != "h" { continue; }
+    for p in cell_paras(d, cell) {
+        if hidden_para(d, p) { continue; }
         if !first { push(&mut runs, "\n", None); }
         first = false;
+        let mut ws = Ws::new();
         // (要素, 次の子, 書体, 深さ)
         let mut stack: Vec<(usize, usize, Option<usize>, u32)> = vec![(p, 0, None, 0)];
         while let Some(top) = stack.last_mut() {
@@ -663,11 +678,11 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
             top.1 += 1;
             match ch {
                 Child::T(t) => {
-                    let t = st(t);
-                    let mut o = String::new();
-                    let mut sp = false;
-                    for c in t.chars() { if matches!(c, ' ' | '\t' | '\r' | '\n') { if !sp { o.push(' '); sp = true; } } else { o.push(c); sp = false; } }
-                    push(&mut runs, &o, f);
+                    let mut o = Vec::new();
+                    ws.text(t, &mut o);
+                    let tt = f.map_or(base_tt, |i| fonts_tt.get(&i).copied().unwrap_or(base_tt));
+                    let start = runs.last().is_none_or(|l| l.0.ends_with(char::is_whitespace));
+                    push(&mut runs, &st(&transform(o, tt, start)), f);
                 }
                 Child::C(_) => {}
                 Child::E(x) => {
@@ -678,9 +693,12 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
                             let n = jmin(1000.0, nums(oas(d, Some(x), "c").as_deref(), 1.0));
                             if n.trunc() < 0.0 { bad = true; return CellText { text: String::new(), runs: None, link: None, bad }; }
                             push(&mut runs, &rep(" ", n), f);
+                            ws.mark();
                         }
-                        "tab" => push(&mut runs, "\t", f),
-                        "line-break" => push(&mut runs, "\n", f),
+                        "tab" => { push(&mut runs, "\t", f); ws.mark(); }
+                        "line-break" => { push(&mut runs, "\n", f); ws.mark(); }
+                        "ruby-text" => {}
+                        _ if hidden_field(d, x, &kk) => ws.mark(),
                         "span" => {
                             let sn = oas(d, Some(x), "style-name").filter(|s| !s.is_empty());
                             let sf = match &sn { Some(n) => {
@@ -700,13 +718,14 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
                                         for sty in chain { attrs_into(d, kid(d, Some(sty), "text-properties"), &mut t); }
                                         if rget(&t, "display") == Some("none") { hidden.push(n.clone()); }
                                         fonts.push(font_of(set, &t));
+                                        if let Some(tt) = transform_of(rget(&t, "text-transform")) { fonts_tt.insert(fonts.len() - 1, tt); }
                                         Some(fonts.len() - 1)
                                     };
                                     cache.insert(n.clone(), r);
                                     r
                                 }
                             } None => None };
-                            if sn.as_ref().is_some_and(|n| hidden.contains(n)) { continue; }
+                            if sn.as_ref().is_some_and(|n| hidden.contains(n)) { ws.mark(); continue; }   // 隠した文字の前後の空白は、まとめない
                             if sf.is_some() { styled = true; }
                             if depth < 20 { stack.push((x, 0, sf.or(f), depth + 1)); }
                         }
@@ -714,15 +733,30 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
                             if link.is_none() { link = safe_url(oas(d, Some(x), "href").as_deref()); }
                             if depth < 20 { stack.push((x, 0, f, depth + 1)); }
                         }
-                        "annotation" | "note" | "bookmark" | "bookmark-start" | "bookmark-end" | "soft-page-break" => {}
+                        "annotation" | "note" | "bookmark" | "bookmark-start" | "bookmark-end" | "soft-page-break" => ws.mark(),
                         _ => if depth < 20 { stack.push((x, 0, f, depth + 1)); },
                     }
                 }
             }
         }
+        // 段落の末の空白は除く
+        if ws.trail && let Some(l) = runs.last_mut() && l.0.ends_with(' ') { l.0.pop(); if l.0.is_empty() { runs.pop(); } }
     }
     let text: String = runs.iter().map(|r| r.0.as_str()).collect();
     CellText { text, runs: if styled { Some(runs) } else { None }, link, bad }
+}
+
+/// セルの中の段落 (箇条書きの中の段落も。9.1.4)
+fn cell_paras(d: &Doc, cell: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut stk: Vec<(usize, usize)> = vec![(cell, 0)];
+    while let Some(&(e, k)) = stk.last() {
+        let Some(c) = d.els[e].kids.get(k) else { stk.pop(); continue };
+        stk.last_mut().unwrap().1 += 1;
+        let Child::E(x) = c else { continue };
+        match lname(d, *x).as_str() { "p" | "h" => out.push(*x), "list" | "list-item" | "list-header" => stk.push((*x, 0)), _ => {} }
+    }
+    out
 }
 
 // ---- 設定と文書の情報 ----
@@ -924,7 +958,8 @@ impl Book<'_> {
                     .or_else(|| col_default.get(&(cc + 0.0).to_bits()).cloned().flatten()).filter(|x| !x.is_empty());
                 let types: Vec<String> = d.els[ce].attrs.iter().filter(|a| eq(&a.local, "value-type")).map(|a| st(&a.value)).collect();
                 let vt = types.first().filter(|x| !x.is_empty()).cloned();
-                let ct = cell_text(d, ce, &self.set, &mut self.fonts);
+                let base_tt = style_name.as_deref().filter(|_| self.set.any_tt).and_then(|x| transform_of(rget(&cell_props(d, &self.set, Some(x)).text, "text-transform"))).unwrap_or(0);
+                let ct = cell_text(d, ce, &self.set, &mut self.fonts, base_tt);
                 if ct.bad { range_error = true; break 'rows; }
                 let formula = oas(d, Some(ce), "formula").filter(|x| !x.is_empty());
                 // 値 (JSON) と種類

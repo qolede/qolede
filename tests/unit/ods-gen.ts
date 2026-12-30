@@ -2,6 +2,7 @@
 // (wasm-kernels-9911 で 0.9840 の TypeScript と rust/kernels の ods.rs を比べる)。
 // 書体の宣言・既定の書式・親の鎖 (回るものも)・表示形式 (数・指数・分数・通貨・割合・日付・時刻・真偽・文字、条件の区画、漢数字・元号)・
 // 文字の書式 (親の鎖・非表示)・列と行の繰り返しと組・結合・覆われたセル・値の型・書式付きの文字・リンク・数式・画像の枠・設定・文書の情報。
+// 【変更】空白のまとめ方・割合の字の大きさ・図形の位置の読みは ODF 1.4 に合わせて変えたので、前の TypeScript と比べる資料には入れない (odf-spec.test.ts で確かめる)
 export interface OdsGen { fods: string; content: string; styles: string; settings: string; meta: string }
 
 const NS = ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"' +
@@ -22,7 +23,7 @@ export function odsGen(seed0: number, browser = false): OdsGen {
   const pick = <T,>(a: readonly T[]): T => a[rnd(a.length)];
   const maybe = (p: number) => rnd(1000) < p * 1000;
   const ESC = ['&amp;', '&lt;', '&gt;', '&quot;', '&apos;', '&#65;', '&#x3042;', '&#x1F600;'];
-  const word = () => pick(['', 'a', 'B', 'abc', '見出し', ' x  y ', 'Sum', '0', '12', 'é', ESC[rnd(ESC.length)], 'x' + ESC[rnd(ESC.length)] + 'y', '第1四半期', '\t t \n', ...(browser ? ['<![CDATA[c<d]]>', 'a<![CDATA[]]>b'] : [])]);
+  const word = () => pick(['', 'a', 'B', 'abc', '見出し', 'x y', 'Sum', '0', '12', 'é', ESC[rnd(ESC.length)], 'x' + ESC[rnd(ESC.length)] + 'y', '第1四半期', 't', ...(browser ? ['<![CDATA[c<d]]>', 'a<![CDATA[]]>b'] : [])]);
   const numStr = () => pick(['', '0', '1', '2', '3', '-1', '1.5', '1e3', ' 7 ', 'abc', '0x10', '-0', '2.4', '30', '31', '100', '1000', '1000000', '9', '99', '999', '9999', '5', 'Infinity', '.5', '-0.5', '999999999', '1048577']);
   const len = () => pick(['', '1cm', '2.5cm', '10mm', '1in', '12pt', '3pc', '20px', '0.5in', ' 2 cm ', 'abc', '-1cm', '1e1mm', '0', '0pt', '1.2.3cm', '120%', '10']);
   const color = () => pick(['#FF0000', '#00ff00', '#0000FF', '#000000', '#FFFFFF', '#FFFF00', '#FF00FF', '#00FFFF', '#123456', 'transparent', '', 'red', '#12345', ' #abcdef ']);
@@ -44,7 +45,7 @@ export function odsGen(seed0: number, browser = false): OdsGen {
     if (maybe(0.3)) s += a('fo:font-family', pick(['Arial', "'Times New Roman'", '', 'Meiryo UI']));
     if (maybe(0.3)) s += a('style:font-name-asian', pick([...fonts, 'x']));
     if (maybe(0.2)) s += a('style:font-family-asian', pick(['ＭＳ 明朝', '']));
-    if (maybe(0.4)) s += a('fo:font-size', pick(['10pt', '11pt', '12.5pt', '120%', '', '1cm', 'x']));
+    if (maybe(0.4)) s += a('fo:font-size', pick(['10pt', '11pt', '12.5pt', '13pt', '', '1cm', 'x']));
     if (maybe(0.3)) s += a('fo:font-weight', pick(['bold', 'normal', '600', '599', '700', 'x', '']));
     if (maybe(0.3)) s += a('fo:font-style', pick(['italic', 'oblique', 'normal', '']));
     if (maybe(0.2)) s += a('style:text-underline-style', pick(['solid', 'none', 'dotted', '']));
