@@ -90,6 +90,36 @@ fn closed_spline(v: &[P]) -> Vec<P> {
     out
 }
 
+/// 点を順に全部通る開いた曲線 (弦の長さを媒介変数にした 3 次スプライン。両端の 2 階の傾きは 0) を、折れ線の点にする。隣り合う点は違うこと
+fn open_spline(v: &[P]) -> Vec<P> {
+    let n = v.len();
+    if n < 3 { return v.to_vec(); }
+    let h: Vec<f64> = (0..n - 1).map(|i| { let (a, b) = (v[i], v[i + 1]); ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt() }).collect();
+    // 各点の 2 階の傾き (三重対角の連立式を前進と後退で解く)
+    let mut c = vec![0.0f64; n];
+    let mut m = vec![(0.0f64, 0.0f64); n];
+    for i in 1..n - 1 {
+        let dx = 6.0 * ((v[i + 1].x - v[i].x) / h[i] - (v[i].x - v[i - 1].x) / h[i - 1]);
+        let dy = 6.0 * ((v[i + 1].y - v[i].y) / h[i] - (v[i].y - v[i - 1].y) / h[i - 1]);
+        let d = 2.0 * (h[i - 1] + h[i]) - h[i - 1] * c[i - 1];
+        c[i] = h[i] / d;
+        m[i] = ((dx - h[i - 1] * m[i - 1].0) / d, (dy - h[i - 1] * m[i - 1].1) / d);
+    }
+    for i in (1..n - 1).rev() { m[i] = (m[i].0 - c[i] * m[i + 1].0, m[i].1 - c[i] * m[i + 1].1); }
+    let steps = (4096 / n).clamp(2, 16);
+    let mut out = Vec::with_capacity((n - 1) * steps + 1);
+    for i in 0..n - 1 {
+        for k in 0..steps {
+            let b = k as f64 / steps as f64;
+            let a = 1.0 - b;
+            let (ca, cb, w) = (a * a * a - a, b * b * b - b, h[i] * h[i] / 6.0);
+            out.push(P { x: a * v[i].x + b * v[i + 1].x + (ca * m[i].0 + cb * m[i + 1].0) * w, y: a * v[i].y + b * v[i + 1].y + (ca * m[i].1 + cb * m[i + 1].1) * w });
+        }
+    }
+    out.push(v[n - 1]);
+    out
+}
+
 /// JS の例外: 文 (Error) か範囲の外 (RangeError)
 enum E { Msg(String), Range }
 type R<T> = Result<T, E>;   // 読みの結果 (だめなら誤り E)
@@ -297,13 +327,15 @@ impl Em<'_> {
                 self.pline(false, &vs, -1);
                 self.count(C::Arrow); Ok(true)
             }
+            // 点を全部通る開いたなめらかな曲線
             0x86 => {
                 let c = self.u(h0 + 2, 4)? as usize;
-                let mut vs = Vec::new();
+                let mut vs: Vec<P> = Vec::new();
                 let mut k = 2;
-                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { vs.push(pm(p, xf)); } k += 1; }
+                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
                 if vs.len() < 2 { return err("曲線の点が足りない"); }
-                self.pline(false, &vs, -1); self.count(C::Curve); Ok(true)
+                let out: Vec<P> = open_spline(&vs).into_iter().map(|p| pm(p, xf)).collect();
+                self.pline(false, &out, -1); self.count(C::Curve); Ok(true)
             }
             // 閉じたなめらかな曲線 (並びは 0x86 と同じ。線だけで塗らない)
             0x87 => {
@@ -312,6 +344,7 @@ impl Em<'_> {
                 let mut k = 2;
                 while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
                 if vs.len() > 1 && vs[0].x == vs[vs.len() - 1].x && vs[0].y == vs[vs.len() - 1].y { vs.pop(); }
+                if vs.len() == 1 { self.count(C::Zero); return Ok(true); }   // 点がすべて同じ位置なら大きさが無いので、知らせずに飛ばす
                 if vs.len() < 3 { return err("閉じた曲線の点が足りない"); }
                 let out: Vec<P> = closed_spline(&vs).into_iter().map(|p| pm(p, xf)).collect();
                 self.pline(true, &out, -1); self.count(C::Curve); Ok(true)

@@ -609,6 +609,29 @@ const REPAIR_MAX = 8;
 const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
 const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
 // 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+/** 点を順に全部通る開いた曲線 (弦の長さを媒介変数にした 3 次スプライン。両端の 2 階の傾きは 0) の折れ線の点 */
+function openSpline(v: Point2D[]): Point2D[] {
+  const n = v.length;
+  if (n < 3) return v;
+  const h = v.slice(1).map((b, i) => { const a = v[i]!; return Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)); });
+  const c = new Array<number>(n).fill(0), mx = new Array<number>(n).fill(0), my = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    const dx = 6 * ((v[i + 1]!.x - v[i]!.x) / h[i]! - (v[i]!.x - v[i - 1]!.x) / h[i - 1]!);
+    const dy = 6 * ((v[i + 1]!.y - v[i]!.y) / h[i]! - (v[i]!.y - v[i - 1]!.y) / h[i - 1]!);
+    const d = 2 * (h[i - 1]! + h[i]!) - h[i - 1]! * c[i - 1]!;
+    c[i] = h[i]! / d; mx[i] = (dx - h[i - 1]! * mx[i - 1]!) / d; my[i] = (dy - h[i - 1]! * my[i - 1]!) / d;
+  }
+  for (let i = n - 2; i > 0; i--) { mx[i] = mx[i]! - c[i]! * mx[i + 1]!; my[i] = my[i]! - c[i]! * my[i + 1]!; }
+  const steps = Math.min(16, Math.max(2, Math.floor(4096 / n))), out: Point2D[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let k = 0; k < steps; k++) {
+      const b = k / steps, a = 1 - b, ca = a * a * a - a, cb = b * b * b - b, w = h[i]! * h[i]! / 6;
+      out.push(new Point2D(a * v[i]!.x + b * v[i + 1]!.x + (ca * mx[i]! + cb * mx[i + 1]!) * w, a * v[i]!.y + b * v[i + 1]!.y + (ca * my[i]! + cb * my[i + 1]!) * w));
+    }
+  }
+  out.push(v[n - 1]!);
+  return out;
+}
 /** 点を順に全部通る閉じた曲線 (弦の長さを目安にした周期 3 次スプライン) の折れ線の点 */
 function closedSpline(v: Point2D[]): Point2D[] {
   const n = v.length;
@@ -967,11 +990,11 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows, maxNo: number) {
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
     if (all) found.push(r);
   }
-  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える
+  // 配置の番号が、見分けた行の数より大きいときは、前に縮尺の文字の無い行がある。中身の行がすき間なく続く 7 行を前へたどって数える (7 行の先頭の 2 バイト目は見ない)
   let unnamed = 0;
   while (found.length && found.length < maxNo) {
     const r0 = found[0]!;
-    if (r0 < 13 || [13, 12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
+    if (r0 < 13 || (U32(r0 - 13, 0) & ~0xff00) !== 0 || [12, 11, 10, 9, 8, 7].some(k => U32(r0 - k, 0) !== 0) || U32(r0 - 7, 4) !== 0) break;
     const start = U32(r0 - 13, 4), n = U32(r0 - 13, 8);
     if (!n || start + n !== U32(r0 - 6, 4)) break;
     found.unshift(r0 - 7);
@@ -1491,17 +1514,17 @@ function dczEmitter(c: {
         push(new CadPolyline(arrowHead(tip, ux, uy, len, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));   // 【変更 0.1692】矢じりは arrowHead
         count('矢印'); return true;
       }
-      case 0x86: {
-        // 【追加 0.1677】曲線 (点を滑らかに結ぶ線らしい): 2 行目の 4 バイト目 = 点の数、2 行目から点。点を結ぶ折れ線で示す (001・002 の地図の線)
+      case 0x86: {   // 点を全部通る開いたなめらかな曲線
         const c = U32(h0 + 2, 4), vs: Point2D[] = [];
-        for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
+        for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k), q = vs[vs.length - 1]; if (p && (!q || q.x !== p.x || q.y !== p.y)) vs.push(p); }
         if (vs.length < 2) throw new Error('曲線の点が足りない');
-        push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), false, pr)); count('曲線'); return true;
+        push(new CadPolyline(openSpline(vs).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr)); count('曲線'); return true;
       }
       case 0x87: {   // 閉じたなめらかな曲線 (並びは 0x86 と同じ)
         const c = U32(h0 + 2, 4), vs: Point2D[] = [];
         for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k), q = vs[vs.length - 1]; if (p && (!q || q.x !== p.x || q.y !== p.y)) vs.push(p); }
         if (vs.length > 1 && vs[0]!.x === vs[vs.length - 1]!.x && vs[0]!.y === vs[vs.length - 1]!.y) vs.pop();
+        if (vs.length === 1) { count('大きさ 0 の図形'); return true; }
         if (vs.length < 3) throw new Error('閉じた曲線の点が足りない');
         push(new CadPolyline(closedSpline(vs).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('曲線'); return true;
       }

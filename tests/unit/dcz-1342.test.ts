@@ -987,17 +987,51 @@ test('DczReader: 種類 0x87 は、点を全部通る閉じたなめらかな曲
   }
 });
 
+test('DczReader: 種類 0x86 は、点を全部通る開いたなめらかな曲線 (両端は曲げない。rust と ref)', () => {
+  nextId = 1;
+  const pts: [number, number][] = [[0, 0], [10, 10], [20, 0]];
+  const rec = [...head(0x86, pts.length + 2, 2, 1, [0, 0], [20, 10]), ...pts.map(([x, y], k) => (k ? P(0x86, x, y) : u32(P(0x86, x, y), 4, pts.length)))];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities();
+    expect(es.map(e => e.constructor.name)).toEqual(['CadPolyline']);
+    const l = es[0] as CadPolyline, vs = l.vertices().map(v => v.point);
+    expect(l.closed()).toBe(false);
+    expect(vs).toHaveLength(33);
+    pts.forEach(([x, y], i) => { expect(vs[i * 16]!.x).toBeCloseTo(x, 9); expect(vs[i * 16]!.y).toBeCloseTo(y, 9); });
+    // 区間の中ほどは直線 (y = 5) より外にある。両端の 2 階の傾きが 0 の 3 次スプラインの値
+    expect(vs[8]!.x).toBeCloseTo(5, 9);
+    expect(vs[8]!.y).toBeCloseTo(6.875, 9);
+  }
+});
+
+test('DczReader: 点がすべて同じ位置の 0x87 は、知らせずに飛ばす (rust と ref)', () => {
+  nextId = 1;
+  const rec = [...head(0x87, 5, 2, 1, [5, 5], [5, 5]), u32(P(0x87, 5, 5), 4, 3), P(0x87, 5, 5), P(0x87, 5, 5)];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 0], [1, 0]), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const doc = R.parse(u8.slice().buffer);
+    expect(doc.entities().map(e => e.constructor.name)).toEqual(['CadLine']);
+    expect(doc._dcz!.counts['大きさ 0 の図形']).toBe(1);
+    expect(doc._dcz!.ignored).toEqual({});
+  }
+});
+
 test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
   const first = line([2, 2], [3, 2], 1, 1, true);
   const second = [...line([1, 1], [9, 1], 1, 1, true), ...head(0x87, 5, 2, 1, [1, 1], [5, 5], true), u32(P(0x87, 1, 1), 4, 3), P(0x87, 5, 1), P(0x87, 3, 5)];
-  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  const entry = (start: number, n: number, label: string, mark = 0) => [f64(u32(u32(u32(row(), 0, mark), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const body = [...line([0, 50], [1, 50]), ...insert];
   const u8 = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
     ...entry(0, first.length, 'abc'), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
-  for (const R of [DczReader, Ref.DczReader]) {
-    const doc = R.parse(u8.slice().buffer);
+  // 1 件目の 7 行の先頭の 2 バイト目が 02 の図面
+  nextId = 1;
+  const u8b = new Uint8Array(build([...layers(['テスト']), u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body,
+    ...entry(0, first.length, 'abc', 0x200), ...entry(first.length, second.length, '1:1'), ...first, ...second]));
+  for (const R of [DczReader, Ref.DczReader]) for (const data of [u8, u8b]) {
+    const doc = R.parse(data.slice().buffer);
     const es = doc.entities();
     expect(es.map(e => e.constructor.name).sort()).toEqual(['CadLine', 'CadLine', 'CadPolyline']);
     expect((es.filter(e => e instanceof CadLine) as CadLine[]).map(l => l.start().x).sort((a, b) => a - b)).toEqual([0, 101]);
