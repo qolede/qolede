@@ -349,14 +349,17 @@ export const DczReader = {
     const out = new Map<number, Uint8Array>();
     heads.forEach((hd, j) => {
       const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
+      let pick: [number, number, number, number] | null = null;   // 見た目の図: 決まった頭のそろった物、無ければ最初の物
       for (let k = hd.at + 20; k + 18 <= until; k++) {
         if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
         if (rd(k - 20) !== 2 || rd(k - 16) !== 0) continue;
         const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
         if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
-        if (!out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
-        break;
+        const full = k >= hd.at + 24 && rd(k - 24) === 0xffffffff && rd(k - 4) === size;
+        if (full || !pick) pick = [k, size, w, h];
+        if (full) break;
       }
+      if (pick && !out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(pick[0], pick[0] + pick[1]), pick[2], pick[3]));
     });
     return out;
   },

@@ -432,16 +432,21 @@ pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, 
     for (j, &hd) in heads.iter().enumerate() {
         let until = if j + 1 < heads.len() { heads[j + 1] } else { n };
         let mut k = hd + 20;
+        // 見た目の図は、直前に決まった頭 (0xFF 4 つ、2、0、幅、高さ、図の長さ) を持つ。物の中身にも WMF の形の並びが入ることがあるので、
+        // 頭のそろった物を選び、無いときだけ 2 と 0 が合う最初の物にする
+        let mut pick: Option<[u32; 4]> = None;
         while k + 18 <= until {
             if is_wmf(s, k) && rd32(s, k - 20) == 2 && rd32(s, k - 16) == 0 {
                 let (w, h, size) = (rd32(s, k - 12), rd32(s, k - 8), rd32(s, k + 6) as u64 * 2);
                 if w > 0 && h > 0 && size >= 18 && k as u64 + size <= n as u64 {
-                    if cnt < max { o.extend_from_slice(&[j as u32 + 1, k as u32, size as u32, w, h]); cnt += 1; }
-                    break;
+                    let full = k >= hd + 24 && rd32(s, k - 24) == u32::MAX && rd32(s, k - 4) as u64 == size;
+                    if full || pick.is_none() { pick = Some([k as u32, size as u32, w, h]); }
+                    if full { break; }
                 }
             }
             k += 1;
         }
+        if let Some([at, size, w, h]) = pick { if cnt < max { o.extend_from_slice(&[j as u32 + 1, at, size, w, h]); cnt += 1; } }
     }
     put_u32s(&o);
     cnt as u32

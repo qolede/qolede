@@ -59,3 +59,11 @@ test('図形全体が左下を原点に置いた用紙にほぼ重なれば、F 
   // 全体が用紙からはみ出す図面は今までどおり全体
   expect(dczPickPaper({ paper: 0.16, corner: 0.72, extents: 0.72 }, paper, new Bounds2D(-200, 0, 841, 594))).toBe(null);
 });
+
+test('物の中身に先に WMF の形の並びがあっても、直前に決まった頭を持つ図を見た目にする', () => {
+  const inner = wmf(false), head = [...u32(2), ...u32(0), ...u32(7), ...u32(7), ...u32(0)];   // 2 と 0 はあるが、0xFF の印と長さが合わない
+  const it = item(true, 1, 0), at = it.length - (24 + wmf(false).length);
+  const bytes = [...new Array(40).fill(0), ...it.slice(0, at), ...head, ...inner, ...it.slice(at)];
+  const v = new DataView(DczReader.oleImages(new Uint8Array(bytes), 0).get(1)!.buffer);
+  expect(v.getUint32(36, true)).toBe(1000);   // 中の図の幅 7 ではない
+});
