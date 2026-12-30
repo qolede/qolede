@@ -216,6 +216,10 @@ function rehydrateProps(po: any) {
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
   if (po.pointMm) props.pointMm = po.pointMm;   // 【追加 0.1232】
+  // 【追加 0.14251】JWW の印。落ちていたので、画面では点マークが後ろのソリッドに隠れ、「元データのレイヤを優先する」の無いブロックの扱いも効かなかった
+  if (po.jwwMark) props.jwwMark = true;
+  if (po.jwwInBlock) props.jwwInBlock = true;
+  if (po.jwwRefLayer) props.jwwRefLayer = true;
   return props;
 }
 export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
