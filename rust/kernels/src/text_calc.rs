@@ -80,7 +80,7 @@ pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
         i = q + 1;
         let e = q + p0.len();
         if at(s, q, &p0) && s.get(e).is_some_and(|&c| js_ws(c) || c == 0x2F || c == 0x3E) {
-            let Some(g) = pos(s, e, b'>') else { continue };
+            let Some(g) = pos(s, e, b'>') else { break };   // 【変更 0.14101】後ろに > が無ければ、以後の開きにも無い
             if !(g > e && s[g - 1] == 0x2F) { open.push((q, S::new())); }   // 空の段落 (<w:p/>) は数えない
             i = g + 1;
         } else if at(s, q, &p1) { close(open.pop(), &mut done); i = q + p1.len(); }
@@ -88,7 +88,7 @@ pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
         else if at(s, q, &t0) {
             let e = q + t0.len();
             let Some(&c) = s.get(e) else { continue };
-            let g = if c == 0x3E { e } else if js_ws(c) { match pos(s, e, b'>') { Some(g) => g, None => continue } } else { continue };
+            let g = if c == 0x3E { e } else if js_ws(c) { match pos(s, e, b'>') { Some(g) => g, None => break } } else { continue };
             let Some(b) = pos(s, g + 1, b'<') else { continue };
             if !at(s, b, &t1) { continue; }
             if let Some(x) = open.last_mut() { x.1.extend(decode_ents(&s[g + 1..b])); }
@@ -216,8 +216,10 @@ pub unsafe extern "C" fn ooxml_flag(p: *const u16, n: usize, kind: u32) -> u32 {
     while let Some(q) = pos(s, i, b'<') {
         i = q + 1;
         let Some(e) = tag_at(s, q, name) else { continue };
-        let m = &s[..pos(s, e, b'>').unwrap_or(s.len())];
+        let gt = pos(s, e, b'>');
+        let m = &s[..gt.unwrap_or(s.len())];
         if (e..m.len()).any(|k| bnd(m, k) && keys.iter().any(|x| at(m, k, x))) { return 1; }
+        if gt.is_none() { break; }   // 【追加 0.14101】> が無ければ残りは今調べた (何度も末尾まで見ない)
     }
     0
 }}
