@@ -88,3 +88,11 @@ describe('単位の付いた長さ (22.9.2.15。Strict 形式の Word が書く)
     expect(R.w).toBe(80);
   });
 });
+describe('脚注・文末脚注の番号の形式 (17.11)', () => {
+  it('settings と節の指定の numFmt・numStart', async () => {
+    const settings = `<settings xmlns="${W}"><footnotePr><numFmt val="upperLetter"/><numStart val="3"/></footnotePr></settings>`;
+    const body = '<p><r><t>本文</t></r><r><footnoteReference id="1"/></r><r><endnoteReference id="1"/></r></p>';
+    const { host } = await render(docx(body, { settings }));
+    expect([...host.querySelectorAll('.ofd-noteref')].map(s => s.textContent)).toEqual(['C', 'i']);
+  });
+});

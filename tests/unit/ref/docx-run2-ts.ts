@@ -92,8 +92,9 @@ export function refRuby(self: any, c: Element, pb: any, ctx: any, R0: any) {
 // 脚注・文末脚注の印 (上付きの番号) を足し、後で本文を出す一覧に入れる
 export function refNoteRef(self: any, c: Element, pb: any, ctx: any, R: any, kind: 'fn' | 'en') {
   const id = ooxmlAttr(c, 'id');
-  const n = ++self.noteCount[kind];
-  const s = htmlEl('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
+  const num = ++self.noteCount[kind];
+  const n = kind === 'en' ? roman(num).toLowerCase() : String(num);   // 【変更 0.17711】一覧に入れるのは番号の字
+  const s = htmlEl('sup', 'ofd-noteref', n);
   s.style.fontSize = (self.szOf(R) * 0.65) + 'pt';
   pb.add(s);
   if (kind === 'en') self.endList.push({ kind, id, n });

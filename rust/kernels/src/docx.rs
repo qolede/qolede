@@ -355,6 +355,12 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
         None => s.push_str("null"),
         Some(e) => { s.push_str("{\"type\":"); json_str(s, truthy(attr(d, e, "type")).unwrap_or(&u("default"))); s.push_str(",\"pitch\":"); json_num(s, tw_or(attr(d, e, "linePitch"), 360.0) / 20.0); s.push('}'); }
     }
+    // 【追加 0.17711】脚注・文末脚注の番号の形式と始まり (w:footnotePr・w:endnotePr の numFmt・numStart。17.11)。指定があるときだけ
+    for (tag, fk, sk) in [("footnotePr", "fnFmt", "fnStart"), ("endnotePr", "enFmt", "enStart")] {
+        let Some(pr) = c(tag) else { continue };
+        if let Some(f) = kid(d, Some(pr), "numFmt").and_then(|e| truthy(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(fk); s.push_str("\":"); json_str(s, f); }
+        if let Some(v) = kid(d, Some(pr), "numStart").and_then(|e| onum(attr(d, e, "val"))) { s.push_str(",\""); s.push_str(sk); s.push_str("\":"); json_num(s, v); }
+    }
     for (key, name) in [("hdrs", "headerReference"), ("ftrs", "footerReference")] {
         s.push_str(",\""); s.push_str(key); s.push_str("\":[");
         for (i, r) in kids(d, Some(sp), Some(name)).into_iter().enumerate() {

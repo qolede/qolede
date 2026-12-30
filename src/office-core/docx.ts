@@ -112,6 +112,7 @@ export function tcPrInto(st: TcState, P: TcProps | null) {
 export interface SectProps {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
   type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null; pgFmt?: string;
+  fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number;
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
 export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }   // 節の設定 (w:sectPr) を読む
@@ -325,6 +326,7 @@ export class DocxDoc {
   declare theme: OfficeTheme;
   declare defTab: number;
   declare evenOdd: boolean;
+  declare notePr: { fnFmt?: string; fnStart?: number; enFmt?: string; enStart?: number };   // 【追加 0.17711】settings.xml の脚注・文末脚注の番号の指定
   declare mathLim: { int: string; nary: string };   // 【追加 0.3485】数式の大型演算子の上下の位置の既定 (m:mathPr の intLim・naryLim)
   declare notes: { fn: Map<string, Element>; en: Map<string, Element>; fnRels: Map<string, OfficeRel> | null; enRels: Map<string, OfficeRel> | null; };
   declare media: OfficeMedia;
@@ -382,7 +384,15 @@ export class DocxDoc {
     const sd = se ? await z.xml(se.target) : null;
     this.defTab = 720;
     this.evenOdd = false;
+    this.notePr = {};
     if (sd) {
+      for (const [tag, k] of [['footnotePr', 'fn'], ['endnotePr', 'en']] as const) {
+        const pr = ooxmlAll(sd, tag)[0];
+        if (!pr) continue;
+        const fmt = ooxmlAttr(ooxmlChild(pr, 'numFmt'), 'val'), start = ooxmlNum(ooxmlAttr(ooxmlChild(pr, 'numStart'), 'val'), 0);
+        if (fmt) this.notePr[(k + 'Fmt') as 'fnFmt' | 'enFmt'] = fmt;
+        if (start) this.notePr[(k + 'Start') as 'fnStart' | 'enStart'] = start;
+      }
       const dt = ooxmlAll(sd, 'defaultTabStop')[0];
       if (dt) this.defTab = ooxmlNum(ooxmlAttr(dt, 'val'), 720) || 720;
       this.evenOdd = !!onOff(ooxmlAll(sd, 'evenAndOddHeaders')[0]);

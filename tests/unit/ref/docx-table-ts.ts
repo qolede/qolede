@@ -73,5 +73,11 @@ export function refParseSect(sp: Element | null) {
   const pn = ooxmlChild(sp, 'pgNumType');
   if (pn && ooxmlAttr(pn, 'start') !== null) s.pgStart = ooxmlNum(ooxmlAttr(pn, 'start'), 1);
   if (pn && ooxmlAttr(pn, 'fmt')) (s as any).pgFmt = ooxmlAttr(pn, 'fmt');   // 【追加 0.17701】ページ番号の形式
+  for (const [tag, k] of [['footnotePr', 'fn'], ['endnotePr', 'en']]) {   // 【追加 0.17711】脚注の番号の指定
+    const pr = ooxmlChild(sp, tag);
+    const f = pr && ooxmlAttr(ooxmlChild(pr, 'numFmt'), 'val'), v = pr && ooxmlNum(ooxmlAttr(ooxmlChild(pr, 'numStart'), 'val'), NaN);
+    if (f) (s as any)[k + 'Fmt'] = f;
+    if (v !== null && Number.isFinite(v)) (s as any)[k + 'Start'] = v;
+  }
   return s;
 }
