@@ -8,6 +8,7 @@
 //   ・色: 色 (RGB)・高さ・強度・分類。点の大きさ、背景の明暗、X と Y の入れ替え (測量の X=北・Y=東)。
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
+import { meshTextureFile } from '../step/mesh-side';
 import { downloadBlob } from '../../../common/dispose';
 import { FormatError, errorKind, failReason, failText } from '../../../common/errors';   // 【追加 0.846】
 import { WheelZoomDir } from '../../base/view-prefs';   // 【追加 0.859】
@@ -1834,6 +1835,7 @@ export const PointView = {
     const host = document.getElementById('view-points');
     if (!host) return;
     host.style.display = 'flex';
+    GsView.siblings = name => meshTextureFile(fileData, name);   // LCC (.lcc・.lcc2) の相手のファイルを同じフォルダから
     await PointView.show(host, fileOf(fileData), alive);
   }
 };
