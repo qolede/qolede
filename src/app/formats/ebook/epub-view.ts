@@ -107,6 +107,8 @@ const BASE_CSS = `
 
 type Res = { url: string | null; bytes: number };   // 本文から参照する画像など 1 つ (表示用の URL と大きさ)
 
+const tocNames = new WeakMap<object, Map<string, string>>();   // 目次 → 部品の名前ごとの見出し
+
 const EpubView_ = {
   // 下端の帯 (PageBar) と状態の欄 (StatusBar) は shell/start が入れる (ここから shell を読むと読み合いになるため。AudioView.lateInfo と同じ)
   barAttach: null as (() => void) | null,   // 章送りの帯を出す
@@ -249,9 +251,14 @@ const EpubView_ = {
     if (!b) return String(i + 1);
     const sp = b.pkg.spine[i];
     if (!sp) return String(i + 1);
-    const n = b.entryName(sp.path);
-    const t = b.toc.find(x => x.path && b.entryName(x.path) === n);
-    const name = t ? t.label : sp.path.replace(/^.*\//, '');
+    // 【変更 0.14371】目次は本ごとに 1 度だけ引ける形にする (帯はめくるたびに全部の章の名前を作るので、章と目次の多い本が遅かった)
+    let byEntry = tocNames.get(b.toc);
+    if (!byEntry) {
+      tocNames.set(b.toc, byEntry = new Map());
+      for (const x of b.toc) if (x.path) { const e = b.entryName(x.path); if (!byEntry.has(e)) byEntry.set(e, x.label); }
+    }
+    const t = byEntry.get(b.entryName(sp.path));
+    const name = t !== undefined ? t : sp.path.replace(/^.*\//, '');
     return (i + 1) + '. ' + (name.length > 40 ? clipText(name, 39) : name);
   },
 

@@ -331,6 +331,8 @@ export const Gallery = {
     if (!container) return;
     const px = Gallery.thumbPx();
     let queued = 0;
+    // 【変更 0.14371】順番待ちは canvas から引く (CAD の多いフォルダーで 1 枚ごとに列を探し直していた)
+    const waitingOf = new Map(AppState.thumbQueue.map(t => [t.canvas, t] as const).reverse());
     if (!force) container.querySelectorAll('img').forEach((img: any) => {
       const f = AppState.files[img.__fileIndex];
       if (!f || !isTiffRouteName(f.name)) return;
@@ -342,7 +344,7 @@ export const Gallery = {
       if (idx === undefined) return;
       // 【変更 0.786】同じ canvas の予約が待っていれば、二重には積まず、その予約の大きさを今の大きさにする。0.766 までは
       // 前の予約の大きさのまま作り、列の数を続けて変えると、表示に合わない解像度の縮小画像が残った (0.680 のレビューのギャラリー縮小画像)
-      const waiting = AppState.thumbQueue.find(t => t.canvas === cv);
+      const waiting = waitingOf.get(cv);
       if (waiting) { if (!force || waiting.fileData.type === 'cad') waiting.px = px; return; }
       const prev = cv.__renderedPx || cv.__making?.px || 0;   // 【変更 0.4001】作っている途中の大きさも (同じ大きさを二重に作らない)
       if (!force && prev > 0 && Math.max(px, prev) / Math.min(px, prev) < 1.25) return;
