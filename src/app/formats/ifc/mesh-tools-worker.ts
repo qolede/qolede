@@ -3,7 +3,7 @@
 // (rust/kernels の mesh_cut.rs) に持ち、断面の切り口の線とふた・押した所の光線を返す。画面は止まらない。
 //   受け取り {t: 'init', kernels} / {t: 'add', data, idx, edges, key} (描くのと同じ頂点の並びと索引。edges は縁の線の折れ角の cos で、
 //     無ければ縁の線を作らない。key は返す縁の線の印、0.10813) / {t: 'cut', seq, planes, flags, caps} / {t: 'ray', seq, o, dir, planes, flags}
-//   返す {t: 'edges', key, lines} (縁の線、0.10813) / {t: 'cut', seq, lines, caps, cols, nCap} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}
+//   返す {t: 'edges', key, lines} (縁の線、0.10813) / {t: 'cut', seq, lines, caps, cols} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}
 // 呼ぶ所は formats/ifc/mesh-tools の MeshTools。部品のメモリーは Worker ごと (ファイルを閉じたら Worker ごと捨てる)
 // =================================================================================================
 import { openKernels, provideKernels, type KernelsExports } from '../../../common/kernels';
