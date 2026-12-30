@@ -5,26 +5,37 @@
 // 日時は、ファイルの中の「時計の時刻」(時差なし) を UTC の Date に入れて扱う (mppwriter と同じ)。
 // =================================================================================================
 import { MPP_TASKS } from '../../common/limits';
+import type { PCalendar, PException, Times, Week } from './extra';
 
 /* 【追加 0.9825】.mpp から読んだ計画 (mppwriter の Project のうち、ここで使う値。形は同じ) */
 export interface MppProject {
   title: string; start: Date;
-  tasks: { uid: number; name: string; start: Date | null; finish: Date | null; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean }[];
-  resources: { uid: number; name: string; initials: string; maxUnits: number }[];
-  assignments: { taskUid: number; resourceUid: number; units: number }[];
+  tasks: (PMore & { uid: number; name: string; start: Date | null; finish: Date | null; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean })[];
+  resources: { uid: number; name: string; initials: string; maxUnits: number; notes?: string }[];
+  assignments: { taskUid: number; resourceUid: number; units: number; notes?: string }[];
+  calendars?: PCalendar[]; calendarName?: string;
   relations: { predUid: number; succUid: number; type: 'FF' | 'FS' | 'SF' | 'SS'; lagDays: number }[];
+}
+/* 作業の追加の項目 (無いものは省く)。constraint は 0 できるだけ早く〜7 (Project の番号) */
+export interface PMore {
+  wbs?: string; notes?: string; priority?: number; constraint?: number; constraintDate?: Date | null; deadline?: Date | null;
+  calendarUid?: number; baselineStart?: Date | null; baselineFinish?: Date | null;
 }
 /* 作業の行の番号 (ID)・マイルストーン・サマリーの印 (【変更 0.9825】extras.ts から移した) */
 export interface TaskExtra { id: number; milestone: boolean; summary: boolean; }
 
-export interface PTask {   // 作業 1 つ
+export interface PTask extends PMore {   // 作業 1 つ
+  calendar?: string; constraintText?: string;
   id: number; uid: number; name: string; level: number; summary: boolean; milestone: boolean;
   start: Date | null; finish: Date | null; duration: string; pct: number; preds: string; resources: string; manual: boolean;
 }
 export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }   // 作業のつながり 1 つ
 type PLinkLag = PLink & { lag?: number; lagUnit?: string };   // lag は日数 (lagUnit があればその単位の数)
-export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; }   // 資源 1 つ
-export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[]; }   // 工程表の全体
+export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; notes?: string; }   // 資源 1 つ
+export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[];
+  calendars?: PCalendar[]; calendar?: number;   // calendar はプロジェクトのカレンダーの UID
+  assignmentNotes?: { id: number; name: string; text: string }[];
+}   // 工程表の全体
 
 const UNIT_JA: Record<string, [number, string]> = {
   m: [1 / 480, '分'], h: [1 / 8, '時間'], d: [1, '日'], w: [5, '週'], mo: [20, 'か月'],
@@ -69,6 +80,20 @@ function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, 
   };
 }
 
+const CONSTRAINT = ['', 'できるだけ遅く', '指定日に開始', '指定日に終了', '指定日以後に開始', '指定日以前に開始', '指定日以後に終了', '指定日以前に終了'];
+const dayText = (d: Date | null | undefined) => (d ? d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0') : '');
+/* 追加の項目のうち、値のあるものだけを作業に付ける (無ければ列も印も増やさない) */
+function addMore(task: PTask, m: PMore, cals: PCalendar[]) {
+  if (m.wbs) task.wbs = m.wbs;
+  if (m.notes) task.notes = m.notes;
+  if (m.priority !== undefined && m.priority !== 500 && m.priority <= 1000) task.priority = m.priority;
+  if (m.constraint && CONSTRAINT[m.constraint]) task.constraintText = CONSTRAINT[m.constraint] + (m.constraintDate ? ' ' + dayText(m.constraintDate) : '');
+  if (m.deadline) task.deadline = m.deadline;
+  const cal = m.calendarUid !== undefined && m.calendarUid > 0 ? cals.find(c => c.uid === m.calendarUid) : undefined;
+  if (cal) task.calendar = cal.name;
+  if (m.baselineStart && m.baselineFinish) { task.baselineStart = m.baselineStart; task.baselineFinish = m.baselineFinish; }
+}
+
 /* .mpp から読んだ計画から */
 export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
   const notes: string[] = [];
@@ -79,19 +104,34 @@ export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
     const n = resName.get(a.resourceUid);
     if (n) (resOf.get(a.taskUid) || resOf.set(a.taskUid, []).get(a.taskUid)!).push(n + (a.units !== undefined && a.units !== 1 ? '[' + Math.round(a.units * 100) + '%]' : ''));
   }
+  const cals = p.calendars || [];
+  // リソースのカレンダーは、保存された名前が古いことがあるのでリソースの名前にする
+  for (const c of cals) if (c.resourceUid > 0) c.name = resName.get(c.resourceUid) || c.name;
   const tasks: PTask[] = p.tasks.map((t, i) => {
     const ex = extras.get(t.uid);
     const days = t.durationDays ?? 0;
-    return {
+    const task: PTask = {
       id: ex?.id || i + 1, uid: t.uid, name: t.name || '', level: t.outlineLevel || 1,
       summary: ex ? ex.summary || parents.has(t.uid) : parents.has(t.uid), milestone: ex ? ex.milestone : days === 0,
       start: t.start, finish: t.finish, duration: durationText(days, t.durationUnits, !!t.estimated),
       pct: t.percentComplete || 0, preds: '', resources: (resOf.get(t.uid) || []).join(','), manual: !!t.manual,
     };
+    addMore(task, t, cals);
+    return task;
   });
   const links = (p.relations || []).map(r => ({ from: r.predUid, to: r.succUid, type: r.type || 'FS', lag: r.lagDays || 0 })) as PLink[];
-  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null }));   // 資源の一覧 (番号は並びの順)
-  return finish(tasks, links, notes, p.title || '', p.start || null, resources);
+  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null, ...(r.notes ? { notes: r.notes } : {}) }));   // 資源の一覧 (番号は並びの順)
+  const doc = finish(tasks, links, notes, p.title || '', p.start || null, resources);
+  const byUid = new Map(doc.tasks.map(t => [t.uid, t] as const));
+  addExtras(doc, cals, cals.find(c => c.resourceUid <= 0 && c.name === p.calendarName)?.uid ?? cals.find(c => c.resourceUid <= 0)?.uid,
+    (p.assignments || []).flatMap(a => { const t = byUid.get(a.taskUid), r = resName.get(a.resourceUid); return a.notes && t && r ? [{ id: t.id, name: t.name + ' / ' + r, text: a.notes }] : []; }));
+  return doc;
+}
+
+/* カレンダーと割り当てのメモを、あるときだけ付ける */
+function addExtras(doc: PDoc, cals: PCalendar[], calendar: number | undefined, assignmentNotes: NonNullable<PDoc['assignmentNotes']>) {
+  if (cals.length) { doc.calendars = cals; doc.calendar = calendar; }
+  if (assignmentNotes.length) doc.assignmentNotes = assignmentNotes;
 }
 
 // ---- MSPDI (Project の XML) --------------------------------------------------------------------
@@ -121,6 +161,33 @@ const DUR_FMT: Record<number, string> = { 3: 'm', 4: 'em', 5: 'h', 6: 'eh', 7: '
 const ELAPSED_MIN: Record<string, number> = { em: 1, eh: 60, ed: 1440, ew: 10080, emo: 43200 };
 const LINK_T: Record<number, PLink['type']> = { 0: 'FF', 1: 'FS', 2: 'SF', 3: 'SS' };
 
+/* 08:00:00 → 0 時からの分 */
+const clock = (s: string) => { const m = /^(\d\d):(\d\d)/.exec(s); return m ? +m[1] * 60 + +m[2] : 0; };
+const xmlTimes = (el: Element): Times => (txt(el, 'DayWorking') === '1' ? kids(kid(el, 'WorkingTimes'), 'WorkingTime').map(w => {
+  const a = clock(txt(w, 'FromTime')), b = clock(txt(w, 'ToTime'));
+  return [a, b <= a ? 1440 : b] as [number, number];
+}) : []);
+const day0 = (s: string) => { const d = xmlDate(s); return d ? new Date(Math.floor(d.getTime() / 86400000) * 86400000) : null; };
+// 曜日ごとの指定 (DayType 1 日〜7 土)
+function xmlWeek(el: Element | null): Week {
+  const week: Week = Array<Times | null>(7).fill(null);
+  for (const d of kids(el, 'WeekDay')) { const k = int(d, 'DayType', 0); if (k >= 1 && k <= 7) week[k - 1] = xmlTimes(d); }
+  return week;
+}
+/* MSPDI のカレンダー */
+function xmlCalendar(c: Element): PCalendar {
+  const period = (e: Element) => { const p = kid(e, 'TimePeriod'); return p ? [day0(txt(p, 'FromDate')), day0(txt(p, 'ToDate'))] : [null, null]; };
+  const exceptions: PException[] = [];
+  const list = kids(kid(c, 'Exceptions'), 'Exception');
+  // 古い書き方の例外は WeekDay の DayType 0
+  for (const e of list.length ? list : kids(kid(c, 'WeekDays'), 'WeekDay').filter(d => int(d, 'DayType', -1) === 0)) {
+    const [from, to] = period(e);
+    if (from && to) exceptions.push({ name: txt(e, 'Name'), from, to, times: xmlTimes(e), kind: 1, a: 0, b: 0, c: 0 });
+  }
+  const weeks = kids(kid(c, 'WorkWeeks'), 'WorkWeek').flatMap(w => { const [from, to] = period(w); return from && to ? [{ name: txt(w, 'Name'), from, to, week: xmlWeek(kid(w, 'WeekDays')) }] : []; });
+  return { uid: int(c, 'UID', -1), base: int(c, 'BaseCalendarUID', -1), resourceUid: -1, name: txt(c, 'Name'), week: xmlWeek(kid(c, 'WeekDays')), exceptions, weeks };
+}
+
 /* MSPDI の XML 文書から */
 export function fromMspdi(doc: Document): PDoc {
   const root = doc.documentElement;
@@ -133,6 +200,7 @@ export function fromMspdi(doc: Document): PDoc {
   const tasks: PTask[] = [];
   const links: PLinkLag[] = [];
   let n = 0;
+  const cals = kids(kid(root, 'Calendars'), 'Calendar').slice(0, 2000).map(xmlCalendar);
   for (const t of kids(kid(root, 'Tasks'), 'Task')) {
     const uid = int(t, 'UID', -1);
     if (uid <= 0 && int(t, 'OutlineLevel', 1) === 0) continue;   // UID 0 はプロジェクトのサマリーの行
@@ -150,6 +218,12 @@ export function fromMspdi(doc: Document): PDoc {
       duration: Math.round(minutes / unitMin[fmt] * 100) / 100 + ' ' + UNIT_JA[fmt][1] + (dfEst || txt(t, 'Estimated') === '1' ? '?' : ''), pct: int(t, 'PercentComplete', 0),
       preds: '', resources: '', manual: txt(t, 'Manual') === '1',
     });
+    const base = kids(t, 'Baseline').find(b => int(b, 'Number', 0) === 0);
+    addMore(tasks[tasks.length - 1], {
+      wbs: txt(t, 'WBS'), notes: txt(t, 'Notes'), priority: txt(t, 'Priority') ? int(t, 'Priority') : undefined,
+      constraint: int(t, 'ConstraintType', 0), constraintDate: xmlDate(txt(t, 'ConstraintDate')), deadline: xmlDate(txt(t, 'Deadline')),
+      calendarUid: int(t, 'CalendarUID', -1), baselineStart: base ? xmlDate(txt(base, 'Start')) : null, baselineFinish: base ? xmlDate(txt(base, 'Finish')) : null,
+    }, cals);
     for (const p of kids(t, 'PredecessorLink')) {
       let lagFmt = int(p, 'LagFormat', 7);
       if (lagFmt >= 35) lagFmt -= 32;   // 見積もりの印
@@ -168,14 +242,18 @@ export function fromMspdi(doc: Document): PDoc {
     if (uid <= 0 && !name) continue;
     resName.set(uid, name);
     const mu = parseFloat(txt(r, 'MaxUnits'));
-    resources.push({ id: int(r, 'ID', resources.length + 1), name, initials: txt(r, 'Initials'), maxUnits: Number.isFinite(mu) ? mu : null });
+    resources.push({ id: int(r, 'ID', resources.length + 1), name, initials: txt(r, 'Initials'), maxUnits: Number.isFinite(mu) ? mu : null, ...(txt(r, 'Notes') ? { notes: txt(r, 'Notes') } : {}) });
   }
   const byUid = new Map(tasks.map(t => [t.uid, t] as const));
+  const asnNotes: NonNullable<PDoc['assignmentNotes']> = [];
   for (const a of kids(kid(root, 'Assignments'), 'Assignment')) {
     const t = byUid.get(int(a, 'TaskUID', -1)), nm = resName.get(int(a, 'ResourceUID', -1));
     if (!t || !nm) continue;
     const u = parseFloat(txt(a, 'Units'));
     t.resources += (t.resources ? ',' : '') + nm + (Number.isFinite(u) && u !== 1 ? '[' + Math.round(u * 100) + '%]' : '');
+    if (txt(a, 'Notes')) asnNotes.push({ id: t.id, name: t.name + ' / ' + nm, text: txt(a, 'Notes') });
   }
-  return finish(tasks, links, notes, txt(root, 'Title') || txt(root, 'Name'), xmlDate(txt(root, 'StartDate')), resources);
+  const out = finish(tasks, links, notes, txt(root, 'Title') || txt(root, 'Name'), xmlDate(txt(root, 'StartDate')), resources);
+  addExtras(out, cals, int(root, 'CalendarUID', -1), asnNotes);
+  return out;
 }

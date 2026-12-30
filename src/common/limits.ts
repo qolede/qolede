@@ -44,6 +44,7 @@ export const VISIO_VSD_BYTES = mb(512);              // 【追加 0.3503】.vsd 
 export const VISIO_VSD_CHUNKS = 2000000;            // 【追加 0.3503】.vsd の 1 つのストリームの中のチャンクの数
 export const VISIO_VSD_POINTS = 200000;            // 【追加 0.3503】.vsd の折れ線・NURBS の式 1 つの点の数
 export const MPP_TASKS = 50000;                    // 【追加 0.3504】MS Project の計画で表に出す作業の数
+export const MPP_MEMO_CHARS = 20000;                // 計画のメモ (RTF) から取り出す字の数
 export const MPP_GANTT_ROWS = 40;                   // 【追加 0.3504】ガントチャートの 1 ページの行の数
 export const MPP_GANTT_PX = 16000;                 // 【追加 0.8451】ガントチャートの日付の欄の幅の上限 (期間が 175 年を超える計画は 1 日の幅を詰める)
 export const MPP_LINKS = 20000;                    // 【追加 0.3504】ガントチャートに描く先行の線の数

@@ -3,13 +3,16 @@
 // 【変更 0.12321】Project 2000〜2003 (MPP9)・2007 (MPP12) も読む。消した作業・割り当て・関係を除き、行の番号を振り直し、手動の作業の日時・
 // 期間、1 日や 1 か月の長さの設定、経過の期間、合言葉の印を見る。版ごとの違いは MPXJ (LGPL-2.1-or-later、Jon Iles) の MPP9Reader・MPP12Reader・
 // MPP14Reader・FieldMap などを参考にして書いた。MPXJ の試験データ 577 個で、読んだ値を MPXJ と突き合わせてある。形式の説明は docs/formats/ms-project.md。
-// 画面に出さない値 (メモ・WBS・優先度・ベースライン・メール) は読まない。
+// 【変更】メモ・WBS・優先度・制約・期限・作業のカレンダー・基準の開始と終了・カレンダーも読む (中身の解き方は mpp/extra.ts)。
 //
-// 入力: JS が OLE の器から取り出した流れ (22 本、順は NAMES と根の Props) を 1 つにつないだもの。頭に 22 × (位置 u32、長さ u32。無い流れは長さ 0xFFFFFFFF)。
+// 入力: JS が OLE の器から取り出した流れ (26 本、順は NAMES と根の Props) を 1 つにつないだもの。頭に 26 × (位置 u32、長さ u32。無い流れは長さ 0xFFFFFFFF)。
 // 出力 (OUT_F64): [表題の位置, 長さ, 始まり (ミリ秒。無ければ NaN), 作業の数, リソースの数, 割り当ての数, 関係の数]、続けて
 //   作業 15 個ずつ (UID, 名前の位置, 長さ, 開始 (無ければ NaN), 終了, 期間 (日), アウトラインの深さ, 親の UID, 単位 (0 分・1 時間・2 日・3 週・4 か月、5〜9 は同じ順の経過の時間),
 //   推定, 達成率, 手動, ID, マイルストーン, サマリー)、リソース 6 個ずつ (UID, 名前の位置, 長さ, 頭文字の位置, 長さ, 最大の単位)、
 //   割り当て 3 個ずつ (作業の UID, リソースの UID, 単位)、関係 4 個ずつ (先行の UID, 後続の UID, 種類 (0 FF・1 FS・2 SF・3 SS), 間隔 (日))。
+// 続けて、作業ごとに [WBS (位置, 長さ), メモ, 優先度, 制約の種類, 制約の日時, 期限, カレンダーの UID, 基準の開始, 基準の終了] (無い値は NaN。メモは 1 バイトを 1 字にした並び)、
+//   リソースごとのメモ、割り当てごとのメモ、2013 以降の順かの印、既定のカレンダー名、中身の無い基本のカレンダーの中身、カレンダーの数、
+//   カレンダーごとに [UID, 元の UID, リソースの UID, 名前, 中身]。
 // 文字は RESULT に UTF-16 (リトルエンディアン) で並べ、位置・長さは 16 ビットの数で数える。
 // 読めないときは知らせを RESULT に UTF-8 で置き、-1 を返す。
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -22,6 +25,8 @@ const DAY_MS: f64 = 86_400_000.0;
 const TENTHS_PER_DAY: f64 = 4800.0;
 const PCT_SCALE: f64 = 10000.0;
 const PROPS_TASK_FIELD_MAP: u32 = 131092;
+const PROPS_DEFAULT_CALENDAR_NAME: u32 = 37748750;
+const PROPS_BASE_CALENDAR: u32 = 37753736;
 const PROPS_RESOURCE_FIELD_MAP: u32 = 131093;
 const PROPS_RELATION_FIELD_MAP: u32 = 131094;
 const PROPS_ASSIGNMENT_FIELD_MAP: u32 = 131095;
@@ -57,6 +62,18 @@ const F_TASK_START: u16 = 1283;
 const F_TASK_FINISH: u16 = 1284;
 const F_OWN_DURATION: u16 = 1288;
 const F_OWN_UNITS: u16 = 1289;
+const F_NOTES: u16 = 15;
+const F_WBS: u16 = 16;
+const F_CONSTRAINT_DATE: u16 = 18;
+const F_PRIORITY: u16 = 25;
+const F_CALENDAR: u16 = 401;
+const F_DEADLINE: u16 = 437;
+const F_BASE_START: u16 = 43;
+const F_BASE_FINISH: u16 = 44;
+const F_BASE_START2: u16 = 1299;
+const F_BASE_FINISH2: u16 = 1300;
+const R_NOTES: u16 = 20;
+const A_NOTES: u16 = 71;
 // リソースと割り当ての項目の番号
 const R_UID: u16 = 27;
 const R_NAME: u16 = 1;
@@ -73,8 +90,9 @@ const S_TASK: usize = 1;   // FixedMeta・FixedData・Fixed2Meta・Fixed2Data・
 const S_RSC: usize = 7;
 const S_ASSN: usize = 13;
 const S_CONS: usize = 19;   // FixedMeta・FixedData
-const S_ROOT: usize = 21;   // 根の Props14・Props12・Props9
-const N_STREAMS: usize = 22;
+const S_CAL: usize = 21;   // TBkndCal の FixedMeta・FixedData・VarMeta・Var2Data
+const S_ROOT: usize = 25;   // 根の Props14・Props12・Props9
+const N_STREAMS: usize = 26;
 
 type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
@@ -115,7 +133,7 @@ struct FieldMap { fixed: HashMap<u16, (usize, u32)>, var: HashMap<u16, u16>, bit
 /// 表が無い古いファイル (2000〜2007) の決まった位置。(項目, 塊 0 の位置) と (項目, 可変の値の鍵)
 type Defaults = (&'static [(u16, usize)], &'static [(u16, u16)]);
 const TASK_DEF: &[(u16, usize)] = &[(F_UID, 0), (F_ID, 4), (F_LATE_START, 12), (F_PARENT, 36), (F_LEVEL, 40), (F_DURATION, 60), (F_UNITS, 64),
-    (F_CONSTRAINT, 80), (F_START, 88), (F_FINISH, 92), (F_PCT, 122), (F_CREATED, 130), (F_LATE_FINISH, 152)];
+    (F_CONSTRAINT, 80), (F_BASE_START, 104), (F_BASE_FINISH, 108), (F_CONSTRAINT_DATE, 112), (F_PRIORITY, 120), (F_CALENDAR, 160), (F_DEADLINE, 164), (F_START, 88), (F_FINISH, 92), (F_PCT, 122), (F_CREATED, 130), (F_LATE_FINISH, 152)];
 const RSC_DEF: &[(u16, usize)] = &[(R_UID, 0), (R_MAX, 44)];
 const ASN_DEF: &[(u16, usize)] = &[(A_UID, 0), (A_TASK, 4), (A_RSC, 8), (A_UNITS, 54)];
 fn parse_field_map(d: Option<&&[u8]>, ver: u32, def: Defaults) -> FieldMap {   // 項目の表 (固定の位置と旗の位置) を読む
@@ -236,6 +254,14 @@ impl<'a> Klass<'a> {
         let size = u32_at(self.vdata, off) as u64;
         Ok(Some(sub(self.vdata, off as u64 + 4, off as u64 + 4 + size)))
     }
+    /// 固定の記録か可変の値にある項目の中身 (n バイト。無ければ None)
+    fn item(&self, i: usize, uid: u32, f: u16, n: usize) -> Option<&[u8]> {
+        if let Some((s, o)) = self.at(i, f, n) { return Some(&s[o..o + n]); }
+        if self.fm.fixed.contains_key(&f) { return None; }
+        self.var(uid, f).ok().flatten().filter(|v| v.len() >= n).map(|v| &v[..n])
+    }
+    /// 可変の値の 8 ビットの並びを、1 バイトを 1 字にした並びに (RTF。長すぎる物は切る)
+    fn bytes_of(&self, uid: u32, f: u16) -> Vec<u16> { self.var(uid, f).ok().flatten().map_or_default(|v| v.iter().take(65536).map(|&b| b as u16).collect()) }
     fn text(&self, uid: u32, f: u16) -> R<Vec<u16>> { Ok(self.var(uid, f)?.map_or_default(unicode)) }   // 番号 uid の項目 f の文字 (無ければ空)
 }
 
@@ -362,7 +388,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     let map = |key: u32, old: u32, def: Defaults| parse_field_map(props.get(&key).or_else(|| props.get(&old).filter(|_| ver < 14)), ver, def);
     let int = |key: u32| props.get(&key).filter(|v| v.len() >= 2).map_or(0, |v| if v.len() >= 4 { u32_at(v, 0) } else { u16_at(v, 0) as u32 }) as f64;
 
-    let mut tk = Klass::new(map(PROPS_TASK_FIELD_MAP, 50331668, (TASK_DEF, &[(F_NAME, 11)])), st[S_TASK + 4], st[S_TASK + 5], ver)?;
+    let mut tk = Klass::new(map(PROPS_TASK_FIELD_MAP, 50331668, (TASK_DEF, &[(F_NAME, 11), (F_NOTES, 144), (F_WBS, 10)])), st[S_TASK + 4], st[S_TASK + 5], ver)?;
     if let (Some(m), Some(d)) = (st[S_TASK], st[S_TASK + 1]) {
         let size = tk.fm.size;
         tk.metas = parse_fixed_meta(m, 47)?;
@@ -372,7 +398,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
             tk.recs2 = split_fixed(&tk.metas2, d, 0, 0);
         }
     }
-    let mut rk = Klass::new(map(PROPS_RESOURCE_FIELD_MAP, 50331669, (RSC_DEF, &[(R_NAME, 1), (R_INITIALS, 3)])), st[S_RSC + 4], st[S_RSC + 5], ver)?;
+    let mut rk = Klass::new(map(PROPS_RESOURCE_FIELD_MAP, 50331669, (RSC_DEF, &[(R_NAME, 1), (R_INITIALS, 3), (R_NOTES, 124)])), st[S_RSC + 4], st[S_RSC + 5], ver)?;
     if let (Some(m), Some(d)) = (st[S_RSC], st[S_RSC + 1]) {
         rk.metas = parse_fixed_meta(m, 37)?;
         rk.recs = split_fixed(&rk.metas, d, 0, 0);
@@ -381,7 +407,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
             rk.recs2 = split_fixed(&rk.metas2, d, 0, 0);
         }
     }
-    let mut ak = Klass::new(map(PROPS_ASSIGNMENT_FIELD_MAP, 50331671, (ASN_DEF, &[])), st[S_ASSN + 4], st[S_ASSN + 5], ver)?;
+    let mut ak = Klass::new(map(PROPS_ASSIGNMENT_FIELD_MAP, 50331671, (ASN_DEF, &[(A_NOTES, 6)])), st[S_ASSN + 4], st[S_ASSN + 5], ver)?;
     if let (Some(m), Some(d)) = (st[S_ASSN], st[S_ASSN + 1]) {
         ak.metas = parse_fixed_meta(m, 34)?;
         ak.recs = match ver {
@@ -487,6 +513,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
 
     // 割り当て。消した物 (FixedMeta の頭が 0 でない) と、可変の値の無い物は出さない
     let mut asn: Vec<f64> = Vec::new();
+    let mut asn_notes: Vec<Vec<u16>> = Vec::new();
     let index = |recs: &[Rec]| { let mut m = HashMap::new(); for (i, r) in recs.iter().enumerate() { m.entry(r.off).or_insert(i); } m };
     let at = index(&ak.recs);
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
@@ -497,6 +524,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         let (Some(task), Some(r)) = (ak.u32(i, A_TASK), ak.u32(i, A_RSC)) else { continue };
         if (ver != 14 && !ak.u32(i, A_UID).is_some_and(|u| ak.uids.contains(&u))) || !known.contains(&task) || !names.contains(&r) || !seen.insert((task, r)) { continue; }
         asn.extend_from_slice(&[task as f64, r as f64, round4(ak.f64(i, A_UNITS).unwrap_or(PCT_SCALE) / PCT_SCALE)]);
+        asn_notes.push(ak.u32(i, A_UID).map_or_default(|u| ak.bytes_of(u, A_NOTES)));
     }
 
     // 先行の関係 (TBkndCons)。間隔は 2010 までの形式なら 16 バイト目、2013 以降なら 14 バイト目。消した物は出さない
@@ -529,6 +557,41 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     out.extend_from_slice(&rsc);
     out.extend_from_slice(&asn);
     out.extend_from_slice(&rel);
+
+    // 追加の項目
+    let mut put = |s: &[u16], out: &mut Vec<f64>| { out.push(strs.len() as f64); out.push(s.len() as f64); strs.extend_from_slice(s); };
+    for t in tasks.iter().filter(|t| t.uid != 0) {
+        let (i, uid) = (t.rec, t.uid);
+        let num = |f: u16| tk.item(i, uid, f, 2).map_or(f64::NAN, |b| u16_at(b, 0) as f64);
+        let date = |f: u16| tk.item(i, uid, f, 4).and_then(|b| timestamp(b, 0)).unwrap_or(f64::NAN);
+        put(&tk.var(uid, F_WBS).ok().flatten().map_or_default(unicode), out);
+        put(&tk.bytes_of(uid, F_NOTES), out);
+        let cal = tk.item(i, uid, F_CALENDAR, 4).map_or(f64::NAN, |b| u32_at(b, 0) as i32 as f64);
+        let base = |a: u16, b: u16| { let v = date(a); if v.is_nan() { date(b) } else { v } };
+        out.extend_from_slice(&[num(F_PRIORITY), num(F_CONSTRAINT), date(F_CONSTRAINT_DATE), date(F_DEADLINE), cal, base(F_BASE_START, F_BASE_START2), base(F_BASE_FINISH, F_BASE_FINISH2)]);
+    }
+    for u in rsc.chunks_exact(6) { put(&rk.bytes_of(u[0] as u32, R_NOTES), out); }
+    for n in &asn_notes { put(n, out); }
+    out.push(if old { 0.0 } else { 1.0 });
+    put(&props.get(&PROPS_DEFAULT_CALENDAR_NAME).map_or_default(|t| unicode(t)), out);
+    let wide = |b: &[u8]| -> Vec<u16> { b.iter().take(65536).map(|&x| x as u16).collect() };
+    put(&props.get(&PROPS_BASE_CALENDAR).map_or_default(|b| wide(b)), out);
+    let ck = Klass::new(FieldMap { fixed: HashMap::new(), var: HashMap::new(), bit: HashMap::new(), size: 0 }, st[S_CAL + 2], st[S_CAL + 3], ver).ok();
+    let mut cals: Vec<(u32, i32, i32)> = Vec::new();
+    let mut seen: HashSet<u32> = HashSet::new();
+    // 記録の区切りは FixedMeta の位置 (頭の 16 バイトの記録は UID が 0 以下なので下で飛ぶ)
+    let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map(|m| split_fixed(&m, d, 0, 0)).unwrap_or_default(), _ => Vec::new() };
+    for r in crecs.iter().filter(|r| r.d.len() >= 12).take(2000) {
+        let v = [u32_at(r.d, 0) as i32, u32_at(r.d, 4) as i32, u32_at(r.d, 8) as i32];
+        let [uid, base, rsc_uid] = if old { v } else { [v[2], v[0], v[1]] };
+        if uid > 0 && seen.insert(uid as u32) { cals.push((uid as u32, base, rsc_uid)); }
+    }
+    out.push(cals.len() as f64);
+    for (uid, base, rsc_uid) in cals {
+        out.extend_from_slice(&[uid as f64, base as f64, rsc_uid as f64]);
+        put(&ck.as_ref().and_then(|k| k.var(uid, 1).ok().flatten()).map_or_default(unicode), out);
+        put(&ck.as_ref().and_then(|k| k.var(uid, if ver == 9 { 3 } else { 8 }).ok().flatten()).map_or_default(wide), out);
+    }
     Ok(())
 }
 
