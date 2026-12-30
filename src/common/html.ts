@@ -38,13 +38,13 @@ export function htmlButton(label: string, title: string, onClick: () => void): H
   b.addEventListener('click', onClick);
   return b;
 }
-// 【追加 0.1971】設定の行 (.set-row の見出し .set-label と値 .set-value) の選ぶ欄・入力欄に、見出しの字を名前として付ける。印刷の欄・写真台帳の欄は
-//   文字で組み立てるので、選ぶ欄に名前が無く、読み上げソフトは「用紙」「向き」などを読めなかった (<label> で包んだもの・名前のあるものはそのまま)
 /* 【追加 0.2281】ボタン・チェックなど自分で Enter・Space を受ける部品の Enter・Space を、画面の共通のキー (送りなど) に渡さない。
  *  0.2261 までは同じ 1 行 (keydown で Enter・Space なら stopPropagation) が状態の欄・ツールバー・起動画面の 7 か所に写してあった (48 回目のレビュー RF1。base/busy は何も読まない決まりなので、そこだけは自分で書く) */
 export function keepOwnKeys(el: EventTarget): void {
   el.addEventListener('keydown', e => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') e.stopPropagation(); });
 }
+// 【追加 0.1971】設定の行 (.set-row の見出し .set-label と値 .set-value) の選ぶ欄・入力欄に、見出しの字を名前として付ける。印刷の欄・写真台帳の欄は
+//   文字で組み立てるので、選ぶ欄に名前が無く、読み上げソフトは「用紙」「向き」などを読めなかった (<label> で包んだもの・名前のあるものはそのまま)
 export function nameRowControls(root: ParentNode): void {   // 設定の行の入力部品のうち名前の無いものに、行の見出しの文字を aria-label として付ける
   for (const r of root.querySelectorAll('.set-row')) {
     const name = (r.querySelector('.set-label')?.textContent || '').trim();

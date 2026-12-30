@@ -20,7 +20,7 @@ import { openKernels, u16String, utf16Bytes, type KernelsExports } from './kerne
 // 【変更 0.9971】見分け方は全部 rust/kernels/src/text_encoding.rs に移した (直すのはそこだけ)。ここは部品を呼んで答えを JS の値にするだけ。
 //   0.9970 までの TypeScript は tests/unit/ref/text-encoding-ts.ts に凍結し、tests/unit/wasm-kernels-9971.test.ts が同じ答えかを比べる。
 //   部品は自分だけのもの (openKernels) を使い回す。DGN の名前 (js_dgn_name) のように、ほかの部品の計算の途中から呼ばれても混ざらない。
-//   字にする所 (Shift_JIS・EUC-JP・ISO-2022-JP) と、名前を TextDecoder が知っているかは、部品が JS の TextDecoder を呼ぶ (js_td・js_td_enc)。
+//   字にする所 (Shift_JIS・EUC-JP・ISO-2022-JP) と、名前を TextDecoder が知っているかも、部品の中の encoding_rs (textdec.rs。【変更 0.10041】)。
 
 let idle: KernelsExports | null = null;
 /* 自分だけの部品を借りて f を呼ぶ。put(bytes) で入力を置ける (終われば放す)。部品が止まった (trap) ときと、大きくなったときは捨てる */

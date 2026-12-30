@@ -177,7 +177,7 @@ function* checkFolder(bag: Bag, boring: GeoFile, files: Map<string, GeoFile>): G
   }
 }
 
-/* 地質データの指摘。files は BORING.XML・COREPIC.XML・GRNDTST.XML・BEDnnnn.XML (ほかが混じってもよい) */
+/* 地質データの指摘。list は BORING.XML・COREPIC.XML・GRNDTST.XML・BEDnnnn.XML (ほかが混じってもよい) */
 export function geoFindings(list: GeoFile[]): SpecFinding[] {
   const steps = geoFindingSteps(list);
   let s = steps.next();

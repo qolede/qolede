@@ -128,7 +128,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.11251】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
   surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.11251】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
   diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.11251】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
-  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
+  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;   // 【追加 0.11251】点を升の順に回す番号の並び (takeResult = u32 × n)
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.11253】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.11253】区切りの最小・最大 (takeF64 = 2 個)
   jww_line_types(p: number, n: number): void;   // 【追加 0.11258】takeResult = 線種の表の JSON
@@ -163,7 +163,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   hg_z(x: number, y: number, mode: number): number;   // 【追加 0.11252】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
   volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
   empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
-  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け   // 【追加 0.11251】点を升の順に回す番号の並び (takeResult = u32 × n)
+  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け
   // 【追加 0.11971】点ごとの差の計算 (compare.rs。点・結果・順を置いたまま少しずつ) と、点群の断面図・地図重ねの描き (pts_draw.rs)
   cmp_begin(pos: number, out: number, order: number, ox: number, oy: number, oz: number, maxDist: number): void;
   cmp_step(kind: number, i0: number, i1: number): void;
@@ -523,11 +523,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dwg_obj_tbl_head(pos: number, end: number, ver: number, flags: number): number;
   /* 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg_tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
   dwg_tbl(kind: number, pos: number, end: number, ver: number, flags: number, spos: number, send: number, hpos: number, hend: number, start: number, ds: number): number;
-  // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
   acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
   acis_err_tag(): number;
   proxy_gfx(data: number, len: number, depth: number, ver: number, maxPts: number): number;
+  // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
   // 【追加 0.9431】ESRI Shapefile の図形・索引 (shp.rs)。結果は f64_ptr・f64_len、文は text_ptr・text_len (kernelsText で読む)
   shp_shx(shp: number, shpLen: number, shx: number, shxLen: number): number;
@@ -569,7 +569,6 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   cfb_chain(table: number, n: number, start: number, secSize: number, outsideFrom: number): number;
   // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
   jtdx_normalize(data: number, len: number): number;
-  // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
   taro_old(p: number, n: number, q: number, m: number, a: number, z: number, f: number, w: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6。【変更 0.11961】q・m: Ver.2・3 の用紙の設定 (.ctl)。【変更 0.12121】a・z: 飾り (.atr)、f・w: ファイル名 (UTF-8)
   lotus_book(p: number, n: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
   jhd_doc(nums: number, data: number, len: number): number;   // 【追加 0.11981】花子の図面 (.jhd) を頁ごとの部品の JSON に (jhd.rs)
@@ -578,6 +577,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jac_book(p: number, n: number, cap: number): number;
   jsd_book(nums: number, n: number, data: number, len: number, cap: number): number;   // 【追加 0.11991】三四郎のブック (.jsd・.jst) (jsd.rs)
   lotus_is(p: number, n: number): number;   // 【追加 0.11946】Lotus 1-2-3 か (1 = はい)
+  // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
   jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
@@ -935,7 +935,6 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
-  // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
   // 【追加 0.10812】3D の形の断面と光線 (mesh_cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
   mc_ptr(k: number): number;
   mc_len(k: number): number;
@@ -948,6 +947,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mc_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
   /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
   mc_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
+  // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
   pv_ptr(k: number): number;
   pv_len(k: number): number;
   pv_stat(k: number): number;
@@ -1086,6 +1086,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   pieces_pick(x: number, y: number, r: number): number;
   poly_in(x: number, y: number, p: number, n: number): number;
   poly_measure(p: number, n: number, closed: number): void;
+  // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
   plane_info(pool: number, lens: number): void;
   // 【追加 0.10716】DWG・DXF の地理的位置 (cs_name.rs。CadGeo の座標系の見分け・GeoRSS・接平面・図面の点 → 緯度経度)
   cad_geo_cs(p: number, n: number): void;
@@ -1103,7 +1104,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   numfmt_num(id: number, v: number, width: number, date1904: number): number;
   numfmt_str(id: number, p: number, n: number): number;
   numfmt_general(v: number, width: number): number;
-  numfmt_buf(): number;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
+  numfmt_buf(): number;
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
   docx_props(tp: number, tn: number): number;   // 【追加 0.10781】部品 1 つの書式の要素をまとめて
   docx_prop(tp: number, tn: number, kind: number): number;   // 【追加 0.10781】Word の書式の要素 (0 段落・1 文字・2 罫線・3 網掛け)
@@ -1209,10 +1210,10 @@ export function setIfcEnt(f: IfcEntHook | null) { ifcEnt = f; }   // 実体の�
 const JA_ORDER = new Intl.Collator('ja');   // 【追加 0.11973】a.localeCompare(b, 'ja') と同じ比べ
 /*
  * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
- * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
+ * 【変更 0.9451】部品ごとに作る (部品のメモリーを読み書きする関数があるため)。
  *   【変更 0.9971】js_text_decode (W2D の文字を JS の decodeShortText で読む) はやめた (text_encoding.rs の short_text)。
  * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
- *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
+ *   js_hypot は Math.hypot (W2D の文字の高さ)
  * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
  */
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
