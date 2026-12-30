@@ -5,10 +5,10 @@
 // 作り: ZIP の目次 (中央ディレクトリ) を読み、中身を 1 件ずつ取り出して、ファイル (customPath は「ZIP の名前/中のパス」) に
 //   してフォルダの読み込み (startBuild) に渡す。ZIP 全体を 1 度にメモリへ読まず、1 件ずつ必要な範囲だけ読んで展開するので、
 //   数 GB の ZIP でも目次を読める。展開した中身の合計には上限 (ZIP_DELIVERY_BYTES) がある。部品は増やさない
-//   (展開はブラウザー標準の DecompressionStream。src/common/zip.ts)。
+//   (展開は rust/kernels の zip_inflate。src/common/zip.ts。【変更 0.9401】0.9400 まではブラウザー標準の DecompressionStream)。
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、開いたあとに知らせる。
 //   ・ZIP の中の ZIP は開かない (1 段だけ)。
-// 入口は起動画面の「ZIP を開く」・ZIP を落とす・フォルダの中の ZIP ではなく利用者が選んだ ZIP 1 つ。
+// 入口は起動画面の「ZIP を開く」・ZIP を落とす・履歴の行。【追加 0.954】フォルダの中の書庫の「電子成果品として開き直す」(delivery/zip-in-folder) からも。
 // 【変更 0.4841】ZIP 以外の書庫 (LZH (.lzh・.lha)・7z・tar・tar.gz (.tgz・中身が tar の .gz)) も同じように成果品として開く (作者の依頼)。
 //   読みは common/archive の readDeliveryArchive (包みの段の外し方は ZIP と同じ)。合言葉 (暗号化) は ZIP だけ。
 // 【変更 0.4842】RAR も開く (作者の決定。libarchive の読み取りを WebAssembly にしたもの、common/rar)。
