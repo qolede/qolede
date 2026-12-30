@@ -3,6 +3,7 @@ import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PPTX_PRINT_SLIDES, PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, hidePop, holdNavKeys, initPop, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showPop, showToast } from '../base/prelude';
+import { DczPaper } from '../formats/cad/dcz-paper';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../delivery/record-table';
@@ -406,7 +407,7 @@ export const CadPrint = {
   // SVG の文字列を作る。o: { paper, orient, range, mono, lw, footer, title }
   buildSvg(src: CadRenderer, o: CadPrintOpts) {
     CadRenderer.printing = true;   // 【追加 0.13051】白い紙には、今までどおり明るい色を濃くして刷る
-    try { return CadPrint.svgOf(src, o); } finally { CadRenderer.printing = false; }
+    try { return DczPaper.asDrawn(src, () => CadPrint.svgOf(src, o)); } finally { CadRenderer.printing = false; }
   },
   svgOf(src: CadRenderer, o: CadPrintOpts) {
     const p = CadPrint.plan(src, o);

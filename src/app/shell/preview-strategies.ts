@@ -4,6 +4,7 @@ import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { DczPaper } from '../formats/cad/dcz-paper';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
@@ -542,6 +543,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
         CadEmpty.sync(renderer);
         CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
+        DczPaper.attach(renderer, fileData);   // DynaCAD の用紙の色の切り替え
         CadDiffView.attach(renderer);   // 【追加 0.3345】重ねて比べているときは、この図面と元を比べる
       });
     } catch (e) {
