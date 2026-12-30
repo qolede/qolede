@@ -67,7 +67,7 @@ export function revokePreviewUrl(url: string | null | undefined) {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export function createTrackedObjectURL(fileOrBlob: Blob) {
+export function createTrackedObjectURL(fileOrBlob: Blob) {   // Blob URL を作り、後でまとめて解放できるように覚える (activeUrls)
   const url = URL.createObjectURL(fileOrBlob);
   AppState.activeUrls.push(url);
   return url;
