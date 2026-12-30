@@ -117,8 +117,11 @@ fn path_d(cmds: &str, v: &HashMap<String, f64>, sx: f64, sy: f64) -> String {   
             "C" => { o.push('C'); for i in 0..3 { pt(&mut o, n(1 + i * 2) * sx, n(2 + i * 2) * sy); } cx = n(5) * sx; cy = n(6) * sy; }
             "Z" => { o.push_str("Z "); cx = x0; cy = y0; }
             "A" => {
-                let (wr, hr, st, sw) = (n(1) * sx, n(2) * sy, n(3) * RAD, n(4) * RAD);
-                if sw == 0.0 || !sw.is_finite() { continue; }
+                // arcTo の角度は中心から見た向き。楕円の媒介変数の角度に直す (同じ周の中で。円と 90 度の倍数では同じ値)
+                let (wr, hr, from, turn) = (n(1) * sx, n(2) * sy, n(3) * RAD, n(4) * RAD);
+                if turn == 0.0 || !turn.is_finite() || !from.is_finite() { continue; }
+                let par = |a: f64| { let p = (n(1).abs() * a.sin()).atan2(n(2).abs() * a.cos()); p + std::f64::consts::TAU * ((a - p) / std::f64::consts::TAU).round() };
+                let (st, sw) = (par(from), par(from + turn) - par(from));
                 let ox = cx - wr * st.cos();
                 let oy = cy - hr * st.sin();
                 let steps = if sw.abs() > std::f64::consts::PI * 1.5 { 2 } else { 1 };
@@ -289,5 +292,15 @@ mod tests_13371 {
         let v = [(0.0, 0.0), (10.0, 0.0), (0.0, 0.0), (10.0, 10.0)];
         let p = custom(&v, &[0x4000, 0xAB00, 0x0001, 0x8000, 0x4000, 0xAA00, 0x0001, 0x8000], [0.0, 0.0, 10.0, 10.0], 10.0, 10.0);
         assert_eq!(p.iter().map(|p| (p.fill, p.stroke)).collect::<Vec<_>>(), [(true, false), (false, true)]);
+    }
+}
+
+#[cfg(test)]
+mod tests_arc_angle {
+    #[test]
+    fn moon_in_a_thin_box_stays_inside() {   // 細長い枠の三日月の内側の弧は、外側の弧の端に戻る
+        let d = &super::preset(184, 100.0, 2300.0, &[None; 8])[0].d;
+        let end: Vec<f64> = d.trim_end().trim_end_matches('Z').split_whitespace().last().unwrap().split(',').map(|v| v.parse().unwrap()).collect();
+        assert!((end[0] - 100.0).abs() < 0.5 && (end[1] - 2300.0).abs() < 1.0, "{d}");
     }
 }
