@@ -648,7 +648,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
     switch (ops[i]) {
       case 1: {   // HEAD
         const ly = ops[i + 2], pen = ops[i + 3], lt = ops[i + 4];
-        pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen < 0 ? color(layerPens[-pen - 1] || 0) : pen ? color(pen) : CadColor.byLayer(), lt === 255 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
+        pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen < 0 ? color(layerPens[-pen - 1] || 0) : pen ? color(pen) : CadColor.byLayer(), lt === 255 || lt === 0 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
         if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
         face = 0;
         i += 5; break;

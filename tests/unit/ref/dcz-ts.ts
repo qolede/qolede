@@ -1269,7 +1269,7 @@ function dczEmitter(c: {
     for (let k = 0; k < 16 && B(h0, 9) === 1; k++) { const o = owner.get(groupOf(h0)); if (o === undefined) break; h0 = o; }
     return h0;
   };
-  const props = (h0: number, id: string, host = 0) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), host ? color(layerPens[host - 1] || 0) : B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
+  const props = (h0: number, id: string, host = 0) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), host ? color(layerPens[host - 1] || 0) : B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 || B(h0, 10) === 0 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
