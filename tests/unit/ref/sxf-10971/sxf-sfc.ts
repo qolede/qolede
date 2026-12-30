@@ -706,7 +706,11 @@ export class SxfFeatureParser {
       const w = arrowAt(k);
       if (!w) return;
       const { code, io, at } = w;
-      const o = other >= 0 ? arrowAt(other) : null;
+      let o: { at: Point2D } | null = other >= 0 ? arrowAt(other) : null;
+      if (other >= 0 && !o && I(other) > 0) {   // もう一方が「矢印なし」でも寸法線の上の点が書いてあれば相手とする
+        const p = P(other + 2), dx = b.x - a.x, dy = b.y - a.y;
+        if (ok(p) && Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) <= 1e-3 * (dx * dx + dy * dy)) o = { at: p };
+      }
       let ux: number, uy: number;
       if (o && Math.hypot(o.at.x - at.x, o.at.y - at.y) > 1e-9) {
         // 寸法線の向きにそろえる (矢印の点が寸法線から少しずれていても線に沿う)
