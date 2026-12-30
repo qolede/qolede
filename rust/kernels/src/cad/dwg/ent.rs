@@ -1108,7 +1108,7 @@ fn mline(r: &mut Bits) -> R<()> {
 
 /// 【追加 0.10761】IMAGE・WIPEOUT (仕様書 20.4.80・20.4.81) の枠と切り抜き。画像の本体は DWG の中に無い。
 /// REC 2〜4 = 挿入点、5〜7 = 画素の u、8〜10 = 画素の v、11・12 = 大きさ、13 = 表示の印、14 = 切り抜くか、15 = 図形にしない (WIPEOUT の点の数が範囲の外)、
-/// 16 = 後ろの欄の状態 (IMAGE だけ。0 読めた。WIPEOUT は読めなければ止める)、17 = 表示の印を読めたか、18 = 切り抜きの点の数。
+/// 16 = 後ろの欄の状態 (IMAGE だけ。0 読めた。WIPEOUT は読めなければ止める)、17 = 表示の印を読めたか、18 = 切り抜きの点の数、19 = 切り抜きが反転か。
 /// OUT_F64: 切り抜きの点 X・Y (種類 1 の四角は 4 隅にして返す。点の数が範囲の外の IMAGE は 0 個)
 fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
     let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
@@ -1120,7 +1120,7 @@ fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
         let o = rec();
         o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = u[0]; o[6] = u[1]; o[7] = u[2]; o[8] = vv[0]; o[9] = vv[1]; o[10] = vv[2];
         o[11] = size[0]; o[12] = size[1];
-        for i in 13..=18 { o[i] = 0.0; }
+        for i in 13..=19 { o[i] = 0.0; }
     }
     let tail = |r: &mut Bits, out: &mut Vec<f64>| -> R<()> {
         let dp = r.bs()?;
@@ -1128,7 +1128,7 @@ fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
         let clipping = r.bit()?;
         rec()[14] = if clipping { 1.0 } else { 0.0 };
         r.ub()?; r.ub()?; r.ub()?;
-        if v >= 24 { r.bit()?; }
+        if v >= 24 { let inv = r.bit()?; rec()[19] = if inv { 1.0 } else { 0.0 }; }   // 切り抜きの向き (R2010 から。1 = 反転)
         let ct = r.bs()?;
         if ct == 1 {
             let a = r.rd2()?; let b = r.rd2()?;

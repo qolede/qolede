@@ -441,6 +441,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
                 out.push((raw.len() / 2) as f64); out.extend_from_slice(&raw);
                 let c = clip_path(d, idx);
                 out.push((c.len() / 2) as f64); out.extend_from_slice(&c);
+                out.push(if g(290, 0.0) == 1.0 { 1.0 } else { 0.0 });   // 切り抜きの向き (290 の 1 = 反転。輪の外を見せる)
             }
         }
         b"WIPEOUT" => {
