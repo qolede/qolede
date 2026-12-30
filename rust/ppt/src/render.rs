@@ -128,8 +128,9 @@ impl<'a> Ctx<'a> {
         let apply = |pf: &mut Pf, cf: &mut Cf, list: &[(u16, Lv)], inst: u16| {
             if let Some((_, l)) = list.iter().find(|x| x.0 == inst) { for k in 0..=lv.min(4) { merge_pf(pf, &l[k].0); merge_cf(cf, &l[k].1); } }
         };
-        apply(&mut pf, &mut cf, &self.env, 4);
+        // 「その他の文字」(種類 4) は、文書の書式をマスターの種類 4 より優先する
         if t == 4 { apply(&mut pf, &mut cf, &self.styles, 4); }
+        apply(&mut pf, &mut cf, &self.env, 4);
         if let Some(p) = parent { apply(&mut pf, &mut cf, &self.styles, p); }
         if t != 4 { apply(&mut pf, &mut cf, &self.styles, t as u16); }
         (pf, cf)
@@ -291,6 +292,8 @@ fn draw(c: &mut Ctx, n0: &Node, m: Option<([f64; 4], Bx)>, from_master: bool, ow
         bx = Bx { x: cx - bx.h / 2.0, y: cy - bx.w / 2.0, w: bx.h, h: bx.w };
     }
     let (fh, fv) = (a.flags & 0x40 != 0, a.flags & 0x80 != 0);
+    // 線とコネクタは、回してから見た目の向きで反転する。反転が片方だけなら、反転して描いたものを逆向きに回すのと同じ
+    let rot = if (fh != fv) && matches!(a.typ, 20 | 32..=40) { -rot } else { rot };
     let (cx, cy) = (bx.x + bx.w / 2.0, bx.y + bx.h / 2.0);
     let mut tr = String::new();
     if rot != 0.0 { tr.push_str("rotate("); f(&mut tr, rot); tr.push(' '); f(&mut tr, cx); tr.push(' '); f(&mut tr, cy); tr.push(')'); }
@@ -356,8 +359,9 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
         word_art(c, ps, local, flip);
         return;
     }
-    let parts = if t == 0 {
-        let verts = array_pts(c, ps, 0x0145);
+    let parts = if t == 0 || (t == 100 && art::prop(ps, 0x0145).is_some()) {   // 種類 100 も、輪郭を持つものは自由な形
+        let mut verts = array_pts(c, ps, 0x0145);
+        guide_refs(c, ps, &mut verts);
         let segs: Vec<u16> = array_vals(c, ps, 0x0146).into_iter().map(|v| v as u16).collect();
         let geo = [c.pi(ps, 0x140).unwrap_or(0) as f64, c.pi(ps, 0x141).unwrap_or(0) as f64, c.pi(ps, 0x142).unwrap_or(21600) as f64, c.pi(ps, 0x143).unwrap_or(21600) as f64];
         if verts.is_empty() { geom::rect(w, h) } else { geom::custom(&verts, &segs, geo, w, h) }
@@ -372,6 +376,7 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
             let a = adj[0].unwrap_or(5400).clamp(0, 10800) as f64;
             geom::custom(&[(0.0, 0.0), (21600.0, 0.0), (21600.0 - a, 21600.0), (a, 21600.0)], &[0x4000, 0x0003, 0x6001, 0x8000], [0.0, 0.0, 21600.0, 21600.0], w, h)
         } else {
+            if (102..=105).contains(&t) { adj = geom::curved_adj(t, w, h, &adj); }
             geom::preset(t, w, h, &adj)
         }
     };
@@ -415,13 +420,30 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
             if let Some(l) = ln { c.o.push(' '); c.o.push_str(&l.0); }
             c.o.push_str(flip);
             c.o.push_str("/>");
+            if fl.is_some() && p.shade && (102..=105).contains(&t) {   // 曲がった矢印の奥の面は少し暗く
+                c.o.push_str("<path d=\"");
+                c.o.push_str(p.d.trim());
+                c.o.push_str("\" fill=\"#000\" fill-opacity=\"0.2\"");
+                c.o.push_str(flip);
+                c.o.push_str("/>");
+            }
         }
     }
     // 矢印 (線の形の終わり)
     if let Some((_, col, wd)) = &line
         && line_shape {
-            let (x0, y0, x1, y1) = { let (sx, sy) = (if a.flags & 0x40 != 0 { w } else { 0.0 }, if a.flags & 0x80 != 0 { h } else { 0.0 }); (sx, sy, w - sx, h - sy) };
-            for (id, (px, py, qx, qy)) in [(0x1D0u16, (x1, y1, x0, y0)), (0x1D1, (x0, y0, x1, y1))] {
+            // 矢じりの向きは経路の端の線分 (曲がるコネクタは対角線の向きと違う)。反転を当てた後の座標にする
+            let mut pts: Vec<(f64, f64)> = parts.first().map_or(vec![], |p| p.d.split_whitespace().filter_map(|t| {
+                let (x, y) = t.trim_start_matches(|c: char| c.is_ascii_alphabetic()).split_once(',')?;
+                Some((x.parse().ok()?, y.parse().ok()?))
+            }).collect());
+            if pts.len() < 2 { pts = vec![(0.0, 0.0), (w, h)]; }
+            for p in &mut pts { if a.flags & 0x40 != 0 { p.0 = w - p.0; } if a.flags & 0x80 != 0 { p.1 = h - p.1; } }
+            let apart = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) > 0.01;
+            let (first, last) = (pts[0], pts[pts.len() - 1]);
+            let after_first = pts.iter().find(|p| apart(p, &first)).copied().unwrap_or(last);
+            let before_last = pts.iter().rev().find(|p| apart(p, &last)).copied().unwrap_or(first);
+            for (id, (px, py, qx, qy)) in [(0x1D0u16, (after_first.0, after_first.1, first.0, first.1)), (0x1D1, (before_last.0, before_last.1, last.0, last.1))] {
                 let k = c.p(ps, id).unwrap_or(0);
                 if k == 0 { continue; }
                 let len = (qx - px).hypot(qy - py);
@@ -507,6 +529,52 @@ fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {   // 並びの性質�
 }
 fn array_pts(c: &Ctx, ps: &[Prop], id: u16) -> Vec<(f64, f64)> {   // 並びの性質を点の並びに
     array_vals(c, ps, id).as_chunks::<2>().0.iter().map(|p| (p[0] as f64, p[1] as f64)).collect()
+}
+/// 頂点の値 0x80000000 + n は「式 n の値」(pGuides 0x156、[MS-ODRAW] の SG: 旗 2 バイトと a・b・c)。式を順に計算して置き換える
+fn guide_refs(c: &Ctx, ps: &[Prop], verts: &mut [(f64, f64)]) {
+    let is_ref = |v: f64| v >= i32::MIN as f64 && v < i32::MIN as f64 + 128.0;
+    if !verts.iter().any(|p| is_ref(p.0) || is_ref(p.1)) { return; }
+    let Some((a, e)) = art::prop(ps, 0x0156).and_then(|p| p.data) else { return };
+    let d = &c.d.s[a..e];
+    let mut vals: Vec<f64> = Vec::new();
+    for g in d.get(6..).unwrap_or(&[]).as_chunks::<8>().0.iter().take(128) {
+        let fl = u16le(g, 0) as u16;
+        let arg = |k: usize| -> f64 {   // 旗が立つ引数は参照: 座標の範囲・調整値・前の式
+            let v = u16le(g, 2 + 2 * k) as u16;
+            if fl & (0x2000 << k) == 0 { return v as i16 as f64; }
+            match v {
+                0x140..=0x143 => c.pi(ps, v).unwrap_or(if v >= 0x142 { 21600 } else { 0 }) as f64,
+                0x147..=0x14E => c.pi(ps, v).unwrap_or(0) as f64,
+                0x400..=0x47F => vals.get((v - 0x400) as usize).copied().unwrap_or(0.0),
+                _ => 0.0,
+            }
+        };
+        let (x, y, z) = (arg(0), arg(1), arg(2));
+        let deg = |v: f64| (v / 65536.0).to_radians();
+        let r = match fl & 0x1FFF {
+            0 => x + y - z,
+            1 => if z == 0.0 { 0.0 } else { x * y / z },
+            2 => (x + y) / 2.0,
+            3 => x.abs(),
+            4 => x.min(y),
+            5 => x.max(y),
+            6 => if x > 0.0 { y } else { z },
+            7 => (x * x + y * y + z * z).sqrt(),
+            8 => y.atan2(x).to_degrees() * 65536.0,
+            9 => x * deg(y).sin(),
+            10 => x * deg(y).cos(),
+            11 => x * z.atan2(y).cos(),
+            12 => x * z.atan2(y).sin(),
+            13 => x.max(0.0).sqrt(),
+            14 => x + y * 65536.0 - z * 65536.0,
+            15 => if y == 0.0 { 0.0 } else { z * (1.0 - (x / y) * (x / y)).max(0.0).sqrt() },
+            16 => x * deg(y).tan(),
+            _ => 0.0,
+        };
+        vals.push(if r.is_finite() { r } else { 0.0 });
+    }
+    let get = |v: f64| if is_ref(v) { vals.get((v - i32::MIN as f64) as usize).copied().unwrap_or(0.0) } else { v };
+    for p in verts.iter_mut() { *p = (get(p.0), get(p.1)); }
 }
 /// 塗りの属性 (fill="…" と透明)。塗らないなら None
 fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
@@ -674,7 +742,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     c.o.push_str("\">");
     // 段落ごと
     let t = &b.text;
-    let typ = b.typ;
+    let typ = b.typ;   // 継ぐ書式は置き場所の有無ではなく字の種類で選ぶ
     // 字ごとの段落の書式・文字の書式の番号 (続きの数を広げる。足りなければ最後のもの)
     let expand = |counts: &mut dyn Iterator<Item = u32>| -> Vec<usize> {
         let mut v = Vec::with_capacity(t.len() + 1);
@@ -711,8 +779,10 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
         let (sb, sa) = (sp(pf.space_before), sp(pf.space_after));
         if sb != 0.0 { c.o.push_str("padding-top:"); f(&mut c.o, sb); c.o.push_str("px;"); }
         if sa != 0.0 { c.o.push_str("padding-bottom:"); f(&mut c.o, sa); c.o.push_str("px;"); }
+        // 行の送りは字の大きさ × 1.2 × 行間の指定。段落の書体の支柱 (strut) が字の書体と基線の位置が違うと行が高くなるので、
+        // 字のある段落は段落の字の大きさを 0 にして、字の並びの大きさだけで行の高さを決める
         let _ = write!(c.o, "font-size:");
-        f(&mut c.o, sz);
+        f(&mut c.o, if pe > ps0 && ls >= 0.0 { 0.0 } else { sz });
         c.o.push_str("px\">");
         // 箇条書き
         let bf = pf.bullet_flags.unwrap_or(0);
@@ -732,6 +802,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
             let bcol = if bf & 4 != 0 { pf.bullet_color.map(|cc| c.text_color(&cc)) } else { None }.or_else(|| first_cf.color.map(|cc| c.text_color(&cc))).unwrap_or(0);
             c.o.push_str("<span style=\"display:inline-block;text-indent:0;min-width:");
             f(&mut c.o, (lm - ind).max(0.0));
+            c.o.push_str("px;font-size:"); f(&mut c.o, sz);
             c.o.push_str("px;color:"); hex(&mut c.o, bcol);
             c.o.push_str("\">");
             esc(&mut c.o, nt);
