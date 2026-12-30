@@ -53,7 +53,8 @@ export class BlockRuns {
     return undefined;
   }
 }
-export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
+// 図面 (CadDocument) を canvas に描き、拡大縮小・移動・回転・シートの切り替えを受け持つ
+export class CadRenderer {
   // 【追加 0.924】拡大縮小できる範囲 (全体に合わせた倍率に対する割合)。zoomAt・前の図面の倍率の引き継ぎ・1:1 で同じものを使う
   static ZOOM_MIN_REL = 0.02;
   static ZOOM_MAX_REL = 4000;
@@ -111,8 +112,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
-  declare _gapBefore?: WeakSet<CadEntity>;
-  declare _culledWeight?: number;   // 【追加 0.4661】ビューポートの窓の外で写さなかった図形の重さ (_heavyFirst)   // 【追加 0.4641】ビューポートの窓で省いた図形の後の図形 (破線の続きをここで切る)
+  declare _gapBefore?: WeakSet<CadEntity>;   // 【追加 0.4641】ビューポートの窓で省いた図形の後の図形 (破線の続きをここで切る)
+  declare _culledWeight?: number;   // 【追加 0.4661】ビューポートの窓の外で写さなかった図形の重さ (_heavyFirst)
   declare _inClip: boolean;   // 【追加 0.1185】切り抜きの中で描いている
   declare _layerAlpha: number | undefined;   // 【追加 0.1182】いま描いている画層の不透明度
   declare _viewBounds: any;
@@ -136,7 +137,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _dashPhaseOffset: any;
   declare _grids: WeakMap<object, { ents: CadEntity[]; lns: string[]; total: number; keys: number; grid: CadGrid }> | null;   // 【追加 0.1169】
   declare _sliceN: number;          // 【追加 0.1169】区切って描くときの数え
-  declare _sliceDeadline: number;
+  declare _sliceDeadline: number;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
   declare _frames: FrameBox[] | null;   // 【追加 0.1170】図枠 (frames())
   declare _framesFor: unknown;
   declare _contentVer: number;      // 【追加 0.1169】中身が変わった数え (_queueDraw のたび)
@@ -148,7 +149,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _work: HTMLCanvasElement | null;   // 【追加 0.1169】区切って描く裏の画面
   declare thumbSliced: boolean;     // 【追加 0.2121】縮小画像を時間で区切って描く (draw は手順を作るだけで、finishThumb が描く)
   declare _thumbGen: Generator<void, void, void> | null;
-  declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null; first?: boolean } | null;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
+  declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null; first?: boolean } | null;   // 【追加 0.1169】区切って描いている途中の絵 (手順・裏の画面・元の設定)
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.105】サムネイルを表示画素の何倍で描くか(スーパーサンプリング)。
   // 1 なら従来どおり等倍。2 にすると 2 倍の画素数で描いてブラウザに
@@ -358,7 +359,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const sy = (size.h * margin) / bh;
     return { sx, sy, both: Math.min(sx, sy), cx: (bounds.minX + bounds.maxX) / 2, cy: (bounds.minY + bounds.maxY) / 2 };
   }
-  // 【追加 0.902】枠の大きさ size のときに「全体」(縦横とも収まる倍率で、中央) で見ているか
   // 【追加 0.978】合わせるときに除く上下の高さ (FitInsets)。サムネイルと、90・270 度に回しているときは除かない
   _fitInsets() {
     if (this.isThumbnail || this.rot % 180 || !this.canvas) return { top: 0, bottom: 0 };
@@ -377,6 +377,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this._isFitted(this._vsize(), prev)) this.fitToScreen(this.fitMode, true);
     else this._lastIns = now;
   }
+  // 【追加 0.902】枠の大きさ size のときに「全体」(縦横とも収まる倍率で、中央) で見ているか
   _isFitted(size: { w: number; h: number }, insIn?: { top: number; bottom: number }) {
     const ins = insIn || this._lastIns || this._fitInsets();   // 【追加 0.978】最後に合わせたときの高さで比べる
     const f = this._fitFor({ w: size.w, h: size.h - ins.top - ins.bottom });
@@ -527,8 +528,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // mathacad/renderer/svg/SvgRenderer.java の render() における
     // レイアウト種別の判定・振り分けに相当。以前はdoc.paperLayout()を一切参照せず
     // 常にモデル空間をフラットに描画していたため、タイトル枠やビューポート付きの
-    // 成果品が正しく合成されなかった。複数レイアウト(複数シート)切替UIは無いため
-    // 先頭レイアウトのみを対象とする。
+    // 成果品が正しく合成されなかった。
     // 【変更 0.132】番号でシートを選ぶ。範囲外(-1 を含む)なら
     // 用紙レイアウトを使わず、従来どおりモデル空間をそのまま描く。
     const layouts = doc.paperLayouts();
@@ -682,15 +682,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this.initialRel && this.initialRel !== 1 && Number.isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.133】いま組み上げたキャッシュに、実際に見える図形があるか。
-  // 用紙空間の図形は 1 つでもあれば見える。ビューポートの中身は
-  // クリップ矩形の外に落ちるものが多いので、矩形と重なるものを探す。
-  // 1 つ見つかった時点で打ち切るので、まともな図面ではほぼ即座に返る。
-  //
-  // 外接矩形が 1 点に潰れている図形は数えない。実データ
-  // (architectural_example-imperial.dwg) では、窓の中に入るのが
-  // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
-  // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
   /* 【追加 0.1182】色 (#rrggbb・#rgb) に不透明度を付ける。1 以上・読めない色はそのまま */
   static withAlpha(c: string, a: number) {
     if (!(a >= 0 && a < 1)) return c;
@@ -713,6 +704,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.clip();
   }
   // 描く図形が 1 つでもあるか (レイヤの図形・ビューポートの中身)
+  // 【追加 0.133】いま組み上げたキャッシュに、実際に見える図形があるか。
+  // 用紙空間の図形は 1 つでもあれば見える。ビューポートの中身は
+  // クリップ矩形の外に落ちるものが多いので、矩形と重なるものを探す。
+  // 1 つ見つかった時点で打ち切るので、まともな図面ではほぼ即座に返る。
+  //
+  // 外接矩形が 1 点に潰れている図形は数えない。実データ
+  // (architectural_example-imperial.dwg) では、窓の中に入るのが
+  // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
+  // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
   _hasVisibleContent() {
     for (const ln in this._byLayerCache)
       if (this._byLayerCache[ln].length > 0) return true;
@@ -1748,11 +1748,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return [sx, sy];
   }
   // -------------------------------------------------------------------------------------------------
-  // mathacad/renderer/svg/SvgRenderer.java の resolveColor(entityColor, layerColor) 相当。
-  // JS版は色を生のhex文字列で保持しCadColor.isByLayer()に相当する情報を持たないため、
-  // 「白(=byLayerのデフォルト解決結果)ならレイヤー色を使う」というヒューリスティックで代替する。
-  // 白は白背景キャンバス上で不可視になるため黒に強制し、明るい色は輝度0.55を超えたら
-  // 0.45/輝度 の係数で暗く補正して視認性を確保する。
+  // 背景テーマの地の色
   static themeBg(theme: string) {
     return theme === 'white' ? '#ffffff' : '#111111';
   }
@@ -1805,11 +1801,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return fb ? sheet.expand(fb) : sheet;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【v0.90】mathacad/renderer/svg/SvgRenderer.java の
-  //   resolveColor(entityColor, layerColor) と同じロジックになった。
-  //   CadColor が ACI 番号を保持するようになったため、
-  //   「色が白なら ByLayer」というヒューリスティックは不要。
-  // entityColor / layerColor はいずれも CadColor。
   // 【追加 0.758】図形の描く色。JWW の図形は、設定で jw_cad の画面の色 (jwwMode 'screen') を選んだときだけ jwwScreenColor で描く。
   // ソリッドの任意色 (色番号 10 の RGB) は図面が指定した塗りの色なので、背景に合わせた補正をかけない
   // (補正すると白抜きのソリッドが白い地で黒い四角になる。0.701 のレビュー「JWW ソリッド色反転」)
@@ -1860,6 +1851,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【変更 0.5501】色の物ごとに、ByLayer かと 16 進の字を覚えて使う (速さ 9 回目)。Worker から来た図形の色は素の物で、0.5491 までは
   //   描くたびに図形ごとに CadColor.of が CadColor を作り直し、toHex が字を組み立てた (52 MB の DXF の拡大・移動で描く時間の約 1 割)。
   //   答えは CadColor.of(…).isByLayer()・toHex() と同じ (覚えた後に色の値が変わっていれば作り直す)
+  // 図形の色 (entityColor) が ByLayer ならレイヤの色にして、背景に合わせた色にする
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = colorFacts(entityColor);
     const f = ec.byLayer && layerColor ? colorFacts(layerColor) : ec;
@@ -2250,8 +2242,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return DocumentPostProcessor.transformInsertEntities(dummyInsert, dummyBlock, blocksMap, 0);
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
-  // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
   // 【追加 0.706】ハッチングの方式で塗る輪を選ぶ。輪の入れ子の深さ (ほかの輪の中にいくつ入っているか) を 1 度だけ数えて図形に覚える
   static hatchLoopsForStyle(ent: CadHatch & { __styleLoops?: Point2D[][] }, loops: Point2D[][]) {
     if (ent.__styleLoops) return ent.__styleLoops;
@@ -2460,7 +2450,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const c = ch.codePointAt(0) ?? 0;
     return (c >= 0x100 && !(c >= 0xFF61 && c <= 0xFF9F)) || '§¨°±´¶×÷'.includes(ch);
   }
-  // 全角 (字の幅が 2) の文字か
+  // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
+  // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -3016,7 +3007,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const tf = this.doc && this.doc._textFonts;
     return tf && style ? tf[String(style).toUpperCase()] || null : null;
   }
-  // 文字 (TEXT・MTEXT・ATTRIB) を描く。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
+  // 1 行の文字 (TEXT・ATTRIB) を描く (MTEXT は _paintMtext)。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
   /* 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
@@ -3107,13 +3098,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // truetype.dwgのフォント名一覧で、複数のフォント名が完全に重なって
     // 見える原因だった)。CadMtextと同様に\nで分割し、縦方向にスタックする。
     const lines = ent.plainText().split('\n');
-    // 【修正 0.103】SXFが文字列長を持つ文字要素は、CADの等幅組版
-    // (全角=文字高、半角=文字高/2)に従って1文字ずつ位置を決めて描画する。
-    // 以前は文字列全体を1回のfillText()に渡していたため、閲覧環境に
-    // MS ゴシックが無く代替フォントに置き換わると字送りが変わり、
-    // 表題欄のセルから文字がはみ出していた。文字列全体を横に引き伸ばす
-    // 方式も試したが、全角空白を多く含む文字列(「　…　○○○○その2 工事」)で
-    // 可視部分だけが2.5倍に伸びてしまうため、等幅組版に改めた。
     // 【追加 0.103】縦書き(文字書出し方向=2)の1文字ずつ縦に積む組版。
     // 以前は isVert を保持していても描画側が横書きのまま扱っており、
     // 地形図の地名注記(「主要地方道住吉」「ゲートボール場」等)が
@@ -3238,6 +3222,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.restore();
       return;
     }
+    // 【修正 0.103】SXFが文字列長を持つ文字要素は、CADの等幅組版
+    // (全角=文字高、半角=文字高/2)に従って1文字ずつ位置を決めて描画する。
+    // 以前は文字列全体を1回のfillText()に渡していたため、閲覧環境に
+    // MS ゴシックが無く代替フォントに置き換わると字送りが変わり、
+    // 表題欄のセルから文字がはみ出していた。文字列全体を横に引き伸ばす
+    // 方式も試したが、全角空白を多く含む文字列(「　…　○○○○その2 工事」)で
+    // 可視部分だけが2.5倍に伸びてしまうため、等幅組版に改めた。
     if (Number.isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
       const s = Array.from(lines[0]);
       // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。

@@ -17,15 +17,6 @@ import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡�
 // script#cad-engine-core と JWC の接続部の文字をつないで Blob の URL を作っていた。
 // globalCadWorkerUrl はもう作らない (0.299 で変数も消した)。
 // -------------------------------------------------------------------------------------------------
-// 【整理 0.110】new Promise(async …) をやめた。
-// Promise の実行関数を async にすると、その中で投げた例外は Promise の
-// reject にならず、素の unhandledrejection になる。ここは全体を
-// try/catch で包んでいたので実害は無かったが、読む側にその保証が
-// 見えない書き方だった。
-// ファイルの読み出し (await) を Promise の外へ出し、Worker の
-// コールバックを Promise にするという本来の役割だけを中に残す。
-// 副次的に、タイムアウトの計測がディスク読み出しを含まなくなり、
-// 「解析に 30 秒」という意図どおりの意味になる。
 // 【追加 0.212】図面の解析の取り消し (コードレビュー_0209 の M1)
 //   0.211 までは解析を取り消す手段が無く、→ キーやスワイプで図面を送ると、前の図面の解析 Worker が
 //   最後まで (最大 30 秒) 走り、結果をメイン側で組み立て直してから捨てていた。大きな図面 8 件を
@@ -92,6 +83,15 @@ async function readWithProgress(file: File, onProgress: CadProgress, stopped: ()
   onProgress('read', 1);
   return u8.buffer as ArrayBuffer;
 }
+// 【整理 0.110】new Promise(async …) をやめた。
+// Promise の実行関数を async にすると、その中で投げた例外は Promise の
+// reject にならず、素の unhandledrejection になる。ここは全体を
+// try/catch で包んでいたので実害は無かったが、読む側にその保証が
+// 見えない書き方だった。
+// ファイルの読み出し (await) を Promise の外へ出し、Worker の
+// コールバックを Promise にするという本来の役割だけを中に残す。
+// 副次的に、タイムアウトの計測がディスク読み出しを含まなくなり、
+// 「解析に 30 秒」という意図どおりの意味になる。
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null, paper: string | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   if (file.size > maxBytes) {
     throw new UserError(`CADファイルが大きすぎます (${mbText(file.size)})。ブラウザのフリーズ防止のため処理をスキップしました。`);

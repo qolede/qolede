@@ -18,16 +18,16 @@ import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
-const K_NOP = 17, K_RASTER = 18, K_RANDOM = 19, O_RASTER = 47;   // 【追加 0.11311】K_RANDOM = Jw_cad のランダム線
-   // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)
+// 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)。【追加 0.11311】K_RANDOM = Jw_cad のランダム線
+const K_NOP = 17, K_RASTER = 18, K_RANDOM = 19, O_RASTER = 47;
 const K_SKIP = 16;   // 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤ)
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10841】
   K_TEXT = 11,   // 【追加 0.10842】
   K_MTEXT = 12,   // 【追加 0.10843】
-  K_GROUP = 13,
-  K_HATCH = 14,
-  K_DIMPT = 15;   // 【追加 0.11022】ブロックの無い寸法 (測った点から描く)   // 【追加 0.10845】   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
+  K_GROUP = 13,   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
+  K_HATCH = 14,   // 【追加 0.10845】
+  K_DIMPT = 15;   // 【追加 0.11022】ブロックの無い寸法 (測った点から描く)
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
@@ -37,11 +37,11 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
   O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30,
   // 【追加 0.10845】ハッチング: 輪の道 (LoopPath) を作り、塗る・線を引く・切り抜く
   O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40,
-  O_RAWDASH = 41,
+  O_RAWDASH = 41,   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
   // 【追加 0.11061】幅を測って収める文字・飾りの線
   O_FITM = 42, O_FITSCALE = 43, O_DECO = 44,
   // 【追加 0.11171】ハッチングの文字の枠の切り抜き・グラデーション
-  O_TBCLIP = 45, O_GRADFILL = 46;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
+  O_TBCLIP = 45, O_GRADFILL = 46;
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /* 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -438,7 +438,7 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-/* この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
+/* 命令の束で描けるか (切り替えを切ったときと、WebAssembly の無いときは偽) */
 export function canDraw(_r: any, _cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
