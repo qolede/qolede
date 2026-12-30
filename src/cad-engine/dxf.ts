@@ -136,6 +136,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _proxyVer: number;   // 【追加 0.1086】代理図形の LWPOLYLINE (型 33) の並びの版 ($ACADVER の下 2 桁)
   declare static _acds: Map<string, Uint8Array> | null;   // 【追加 0.1089】R2013 以降の ACDSDATA の ACIS (SAB)。図形のハンドル (大文字) → バイト列
   declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
+  declare static _splFrame: boolean;   // 【追加 0.13901】$SPLFRAME が 1: 3D 面の隠した辺とスプラインの制御の枠を出す
   declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
   declare static _mlineStyles: Map<string, MlineStyle>;   // 【追加 0.4161】多重線スタイル ('#' + ハンドル・名前 → スタイル)
@@ -323,6 +324,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._dimStyles = new Map(tj.dimStyles);
     this._dimVarList = tj.dimVars || [];   // 【追加 0.10852】
     this._wipeoutFrame = !!tj.wipeoutFrame;
+    this._splFrame = String(header.variable('$SPLFRAME') ?? '').trim() === '1';   // 【追加 0.13901】
     this._underlayFiles = new Map(tj.underlays);
     this._mlineStyles = this.mlineStylesOf(tj);   // 【追加 0.4161】
     this._rasters = [];   // 【追加 0.4162】
@@ -678,7 +680,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 伸びる状態になっていた(実データ shade.DXF / AutoCAD.DXF /
       // DRACAD.DXF は 46,124 頂点に対し面定義が 41,811 個ある)。
       // 面ごとに閉じた輪郭を作るように改めた。
-      const meshOut = DwgHelpers.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
+      const meshOut = DwgHelpers.buildMeshEntities(this._splFrame ? vrecs.map(r => ({ ...r, idx: r.idx.map(Math.abs) })) : vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
       if (meshOut) {
         for (const e of meshOut) {
           if (polyPS) paperEntities.push(e);
@@ -687,6 +689,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       } else if (verts.length) {
         // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
         const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
+        const ctrl = this._splFrame ? vrecs.filter(r => (r.flags & 16) !== 0).map(r => new Point2D(r.x, r.y)) : [];   // 【追加 0.13901】当てはめの枠
+        if (ctrl.length > 1) {
+          let f: CadEntity = DwgHelpers.frameLine(ctrl, polyClosed, this.extractProps(polyHdrs));
+          if ((polyFlags & 8) === 0) f = this.flipByCodes(f, polyHdrs);
+          (polyPS ? paperEntities : modelEntities).push(f);
+        }
         // 【追加 0.616】幅のある 2D ポリライン。見出しの 40・41 が既定の幅、頂点の 40・41 がそれを上書きする
         const recs = vrecs.filter(r => (r.flags & 16) === 0);
         if ((dsw > 0 || dew > 0 || recs.some(r => (r.sw || 0) > 0 || (r.ew || 0) > 0)) && (polyFlags & 8) === 0 && (polyFlags & 64) === 0) {
@@ -1092,7 +1100,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const G = (k: number) => new Point2D(g[k], g[k + 1]);   // 並びの k からの点
     const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // 【追加 0.10851】部品が返した組の位置の文字 (getStr と同じく前後を詰める)
     if (type === "SOLID" || type === "TRACE") return new CadSolid(G(0), G(2), G(4), G(6), p);
-    if (type === "3DFACE") return DwgHelpers.faceEdges([G(0), G(2), G(4), G(6)].map(q => [q.x, q.y, 0]), g[8], p);
+    if (type === "3DFACE") return DwgHelpers.faceEdges([G(0), G(2), G(4), G(6)].map(q => [q.x, q.y, 0]), this._splFrame ? 0 : g[8], p);
     // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
     if (type === "ATTRIB") {
       const am = this._attMode ?? 1;
@@ -1124,7 +1132,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const k = codes.findIndex(gc => gc.code === 100 && gc.value.trim() === 'AcDbHelix');
       const head = k >= 0 ? codes.slice(0, k) : codes;
       geomRec.set(head, geomRec.get(codes)!);
-      return this.handleEntity0("SPLINE", head);
+      const sp = this.handleEntity0("SPLINE", head);
+      if (this._splFrame && sp instanceof CadSpline && sp.cpts.length > 1) return [sp, DwgHelpers.frameLine(sp.cpts, false, sp.properties())];   // 【追加 0.13901】
+      return sp;
     }
     if (type === "WIPEOUT") return this.wipeoutOf(g, p);
     if (type === "TOLERANCE") {
