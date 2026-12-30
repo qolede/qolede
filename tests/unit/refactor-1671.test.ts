@@ -58,7 +58,7 @@ describe('0.1672・0.1673 長い振り分けを種類ごとの読み手・描き
   test('CAD の renderEntity は 200 行まで、描き方は _paint… に', () => {
     const src = read('app/formats/cad/cad-renderer.ts');
     expect(methodLines(src, '  renderEntity(')).toBeLessThanOrEqual(200);
-    expect((src.match(/^ {2}_paint[A-Z]\w*\(/gm) || []).length).toBe(16);
+    expect((src.match(/^ {2}_paint[A-Z]\w*\(/gm) || []).length).toBe(17);   // 【変更 0.13891】Jw_cad の点線の弧 (_paintJwwCurveDash) が増えた
   });
 });
 
