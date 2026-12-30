@@ -305,7 +305,7 @@ export const AuthList = {
       x.r ? (st === 'partial' ? [[x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software, x.r.note].filter(Boolean).join(' ・ ')
         : ([x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software || x.r.note || '')) : ''];
   },
-  csv() {
+  csv() {   // 調べた結果を全部の行 (絞り込みに関わらず) CSV で保存する
     // 【変更 0.279】= + - @ (とタブ・CR) で始まる値は、Excel が式として動かさないよう頭に ' を付ける
     // (写真タイトル・作成ソフト・パスは成果品を作った側が書ける。コードレビュー_0277 の R2)
     const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ

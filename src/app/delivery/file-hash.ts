@@ -1,10 +1,10 @@
 // 【追加 0.841】ファイルの SHA-256 (改良案 V3。同一性の確認)。ファイル情報の「サイズ」の下の行に、裏で計算して差し込む。
 // 計算はブラウザの Web Crypto (crypto.subtle.digest)。同梱の部品は増やさない。外へは何も送らない。
 // 結果はこの閲覧の間だけ覚える (同じファイルを開き直しても計算し直さない)。同じ中身のファイルを開いていれば、その名前も出す。
-// 大きなファイルは読み込みの進み具合を出す。HASH_MAX_BYTES を超えるものは計算しない (丸ごと読むので)。
-// 【変更 0.898】HASH_MAX_BYTES を超えるものも計算する。Web Crypto は丸ごとのデータしか受け取らないので、そこから先は
+// 大きなファイルは読み込みの進み具合を出す。0.897 までは HASH_MAX_BYTES を超えるものを計算しなかった (丸ごと読むので)。
+// 【変更 0.898】今は HASH_MAX_BYTES を超えるものも計算する。Web Crypto は丸ごとのデータしか受け取らないので、そこから先は
 // 同梱の WASM (rust/sha256、id="qd-sha256-pack") で流し読みにする。メモリは読み込みの塊の分しか使わない。
-// HASH_MAX_BYTES までは今までどおり Web Crypto (そのほうが速い)。
+// HASH_MAX_BYTES までは今までどおり Web Crypto (そのほうが速い。この分は同梱の部品を使わない)。
 // 【変更 0.1631】流し読みの部品は計算の芯 (rust/kernels、id="qd-kernels-pack") の sha256_*。0.1630 までは別の部品 qd-sha256-pack だった。
 import { ignored } from '../../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../../common/limits';
