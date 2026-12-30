@@ -56,3 +56,19 @@ test('字のある段落は、字の並びの大きさだけで行の高さを�
   const svg = await render(shape(1, [], text), 36);
   expect(svg).toMatch(/<p style="[^"]*line-height:1\.200;[^"]*font-size:0px"><span style="font-size:288px/);
 });
+
+test('「その他の文字」の書式は、字の種類が 4 の時だけ', async () => {
+  const text = [...rec(0, 0x0F9F, u32(1)), ...rec(0, 0x0FA8, [...Buffer.from('abc')])];
+  const other = await render(shape(1, [], [...rec(0, 0x0F9F, u32(4)), ...rec(0, 0x0FA8, [...Buffer.from('abc')])]), 10);
+  expect(other).toContain('font-size:80px');
+  expect(await render(shape(1, [], text), 10)).toContain('<span style="font-size:80px');   // マスターが無ければ、今までどおり文書の書式が下地
+});
+
+test('曲がるコネクタの矢じりは、端の線分の向き', async () => {
+  const svg = await render(shape(34, [[0x1D1, 1]]));
+  // 終点 (1000,500) に左から入る。矢じりの底の 2 点は x が同じで、終点より左
+  const m = svg.match(/<path d="M([\d.]+),([\d.]+) L([\d.]+),([\d.]+) L([\d.]+),([\d.]+) Z"/)!;
+  expect(Number(m[3])).toBeCloseTo(Number(m[5]), 1);
+  expect(Number(m[3])).toBeLessThan(Number(m[1]));
+  expect(Number(m[2])).toBeCloseTo(500, 0);
+});

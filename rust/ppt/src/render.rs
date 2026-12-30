@@ -292,6 +292,8 @@ fn draw(c: &mut Ctx, n0: &Node, m: Option<([f64; 4], Bx)>, from_master: bool, ow
         bx = Bx { x: cx - bx.h / 2.0, y: cy - bx.w / 2.0, w: bx.h, h: bx.w };
     }
     let (fh, fv) = (a.flags & 0x40 != 0, a.flags & 0x80 != 0);
+    // 線とコネクタは、回してから見た目の向きで反転する。反転が片方だけなら、反転して描いたものを逆向きに回すのと同じ
+    let rot = if (fh != fv) && matches!(a.typ, 20 | 32..=40) { -rot } else { rot };
     let (cx, cy) = (bx.x + bx.w / 2.0, bx.y + bx.h / 2.0);
     let mut tr = String::new();
     if rot != 0.0 { tr.push_str("rotate("); f(&mut tr, rot); tr.push(' '); f(&mut tr, cx); tr.push(' '); f(&mut tr, cy); tr.push(')'); }
@@ -430,8 +432,18 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
     // 矢印 (線の形の終わり)
     if let Some((_, col, wd)) = &line
         && line_shape {
-            let (x0, y0, x1, y1) = { let (sx, sy) = (if a.flags & 0x40 != 0 { w } else { 0.0 }, if a.flags & 0x80 != 0 { h } else { 0.0 }); (sx, sy, w - sx, h - sy) };
-            for (id, (px, py, qx, qy)) in [(0x1D0u16, (x1, y1, x0, y0)), (0x1D1, (x0, y0, x1, y1))] {
+            // 矢じりの向きは経路の端の線分 (曲がるコネクタは対角線の向きと違う)。反転を当てた後の座標にする
+            let mut pts: Vec<(f64, f64)> = parts.first().map_or(vec![], |p| p.d.split_whitespace().filter_map(|t| {
+                let (x, y) = t.trim_start_matches(|c: char| c.is_ascii_alphabetic()).split_once(',')?;
+                Some((x.parse().ok()?, y.parse().ok()?))
+            }).collect());
+            if pts.len() < 2 { pts = vec![(0.0, 0.0), (w, h)]; }
+            for p in &mut pts { if a.flags & 0x40 != 0 { p.0 = w - p.0; } if a.flags & 0x80 != 0 { p.1 = h - p.1; } }
+            let apart = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) > 0.01;
+            let (first, last) = (pts[0], pts[pts.len() - 1]);
+            let after_first = pts.iter().find(|p| apart(p, &first)).copied().unwrap_or(last);
+            let before_last = pts.iter().rev().find(|p| apart(p, &last)).copied().unwrap_or(first);
+            for (id, (px, py, qx, qy)) in [(0x1D0u16, (after_first.0, after_first.1, first.0, first.1)), (0x1D1, (before_last.0, before_last.1, last.0, last.1))] {
                 let k = c.p(ps, id).unwrap_or(0);
                 if k == 0 { continue; }
                 let len = (qx - px).hypot(qy - py);
@@ -730,7 +742,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     c.o.push_str("\">");
     // 段落ごと
     let t = &b.text;
-    let typ = if n.ph.is_none() { 4 } else { b.typ };   // 置き場所でない図形の字は「その他の文字」
+    let typ = b.typ;   // 継ぐ書式は置き場所の有無ではなく字の種類で選ぶ
     // 字ごとの段落の書式・文字の書式の番号 (続きの数を広げる。足りなければ最後のもの)
     let expand = |counts: &mut dyn Iterator<Item = u32>| -> Vec<usize> {
         let mut v = Vec::with_capacity(t.len() + 1);
