@@ -101,9 +101,9 @@ export function* docSprms(u8: Uint8Array, p: number, end: number): Generator<Doc
 // 【追加 0.1084】Word 6.0 / 95 の書式の指定 (sprm) は 1 バイトの番号。長さ (-1 は次の 1 バイトが長さ、-2 は次の 2 バイト) と、
 // 同じ意味の Word 97 の番号 (今までの書式の処理に渡す。0 は読まない)。番号と長さは Word 6.0 / 95 のファイル形式の資料による
 const W6_SPRM: Record<number, [number, number]> = {
-  2: [2, 0], 3: [-1, 0], 4: [1, 0], 5: [1, 0x2403], 6: [1, 0], 7: [1, 0], 8: [1, 0], 9: [1, 0x2407], 10: [1, 0], 11: [1, 0], 12: [-1, 0],
-  13: [1, 0], 14: [1, 0], 15: [-1, 0], 16: [2, 0x840E], 17: [2, 0x840F], 18: [2, 0], 19: [2, 0x8411], 20: [4, 0x6412], 21: [2, 0xA413],
-  22: [2, 0xA414], 23: [-1, 0], 24: [1, 0x2416], 25: [1, 0x2417], 26: [2, 0], 27: [2, 0], 28: [2, 0], 29: [1, 0], 30: [2, 0], 31: [2, 0],
+  2: [2, 0], 3: [-1, 0], 4: [1, 0], 5: [1, 0x2403], 6: [1, 0], 7: [1, 0], 8: [1, 0], 9: [1, 0x2407], 10: [1, 0], 11: [1, 0], 12: [-1, 0xC63E],
+  13: [1, 0x25FF], 14: [1, 0], 15: [-1, 0xC60D], 16: [2, 0x840E], 17: [2, 0x840F], 18: [2, 0], 19: [2, 0x8411], 20: [4, 0x6412], 21: [2, 0xA413],
+  22: [2, 0xA414], 23: [-1, 0xC615], 24: [1, 0x2416], 25: [1, 0x2417], 26: [2, 0], 27: [2, 0], 28: [2, 0], 29: [1, 0], 30: [2, 0], 31: [2, 0],
   32: [2, 0], 33: [2, 0], 34: [2, 0], 35: [2, 0], 36: [2, 0], 37: [1, 0], 38: [2, 0], 39: [2, 0], 40: [2, 0], 41: [2, 0], 42: [2, 0],
   43: [2, 0], 44: [1, 0], 45: [2, 0], 46: [2, 0], 47: [2, 0], 48: [2, 0], 49: [2, 0], 50: [1, 0], 51: [1, 0], 52: [-1, 0],
   65: [1, 0x0800], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0x6A09], 75: [1, 0],
@@ -112,10 +112,10 @@ const W6_SPRM: Record<number, [number, number]> = {
   99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
   108: [-1, 0], 109: [2, 0], 110: [2, 0], 117: [1, 0x0855], 118: [1, 0], 119: [1, 0], 120: [12, 0], 121: [2, 0], 122: [2, 0], 123: [2, 0],
   124: [2, 0], 131: [1, 0], 132: [1, 0], 133: [-1, 0], 136: [3, 0], 137: [3, 0], 138: [1, 0], 139: [1, 0], 140: [2, 0], 141: [2, 0],
-  142: [1, 0], 143: [1, 0x300A], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
+  142: [1, 0x3009], 143: [1, 0x300A], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
   152: [1, 0], 153: [1, 0x3014], 154: [2, 0], 155: [2, 0], 156: [2, 0xB017], 157: [2, 0xB018], 158: [1, 0], 159: [1, 0], 160: [2, 0], 161: [2, 0],
   162: [1, 0], 164: [2, 0xB01F], 165: [2, 0xB020], 166: [2, 0xB021], 167: [2, 0xB022], 168: [2, 0x9023], 169: [2, 0x9024], 170: [2, 0],
-  171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0xD608],
+  171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0x25FE], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0xD608],
   191: [-1, 0xD609], 192: [4, 0], 193: [5, 0], 194: [4, 0], 195: [2, 0], 196: [4, 0], 197: [2, 0], 198: [2, 0], 199: [5, 0], 200: [4, 0],
 };
 /** 【追加 0.1084】Word 6.0 / 95 の書式の指定を、Word 97 の番号に直して並べる。知らない番号に出会ったら、そこで読むのをやめる
@@ -497,6 +497,11 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         case 0x5400: case 0x548A: P.tjc = bdv.getUint16(o, true); break;
         case 0x460B: P.ilfo = bdv.getInt16(o, true); break;   // 【追加 0.3529】箇条書き
         case 0x260A: P.ilvl = buf[o]; break;
+        // 【追加】部品と同じ: Word 6.0 / 95 の番号・表の罫線の有無、タブ位置
+        case 0xC63E: if (w6) P.anld = [o, o + x.len]; break;
+        case 0x25FF: if (w6) P.nlvl = buf[o]; break;
+        case 0x25FE: if (w6) P.w6tb = true; break;
+        case 0xC60D: case 0xC615: { const t = tabChange(buf, o, o + x.len, x.sprm === 0xC615); if (t && JSON.stringify(P.tabs || []).length < 4096) P.tabs = [...(P.tabs || []), t]; break; }
       }
     }
   };
@@ -541,6 +546,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
             case 0xB018: s.ftrBottom = dv.getUint16(o, true); break;
             // 【追加 0.8513】Word 6.0 / 95 のセクションが持つヘッダー・フッターの印 (sprmSGprfIhdt。Word 97 では使わない)
             case 0x3014: if (w6) ihdt6[i] = wd[o]; break;
+            case 0x3009: s.bkc = wd[o]; break;
           }
         }
         if (s.pitchRaw && s.clm && s.clm !== 0) s.pitch = s.pitchRaw / 20;
@@ -952,6 +958,19 @@ export function brcWord6(v: number): DocBrc {
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
 // 【変更 0.3522】Word 6.0 / 95 (sprm 190) も読む。セルの書式 (TC) は 10 バイト (印 2 + 罫線 2 バイト × 4) で、Word 97 の 20 バイトと違う。
 // 0.3521 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
+/** 【追加】タブ位置の変更 1 つ (部品の tab_change と同じ) */
+function tabChange(buf: Uint8Array, s: number, e: number, close: boolean): { d: number[]; a: [number, number][] } | null {
+  const b = buf.subarray(s, e);
+  const i16at = (o: number) => (b[o]! | b[o + 1]! << 8) << 16 >> 16;
+  if (!b.length) return null;
+  const nd = b[0]!;
+  let p = 1 + nd * 2 * (close ? 2 : 1);
+  const na = b[p];
+  if (na === undefined) return null;
+  p += 1;
+  if (p + na * 3 > b.length || nd > 64 || na > 64) return null;
+  return { d: Array.from({ length: nd }, (_, i) => i16at(1 + i * 2)), a: Array.from({ length: na }, (_, i) => [i16at(p + i * 2), b[p + na * 2 + i]!]) };
+}
 export function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const [s] = P.tdef;
@@ -1017,7 +1036,8 @@ export function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): Do
       c.brc = { t: bits & 1 ? b : cur.t, l: bits & 2 ? b : cur.l, b: bits & 4 ? b : cur.b, r: bits & 8 ? b : cur.r } as DocTapCell['brc'];
     }
   }
-  return { left: x[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc };
+  const bare = w6 && !P.w6tb && P.tdef[1]! <= P.tdef[0]! + 1 + ((wd[P.tdef[0]!] ?? 0) + 1) * 2;
+  return { left: x[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc, ...(bare ? { bare } : {}) };
 }
 
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
@@ -1392,7 +1412,16 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         si++;
         sect = model.sects[si];
         sectFirst = true;
-        if (!page.fresh) newPage();
+        const prev = model.sects[si - 1]!;
+        if (!page.fresh && sect.bkc === 0 && sect.pgW === prev.pgW && sect.pgH === prev.pgH && !!sect.vertical === !!prev.vertical) {
+          if (sect.cols !== prev.cols) {
+            const body = htmlEl('div', 'ofd-body');
+            if (sect.cols > 1) { body.style.columnCount = String(Math.min(6, sect.cols)); body.style.columnGap = '24px'; }
+            page.el.appendChild(body);
+            page.body = body;
+          }
+          sectFirst = false;
+        } else if (!page.fresh) newPage();
         else { page.si = si; page.first = true; sectFirst = false; }
       }
     };
@@ -1565,7 +1594,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
           td.style.borderBottom = bcss(side(c.brc?.b, lastRow, tb?.b ?? null, tb?.h ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderLeft = bcss(side(c.brc?.l, ci === 0, tb?.l ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderRight = bcss(side(c.brc?.r, ce >= last, tb?.r ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
-        } else td.style.border = '1px solid #000';
+        } else td.style.border = r.tap?.bare ? 'none' : '1px solid #000';
         if (c.shd) { td.style.backgroundColor = c.shd; if (autoColor(c.shd) === '#fff') td.style.color = '#fff'; }   // 【変更 0.13231】
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';
         if (c.vertical) td.style.writingMode = 'vertical-rl';

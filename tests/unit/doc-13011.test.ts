@@ -24,6 +24,7 @@ test('図の性質を読む', () => {
   expect(out[4]).toBeCloseTo(0.3, 3);
   expect(out[5]).toBeCloseTo(0.7, 3);
   expect(out[6]).toBe(1);
+  expect(out[7]).toBe(-1);
 });
 
 test('浮き出し・影・中抜き・大文字の指定を指図にする', () => {

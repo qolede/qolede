@@ -99,6 +99,9 @@ describe('図の読みを Rust にした版が凍結した TypeScript と同じ'
       img.style.removeProperty('filter');
       if (img.hasAttribute('style') && !img.getAttribute('style')) img.removeAttribute('style');
     }
+    // 【追加】タブ位置に合わせる箱 (凍結した TypeScript には無い) は、もとのタブの字に戻して比べる
+    for (const t of host.querySelectorAll('.ofd-tab')) t.replaceWith('\t');
+    for (const x of host.querySelectorAll('.ofd-docshape')) x.remove();   // 【追加】画像の無い塗った図形 (水平線)
     const sums = await Promise.all(blobs.map(async b => b.type + ':' + createHash('sha1').update(new Uint8Array(await b.arrayBuffer())).digest('hex').slice(0, 12)));
     return host.innerHTML.replace(/blob:(\d+)#/g, (_, i) => sums[Number(i) - 1]);
   };

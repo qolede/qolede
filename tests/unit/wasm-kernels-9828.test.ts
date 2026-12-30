@@ -83,6 +83,12 @@ function refOps(buf: Uint8Array, s: number, e: number, mode: 0 | 1 | 3): number[
       case 0x5400: case 0x548A: op = [61, u16(o)]; break;
       case 0x460B: op = [62, i16(o)]; break;
       case 0x260A: op = [63, b[o]]; break;
+      // 【追加】Word 6.0 / 95 の番号・表の罫線の有無、タブ位置、セクションの始め方
+      case 0xC63E: if (mode) op = [64, o, o + x.len]; break;
+      case 0x25FF: if (mode) op = [65, b[o]]; break;
+      case 0x25FE: if (mode) op = [68, 1]; break;
+      case 0xC60D: case 0xC615: op = [66, o, o + x.len, x.sprm === 0xC615 ? 1 : 0]; break;
+      case 0x3009: op = [67, b[o]]; break;
       case 0xB01F: op = [80, u16(o)]; break;
       case 0xB020: op = [81, u16(o)]; break;
       case 0xB021: op = [82, u16(o)]; break;

@@ -262,11 +262,6 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const plcUnits = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(plcBlob[i] | plcBlob[i + 1] << 8); return x; };
   // 番号の数え: lsid ごとに 9 段
   const listCount = new Map<number, number[]>();
-  const NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimal', 'decimal', 'decimal', 'decimal',
-    'ideographDigital', 'japaneseCounting', 'aiueo', 'iroha', 'decimalFullWidth', 'decimal', 'japaneseLegal', 'japaneseDigitalTenThousand',
-    'decimalEnclosedCircle', 'decimalFullWidth2', 'aiueoFullWidth', 'irohaFullWidth', 'decimalZero', 'bullet', 'decimal', 'decimal',
-    'decimalEnclosedFullstop', 'decimalEnclosedParen', 'decimalEnclosedCircleChinese', 'ideographEnclosedCircle', 'ideographTraditional',
-    'ideographZodiac', 'ideographZodiacTraditional'];
   const listLabel = (P: DocPap): { text: string; lvl: DocLvl } | null => {   // 段落の番号・記号の文字を作る (番号を 1 つ進める)
     if (!P.ilfo || P.ilfo < 1 || P.ilfo > lfoLsid.length) return null;
     const lsid = lfoLsid[P.ilfo - 1], lvls = lists.get(lsid);
@@ -280,13 +275,15 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     let text = '';
     for (const ch of lvl.xst) {
       const c = ch.charCodeAt(0);
-      if (c < 9) { const l = lvls[c] || lvl; text += l.nfc === 23 ? '' : fmtListNum(Math.max(0, cnt[c] ?? 0), NFC[l.nfc] || (l.nfc === 255 ? 'none' : 'decimal')); }
+      if (c < 9) { const l = lvls[c] || lvl; text += l.nfc === 23 ? '' : fmtListNum(Math.max(0, cnt[c] ?? 0), DOC_NFC[l.nfc] || (l.nfc === 255 ? 'none' : 'decimal')); }
       else if (c >= 0xF000 && c <= 0xF0FF) text += mapSymbol(lvl.font || 'Symbol', c);
       else text += ch;
     }
     if (lvl.nfc === 23 && /^[\uF000-\uF0FF]?$/.test(lvl.xst) && !text) text = '•';
     return { text, lvl };
   };
+
+  const anld = w6 ? docAnldLabeler(wd, i => fonts[i] || '', b => cp6!.decode(b)) : null;
 
   // ---- 書式を当てる ----
   // 【変更 0.9835】段落・文字の書式は rust/kernels/src/doc_fmt.rs の doc_paras が当てて、書式の表 (JSON。書体は書体の表の番号) と、
@@ -448,6 +445,11 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
         if (Q.indF !== undefined) P.indF = Q.indF;
       }
       if (label.text) items.push({ text: label.text + (label.lvl.follow === 0 ? '\t' : label.lvl.follow === 1 ? ' ' : ''), R: R0 });
+    }
+    const an = !label && ce > cs && anld ? anld(P) : null;
+    if (an) {
+      if (an.hang && P.indL === undefined && P.indF === undefined) { P.indL = an.hang; P.indF = -an.hang; }
+      items.push({ text: an.text + '\t', R: R0 });
     }
     const toks = F.toks, rt = F.rt;
     for (let t = 0; t < toks.length; t += 5) {
@@ -698,6 +700,37 @@ export function eqItems(instr: string, R: DocChp): DocItem[] | null {
 
 const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.3526】罫線なし
 
+const DOC_NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimal', 'decimal', 'decimal', 'decimal',
+  'ideographDigital', 'japaneseCounting', 'aiueo', 'iroha', 'decimalFullWidth', 'decimal', 'japaneseLegal', 'japaneseDigitalTenThousand',
+  'decimalEnclosedCircle', 'decimalFullWidth2', 'aiueoFullWidth', 'irohaFullWidth', 'decimalZero', 'bullet', 'decimal', 'decimal',
+  'decimalEnclosedFullstop', 'decimalEnclosedParen', 'decimalEnclosedCircleChinese', 'ideographEnclosedCircle', 'ideographTraditional',
+  'ideographZodiac', 'ideographZodiacTraditional'];
+
+// 【追加】Word 6.0 / 95 の自動の番号 (段落の ANLD。52 バイト: 番号の形、前と後ろの字の数、書体、始まりの番号、字下げ、前後の字 32 バイト)。
+// 同じ段・形・前後の字の段落を、1 つの並びとして数える。始まりの番号を途中で別の値にした段落では、そこから数え直す
+export function docAnldLabeler(wd: Uint8Array, fontName: (i: number) => string, decode: (b: Uint8Array) => string) {
+  const counts = new Map<string, { start: number; n: number }>();
+  return (P: DocPap): { text: string; hang: number } | null => {
+    if (!P.anld || !P.nlvl || P.anld[1] - P.anld[0] < 52 || P.anld[1] > wd.length) return null;
+    const a = wd.subarray(P.anld[0], P.anld[0] + 52), u = (i: number) => a[i]! | a[i + 1]! << 8;
+    const nfc = a[0]!, nb = Math.min(32, a[1]!), na = Math.min(32 - nb, a[2]!);
+    const font = fontName(u(6));
+    const sym = /^(symbol|wingdings)/i.test(font);
+    const chars = (from: number, len: number) => {
+      const b = a.subarray(20 + from, 20 + from + len);
+      return sym ? Array.from(b, c => mapSymbol(font, 0xF000 | c)).join('') : decode(b);
+    };
+    const before = chars(0, nb), after = chars(nb, na);
+    const hang = a[3]! & 0x08 ? u(12) : 0;
+    if (P.nlvl === 11 || nfc === 23 || nfc === 0xFF) return before + after ? { text: before + after, hang } : null;
+    const key = [P.nlvl, nfc, before, after].join('\x00'), start = u(10);
+    let c = counts.get(key);
+    if (!c || (start > 1 && start !== c.start)) counts.set(key, c = { start, n: start });
+    else c.n++;
+    return { text: before + fmtListNum(c.n, DOC_NFC[nfc] || 'decimal') + after, hang };
+  };
+}
+
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
 // 【変更 0.3522】Word 6.0 / 95 (sprm 190) も読む。セルの書式 (TC) は 10 バイト (印 2 + 罫線 2 バイト × 4) で、Word 97 の 20 バイトと違う。
 // 0.3521 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
@@ -749,7 +782,9 @@ export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false, cache?: Map<st
     else if (v[i + 28] === 2) cell.shd = DOC_ICO[v[i + 29]]!;
     cells.push(cell);
   }
-  return { left: Number.isNaN(v[0]) ? undefined : v[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc };
+  // 【追加】Word 6.0 / 95 で、セルの定義 (TC) が 1 つも無く、表の罫線の指定 (sprm 187) も無い行は、線を描かない
+  const bare = w6 && !P.w6tb && P.tdef[1]! <= P.tdef[0]! + 1 + ((wd[P.tdef[0]!] ?? 0) + 1) * 2;
+  return { left: Number.isNaN(v[0]) ? undefined : v[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc, ...(bare ? { bare } : {}) };
 }
 
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
@@ -766,7 +801,7 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
 // (図の位置から、PICF の長さか 65,604 バイト (頭の長さ 2 バイトの最大 + 69) の大きい方まで) だけを、8 MB ほどずつ部品に置く。
 // JS が見るのは写す長さを決める PICF の長さ (4 バイト) だけ。画像のバイトは部品から写して戻さず、元の流れから切る
 function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, word6: boolean) {
-  type Pic = { w: number; h: number; media: DocMedia | null; fx?: Float64Array } | null;   // 本文の図 1 つ (読めなければ null)
+  type Pic = { w: number; h: number; media: DocMedia | null; fx?: Float64Array; fill?: string } | null;   // 本文の図 1 つ (読めなければ null)
   if (!data) return offs.map((): Pic => null);
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const spans = offs.map(off => (Number.isInteger(off) && off >= 0 && off + 4 <= data.length
@@ -797,13 +832,15 @@ function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, 
       const b = v[q + 6] ? data.subarray(bases[n] + v[q + 7], bases[n] + v[q + 7] + v[q + 8]) : bytes.subarray(v[q + 7], v[q + 7] + v[q + 8]);
       if (!v[q]) { out.push(null); continue; }
       const pic: NonNullable<Pic> = { w: twPx(v[q + 1]), h: twPx(v[q + 2]), media: null };
-      const f = fx.subarray(n * 7, n * 7 + 7);
+      const f = fx.subarray(n * 8, n * 8 + 7), fill = fx[n * 8 + 7];
       if (f.length === 7 && (f[0] || f[1] || f[2] || f[3] || f[4] !== 1 || f[5] || f[6])) pic.fx = f;
       if (v[q + 3] === 6) {   // Word 6.0 / 95 の WMF
         let svg: string | null = null;
         try { svg = metafileSvg('wmf', b, v[q + 4], v[q + 5]); } catch { svg = null; }
         pic.media = svg ? mediaFromBytes(new TextEncoder().encode(svg), urls, null) : { kind: 'wmf' };
       } else pic.media = blipMedia(v[q + 3], v[q + 4], v[q + 5], b, urls);
+      // 【追加】画像の無い塗った図形 (水平線)。色は COLORREF (下位から赤・緑・青)
+      if (!pic.media && fill !== undefined && fill >= 0) pic.fill = '#' + [fill & 255, fill >> 8 & 255, fill >> 16 & 255].map(c => c.toString(16).padStart(2, '0')).join('');
       out.push(pic);
     }
     i = j;
@@ -909,6 +946,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   let page: DocPage = null!;   // 最初の newPage で入れる
   let sectFirst = true;   // 【追加 0.3531】次に作るページがセクションの先頭か
   let pageNo = 0;   // 【追加 0.3531】描いているページの番号 (PAGE の欄)
+  const tabs: DocTabItem[] = [];   // 【追加】幅を合わせるタブ
   const newPage = () => {   // 用紙を 1 枚足す
     const pg = htmlEl('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
@@ -1075,12 +1113,30 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
           if (pic.h > 0) img.style.height = pic.h + 'px';
           el.appendChild(pic.fx ? docPicFx(img, pic.w, pic.h, pic.fx) : img);
         } else if (pic?.media) el.appendChild(imagePlaceholder(pic.media.kind, pic.w || 160, pic.h || 80));
+        else if (pic?.fill) {
+          const bar = htmlEl('span', 'ofd-docshape');
+          bar.style.cssText = 'display:inline-block;max-width:100%;vertical-align:middle;background:' + pic.fill + ';width:' + (pic.w > 0 ? pic.w + 'px' : '100%') + ';height:' + Math.max(1, pic.h) + 'px';
+          el.appendChild(bar);
+        }
         any = true;
         continue;
       }
       const wari = !it.ruby && !it.encl && it.R?.warichu && it.text && it.text.length > 1;
       const s = htmlEl('span', null, it.ruby || it.encl || wari ? null : it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
+      // 【追加】タブ位置の指定がある段落は、タブを後で幅を合わせる箱にする
+      if (P.tabs?.length && !it.ruby && !it.encl && !wari && it.text?.includes('\t')) {
+        s.textContent = '';
+        it.text.split('\t').forEach((part, i) => {
+          if (i) {
+            const t = htmlEl('span', 'ofd-tab', '\t');
+            if (it.R?.u) t.style.borderBottom = '1px solid currentColor';   // 下線の付いたタブは線を引く
+            s.appendChild(t);
+            tabs.push({ span: t, P });
+          }
+          if (part) s.appendChild(document.createTextNode(part));
+        });
+      }
       // 【追加 0.3532】文字の幅の倍率 (sprmCCharScale): 横に縮め・伸ばし、空く・はみ出す幅を字数から見積もって詰める (全角 1 字、ほかは半分)
       const sc = it.R?.scale;
       if (sc && sc !== 100 && sc > 0 && sc <= 600 && it.text && !it.ruby && !it.encl && !wari) {
@@ -1142,7 +1198,17 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         si++;
         sect = model.sects[si];
         sectFirst = true;
-        if (!page.fresh) newPage();
+        // 【追加】改ページしないセクション (sprmSBkc = 0) は、用紙の大きさと向きが同じなら同じ紙に続ける。段の数が違えば本文の箱を足す
+        const prev = model.sects[si - 1]!;
+        if (!page.fresh && sect.bkc === 0 && sect.pgW === prev.pgW && sect.pgH === prev.pgH && !!sect.vertical === !!prev.vertical) {
+          if (sect.cols !== prev.cols) {
+            const body = htmlEl('div', 'ofd-body');
+            if (sect.cols > 1) { body.style.columnCount = String(Math.min(6, sect.cols)); body.style.columnGap = '24px'; }
+            page.el.appendChild(body);
+            page.body = body;
+          }
+          sectFirst = false;
+        } else if (!page.fresh) newPage();
         else { page.si = si; page.first = true; sectFirst = false; }
       }
     };
@@ -1202,8 +1268,63 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   });
   sect = sectNow;
   pageNo = 0;
+  layoutDocTabs(tabs);
   return pages;
 }
+
+interface DocTabItem { span: HTMLElement; P: DocPap; }
+const DOC_TAB_DEF = 840;   // 指定が無いタブの間隔 (twip。42 pt)
+
+/** 【追加】段落のタブ位置 (twip の順)。スタイルから順の変更を重ねる。jc: 0 左・1 中央・2 右・3 小数点・4 縦線、tlc: 点線などの種類 */
+export function docTabStops(P: DocPap): { pos: number; jc: number; tlc: number }[] {
+  const m = new Map<number, number>();
+  for (const c of P.tabs || []) {
+    for (const d of c.d) m.delete(d);
+    for (const [pos, tbd] of c.a) m.set(pos, tbd);
+  }
+  const out = [...m].map(([pos, tbd]) => ({ pos, jc: tbd & 7, tlc: tbd >> 3 & 7 })).filter(s => s.jc !== 4);
+  if ((P.indF || 0) < 0 && !m.has(P.indL || 0)) out.push({ pos: P.indL || 0, jc: 0, tlc: 0 });   // ぶら下げの位置は暗黙のタブ位置
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
+/* 描いた後に文字の位置を測って、タブの幅を決める (docx の layoutTabs と同じ考え方)。段落ごとに 1 個目、2 個目の順にまとめて測る */
+function layoutDocTabs(items: DocTabItem[]) {
+  const byP = new Map<HTMLElement, DocTabItem[]>();
+  for (const it of items) {
+    const p = it.span.closest<HTMLElement>('.ofd-p');
+    if (!p || !p.isConnected) continue;
+    let a = byP.get(p);
+    if (!a) byP.set(p, a = []);
+    a.push(it);
+  }
+  const defPx = twPx(DOC_TAB_DEF);
+  for (let round = 0; round < 16; round++) {
+    const work: [HTMLElement, DocTabItem[], HTMLElement][] = [];
+    for (const [p, a] of byP) if (a.length > round) work.push([p, a, a[round]!.span]);
+    if (!work.length) break;
+    const reads = work.map(([p, a, t]) => {
+      const pr = p.getBoundingClientRect(), tr = t.getBoundingClientRect();
+      const rg = document.createRange();
+      rg.setStartAfter(t);
+      const next = a[round + 1]?.span;
+      if (next && p.contains(next)) rg.setEndBefore(next); else rg.setEnd(p, p.childNodes.length);
+      const segW = Array.from(rg.getClientRects?.() || []).filter(r => Math.abs(r.top - tr.top) < Math.max(4, tr.height)).reduce((s, r) => s + r.width, 0);
+      return { x: tr.left - pr.left, segW };
+    });
+    work.forEach(([, a, t], i) => {
+      const { x, segW } = reads[i]!, P = a[0]!.P, indL = twPx(P.indL || 0);
+      const st = docTabStops(P).map(s => ({ ...s, px: twPx(s.pos) - indL })).find(s => s.px > x + 1);
+      let w = (st ? st.px : -indL + (Math.floor((x + indL) / defPx) + 1) * defPx) - x;
+      if (st && (st.jc === 2 || st.jc === 3)) w -= segW;
+      else if (st?.jc === 1) w -= segW / 2;
+      t.textContent = '';
+      t.style.width = Math.max(4, w).toFixed(1) + 'px';
+      const ld = st?.tlc;
+      if (ld) t.classList.add(ld === 2 ? 'ofd-ld-dash' : ld === 3 || ld === 4 ? 'ofd-ld-line' : 'ofd-ld-dot');
+    });
+  }
+}
+
 // 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
 // ほかの行よりセルが少ない。renderDocTable は列の位置を表の頭の行で決めるので、そのままでは列がずれる。
 // 【変更 0.953】.doc も同じで、横に結合したセルは幅の広い 1 つのセルとして入る (0.952 までは .doc ではそろえず、結合のある表の列がずれた。0.952 のレビュー F-3)
@@ -1301,7 +1422,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
           td.style.borderBottom = bcss(side(c.brc?.b, lastRow, tb?.b ?? null, tb?.h ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderLeft = bcss(side(c.brc?.l, ci === 0, tb?.l ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
           td.style.borderRight = bcss(side(c.brc?.r, ce >= last, tb?.r ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
-        } else td.style.border = '1px solid #000';
+        } else td.style.border = r.tap?.bare ? 'none' : '1px solid #000';   // 【追加】Word 6.0 / 95 の罫線の指定が無い表は線なし
         if (c.shd) { td.style.backgroundColor = c.shd; if (autoColor(c.shd) === '#fff') td.style.color = '#fff'; }   // 【変更 0.13231】濃い地の自動の字は白
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';
         if (c.vertical) td.style.writingMode = 'vertical-rl';

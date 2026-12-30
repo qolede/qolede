@@ -178,13 +178,13 @@ pub unsafe extern "C" fn doc_pics(ptr: *const u8, len: usize, spans: *const f64,
 }}
 
 /// 【追加 0.13011】図の性質 (OfficeArt の FOPT) の切り取り・明るさ・コントラスト・白黒を探す (入れ物の中にも入る。深さ 8 まで)
-fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7]) {
+fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7], sh: &mut Fill) {
     while s + 8 <= e && depth < 8 {
         let vi = u16le(d, s);
         let ty = u16le(d, s + 2);
         let body = s + 8;
         let bend = e.min(body + rec_len(d, s));
-        if vi & 0xF == 0xF { art_fx(d, body, bend, depth + 1, fx); }
+        if vi & 0xF == 0xF { art_fx(d, body, bend, depth + 1, fx, sh); }
         else if ty == 0xF00B {
             let (mut q, mut i) = (body, 0);
             while i < vi >> 4 && q + 6 <= bend {
@@ -196,6 +196,9 @@ fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7]) {
                     0x109 => fx[5] = v as i32 as f64 / 32768.0,
                     // 下位が値、上位 16 ビットが「その値を使う」旗 (4 = 灰色の濃淡、2 = 白と黒)
                     0x13F => fx[6] = if v & 0x0002_0000 != 0 && v & 2 != 0 { 2.0 } else if v & 0x0004_0000 != 0 && v & 4 != 0 { 1.0 } else { 0.0 },
+                    0x104 | 0x105 => sh.pic = true,
+                    0x181 => sh.color = Some(v),
+                    0x1BF => sh.off = v & 0x0010_0000 != 0 && v & 0x10 == 0,
                     _ => {}
                 }
                 i += 1;
@@ -206,24 +209,30 @@ fn art_fx(d: &[u8], mut s: usize, e: usize, depth: u32, fx: &mut [f64; 7]) {
     }
 }
 
-/// 本文の図ごとの [切り取り 上・下・左・右 (割合)、コントラスト (1 が変えない)、明るさ (0 が変えない)、0 色・1 灰色・2 白黒] を OUT_F64 に置く。
+/// 【追加】図形の塗り。画像 (pib・ファイル名) の無い行内の図形で塗りがあるもの (水平線) を見分ける
+#[derive(Default)]
+struct Fill { pic: bool, color: Option<u32>, off: bool }
+
+/// 本文の図ごとの [切り取り 上・下・左・右 (割合)、コントラスト (1 が変えない)、明るさ (0 が変えない)、0 色・1 灰色・2 白黒、画像の無い図形の塗りの色 (COLORREF。無ければ -1)] を OUT_F64 に置く。
 /// spans は doc_pics と同じ (Word 97 からの PICF だけ)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn doc_pic_fx(ptr: *const u8, len: usize, spans: *const f64, n: usize) -> u32 { unsafe {
     let d = bytes(ptr, len);
     let spans = if n == 0 { &[][..] } else { std::slice::from_raw_parts(spans, n * 2) };
-    let mut out = Vec::with_capacity(n * 7);
+    let mut out = Vec::with_capacity(n * 8);
     for sp in spans.as_chunks::<2>().0 {
         let s = (sp[0] as usize).min(len);
         let d = &d[s..(s + sp[1] as usize).min(len)];
         let mut fx = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let mut sh = Fill::default();
         if d.len() >= 68 {
             let cbh = u16le(d, 4) as usize;
             let mut p = cbh;
             if u16le(d, 6) == 0x66 && p < d.len() { p += 1 + d[p] as usize; }
-            art_fx(d, p, d.len().min(u32le(d, 0) as usize), 0, &mut fx);
+            art_fx(d, p, d.len().min(u32le(d, 0) as usize), 0, &mut fx, &mut sh);
         }
         out.extend_from_slice(&fx);
+        out.push(match sh.color { Some(c) if !sh.pic && !sh.off && c >> 24 == 0 => c as f64, _ => -1.0 });
     }
     *(&raw mut crate::OUT_F64) = out;
     0
