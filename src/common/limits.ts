@@ -58,6 +58,7 @@ export const OLD_TARO_ATR = 4 * 1024 * 1024;           // 【追加 0.12121】�
 export const LOTUS_FM3_BYTES = mb(4);                 // 1-2-3 の .wk3 の書式のファイル (.fm3) から読むバイト数
 export const LOTUS_CELLS = 1_000_000;                 // 【追加 0.11921】Lotus 1-2-3 のファイル 1 つから読むセルの数 (リリース 2 のシートの全部は 256 × 8192 = 約 200 万だが、値の入ったものはまず無い)
 export const JSD_CELLS = 1_000_000;                   // 【追加 0.11991】三四郎のブック 1 つから読むセルの数 (罫線だけのセルも数える)
+export const JSD_PRESS_SIDE_PX = 16384;              // 【追加 0.18001】三四郎の貼り付けた物の控えの画像の 1 辺
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
 export const CSV_BUILD_SLICE_MS = 30;               // 【追加 0.9561】CSV の表の行を作るとき、画面に手を離すまでの時間
 export const FOLDER_INFO_ROWS = 5000;                 // 【追加 0.3851】フォルダ情報・全体情報の欄に出す項目の行の数 (残りは数だけ)

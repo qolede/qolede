@@ -1,4 +1,5 @@
 // 【追加 0.18001】三四郎の貼り付けた物の控えの絵 (EmbedItems/Embedding k/\x03EmbeddedPress)。並びの説明は docs/formats/sanshiro-jsd.md
+import { JSD_PRESS_SIDE_PX } from '../common/limits';
 import { metafileSvgSized } from './metafile';
 
 /** 控えの絵の中身 (SVG の文字か BMP のバイト列)。描けない形は null */
@@ -50,7 +51,7 @@ function bitmap(b: Uint8Array): Uint8Array | null {
   if (b.length < 1108) return null;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), w = dv.getUint32(40, true), h = dv.getUint32(44, true);
   const size = ((w + 3) & ~3) * h;
-  if (!w || !h || w > 16384 || h > 16384 || 1108 + size > b.length) return null;
+  if (!w || !h || w > JSD_PRESS_SIDE_PX || h > JSD_PRESS_SIDE_PX || 1108 + size > b.length) return null;
   const out = new Uint8Array(1078 + size), o = new DataView(out.buffer);
   out.set([0x42, 0x4D]);
   o.setUint32(2, out.length, true); o.setUint32(10, 1078, true); o.setUint32(14, 40, true);
