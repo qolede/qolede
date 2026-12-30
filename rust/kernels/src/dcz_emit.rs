@@ -344,6 +344,7 @@ impl Em<'_> {
                 let mut k = 2;
                 while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
                 if vs.len() > 1 && vs[0].x == vs[vs.len() - 1].x && vs[0].y == vs[vs.len() - 1].y { vs.pop(); }
+                if vs.len() == 1 { self.count(C::Zero); return Ok(true); }   // 点がすべて同じ位置なら大きさが無いので、知らせずに飛ばす
                 if vs.len() < 3 { return err("閉じた曲線の点が足りない"); }
                 let out: Vec<P> = closed_spline(&vs).into_iter().map(|p| pm(p, xf)).collect();
                 self.pline(true, &out, -1); self.count(C::Curve); Ok(true)

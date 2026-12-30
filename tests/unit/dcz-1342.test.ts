@@ -1005,6 +1005,18 @@ test('DczReader: 種類 0x86 は、点を全部通る開いたなめらかな曲
   }
 });
 
+test('DczReader: 点がすべて同じ位置の 0x87 は、知らせずに飛ばす (rust と ref)', () => {
+  nextId = 1;
+  const rec = [...head(0x87, 5, 2, 1, [5, 5], [5, 5]), u32(P(0x87, 5, 5), 4, 3), P(0x87, 5, 5), P(0x87, 5, 5)];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 0], [1, 0]), ...rec]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const doc = R.parse(u8.slice().buffer);
+    expect(doc.entities().map(e => e.constructor.name)).toEqual(['CadLine']);
+    expect(doc._dcz!.counts['大きさ 0 の図形']).toBe(1);
+    expect(doc._dcz!.ignored).toEqual({});
+  }
+});
+
 test('DczReader: 部品の表の 1 件目に縮尺の文字が無くても数え、2 件目の部品を置いた所に描く (rust と ref)', () => {
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];

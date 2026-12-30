@@ -1524,6 +1524,7 @@ function dczEmitter(c: {
         const c = U32(h0 + 2, 4), vs: Point2D[] = [];
         for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k), q = vs[vs.length - 1]; if (p && (!q || q.x !== p.x || q.y !== p.y)) vs.push(p); }
         if (vs.length > 1 && vs[0]!.x === vs[vs.length - 1]!.x && vs[0]!.y === vs[vs.length - 1]!.y) vs.pop();
+        if (vs.length === 1) { count('大きさ 0 の図形'); return true; }
         if (vs.length < 3) throw new Error('閉じた曲線の点が足りない');
         push(new CadPolyline(closedSpline(vs).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('曲線'); return true;
       }
