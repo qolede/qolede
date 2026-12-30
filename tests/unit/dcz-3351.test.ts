@@ -84,3 +84,14 @@ test('貼り付けた物は複合ファイルの流れ OlePres000 を読む (バ
     expect(data.length).toBe(48 + w.length);
   }
 });
+
+test('画像の番号は BMP も同じ列で、ファイルの順に数える (rust と ref)', () => {
+  const bmp = [0x42, 0x4d, ...u32(58), ...u32(0), ...u32(54), ...u32(40), ...u32(1), ...u32(1), ...u16(1), ...u16(24), ...new Array(24).fill(0), 1, 2, 3, 0];
+  const jpg = [0xff, 0xd8, 0xff, 0xd9];
+  const bytes = new Uint8Array([...new Array(40).fill(0), ...bmp, ...new Array(8).fill(0), ...jpg, ...new Array(12).fill(0)]);
+  for (const R of [DczReader, Ref.DczReader]) {
+    const got = R.images(bytes, 0);
+    expect(got.map(d => d[0])).toEqual([0x42, 0xff]);
+    expect([...got[0]!]).toEqual(bmp);
+  }
+});
