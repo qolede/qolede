@@ -181,7 +181,17 @@ impl Tree<'_> {
         let shift = if comp { 4 } else { 0 };
         let mut s = Stream { ptr, idx, data, shift, chunks: None, blob: None, children: Vec::new() };
         let hi = ptr.format >> 4;
-        if hi == 4 || hi == 5 || hi == 0 {
+        if self.version < 6 {
+            if hi == 4 || hi == 5 || hi == 0 {
+                s.blob = Some(shift.min(s.data.len()));
+                if hi == 5 && ptr.typ != 0x16 && depth < 32 && !self.visited.contains(&ptr.offset) {
+                    self.visited.insert(ptr.offset);
+                    s.children = self.children5(&s, depth)?;
+                }
+            } else if hi == 0xd || hi == 0xc || hi == 8 {
+                s.chunks = Some(chunks5(&s.data, 0, self.lim_chunks));
+            }
+        } else if hi == 4 || hi == 5 || hi == 0 {
             s.blob = Some(shift.min(s.data.len()));
             if hi == 5 && ptr.typ != 0x16 && depth < 32 && !self.visited.contains(&ptr.offset) {
                 self.visited.insert(ptr.offset);
@@ -192,6 +202,24 @@ impl Tree<'_> {
                 .map(|v| Chunk { typ: v[0] as u32, id: v[1] as u32, level: v[3], trailer: v[4] as u32, a: v[5] as usize, b: v[6] as usize }).collect());
         }
         Ok(s)
+    }
+    /// 版 5 以前の子の指し。個数 (i16) の位置は流れの種類で決まり、その後ろに 16 バイトの指しが並ぶ (順番の表は無い)
+    fn children5(&mut self, s: &Stream, depth: u32) -> Result<Vec<Stream>, E> {
+        let at: i64 = match s.ptr.typ { 0x14 => 0x82, 0x15 => 0x42, 0x18 => 0x2e, 0x1a => 0x12, 0x1d | 0x4e => 0x1e, 0x1e => 0x36, t if t > 0x45 => 0x1e, _ => 0x0a };
+        let mut r = R::new(&s.data, s.shift as i64 + at);
+        let mut ptrs = Vec::new();
+        if let Ok(n) = r.u16() {
+            for i in 0..(n as i16).max(0) as usize {
+                let p = (|| -> Result<Ptr, E> { let typ = r.u16()? as u32 & 0xff; let format = r.u16()? & 0xff; r.skip(4)?; let offset = r.u32()?; let length = r.u32()?; Ok(Ptr { typ, offset, length, format }) })();
+                let Ok(p) = p else { break };
+                if p.typ != 0 { ptrs.push((i, p)); }
+            }
+        }
+        let mut out = Vec::new();
+        // 色・フォント・名前は先に開く (版 6 と同じ)
+        let first = |t: u32| t == 0x16 || t == 0x18 || t == 0x32;
+        for &(i, p) in ptrs.iter().filter(|x| first(x.1.typ)).chain(ptrs.iter().filter(|x| !first(x.1.typ))) { out.push(self.open(p, i, depth + 1)?); }
+        Ok(out)
     }
     fn children(&mut self, s: &Stream, depth: u32) -> Result<Vec<Stream>, E> {   // 子のポインタを開く。途中で短くなっても、そこまでに開けたものを返す
         let mut out = Vec::new();
@@ -219,6 +247,41 @@ impl Tree<'_> {
         for &(i, p) in &ptrs { if !done.contains(&i) { done.insert(i); let st = self.open(p, i as usize, depth + 1)?; out.push(st); } }
         Ok(())
     }
+}
+
+/// 版 5 以前の記録の並び (頭は 12 バイト)。まとめの記録は、末尾の表で中の記録に分けて 1 つ深い段にする
+fn chunks5(data: &[u8], start: usize, max: usize) -> Vec<Chunk> {
+    let mut out = Vec::new();
+    let mut pos = start.min(data.len());
+    let g16 = |p: usize| u16::from_le_bytes([data[p], data[p + 1]]);
+    while out.len() < max {
+        while pos < data.len() && data[pos] == 0 { pos += 1; }
+        if data.len() - pos < 12 { break; }
+        let (typ, id, level) = (g16(pos) as u32, g16(pos + 2) as u32, data[pos + 4] as f64);
+        let len = u32::from_le_bytes(data[pos + 8..pos + 12].try_into().unwrap()) as usize;
+        let a = pos + 12;
+        let b = a.saturating_add(len).min(data.len());
+        out.push(Chunk { typ, id, level, trailer: 0, a, b });
+        if (typ == 0x2c || typ == 0x32 || (0x64..=0x76).contains(&typ)) && b - a >= 4 {
+            let n = g16(b - 4) as usize;
+            let end = g16(b - 2) as usize;
+            if 4 * (n + 1) <= b - a {
+                let table = b - 4 * (n + 1);
+                let mut subs: Vec<(usize, u32)> = (0..n).map(|i| (g16(table + i * 4 + 2) as usize, g16(table + i * 4) as u32)).collect();
+                subs.sort_by_key(|x| x.0);
+                let starts: Vec<usize> = subs.iter().map(|x| x.0.div_ceil(4) * 4).collect();
+                for (i, &(_, t)) in subs.iter().enumerate() {
+                    if out.len() >= max { break; }
+                    let s = a.saturating_add(starts[i]).min(table);
+                    let e = a.saturating_add(starts.get(i + 1).copied().unwrap_or(end)).min(table).max(s);
+                    out.push(Chunk { typ: t, id: i as u32, level: level + 1.0, trailer: 0, a: s, b: e });
+                }
+            }
+        }
+        if b == data.len() { break; }
+        pos = b;
+    }
+    out
 }
 
 // ---- チャンクの木 ----
@@ -254,8 +317,11 @@ struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・�
 struct Style { id: u32, ls: Option<u32>, fs: Option<u32>, ts: Option<u32>, cells: Cells, sections: OMap<Sec> }   // スタイル 1 つ (元になる線・塗り・文字のスタイルと、セル)
 struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)> }   // マスター 1 つ (名前・図形・ID → 図形)
 struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize>, unit: u8 }   // ページ 1 枚 (名前・背景か・背景のページ・セル・図形・図面の単位)
-struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8> }   // 文書を組み立てる作業の状態 (版・色と書体の表・上限・図形・貼った物の中身)
+struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8>, charsets: HashMap<S, u8> }   // 文書を組み立てる作業の状態 (版・色と書体の表・上限・図形・貼った物の中身)
 
+impl Ctx {
+    fn colour(&self, i: usize) -> S { self.colors.get(i).cloned().unwrap_or_else(|| u("#000000")) }   // 色の表の i 番
+}
 fn shape_t(t: u32) -> Option<&'static str> { match t { 0x47 => Some("Group"), 0x48 => Some("Shape"), 0x4e => Some("Foreign"), 0x4d => Some("Guide"), _ => None } }   // 形のチャンクの型を名前 (Group・Shape・Foreign・Guide) にする
 fn row_t(t: u32) -> Option<&'static str> {   // 行のチャンクの型を行の名前 (MoveTo・LineTo など) にする
     Some(match t { 0x8a => "MoveTo", 0x8b => "LineTo", 0x8c => "ArcTo", 0x8d => "InfiniteLine", 0x8f => "Ellipse", 0x90 => "EllipticalArcTo",
@@ -292,6 +358,20 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
         }
         0x9d => { for n in ["BeginX", "BeginY", "EndX", "EndY"] { let v = r.num()?; setn(cells, n, v); } }
         0x9c => { for n in ["TxtPinX", "TxtPinY", "TxtWidth", "TxtHeight", "TxtLocPinX", "TxtLocPinY", "TxtAngle"] { let v = r.num()?; setn(cells, n, v); } }
+        0x85 if ctx.version < 6 => {
+            let v = r.num()?; setn(cells, "LineWeight", v);
+            let col = r.u8()? as usize;
+            cells.set(u("LineColor"), ctx.colour(col));
+            let v = r.u8()?; setn(cells, "LinePattern", v as f64);
+            let v = r.num()?; setn(cells, "Rounding", v);
+            r.skip(1)?;
+            for n in ["BeginArrow", "EndArrow", "LineCap"] { let v = r.u8()?; setn(cells, n, v as f64); }
+        }
+        0x86 if ctx.version < 6 => {
+            let fg = r.u8()? as usize; let bg = r.u8()? as usize;
+            cells.set(u("FillForegnd"), ctx.colour(fg)); cells.set(u("FillBkgnd"), ctx.colour(bg));
+            let v = r.u8()?; setn(cells, "FillPattern", v as f64);
+        }
         0x85 => {
             let v = r.num()?; setn(cells, "LineWeight", v);
             r.skip(1)?;
@@ -311,7 +391,7 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             for n in ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"] { let v = r.num()?; setn(cells, n, v); }
             let v = r.u8()?; setn(cells, "VerticalAlign", v as f64);
             let bi = r.u8()?;
-            let col = r.rgba()?;
+            let col = if ctx.version < 6 { [0; 4] } else { r.rgba()? };
             if bi == 0 || bi == 0xff { setn(cells, "TextBkgnd", 0.0); }
             else { let c = ctx.colors.get(bi as usize - 1).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| rgb(col)); cells.set(u("TextBkgnd"), c); }
         }
@@ -347,6 +427,24 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
 /// Math.max(0, v)
 fn js_max0(v: f64) -> f64 { if v.is_nan() { v } else if v > 0.0 { v } else { 0.0 } }
 
+/// 版 5 以前の文字の書式の行 (色は表の番号)
+fn char_row5(d: &[u8], s: &mut Sec, key: &str, ctx: &Ctx) -> f64 {
+    let mut r = R::new(d, 0);
+    let res = (|| -> Result<f64, E> {
+        let count = r.u16()?; let font = r.u16()?;
+        let col = r.u8()? as usize;
+        let m1 = r.u8()?;
+        r.skip(6)?;
+        let size = r.f64()?;
+        let rw = row(s, key, "");
+        rw.cells.set(u("Font"), u(&font.to_string()));
+        rw.cells.set(u("Color"), ctx.colour(col));
+        rw.cells.set(u("Style"), u(&(m1 & 7).to_string()));
+        rw.cells.set(u("Size"), fmt(size));
+        Ok(count as f64)
+    })();
+    res.unwrap_or(0.0)
+}
 fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 文字の書式の行 (書体・色・スタイル・大きさ) を読んで節に足し、文字数を返す (読めなければ 0)
     let mut r = R::new(d, 0);
     let res = (|| -> Result<f64, E> {
@@ -365,9 +463,9 @@ fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 文字の書式の�
     })();
     res.unwrap_or(0.0)
 }
-fn para_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 段落の書式の行 (字下げ・行間・前後の間隔・揃え) を読んで節に足し、数を返す (読めなければ 0)
+fn para_row(d: &[u8], s: &mut Sec, key: &str, version: u8) -> f64 {   // 段落の書式の行 (字下げ・行間・前後の間隔・揃え) を読んで節に足し、数を返す (読めなければ 0)
     let mut r = R::new(d, 0);
-    let Ok(count) = r.u32() else { return 0.0 };
+    let Ok(count) = (if version < 6 { r.u16().map(u32::from) } else { r.u32() }) else { return 0.0 };
     let rw = row(s, key, "");
     for n in ["IndFirst", "IndLeft", "IndRight", "SpLine", "SpBefore", "SpAfter"] { match r.num() { Ok(v) => rw.cells.set(u(n), fmt(v)), Err(_) => return 0.0 } }
     match r.u8() { Ok(v) => rw.cells.set(u("HorzAlign"), u(&v.to_string())), Err(_) => return 0.0 }
@@ -519,6 +617,43 @@ fn shape_head(d: &[u8]) -> Head {   // 形のチャンクの頭から、親・�
 }
 fn id_or_null(v: u32) -> Option<u32> { if v == NONE { None } else { Some(v) } }   // NONE (無し) を None にする
 
+/// 版 5 以前の形のチャンクの頭 (番号は 16 ビット。0xFFFF は無し)
+fn shape_head5(d: &[u8]) -> Head {
+    let get = |p: usize| d.get(p..p + 2).map_or(NONE, |b| match u16::from_le_bytes([b[0], b[1]]) { 0xffff => NONE, v => v as u32 });
+    let parent = get(2);
+    Head { parent: if parent == NONE { 0 } else { parent }, master_page: get(6), master_shape: get(8), line: get(10), fill: get(12), text: get(14) }
+}
+/// 版 5 以前の差し込みの項目
+fn field_raw5(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {
+    let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None, pic: None };
+    let mut r = R::new(d, 3);
+    let _ = (|| -> Result<(), E> {
+        o.ct = r.u8()?;
+        if o.ct == 232 { let k = r.u16()? as i16 as i64; o.str = Some(names.get(&k).cloned().unwrap_or_default()); return Ok(()); }
+        o.str = None;
+        o.v = r.f64()?;
+        if d.get(16..19) == Some(&[2, 2, 0x62][..]) { r.pos = 19; o.fmt = r.u16()? as f64; }
+        Ok(())
+    })();
+    o
+}
+/// Windows の文字セットの番号の文字コード
+fn charset(c: u8) -> &'static encoding_rs::Encoding {
+    use encoding_rs::*;
+    match c { 128 => SHIFT_JIS, 129 => EUC_KR, 134 => GBK, 136 => BIG5, 161 => WINDOWS_1253, 162 => WINDOWS_1254, 177 => WINDOWS_1255, 178 => WINDOWS_1256, 186 => WINDOWS_1257, 204 => WINDOWS_1251, 222 => WINDOWS_874, 238 => WINDOWS_1250, _ => WINDOWS_1252 }
+}
+/// 版 5 以前の文字 (8 ビット、0 で終わる)。0x1E とその後ろの 3 バイトは差し込みの項目 1 つ (U+FFFC にする)
+fn text5(b: &[u8], cs: u8) -> S {
+    let decode = |part: &[u8]| crate::textdec::decode16(charset(cs), part, false).unwrap_or_default();
+    let mut out = S::new();
+    let (mut from, mut i) = (0usize, 0usize);
+    while i < b.len() && b[i] != 0 {
+        if b[i] == 0x1e { out.extend(decode(&b[from..i])); out.push(0xfffc); i = (i + 4).min(b.len()); from = i; } else { i += 1; }
+    }
+    out.extend(decode(&b[from..i]));
+    out
+}
+
 /// 一覧の子を、添え物の並び (要素の番号の順) に並べる
 fn list_order(f: &Forest, n: usize) -> Vec<usize> {
     let c = f.c(n);
@@ -585,7 +720,7 @@ fn field_format(d: &[u8], version: u8) -> (f64, Option<S>) {   // 差し込み�
 fn unit(ct: u8) -> (f64, &'static str) {   // 単位の符号 ct から (掛ける数, 単位の文字) を返す (不明は 1 と空)
     match ct {
         33 => (100.0, "%"), 50 => (72.0, " pt"), 51 => (6.0, " p"), 53 => (67.75, " d"), 54 => (5.644444, " c"), 76 => (1.0 / 72913.386, " nm."), 65 => (1.0, " in"), 66 => (1.0 / 12.0, " ft"), 69 => (2.54, " cm"), 70 => (25.4, " mm"), 71 => (0.0254, " m"),
-        72 => (0.0000254, " km"), 75 => (1.0 / 36.0, " yd"), 68 => (1.0 / 63360.0, " mi"), 81 => (180.0 / std::f64::consts::PI, "°"), 83 => (1.0, " rad"), 43 => (1.0 / 7.0, " ew."), 44 => (1.0, " ed."),
+        72 => (0.0000254, " km"), 75 => (1.0 / 36.0, " yd"), 36 => (1.0 / 6272640.0, " acres"), 37 => (1.0 / 15500031.0, " ha"), 68 => (1.0 / 63360.0, " mi"), 81 => (180.0 / std::f64::consts::PI, "°"), 83 => (1.0, " rad"), 43 => (1.0 / 7.0, " ew."), 44 => (1.0, " ed."),
         45 => (24.0, " eh."), 46 => (1440.0, " em."), 47 => (86400.0, " es."), _ => (1.0, ""),
     }
 }
@@ -824,7 +959,7 @@ fn foreign_of(b: &[u8], cells: &Cells, out: &mut Vec<u8>) -> Option<(usize, usiz
 fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u32)> {
     ctx.count += 1;
     if ctx.count > ctx.lim_shapes { return None; }
-    let h = shape_head(f.d(n));
+    let h = if ctx.version < 6 { shape_head5(f.d(n)) } else { shape_head(f.d(n)) };
     let mut s = Shape {
         id, typ: shape_t(f.c(n).typ).unwrap_or("Shape"), master: id_or_null(h.master_page), master_shape: id_or_null(h.master_shape),
         line: id_or_null(h.line), fill: id_or_null(h.fill), text_style: id_or_null(h.text),
@@ -859,11 +994,11 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
             0x0e => { text_bytes = Some(sub(d, 8.min(d.len()) as i64, d.len() as i64 - c.trailer as i64)); }
             0x69 => {
                 let cs = sec(&mut s.sections, "Character", "");
-                for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { let cnt = char_row(f.d(rr), cs, &i.to_string()); char_counts.push((key(i), cnt)); } }
+                for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { let cnt = if ctx.version < 6 { char_row5(f.d(rr), cs, &i.to_string(), ctx) } else { char_row(f.d(rr), cs, &i.to_string()) }; char_counts.push((key(i), cnt)); } }
             }
             0x6a => {
                 let ps = sec(&mut s.sections, "Paragraph", "");
-                for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { let cnt = para_row(f.d(rr), ps, &i.to_string()); para_counts.push((key(i), cnt)); } }
+                for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { let cnt = para_row(f.d(rr), ps, &i.to_string(), ctx.version); para_counts.push((key(i), cnt)); } }
             }
             0x0c => { foreign_bytes = Some(sub(d, 0, d.len() as i64 - c.trailer as i64)); }
             0x2c => {
@@ -880,19 +1015,22 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
     if let Some(tb) = text_bytes {
         let first_font = s.sections.get(&u("Character:")).and_then(|x| x.rows.get(&u("0"))).and_then(|x| x.cells.get(&u("Font")));
         let sjis = ctx.version < 11 && first_font.is_some_and(|ff| !ff.is_empty() && ctx.fonts.get(&fkey(crate::xml::js_number(ff))).is_some_and(|x| x.1));
-        let mut st = decode_text(tb, ctx.version >= 11, sjis);
+        let mut st = if ctx.version < 6 {
+            let font = first_font.filter(|ff| !ff.is_empty()).and_then(|ff| ctx.charsets.get(&fkey(crate::xml::js_number(ff))));
+            text5(tb, font.copied().unwrap_or(0))
+        } else { decode_text(tb, ctx.version >= 11, sjis) };
         // 版 6 の差し込みの位置の印は U+001E (版 11 の U+FFFC と同じに扱う)
-        if ctx.version < 11 { for c in st.iter_mut() { if *c == 0x1e { *c = 0xfffc; } } }
+        if ctx.version == 6 { for c in st.iter_mut() { if *c == 0x1e { *c = 0xfffc; } } }
         s.text = Some(split_runs(&st, &char_counts, &para_counts));
     }
-    if !field_nodes.is_empty() { s.raw = Some(field_nodes.iter().map(|&x| field_raw(f.d(x), &shape_names, ctx.version)).collect()); }
+    if !field_nodes.is_empty() { s.raw = Some(field_nodes.iter().map(|&x| if ctx.version < 6 { field_raw5(f.d(x), &shape_names) } else { field_raw(f.d(x), &shape_names, ctx.version) }).collect()); }
     if let Some(fb) = foreign_bytes { s.foreign = foreign_of(fb, &s.cells, &mut ctx.foreign); }
     s.cells.delete(&u("_ForeignType")); s.cells.delete(&u("_ForeignFormat"));
     ctx.shapes.push(s);
     Some((ctx.shapes.len() - 1, h.parent))
 }
 /// 図形の一覧の順 (図形の番号 → 何番目)
-fn shape_order(nodes: &[(usize, usize)], forests: &[Forest]) -> HashMap<u32, f64> {
+fn shape_order(nodes: &[(usize, usize)], forests: &[Forest], version: u8) -> HashMap<u32, f64> {
     let mut out: HashMap<u32, f64> = HashMap::new();
     let Some(&(fi, list)) = nodes.iter().find(|&&(fi, n)| forests[fi].c(n).typ == 0x65) else { return out };
     let f = &forests[fi];
@@ -900,11 +1038,11 @@ fn shape_order(nodes: &[(usize, usize)], forests: &[Forest]) -> HashMap<u32, f64
     let mut id_keys: Vec<u32> = Vec::new();
     for &k in &f.nodes[list].kids {
         let d = f.d(k);
-        if f.c(k).typ == 0x83 && d.len() >= 4 {
+        if f.c(k).typ == 0x83 && d.len() >= if version < 6 { 2 } else { 4 } {
             let cid = f.c(k).id;
             let kk = fkey(cid as f64);
             if id_of.get(&kk).is_none() { id_keys.push(cid); }
-            id_of.set(kk, u32::from_le_bytes(d[0..4].try_into().unwrap()));
+            id_of.set(kk, if version < 6 { u16::from_le_bytes([d[0], d[1]]) as u32 } else { u32::from_le_bytes(d[0..4].try_into().unwrap()) });
         }
     }
     let mut order: Vec<u32> = Vec::new();
@@ -963,13 +1101,13 @@ fn shapes_of(nodes: &[(usize, usize, f64)], forests: &[Forest], ctx: &mut Ctx, l
         let ps = if p != 0 && p != NONE { by_map.get(&(p as f64).to_bits()).copied() } else { None };
         match ps { Some(ps) if ps != s && !is_ancestor(s, ps, &ctx.shapes, ctx.lim_shapes) => ctx.shapes[ps].children.push(s), _ => top.push(s) }
     }
-    let ord = shape_order(list_nodes, forests);
+    let ord = shape_order(list_nodes, forests, ctx.version);
     sort_by(&mut top, &ord, &ctx.shapes);
     for &(fi, n, id) in nodes {
         if shape_t(forests[fi].c(n).typ).is_none() { continue; }
         if let Some(&sh) = by_map.get(&id.to_bits())
             && ctx.shapes[sh].children.len() > 1 {
-                let o = shape_order(&kids_of(fi, n), forests);
+                let o = shape_order(&kids_of(fi, n), forests, ctx.version);
                 let mut ch = std::mem::take(&mut ctx.shapes[sh].children);
                 sort_by(&mut ch, &o, &ctx.shapes);
                 ctx.shapes[sh].children = ch;
@@ -1056,13 +1194,14 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     if u8s.len() < 0x36 { return Err(E::Fatal("VisioDocument が短すぎます")); }
     let version = u8s[0x1a];
     let mut r = R::new(u8s, 0x24);
-    let tp = read_ptr(&mut r)?;
+    // 版 5 以前は指しの欄の順が違う
+    let tp = if version < 6 { r.skip(8)?; let offset = r.u32()?; let length = r.u32()?; let mut h = R::new(u8s, 0x26); Ptr { typ: 0x14, offset, length, format: h.u16()? } } else { read_ptr(&mut r)? };
     let mut tree = Tree { u: u8s, version, count: 0, total: 0, visited: Default::default(), lim_streams: l[0] as usize, lim_bytes: l[1], lim_chunks: l[2] as usize };
     let root = tree.open(Ptr { typ: 0x14, offset: tp.offset, length: tp.length, format: (tp.format & 0xf) | 0x50 }, 0, 0)?;
     let defaults = ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF", "#00FFFF",
         "#800000", "#008000", "#000080", "#808000", "#800080", "#008080", "#C0C0C0", "#E6E6E6",
         "#CDCDCD", "#B3B3B3", "#9A9A9A", "#808080", "#666666", "#4D4D4D", "#333333", "#1A1A1A"];
-    let mut ctx = Ctx { version, colors: defaults.iter().map(|s| u(s)).collect(), fonts: OMap::new(), count: 0, lim_shapes: l[4] as usize, lim_points: l[3] as usize, shapes: Vec::new(), foreign: Vec::new() };
+    let mut ctx = Ctx { version, colors: defaults.iter().map(|s| u(s)).collect(), fonts: OMap::new(), count: 0, lim_shapes: l[4] as usize, lim_points: l[3] as usize, shapes: Vec::new(), foreign: Vec::new(), charsets: HashMap::new() };
     let mut notes: Vec<S> = Vec::new();
     let top = &root.children;
     let find = |t: u32| top.iter().find(|s| s.ptr.typ == t);
@@ -1086,7 +1225,19 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                 ctx.fonts.set(fkey(f.idx as f64), (decode_text(&b[..e.min(b.len())], true, false), false));
             }
         }
-        if s.ptr.typ == 0x18 {
+        if s.ptr.typ == 0x18 && version < 6 {
+            for ss in std::iter::once(s).chain(s.children.iter()) {
+                let put = |id: u32, d: &[u8], ctx: &mut Ctx| {
+                    if d.len() < 5 { return; }
+                    let mut e = 4; while e < d.len() && d[e] != 0 { e += 1; }
+                    let nm = crate::textdec::decode16(charset(d[2]), &d[4..e], false).unwrap_or_default();
+                    ctx.fonts.set(fkey(id as f64), (nm, d[2] == 128));
+                    ctx.charsets.insert(fkey(id as f64), d[2]);
+                };
+                if ss.ptr.typ == 0x19 && let Some(d) = ss.blob() { put(ss.idx as u32, d, &mut ctx); }
+                for c in ss.chunks.iter().flatten() { if c.typ == 0x19 { put(c.id, &ss.data[c.a..c.b], &mut ctx); } }
+            }
+        } else if s.ptr.typ == 0x18 {
             let mut fcs: Vec<(&Stream, &Chunk)> = Vec::new();
             for ss in std::iter::once(s).chain(s.children.iter()) { for c in ss.chunks.iter().flatten() { if c.typ == 0x19 { fcs.push((ss, c)); } } }
             for (ss, c) in fcs {
@@ -1113,21 +1264,22 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                     if f.c(n).typ != 0x4a { continue; }
                     let mut r = R::new(f.d(n), 0);
                     let (mut ls, mut fs, mut ts) = (NONE, NONE, NONE);
-                    let _ = (|| -> Result<(), E> { r.skip(0x22)?; ls = r.u32()?; r.skip(4)?; fs = r.u32()?; r.skip(4)?; ts = r.u32()?; Ok(()) })();
+                    if version < 6 { let h = shape_head5(f.d(n)); (ls, fs, ts) = (h.line, h.fill, h.text); }
+                    else { let _ = (|| -> Result<(), E> { r.skip(0x22)?; ls = r.u32()?; r.skip(4)?; fs = r.u32()?; r.skip(4)?; ts = r.u32()?; Ok(()) })(); }
                     let mut st = Style { id: f.c(n).id, ls: id_or_null(ls), fs: id_or_null(fs), ts: id_or_null(ts), cells: OMap::new(), sections: OMap::new() };
                     let mut stack: Vec<usize> = f.nodes[n].kids.iter().rev().copied().collect();
                     while let Some(k) = stack.pop() {
                         let c = f.c(k);
                         if prop_chunk(c.typ, f.d(k), &mut st.cells, &ctx) { continue; }
                         if c.typ == 0x68 { for &x in f.nodes[k].kids.iter().rev() { stack.push(x); } }
-                        else if c.typ == 0x69 { let cs = sec(&mut st.sections, "Character", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { char_row(f.d(rr), cs, &i.to_string()); } } }
-                        else if c.typ == 0x6a { let ps = sec(&mut st.sections, "Paragraph", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { para_row(f.d(rr), ps, &i.to_string()); } } }
+                        else if c.typ == 0x69 { let cs = sec(&mut st.sections, "Character", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { if version < 6 { char_row5(f.d(rr), cs, &i.to_string(), &ctx); } else { char_row(f.d(rr), cs, &i.to_string()); } } } }
+                        else if c.typ == 0x6a { let ps = sec(&mut st.sections, "Paragraph", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { para_row(f.d(rr), ps, &i.to_string(), version); } } }
                     }
                     match style_at.get(&st.id) { Some(&i) => styles[i] = st, None => { style_at.insert(st.id, styles.len()); styles.push(st); } }
                 }
             }
         }
-    let names = names_of(find(0x32), version);
+    let names = if version < 6 { HashMap::new() } else { names_of(find(0x32), version) };
     // マスター
     let mut masters: Vec<Master> = Vec::new();
     let mut master_at: HashMap<usize, usize> = HashMap::new();
@@ -1172,7 +1324,8 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
         let mut page = Page { id: ps.idx, name: pnames.get(&(ps.idx as u32)).cloned().unwrap_or_else(|| u(&format!("ページ {pn}"))), background: ps.ptr.format & 1 == 0, back: None, cells: OMap::new(), sections: OMap::new(), shapes: Vec::new(), unit: 0 };
         if let Some(root) = root {
             let mut r = R::new(f.d(root), 0);
-            if r.skip(8).is_ok() && let Ok(bp) = r.u32() { page.back = id_or_null(bp); }
+            if version < 6 { if let Ok(bp) = r.u16() { page.back = (bp != 0xffff).then_some(bp as u32); } }
+            else if r.skip(8).is_ok() && let Ok(bp) = r.u32() { page.back = id_or_null(bp); }
             if page.back == Some(ps.idx as u32) && ps.idx as u64 == page.back.unwrap() as u64 { page.back = None; }
             let kids = f.nodes[root].kids.clone();
             let sheet = kids.iter().copied().find(|&k| f.c(k).typ == 0x46);
@@ -1183,7 +1336,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                     if c.typ == 0x92 { page.unit = page_unit(f.d(k)); }
                     if prop_chunk(c.typ, f.d(k), &mut page.cells, &ctx) { continue; }
                     if c.typ == 0x68 { for &x in f.nodes[k].kids.iter().rev() { stack.push(x); } }
-                    else if c.typ == 0x6f {
+                    else if c.typ == 0x6f && version >= 6 {
                         let ls = sec(&mut page.sections, "Layer", "");
                         for &rr in &f.nodes[k].kids {
                             if f.c(rr).typ != 0xa8 { continue; }

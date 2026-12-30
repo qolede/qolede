@@ -143,7 +143,7 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
   const rawProps = at('Props');
   if (!rawProps) throw new OfficeError('MS Project の計画 (.mpp) として読めませんでした (no Props stream)。');
   const props = props8(rawProps);
-  if (props.get(PASSWORD_FLAG)?.[0]) throw new OfficeError('合言葉つきの MS Project の計画 (.mpp) です。Project で合言葉を外して保存し直すと表示できます。');
+  if ((props.get(PASSWORD_FLAG)?.[0] ?? 0) & 1) throw new OfficeError('合言葉つきの MS Project の計画 (.mpp) です。Project で合言葉を外して保存し直すと表示できます。');
   const table = (name: string) => ({ fix: at(name, 'FixFix   0') ?? new Uint8Array(0), vdata: at(name, 'FixDeferFix   0') ?? new Uint8Array(0) });
   const int = (key: number, d: number) => {
     const v = props.get(key);

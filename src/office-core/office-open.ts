@@ -245,7 +245,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         const note = [wb.decrypted ? 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' : '', cut()].filter(Boolean).join(' ');
         return note ? Object.assign(d, { note }) : d;
       }
-      // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
+      // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (読めない版は縮小画像)
       // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。【変更 0.12321】2000 以降の形式を読み、【変更】Project 98 の形式も読む
       const has = (n: string) => cfb.has(n);
       if (has('   114') || oldProjectVersion(has)) return openMpp(cfb, props, destroy);   // 【変更 0.9825】器を渡す

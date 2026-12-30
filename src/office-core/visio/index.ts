@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.3502】Visio の図面を開く入口。
 // ・.vsdx など (ZIP): vsdx.ts で読み、ページを 1 枚ずつ描く。読めなければ、中の縮小画像 (docProps/thumbnail.emf など) を出す。
-// ・.vsd など (OLE の複合文書): 版 6・11 は vsd.ts で図形を読んで描く (0.3503〜)。読めないとき・ほかの版は、文書の概要
+// ・.vsd など (OLE の複合文書): 版 1〜6・11 は vsd.ts で図形を読んで描く (0.3503〜。版 5 以前は後から)。読めないとき・ほかの版は、文書の概要
 //   (SummaryInformation) の縮小画像 (Visio が保存のときに作る見本の絵) を出す (0.3502 はこれだけだった)。
 // =================================================================================================
 import { VISIO_ITEMS, VISIO_THUMB_SIDE_PX } from '../../common/limits';
@@ -130,18 +130,18 @@ export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array;
   return null;
 }
 
-/* 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 6・11 は図形を描き、読めない・版 5 は縮小画像 */
+/* 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 1〜6・11 は図形を描き、読めなければ縮小画像 (版 1〜4 は同じ読み方を試すだけ) */
 export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   let why = '';
   if (main && main.length > 0x1a) {
     const ver = main[0x1a];
-    if (ver === 6 || ver === 11) {
+    if ((ver >= 1 && ver <= 6) || ver === 11) {
       try {
         const r = readVsd(main);
         const doc = r.doc;
         const shown = doc.pages.filter(p => !p.background);
         const list = shown.length ? shown : doc.pages;
-        if (list.length && (list.some(p => p.shapes.length) || !summaryThumbnail(summary))) {
+        if (list.length && (list.some(p => p.shapes.length) || (ver >= 6 && !summaryThumbnail(summary)))) {
           const app = { ...props, application: props.application || 'Microsoft Visio' };
           return visioDoc(format, app, { pages: list.length, masters: doc.masters.size, thumbOnly: false }, list.map(p => p.name),
             list.map(p => () => layoutPage(doc, p, { maxItems: VISIO_ITEMS })), r.notes, urls, destroy);
@@ -150,7 +150,7 @@ export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, for
       } catch (e) {
         why = '図面を読めなかったため (' + String((e as Error)?.message || e) + ')、';
       }
-    } else why = (ver <= 5 ? 'Visio 5 以前の形式' : 'Visio の版 ' + ver + ' の形式') + 'の図形は読めないため、';
+    } else why = 'Visio の版 ' + ver + ' の形式の図形は読めないため、';
   }
   return openVsdThumb(summary, format, props, urls, destroy, why);
 }
