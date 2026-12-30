@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |---|---|
 | 仕様書 | LandXML 1.2 のスキーマ (<http://www.landxml.org/>)、J-LandXML の仕様書 (国の機関が公開。Ver.1.7・1.8 を照らした) |
-| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts、大きなファイルの面の点・三角形 rust/kernels/src/geo/landxml/surface.rs (0.9391)、平面線形 lx_align.rs、縦断・横断 lx_prof.rs、座標系 cs_name.rs |
+| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts、大きなファイルの面の点・三角形 rust/kernels/src/geo/landxml/surface.rs (0.9391)、平面線形 geo/landxml/align.rs、縦断・横断 geo/landxml/prof.rs、座標系 cs_name.rs |
 
 ## 確かさ
 

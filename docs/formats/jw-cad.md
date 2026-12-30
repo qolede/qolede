@@ -46,7 +46,7 @@ Qolédé は 4 つとも自前のコードで読みます (JWC は 0.1480 まで
 
 | 出典 | 内容 |
 |---|---|
-| ソース | Qolédé の読み取り (rust/kernels/src の jww*.rs・jwc*.rs、src/cad-engine の jww*.ts・jwc.ts・jwk.ts) |
+| ソース | Qolédé の読み取り (rust/kernels/src/cad/jww/、src/cad-engine/jww/) |
 | 説明 | jwdatafmt.txt |
 | ezjww (MIT) | JWC_FORMAT.md・JWS_FORMAT.md・JWW_COMPATIBILITY.md とソース |
 | zumen (MIT/Apache-2.0) | docs/formats/jww.md。照合だけに使い、本文は写していない |
