@@ -65,12 +65,12 @@ export const SxfAnnot = {
       case 7: return [disc(x, y, H * k, fp)];
       case 10: { const c = H * Math.SQRT1_2; return [new CadLine(P(-c, -c), P(c, c), fp)]; }
       case 8: {
-        // 45° の向きに長さ 2.5 の S 字 (半円 2 つ)
+        // 【変更 0.13861】SFC 編 図 19: 半径 2.5 の 4 分の 1 の円弧 2 つの S 字
         const pts: Point2D[] = [];
-        const c = Math.SQRT1_2;
+        const R = 2.5;
         for (let i = 0; i <= 16; i++) {
-          const t = -1 + 2 * i / 16, s = t * H, w = Math.sin(Math.PI * t) * H * 0.4;
-          pts.push(P(s * c - w * c, s * c + w * c));
+          const [cx, t] = i <= 8 ? [-R, -Math.PI / 2 + Math.PI / 2 * i / 8] : [R, Math.PI - Math.PI / 2 * (i - 8) / 8];
+          pts.push(P(cx + R * Math.cos(t), R * Math.sin(t)));
         }
         return [pl(pts, false, fp)];
       }

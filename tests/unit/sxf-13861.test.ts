@@ -1,7 +1,9 @@
 // 0.13861 SXF を仕様書と照合して直した: 45度重ねあじろの寸法、矢印 4、数字だけのレイヤ名、属性値 "$$$"
 import { describe, expect, test } from 'vitest';
-import { CadLine, SfcReader } from '../../src/cad-engine/index';
+import { CadLine, CadPolyline, EntityProperties, SfcReader } from '../../src/cad-engine/index';
+import { SxfAnnot } from './ref/sxf-10971/sxf-annot';
 import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const sfc = (rows: string[]) => new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n' +
   rows.map((r, i) => `/*SXF\n#${i + 1} = ${r}\nSXF*/\n`).join('') + 'ENDSEC;\nEND-ISO-10303-21;\n').buffer as ArrayBuffer;
@@ -32,5 +34,24 @@ describe('45度重ねあじろ (共通既定義要素編 1-5)', () => {
     const want = [[[0, 0], [100, 0]], [[100, 100], [100, -100]], [[200, 100], [200, -200]], [[100, 100], [300, 100]], [[300, 100], [300, 0]], [[300, 0], [400, 0]], [[300, -100], [200, -100]]]
       .map(l => [...l].sort().join(' ')).sort();
     expect(got).toEqual(want);
+  });
+});
+describe('矢印 8 integral symbol (SFC 編 図 19)', () => {
+  test('半径 2.5 の 4 分の 1 の円弧 2 つ', () => {
+    const P = EntityProperties.of('0', '#000000', 'CONTINUOUS', 0.25);
+    const pl = SxfAnnot.arrow(8, 0, 0, 1, 0, 1, P)[0] as CadPolyline;
+    const v = pl.vertices().map(q => [Math.round(q.point.x * 100) / 100 + 0, Math.round(q.point.y * 100) / 100 + 0]);
+    expect([v[0], v[8], v[16]]).toEqual([[-2.5, -2.5], [0, 0], [2.5, 2.5]]);
+  });
+});
+describe('文字フォント (SFC 編 文字フォントフィーチャ・実装規約 1-3)', () => {
+  const R = CadRenderer.prototype as unknown as { _textFace(this: object, e: object): { css: string }; _sxfVertFont(this: object, e: object): boolean };
+  test('SXF は図面の書体名で描き、縦書きフォントの縦書きを見分ける', () => {
+    const sx = { doc: { _sxfCheck: [] } };
+    expect(R._textFace.call(sx, { style: 'ＭＳ 明朝' }).css).toContain('MS Mincho');
+    expect(R._textFace.call(sx, { style: undefined }).css).toBe("'MS Gothic', sans-serif");
+    expect(R._sxfVertFont.call(sx, { style: '@ＭＳ ゴシック', isVert: true })).toBe(true);
+    expect(R._sxfVertFont.call(sx, { style: 'ＭＳ ゴシック', isVert: true })).toBe(false);
+    expect(R._sxfVertFont.call({ doc: {} }, { style: '@x', isVert: true })).toBe(false);
   });
 });

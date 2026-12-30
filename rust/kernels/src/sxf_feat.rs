@@ -416,13 +416,12 @@ impl<'a> Ctx<'a> {
         } else if code == 7.0 { let e = self.disc(x, y, H * k, fp); out.push(e); }
         else if code == 10.0 { let c = H * SQRT1_2; let a = p(self, -c, -c); let b = p(self, c, c); out.push(self.ent(Ent::Line { p: fp, a, b })); }
         else if code == 8.0 {
+            // 【変更 0.13861】SFC 編 図 19: 半径 2.5 の 4 分の 1 の円弧 2 つの S 字 (両端は 45° の向き)
+            const R: f64 = 2.5;
             let mut v = Vec::with_capacity(17);
-            let c = SQRT1_2;
             for i in 0..=16 {
-                let t = -1.0 + 2.0 * i as f64 / 16.0;
-                let s = t * H;
-                let w = sin(PI * t) * H * 0.4;
-                v.push(p(self, s * c - w * c, s * c + w * c));
+                let (cx, t) = if i <= 8 { (-R, -PI / 2.0 + PI / 2.0 * i as f64 / 8.0) } else { (R, PI - PI / 2.0 * (i - 8) as f64 / 8.0) };
+                v.push(p(self, cx + R * cos(t), R * sin(t)));
             }
             out.push(self.ent(Ent::Poly { p: fp, closed: false, v }));
         }
