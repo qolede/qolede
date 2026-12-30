@@ -304,7 +304,7 @@ pub fn arc_fit(a0: Option<i32>, a1: Option<i32>, w: f64, h: f64) -> Vec<Part> {
 mod tests_13371 {
     use super::custom;
     #[test]
-    fn parts_keep_their_own_flags() {
+    fn parts_keep_their_own_flags() {   // パスごとの塗り・線の有無は、そのパスの指定のまま
         let v = [(0.0, 0.0), (10.0, 0.0), (0.0, 0.0), (10.0, 10.0)];
         let p = custom(&v, &[0x4000, 0xAB00, 0x0001, 0x8000, 0x4000, 0xAA00, 0x0001, 0x8000], [0.0, 0.0, 10.0, 10.0], 10.0, 10.0);
         assert_eq!(p.iter().map(|p| (p.fill, p.stroke)).collect::<Vec<_>>(), [(true, false), (false, true)]);
