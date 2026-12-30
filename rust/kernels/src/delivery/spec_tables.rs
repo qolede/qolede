@@ -455,7 +455,7 @@ static JIS: LazyLock<Vec<u64>> = LazyLock::new(|| {
     }
     set
 });
-fn jis_has(c: u32) -> bool {   // JIS X 0208 にある文字か
+pub(crate) fn jis_has(c: u32) -> bool {   // JIS X 0208 にある文字か
     if c > 0xFFFF { return false; }
     let t = &*JIS;
     t[(c >> 6) as usize] >> (c & 63) & 1 == 1

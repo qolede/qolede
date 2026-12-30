@@ -7,7 +7,7 @@ use crate::base::jsnum::js_round;
 use crate::base::jsutil::{js_num_str, js_ws};
 use crate::cad::sxf::p21_text::{decode16, starts16, units};
 use crate::cad::sxf::feat::LINE_WIDTHS;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
 #[link(wasm_import_module = "env")]
@@ -39,6 +39,15 @@ fn note(level: i32, item: &str, text: T) {
 fn join(mut o: T, v: impl Iterator<Item = T>, sep: &str) -> T { for (i, x) in v.enumerate() { if i > 0 { o = o.s(sep); } o = o.u(&x.0); } o }
 /// A 列の大きさか (許容差つき)
 fn a_size(w: f64, h: f64) -> Option<&'static str> { JIS_A.iter().find(|j| (js_min(w, h) - j.1).abs() <= j.3 && (js_max(w, h) - j.2).abs() <= j.3).map(|j| j.0) }
+/// 特別延長・例外延長の大きさ (要件書 R7.12 の表 10。短い辺, 長い辺)
+const EXT: [(&str, f64, f64); 19] = [("A0×2", 1189.0, 1682.0), ("A0×3", 1189.0, 2523.0), ("A1×3", 841.0, 1783.0), ("A1×4", 841.0, 2378.0), ("A2×3", 594.0, 1261.0), ("A2×4", 594.0, 1682.0),
+    ("A2×5", 594.0, 2102.0), ("A3×3", 420.0, 891.0), ("A3×4", 420.0, 1189.0), ("A3×5", 420.0, 1486.0), ("A3×6", 420.0, 1783.0), ("A3×7", 420.0, 2080.0), ("A4×3", 297.0, 630.0),
+    ("A4×4", 297.0, 841.0), ("A4×5", 297.0, 1051.0), ("A4×6", 297.0, 1261.0), ("A4×7", 297.0, 1471.0), ("A4×8", 297.0, 1682.0), ("A4×9", 297.0, 1892.0)];
+/// 要件書 5-1 (4) の許容差: 600 mm 以下は ±2 mm、超えれば ±3 mm
+fn near_len(v: f64, want: f64) -> bool { (v - want).abs() <= if want > 600.0 { 3.0 } else { 2.0 } }
+fn ext_size(w: f64, h: f64) -> Option<&'static str> { EXT.iter().find(|j| near_len(js_min(w, h), j.1) && near_len(js_max(w, h), j.2)).map(|j| j.0) }
+/// 協議で決められる大きさ (要件書 5-2 (5)): 縦か横が A 列の長さで、もう一方が 2523 mm まで
+fn negotiable(w: f64, h: f64) -> bool { let a = |v: f64| [210.0, 297.0, 420.0, 594.0, 841.0, 1189.0].iter().any(|&q| near_len(v, q)); (a(w) || a(h)) && w > 0.0 && h > 0.0 && js_max(w, h) <= 2526.0 }
 /// ASCII の大小を区別せず同じか
 fn eq_i(s: &[u16], p: &str) -> bool { s.len() == p.len() && s.iter().zip(p.bytes()).all(|(&c, q)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&q)) }
 /// 空か、- で始まって改行を含まない
@@ -88,14 +97,16 @@ pub unsafe extern "C" fn sxf_at_parse(p: *const u16, pn: usize, d: *const f64, d
     let (nl, nf, nw) = (d[6] as usize, d[7] as usize, d[8] as usize);
     let mut take = |n: usize| { let (a, b) = txt.split_at(n); txt = b; a };
     let layers: Vec<&[u16]> = d[10..10 + nl].iter().map(|&n| take(n as usize)).collect();
-    let fonts: Vec<&[u16]> = d[10 + nl..10 + nl + nf].iter().map(|&n| take(n as usize)).collect();
+    for &n in &d[10 + nl..10 + nl + nf] { take(n as usize); }   // 線種の名前は読み飛ばす
     let version = take(d[9] as usize);
     let used = &d[10 + nl + nf..10 + nl + nf + nw];
     if d[0] == 0.0 { note(ERROR, "用紙", t("用紙フィーチャがありません (SFC 編 1-4-2: 用紙が無い図面は、図形が無いのと同じ扱い。図形はそのまま表示しています)")); }
     else {
-        let a = a_size(w, h);
+        // 【変更 0.14381】要件書 5-2 (5) の表 10: 特別延長・例外延長の大きさも合っているとする。片方の辺だけが A 列の長さのものは協議による大きさ
+        let a = a_size(w, h).or_else(|| ext_size(w, h));
         let head = match a { Some(a) => t(a).s(" "), None => T::default() };
-        note(if a.is_some() { INFO } else { WARN }, "図面の大きさ", head.n(js_round(w)).s(" × ").n(js_round(h)).s(" mm").s(if a.is_some() { "" } else { " (A 列の大きさではありません。特別延長・例外延長・協議による大きさか確かめてください)" }));
+        let why = if a.is_some() { "" } else if negotiable(w, h) { " (A 列・特別延長・例外延長の大きさではありません。協議による大きさか確かめてください)" } else { " (CAD 製図基準の図面の大きさではありません)" };
+        note(if a.is_some() { INFO } else { WARN }, "図面の大きさ", head.n(js_round(w)).s(" × ").n(js_round(h)).s(" mm").s(why));
         // 【変更 0.1096】R7.12 の 1-4-2: 横長が正位。高い構造物などは関係者の協議で縦長にできる (要件書 5-2 (6) は目視確認)
         if w < h { note(WARN, "図面の正位", t("用紙が縦長です (横長が正位。高い構造物などで協議して縦長にした図面なら問題ありません)")); }
     }
@@ -105,18 +116,18 @@ pub unsafe extern "C" fn sxf_at_parse(p: *const u16, pn: usize, d: *const f64, d
         note(WARN, "レイヤ名", join(o, bad.iter().take(8).map(|(n, p)| T::default().u(n).s(" (").u(&p.0).s(")")), "、").s(if bad.len() > 8 { " ほか" } else { "" }));
     }
     let some = |v: f64| v != 0.0 && !v.is_nan();
-    if some(d[3]) { note(WARN, "色", t("既定義の 16 色以外の色 (ユーザ定義色) が ").n(d[3]).s(" 個定義されています")); }
-    if nf > 0 { note(WARN, "線種", join(t("既定義の 15 種類以外の線種 (ユーザ定義線種): "), fonts.iter().take(8).map(|n| T::default().u(n)), "、")); }
+    // 【変更 0.14381】色 (5-2 (9)) と線種 (5-2 (11)) は定義の数でなく、使っている図形で確かめる (sxf_sheet_end)
     let of = |w: f64| LINE_WIDTHS.iter().copied().find(|v| (v - w).abs() <= v * 0.1);   // 基準の 9 種類 (±10 %) のどれか
     let mm = |w: f64| T::default().n(w).s(" mm");
     let odd: Vec<f64> = used.iter().copied().filter(|&w| of(w).is_none()).collect();
     if !odd.is_empty() { note(WARN, "線幅", join(t("0.13〜2 mm の 9 種類以外の線幅: "), odd.iter().take(8).map(|&w| mm(w)), "、")); }
-    // 太さの比率 1:2:4 (細線・太線・極太線)。使われた幅のうち基準の 9 種類について、組み合わせが 1:2:4 に乗るか
+    // 【変更 0.14381】太さの比率は計算でなく、要件書 表 11 の組合せのどれかに収まるかで決める。0.13 mm (寸法線・引出線) と 1.4 mm (輪郭線) は
+    //   比率の外なので、それを除いて収まれば合っているとする
     let std: Vec<f64> = LINE_WIDTHS.iter().copied().filter(|v| used.iter().any(|&w| of(w) == Some(*v))).collect();
-    if std.len() >= 2 {
-        let base = std[0];
-        let off: Vec<f64> = std.iter().copied().filter(|w| ![1.0, 2.0, 4.0].iter().any(|k| (w - base * k).abs() <= base * k * 0.1 + 0.03)).collect();
-        if !off.is_empty() { note(INFO, "線幅の比率", join(t("細線 ").n(base).s(" mm に対して 1:2:4 でない幅: "), off.iter().map(|&w| mm(w)), "、").s(" (細線の取り方によっては合っています)")); }
+    const ROWS: [[f64; 3]; 5] = [[0.13, 0.25, 0.5], [0.18, 0.35, 0.7], [0.25, 0.5, 1.0], [0.35, 0.7, 1.4], [0.5, 1.0, 2.0]];
+    let fits = |skip: &[f64]| ROWS.iter().any(|r| std.iter().all(|v| skip.contains(v) || r.contains(v)));
+    if ![&[][..], &[0.13], &[1.4], &[0.13, 1.4]].iter().any(|k| fits(k)) {
+        note(INFO, "線幅の比率", join(t("太さの組合せ "), std.iter().map(|&w| mm(w)), "、").s(" は、1:2:4 の組合せ (要件書 表 11) に収まりません (寸法線・引出線・輪郭線の太さを除いて見てください)"));
     }
     if some(d[4]) { note(WARN, "文字コード", t("JIS X 0208 に無い文字を含む文字列が ").n(d[4]).s(" 個あります")); }
     if some(d[5]) { note(WARN, "文字配置", t("縦書きフォント (@ で始まる名前) で横書きの文字が ").n(d[5]).s(" 個あります")); }
@@ -206,7 +217,7 @@ pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> 
 #[derive(Clone, Copy)]
 struct Side { horiz: bool, at: f64, lt: usize, w: f64 }   // 用紙の縁に沿う長い辺 (線種は字の番号)
 #[derive(Default)]
-struct Sheet { w: f64, h: f64, words: Vec<(Vec<u16>, bool, bool)>, outside: usize, small: usize, big: usize, short: usize, dup: usize, seen: HashSet<Vec<u64>>, ttl: bool, sides: Vec<Side> }   // words = (字, 対象外のレイヤか, TTL か)
+struct Sheet { bg: [f64; 3], pats: HashMap<usize, Vec<f64>>, odd_color: usize, same_bg: usize, odd_lt: Vec<usize>, stubs: Vec<[(u64, u64); 2]>, w: f64, h: f64, words: Vec<(Vec<u16>, bool, bool)>, outside: usize, small: usize, big: usize, dup: usize, seen: HashSet<Vec<u64>>, ttl: bool, sides: Vec<Side> }   // words = (字, 対象外のレイヤか, TTL か)
 static mut SHEET: Option<Sheet> = None;
 fn sheet() -> &'static mut Sheet { unsafe { (*(&raw mut SHEET)).as_mut().unwrap() } }   // 今の確認 (sxf_sheet_begin の後)
 fn key(v: f64) -> u64 { let r = v + 0.0; if r.is_nan() { u64::MAX } else { r.to_bits() } }   // 比べるための数 (-0 は 0、NaN は 1 つに)
@@ -255,14 +266,36 @@ impl Sheet {
         }
     }
 }
-/// 始める (用紙の幅と高さ、mm)
+/// 既定義の 16 色 (要件書 R7.12 の表 8)
+const STD_COLORS: [[f64; 3]; 16] = [[0.0, 0.0, 0.0], [255.0, 0.0, 0.0], [0.0, 255.0, 0.0], [0.0, 0.0, 255.0], [255.0, 255.0, 0.0], [255.0, 0.0, 255.0], [0.0, 255.0, 255.0], [255.0, 255.0, 255.0],
+    [192.0, 0.0, 128.0], [192.0, 128.0, 64.0], [255.0, 128.0, 0.0], [128.0, 192.0, 128.0], [0.0, 128.0, 255.0], [128.0, 64.0, 255.0], [192.0, 192.0, 192.0], [128.0, 128.0, 128.0]];
+/// 同じ色か (要件書 5-1 (3): RGB のそれぞれ ±5)
+fn same_color(a: &[f64], b: &[f64; 3]) -> bool { (0..3).all(|k| (a[k] - b[k]).abs() <= 5.0) }
+/// ユーザ定義線種 [線, 空き, …] (空きは負でもよい) が CAD 製図基準の線種に当てはまるか (要件書 5-1 (2) の表 7)。tol は ±0.1d
+fn pattern_ok(p: &[f64], tol: f64) -> bool {
+    let eq = |a: f64, b: f64| (a - b).abs() <= tol + 1e-9;
+    let line: Vec<f64> = p.iter().step_by(2).map(|v| v.abs()).collect();
+    let gap: Vec<f64> = p.iter().skip(1).step_by(2).map(|v| v.abs()).collect();
+    let all = |v: &[f64]| v.iter().all(|&x| eq(x, v[0]));
+    match p.len() {
+        2 | 4 => true,
+        6 => (0..3).any(|k| { let (a, b) = (line[(k + 1) % 3], line[(k + 2) % 3]); eq(a, b) && !eq(line[k], a) }) || (all(&line) && all(&gap)),
+        8 => (0..4).any(|k| { let o: Vec<f64> = (1..4).map(|j| line[(k + j) % 4]).collect(); all(&o) && line[k] > o[0] + tol })
+            || (0..2).any(|k| eq(line[k], line[k + 1]) && eq(line[k + 2], line[(k + 3) % 4])) || (all(&line) && all(&gap)),
+        _ => false,
+    }
+}
+/// 始める (用紙の幅と高さ (mm)、背景色 0xRRGGBB)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sxf_sheet_begin(w: f64, h: f64) { unsafe { SHEET = Some(Sheet { w, h, ..Default::default() }); }}
+pub unsafe extern "C" fn sxf_sheet_begin(w: f64, h: f64, bg: u32) { unsafe { SHEET = Some(Sheet { w, h, bg: [(bg >> 16 & 255) as f64, (bg >> 8 & 255) as f64, (bg & 255) as f64], ..Default::default() }); }}
+/// 線種の番号 i (sxf_sheet_word の順) の模様 (ユーザ定義線種だけ)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_pattern(i: usize, p: *const f64, n: usize) { unsafe { sheet().pats.insert(i, if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }); }}
 /// レイヤ・線種の名前を足す (番号は足した順に 0 から)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_word(p: *const u16, n: usize) { unsafe { let s = units(p, n); sheet().words.push((s.to_vec(), excluded(s), is_ttl(s))); }}
 /// 図形の記録を足す: [種類, レイヤ, 印 (1 = 色がある・2 = 線幅がある), r, g, b, 線種, 線幅, 範囲 4 つ (無ければ NaN)] の後に、
-/// 0 そのほか []・1 文字 [高さ]・2 線 [x, y, x, y]・3 円弧 [中心, 半径, 始め, 終わり, 時計回り]・4 円 [中心, 半径]・5 折れ線 [閉じ, n, x, y…]
+/// 0 そのほか []・1 文字 [大きさを確かめる高さ (縦書きは NaN), 高さ, x, y, 回転, 中身の字の番号]・2 線 [x, y, x, y]・3 円弧 [中心, 半径, 始め, 終わり, 時計回り]・4 円 [中心, 半径]・5 折れ線 [閉じ, n, x, y…]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
     let d = if len == 0 { &[] } else { std::slice::from_raw_parts(p, len) };
@@ -272,7 +305,7 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
         let q = &d[i..];
         let v = &q[12..];
         let op = q[0] as u32;
-        i += 12 + match op { 0 => 0, 1 => 1, 2 => 4, 3 => 6, 4 => 3, _ => 2 + v[1] as usize * 2 };
+        i += 12 + match op { 0 => 0, 1 => 6, 2 => 4, 3 => 6, 4 => 3, _ => 2 + v[1] as usize * 2 };
         let (layer, lt) = (q[1] as usize, q[6] as usize);
         let (ex, ttl) = (g.words[layer].1, g.words[layer].2);
         if ttl {
@@ -287,14 +320,26 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
             }
         }
         if ex { continue; }
+        // 色 (5-2 (9))・背景同色 (5-2 (10))・線種 (5-2 (11))
+        if q[2] as u32 & 1 != 0 {
+            if !STD_COLORS.iter().any(|c| same_color(&q[3..6], c)) { g.odd_color += 1; }
+            if same_color(&q[3..6], &g.bg) { g.same_bg += 1; }
+        }
+        if let Some(p) = g.pats.get(&lt) {
+            let d = if q[7] > 0.0 { q[7] } else { 0.13 };
+            if !pattern_ok(p, d * 0.1) && !g.odd_lt.contains(&lt) { g.odd_lt.push(lt); }
+        }
         // 用紙外図形: 用紙の外にはみ出す図形
         if g.w > 0.0 && g.h > 0.0 && q[8].is_finite() && (q[8] < -0.5 || q[9] < -0.5 || q[10] > g.w + 0.5 || q[11] > g.h + 0.5) { g.outside += 1; }
         // 重複図形: 同じ形・同じ属性 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm
         let mut k: Vec<u64> = vec![op as u64];
         match op {
-            1 => { if v[0] < 0.6 - 0.01 { g.small += 1; } else if v[0] > 20.0 + 0.01 { g.big += 1; } continue; }
+            1 => {
+                if v[0] < 0.6 - 0.01 { g.small += 1; } else if v[0] > 20.0 + 0.01 { g.big += 1; }
+                k.extend([r6(v[1]), r6(v[2]), r6(v[3]), r6(v[4]), v[5].to_bits()]);
+            }
             2 => {
-                if hypot2(v[2] - v[0], v[3] - v[1]) < 0.01 { g.short += 1; }
+                if hypot2(v[2] - v[0], v[3] - v[1]) < 0.01 { g.stubs.push([(r6(v[0]), r6(v[1])), (r6(v[2]), r6(v[3]))]); }
                 let dx = v[2] - v[0];
                 let swap = (if dx != 0.0 && !dx.is_nan() { dx } else { v[3] - v[1] }) < 0.0;   // 線の端は x、同じなら y の小さい方から
                 let (s, t) = if swap { (&v[2..4], &v[..2]) } else { (&v[..2], &v[2..4]) };
@@ -306,7 +351,7 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
                 let n = v[1] as usize;
                 if n < 2 { continue; }
                 let c = &v[2..2 + n * 2];
-                if (1..n).any(|j| hypot2(c[j * 2] - c[j * 2 - 2], c[j * 2 + 1] - c[j * 2 - 1]) < 0.01) { g.short += 1; }
+                if n == 2 && hypot2(c[2] - c[0], c[3] - c[1]) < 0.01 { g.stubs.push([(r6(c[0]), r6(c[1])), (r6(c[2]), r6(c[3]))]); }
                 if n > 64 { continue; }
                 k.extend(c.iter().map(|&x| r6(x)));
             }
@@ -323,7 +368,14 @@ pub unsafe extern "C" fn sxf_sheet_end() { unsafe {
     let Some(g) = (*(&raw mut SHEET)).take() else { return };
     if g.outside > 0 { note(WARN, "用紙外図形", t("用紙の外にはみ出す図形が ").g(g.outside).s(" 個あります")); }
     if g.dup > 0 { note(WARN, "重複図形", t("同じ位置・同じ属性の図形が ").g(g.dup).s(" 個あります")); }
-    if g.short > 0 { note(INFO, "ショートベクトル", t("長さ 0.01 mm 未満の線分を含む図形が ").g(g.short).s(" 個あります")); }
+    // 【変更 0.14381】ショートベクトルは「2 つ以上連続している」0.01 mm 未満の線分・2 点の折線 (要件書 5-2 (4))
+    let mut ends: HashMap<(u64, u64), usize> = HashMap::new();
+    for s in &g.stubs { *ends.entry(s[0]).or_default() += 1; if s[1] != s[0] { *ends.entry(s[1]).or_default() += 1; } }
+    let short = g.stubs.iter().filter(|s| ends[&s[0]] > 1 || ends[&s[1]] > 1).count();
+    if short > 0 { note(INFO, "ショートベクトル", t("長さ 0.01 mm 未満の線分が 2 つ以上続いている所があります (").g(short).s(" 個)")); }
+    if g.odd_color > 0 { note(WARN, "色", t("既定義の 16 色以外の色の図形が ").g(g.odd_color).s(" 個あります")); }
+    if g.same_bg > 0 { note(WARN, "背景同色", t("背景色と同じ色の図形が ").g(g.same_bg).s(" 個あります")); }
+    if !g.odd_lt.is_empty() { note(WARN, "線種", join(t("CAD 製図基準の線種に当てはまらないユーザ定義線種: "), g.odd_lt.iter().take(8).map(|&i| T::default().u(&g.words[i].0)), "、")); }
     if g.small + g.big > 0 { note(WARN, "文字の大きさ", t("0.6〜20 mm の範囲外の文字が ").g(g.small + g.big).s(" 個あります (小さい ").n(g.small as f64).s("・大きい ").n(g.big as f64).s(")")); }
     g.outline();
 }}
