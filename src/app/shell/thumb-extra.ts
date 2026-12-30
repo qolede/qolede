@@ -5,7 +5,7 @@
 //     (formats/step/step-read の readGeomThumb・common/geom-thumb)。
 //   ・点群 (LAS・LAZ・PLY・PCD・PTX・E57・XYZ・PTS): 真上から見た点 (色があれば色、無ければ高さの色)。LAS は全体を読まずに散らばった所から拾う。
 //   ・音声 (WAV・MP3・M4A・AAC・FLAC・OGG・OPUS・WEBA): 波形と長さ。WAV は全体を読まずに散らばった所から、ほかはブラウザーが展開する。
-//   ・書庫 (ZIP・LZH・7z・tar・gz): 中のファイルの名前の一覧。【変更 0.5621】LZH・7z は大きさを問わない (頭・目次だけ読む)
+//   ・書庫 (ZIP・LZH・7z・RAR・ISO・tar・gz): 中のファイルの名前の一覧。【変更 0.5621】LZH・7z は大きさを問わない (頭・目次だけ読む)
 //   ・dBASE の表 (.dbf): 先頭の行の表 (CSV と同じ描き方)。
 //   ・地図の図形 (GeoJSON・TopoJSON・KML・KMZ・GML): 経度・緯度の図形 (面・線・点)。
 //   ・グリッドデータ (ESRI ASCII の .asc・JPGIS の格子の .xml/.gml): 段彩と陰影。
