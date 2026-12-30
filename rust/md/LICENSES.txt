@@ -26,7 +26,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
----- comrak 1.4.0 (BSD-2-Clause。作者: Asherah Connor, Brett Walker, gjtorikian。rust/patches/comrak で直したもの (README_qolede.txt)) ----
+---- comrak 1.5.0 (BSD-2-Clause。作者: Asherah Connor, Brett Walker, gjtorikian。rust/patches/comrak で直したもの (README_qolede.txt)) ----
 
 Copyright (c) 2017–2025, Comrak contributors
 
@@ -260,7 +260,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- finl_unicode 1.5.1 ((MIT OR Apache-2.0) AND Unicode-DFS-2016。MIT を選ぶ) / rustc-hash 2.1.5 (Apache-2.0 OR MIT。作者: The Rust Project Developers。MIT を選ぶ) / serde 1.0.230 (MIT OR Apache-2.0。作者: Erick Tryzelaar, David Tolnay。MIT を選ぶ) / serde_core 1.0.230 (MIT OR Apache-2.0。作者: Erick Tryzelaar, David Tolnay。MIT を選ぶ) ----
+---- finl_unicode 1.5.1 ((MIT OR Apache-2.0) AND Unicode-DFS-2016。MIT を選ぶ) / serde 1.0.230 (MIT OR Apache-2.0。作者: Erick Tryzelaar, David Tolnay。MIT を選ぶ) / serde_core 1.0.230 (MIT OR Apache-2.0。作者: Erick Tryzelaar, David Tolnay。MIT を選ぶ) ----
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

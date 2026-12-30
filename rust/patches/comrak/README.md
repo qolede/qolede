@@ -17,7 +17,7 @@ Specify it as a requirement in `Cargo.toml`:
 
 ```toml
 [dependencies]
-comrak = "1.4"
+comrak = "1.5"
 ```
 
 Comrak's library supports Rust <span class="msrv">1.89</span>+.
@@ -138,7 +138,7 @@ Options:
           
           [possible values: strikethrough, table, grid-table, autolink, tasklist, superscript,
           footnotes, inline-footnotes, description-lists, multiline-block-quotes, math-dollars,
-          math-dollars-block, math-latex, math-code, wikilinks-title-after-pipe,
+          math-dollars-block, math-latex, math-latex-block, math-code, wikilinks-title-after-pipe,
           wikilinks-title-before-pipe, underline, subscript, spoiler, greentext, ofm-comments,
           ofm-block-ids, alerts, ofm-callouts, cjk-friendly-emphasis, subtext, highlight, insert,
           phoenix-heex, block-directive, header-attributes, fenced-code-attributes,

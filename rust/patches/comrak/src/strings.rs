@@ -137,6 +137,10 @@ fn is_space_or_tab_char(ch: char) -> bool {
     matches!(ch, '\t' | ' ')
 }
 
+pub fn is_blank(s: &str) -> bool {
+    s.bytes().all(|b| is_space_or_tab(b) || is_line_end_byte(b))
+}
+
 pub fn is_blank_to_line_end(s: &str) -> bool {
     for c in s.bytes() {
         match c {
@@ -401,27 +405,6 @@ pub fn newlines_of(s: &str) -> usize {
     } else {
         0
     }
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn skip_quoted_string(s: &str, mut cursor: usize, quote_byte: u8) -> usize {
-    let bytes = s.as_bytes();
-    let len = s.len();
-    let mut escaped = false;
-
-    while cursor < len {
-        let byte = bytes[cursor];
-        if escaped {
-            escaped = false;
-        } else if byte == b'\\' {
-            escaped = true;
-        } else if byte == quote_byte {
-            return cursor + 1;
-        }
-        cursor += 1;
-    }
-
-    cursor
 }
 
 #[cfg(test)]

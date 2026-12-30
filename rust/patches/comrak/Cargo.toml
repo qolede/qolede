@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.89"
 name = "comrak"
-version = "1.4.0"
+version = "1.5.0"
 authors = [
     "Asherah Connor <ashe@kivikakk.ee>",
     "Brett Walker <github@digitalmoksha.com>",
@@ -60,7 +60,7 @@ rustdoc-args = [
 [features]
 # 【qolede 0.10001】写しでは cli (コマンド)・syntect (色付け) の機能を除いた (その依存も写していない)。既定の機能は無し
 arbitrary = ["dep:arbitrary"]
-attributes = []
+attributes = ["dep:rustc-hash"]
 bon = ["dep:bon"]
 default = []
 grid_table = ["dep:unicode-width"]
@@ -104,6 +104,7 @@ version = "0.14"
 
 [dependencies.rustc-hash]
 version = "2"
+optional = true
 
 [dependencies.serde]
 version = "1.0"

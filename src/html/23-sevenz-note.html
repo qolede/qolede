@@ -4,7 +4,7 @@
 
      ・zesven 3.2.0 (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
-       WebAssembly にしたもの (sevenz.wasm、679,039 バイト、SHA-256 82d7c668498a514ca53793ed8ac32c0607a4d4e7b4375927a20ba8921263308d。使う crate の版は rust/Cargo.lock)。
+       WebAssembly にしたもの (sevenz.wasm、691,744 バイト、SHA-256 6e2102a6e085d111f92f26b0095390cf0778c294a0f3ab982f5d3557abeba678。使う crate の版は rust/Cargo.lock)。
        並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。
      ・【追加 0.12102】ZIP の BZip2・LZMA・XZ・PPMd・Zstandard の項目も、この部品で展開する (rust/sevenz/src/zipm.rs。src/common/sevenz.ts)。
        Zstandard は ruzstd (MIT、https://github.com/KillingSpark/zstd-rs)、ほかは 7z と同じ展開器。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
@@ -196,7 +196,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- flate2 1.1.11 (MIT OR Apache-2.0。作者: Alex Crichton, Josh Triplett。MIT を選ぶ) ----
+---- flate2 1.2.0 (MIT OR Apache-2.0。作者: Alex Crichton, Josh Triplett。MIT を選ぶ) ----
 
 Copyright (c) 2014-2026 Alex Crichton
 

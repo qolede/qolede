@@ -186,7 +186,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- flate2 1.1.11 (MIT OR Apache-2.0。作者: Alex Crichton, Josh Triplett。MIT を選ぶ) ----
+---- flate2 1.2.0 (MIT OR Apache-2.0。作者: Alex Crichton, Josh Triplett。MIT を選ぶ) ----
 
 Copyright (c) 2014-2026 Alex Crichton
 
