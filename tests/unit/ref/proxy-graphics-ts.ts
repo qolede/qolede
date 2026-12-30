@@ -8,6 +8,7 @@
 // acad-ts の ProxyGeometryReader (MIT) と、AutoCAD の書いた見本 (MULTILEADER の代理図形) で確かめた。コードは写していない。
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../../src/common/limits';
 import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
+import { clipProxyEntity } from '../../../src/cad-engine/proxy-clip';
 import type { CadEntity } from '../../../src/cad-engine/model';
 import { DwgBitReader } from './dwg-ts/dwg-bits';   // 【変更 0.11001】本体の DwgBitReader は外したので凍結した写しを使う
 
@@ -24,6 +25,7 @@ export interface ProxyGfxOptions {
   decoder?: TextDecoder | null;
   /** 型 33 (LWPOLYLINE のビットの並び) を読むときの DWG の版の下 2 桁 (15 = R2000、24 = R2010 …)。DXF は $ACADVER から */
   ver?: number;
+  layers?: string[];
 }
 
 /** 3 行 4 列の変換 (行の順。p' = M · [x y z 1]) */
@@ -102,14 +104,22 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
   const stack: Mat[] = [];
   let m: Mat = IDENT;
   let color: CadColor | null = null, lwMm: number | null = null, ltName: string | null = null, fill = false;
+  let layer: string | null = null, ltScale: number | null = null;   // 【追加 0.14102】型 16・24
+  const clips: Point2D[][] = [];   // 【追加 0.14102】型 27・28
   const props = () => {
-    const p = new EntityProperties(base.handle, base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
-    if (base.ltScale) p.ltScale = base.ltScale;
+    const p = new EntityProperties(base.handle, layer ?? base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
+    if (ltScale !== null) p.ltScale = ltScale;
+    else if (base.ltScale) p.ltScale = base.ltScale;
     if (base.alpha !== undefined) p.alpha = base.alpha;   // 【追加 0.1182】
     return p;
   };
   const P = (q: number[]) => { const t = xp(m, q); return new Point2D(t[0], t[1]); };
-  const push = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };
+  const add = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };
+  const push = (e: CadEntity) => {
+    const on = clips.filter(c => c.length >= 3);
+    if (on.length) for (const x of clipProxyEntity(e, on)) add(x);
+    else add(e);
+  };
   const poly = (pts: number[][], closed: boolean) => {
     const v = pts.filter(q => fin(q[0], q[1], q[2])).map(q => new CadPolyline.Vertex(P(q), 0));
     if (v.length >= 2) push(new CadPolyline(v, closed, props()));
@@ -366,7 +376,33 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
           lwpoly(u.slice(rd.p, rd.p + n));
           break;
         }
-        // 1 範囲・16 画層・19 選択の印・24 線種の尺度・25 厚み・26 印刷スタイル・27/28 切り抜き・34 材質・35 写像・37 などは描き方に使わない
+        // 1 範囲・19 選択の印・25 厚み・26 印刷スタイル・34 材質・35 写像・37 などは描き方に使わない
+        // 【追加 0.14102】画層の番号・線種の尺度・切り抜き
+        case ProxyGfxType.LAYER: { const v = rd.rl(); if (v >= 0) layer = opt.layers?.[v] ?? null; break; }
+        case ProxyGfxType.LTSCALE: { const v = rd.rd(); if (v > 0 && Number.isFinite(v)) ltScale = v; break; }
+        case ProxyGfxType.PUSH_CLIP: {
+          rd.p3(); rd.p3();
+          const n = rd.rl();
+          if (!(n >= 0 && n <= (rd.end - rd.p) / 16)) throw new RangeError('点の数がおかしい');
+          let pts: number[][] = [];
+          for (let i = 0; i < n; i++) pts.push([rd.rd(), rd.rd()]);
+          const a: number[] = [];
+          for (let i = 0; i < 16; i++) a.push(rd.rd());
+          for (let i = 0; i < 16; i++) rd.rd();
+          rd.rl(); rd.rl(); rd.rd(); rd.rd();
+          const draw = rd.has(4) ? rd.rl() : 0;
+          if (pts.length === 2) { const [q0, q1] = pts; pts = [q0, [q1[0], q0[1]], q1, [q0[0], q1[1]]]; }
+          const det = a[0] * a[5] - a[1] * a[4];
+          if (pts.length < 3 || !(Math.abs(det) > 1e-12) || !a.slice(0, 12).every(Number.isFinite) || !pts.every(q => fin(q[0], q[1]))) pts = [];
+          const world = pts.map(q => {
+            const x = q[0] - a[3], y = q[1] - a[7];
+            return P([(a[5] * x - a[1] * y) / det, (a[0] * y - a[4] * x) / det, 0]);
+          });
+          if (draw !== 0 && world.length >= 3) push(new CadPolyline(world.map(q => new CadPolyline.Vertex(q, 0)), true, props()));
+          clips.push(world);
+          break;
+        }
+        case ProxyGfxType.POP_CLIP: clips.pop(); break;
         default: break;
       }
     } catch (e) {

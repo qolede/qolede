@@ -242,7 +242,7 @@ impl G {
         let draw = if rd.has(4.0) { rd.rl()? } else { 0 };
         if pts.len() == 2 { let (p, q) = (pts[0], pts[1]); pts = vec![p, [q[0], p[1]], q, [p[0], q[1]]]; }
         let det = a[0] * a[5] - a[1] * a[4];
-        if pts.len() < 3 || !(det.abs() > 1e-12) || !a[..12].iter().all(|x| x.is_finite()) { pts.clear(); }
+        if pts.len() < 3 || !(det.abs() > 1e-12) || !a[..12].iter().all(|x| x.is_finite()) || !pts.iter().all(|q| fin(q)) { pts.clear(); }
         self.o.extend_from_slice(&[17.0, if draw != 0 { 1.0 } else { 0.0 }, pts.len() as f64]);
         for q in &pts {
             let (u, v) = (q[0] - a[3], q[1] - a[7]);
