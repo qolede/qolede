@@ -106,3 +106,29 @@ describe('DGN V8 の B スプライン', () => {
     }
   });
 });
+
+describe('DGN V8 の円柱と曲面', () => {
+  // 軸が X 向きの円錐: 端の面の軸は四元数の共役で回す。q = (c, 0, -c, 0) の共役は Z を +X に移す
+  const cyl = (r1: number, r2: number) => gfx(23, 0xd0, (b: Buffer) => {
+    const c = Math.SQRT1_2;
+    [c, 0, -c, 0].forEach((v, i) => wf(b, 0x70 + 8 * i, v));
+    wf(b, 0x90, 10); wf(b, 0x98, 10); wf(b, 0xa8, r1); wf(b, 0xb0, 110); wf(b, 0xb8, 10); wf(b, 0xc8, r2);
+  });
+  test('型 23: 2 つの端 (真横から見た円は線分) と側面の 2 本', async () => {
+    const c = cyl(20, 10);
+    w32(c, 0x28, c.readUInt32LE(0x28) | 0x800);
+    const { ents } = await read([levelObj(64, '壁')], [c]);
+    const lines = ents.map(e => xy(e).map(p => p.map(v => Math.round(v * 1000) / 1000 + 0)));
+    expect(lines).toEqual([[[0, 2], [0, -2]], [[10, 1], [10, -1]], [[0, 2], [10, 1]], [[0, -2], [10, -1]]]);
+  });
+  test('型 24: 4 辺と表示の本数の線を描き、制御点の折れ線は出さない', async () => {
+    const head = gfx(24, 0x8c, (b: Buffer) => { w32(b, 0x68, 2); b[0x6c] = 0; w32(b, 0x70, 2); w32(b, 0x78, 3); b[0x7c] = 0; w32(b, 0x80, 2); w32(b, 0x88, 2); });
+    const row = (y: number) => role(gfx(21, 0x70 + 32, (b: Buffer) => { w32(b, 0x68, 2); [0, y, 100, y].forEach((v, i) => wf(b, 0x70 + 8 * i, v)); }));
+    const { ents } = await read([levelObj(64, '壁')], [head, row(0), row(100)]);
+    const ends = ents.map(e => { const v = xy(e); return [v[0], v[v.length - 1]].map(p => p!.map(a => a + 1)); });
+    expect(ends).toEqual([
+      [[0, 0], [10, 0]], [[0, 10], [10, 10]],   // v = 0・1 の線 (V の本数 2)
+      [[0, 0], [0, 10]], [[5, 0], [5, 10]], [[10, 0], [10, 10]],   // u = 0・0.5・1 の線 (U の本数 3)
+    ]);
+  });
+});

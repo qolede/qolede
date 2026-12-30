@@ -3,7 +3,7 @@
 // 移す前の TypeScript は tests/unit/ref/fbx-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。【変更 0.10980】節の木・配列の展開・材質・行列は fbx_read.rs (ここの run を呼ぶ)。
 // 配列は JS の Float64Array か Int32Array (ここでは f64)。番号が小数・外なら JS の undefined と同じく NaN になる。
 
-struct Acc { mi: f64, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> }   // 材質 1 つ分の面の溜め場 (材質の番号・位置・法線・番号・貼り付けの座標)
+struct Acc { mi: f64, tint: Option<[u8; 3]>, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> }   // 材質 1 つ分の面の溜め場 (材質の番号・位置・法線・番号・貼り付けの座標)
 struct Fbx { acc: Vec<Acc>, polys: f64, ngon: f64, bad: f64, normals_ok: bool }   // 形 1 つを三角形にした結果 (材質ごとの溜め場と、面・多角形・壊れた番号の数・法線が使えるか)
 static mut F: Option<Fbx> = None;
 #[allow(static_mut_refs)]
@@ -22,11 +22,24 @@ fn pick(map: u32, pv: f64, vi: f64, pi: f64) -> f64 { match map { 1 => vi, 2 => 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fbx_geom(v: *const f64, nv_len: usize, pvi: *const f64, npvi: usize, n: *const f64, nn: usize, ni: *const f64, nni: usize, n_map: u32,
                                   uv: *const f64, nuv: usize, ui: *const f64, nui: usize, u_map: u32, mi: *const f64, nmi: usize, has: u32) { unsafe {
-    run(arr(v, nv_len), arr(pvi, npvi), arr(n, nn), arr(ni, nni), n_map, arr(uv, nuv), arr(ui, nui), u_map, arr(mi, nmi), has);
+    run(arr(v, nv_len), arr(pvi, npvi), arr(n, nn), arr(ni, nni), n_map, arr(uv, nuv), arr(ui, nui), u_map, arr(mi, nmi), has, &Colors::NONE);
 }}
+/// 頂点の色 (LayerElementColor): 値は 4 つで 1 色 (赤・緑・青・不透明度)。index は番号を通して引くときの番号、map は写しの決まり
+pub(crate) struct Colors<'a> { pub(crate) values: &'a [f64], pub(crate) index: Option<&'a [f64]>, pub(crate) map: u32 }
+impl Colors<'_> {
+    const NONE: Colors<'static> = Colors { values: &[], index: None, map: 0 };
+    fn at(&self, pv: f64, vi: f64, pi: f64) -> Option<[f64; 3]> {   // 角の色 (引けなければ None)
+        let mut k = pick(self.map, pv, vi, pi);
+        if let Some(ix) = self.index { k = get(ix, k); }
+        let c = [get(self.values, k * 4.0), get(self.values, k * 4.0 + 1.0), get(self.values, k * 4.0 + 2.0)];
+        (k >= 0.0 && k.fract() == 0.0 && c.iter().all(|v| v.is_finite())).then_some(c)
+    }
+}
+const TINTS: usize = 1024;   // 色で分ける組がこれを超えたら、後の面の色は粗くまとめる (各色 6 段)
+
 /// 【追加 0.10980】fbx_geom の芯 (fbx_read.rs も呼ぶ)。結果は fbx_state・fbx_acc_* で読む
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, uvs: &[f64], uix: &[f64], u_map: u32, mis: &[f64], has: u32) {
+pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, uvs: &[f64], uix: &[f64], u_map: u32, mis: &[f64], has: u32, colors: &Colors) {
     let npvi = pvi.len();
     let (has_n, has_ni, has_uv, has_ui, has_mi, all_same) = (has & 1 != 0, has & 2 != 0, has & 4 != 0, has & 8 != 0, has & 16 != 0, has & 32 != 0);
     crate::reserve_heap(npvi * 80);
@@ -55,9 +68,18 @@ pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, u
         let m = if !has_mi || mis.is_empty() { 0.0 } else if all_same { mis[0] } else if (poly as usize) < mis.len() { mis[poly as usize] } else { 0.0 };
         let m = if m == 0.0 { 0.0 } else { m };   // Map の鍵は -0 を 0 にする
         if cnt >= 3 {
-            let ai = match s.acc.iter().position(|a| a.mi == m || (a.mi.is_nan() && m.is_nan())) {
+            // 面の色は角の色の平均 (色を引けた角だけ)。0〜255 に丸め、同じ材質と色の面を 1 つの組にする
+            let tint = if colors.values.is_empty() { None } else {
+                let (mut sum, mut got) = ([0.0f64; 3], 0.0);
+                for j in 0..cnt {
+                    if let Some(c) = colors.at((poly_start + j) as f64, norm_vi(pvi[poly_start + j]), poly) { for a in 0..3 { sum[a] += c[a].clamp(0.0, 1.0); } got += 1.0; }
+                }
+                let step = if s.acc.len() >= TINTS { 51.0 } else { 1.0 };
+                (got > 0.0).then(|| sum.map(|v| ((v / got * 255.0 / step).round() * step) as u8))
+            };
+            let ai = match s.acc.iter().rposition(|a| a.tint == tint && (a.mi == m || (a.mi.is_nan() && m.is_nan()))) {
                 Some(i) => i,
-                None => { s.acc.push(Acc { mi: m, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new() }); s.acc.len() - 1 }
+                None => { s.acc.push(Acc { mi: m, tint, pos: Vec::new(), nrm: Vec::new(), idx: Vec::new(), uv: Vec::new() }); s.acc.len() - 1 }
             };
             let ok = (0..cnt).all(|j| !(norm_vi(pvi[poly_start + j]) >= nvf));
             if ok {
@@ -84,6 +106,7 @@ pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, u
 pub(crate) fn acc_uv_mut(g: usize) -> &'static mut Vec<f64> { &mut st().acc[g].uv }
 /// 【追加 0.10980】組 g の材質の番号と、組の数
 pub(crate) fn acc_mi(g: usize) -> f64 { st().acc[g].mi }
+pub(crate) fn acc_tint(g: usize) -> Option<[u8; 3]> { st().acc[g].tint }
 pub(crate) fn state(k: u32) -> f64 { fbx_state(k) }   // fbx_state の値 (Rust の中から引く)
 /// 0 多角形の数・1 5 角以上・2 正しくない面・3 法線がそろったか・4 材質の組の数
 #[unsafe(no_mangle)]
