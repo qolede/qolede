@@ -70,7 +70,6 @@ export const StatusBar = {
     jsd: '三四郎',   // 【追加 0.11991】
     jac: '三四郎',   // 【追加 0.11992】
     wk1: 'Lotus 1-2-3', wks: 'Lotus 1-2-3', wj2: 'Lotus 1-2-3 (日本語版)', wk3: 'Lotus 1-2-3', wj3: 'Lotus 1-2-3 (日本語版)', wk4: 'Lotus 1-2-3', wj4: 'Lotus 1-2-3 (日本語版)', '123': 'Lotus 1-2-3',   // 【追加 0.11921】
-      // 【追加 0.247】(0.406 jtdc)
     rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
     ods: 'OpenDocument 表計算', ots: 'OpenDocument 表計算テンプレート', fods: 'OpenDocument 表計算 (フラット XML)',
     odt: 'OpenDocument テキスト', ott: 'OpenDocument テキストテンプレート', fodt: 'OpenDocument テキスト (フラット XML)',   // 【追加 0.684】   // 【追加 0.614】
@@ -140,7 +139,6 @@ export const StatusBar = {
     } catch (e) { ignored('諸元は作れなければ出さない (0.1246 までの .catch(() => {}) と同じ)', e); }
     })();
   },
-  // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   // 【追加 0.866】TIFF の表示の経路。shell/start が渡す (読み合いを回り込ませないため)
   tiffRoute: null as null | ((f: FileRec) => { label: string; title: string } | null),
   // 【追加 0.902】諸元の区切り
@@ -160,6 +158,7 @@ export const StatusBar = {
     const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (t) el.title = t; else el.removeAttribute('title');
   },
+  // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   _live(f: FileRec, base: string) { return StatusBar.warnFirst(StatusBar._liveRaw(f, base)); },
   // 表示中の情報 (表示の経路・ページ・倍率など) を足す
   _liveRaw(f: FileRec, base: string) {

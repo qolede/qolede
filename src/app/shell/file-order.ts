@@ -107,7 +107,7 @@ export const FileOrder = {
     FileOrder.exifState = 'reading';
     FileOrder.syncUi();
     let found = 0, k = 0;
-    const worker = async () => {   // 日付などを読む担当 1 つ。残りを順に取る
+    const worker = async () => {   // 撮影時刻を読む担当 1 つ。残りを順に取る
       while (k < ids.length && gen === FileOrder.gen) {
         const id = ids[k++];
         const m = FileOrder.meta.get(id)!;

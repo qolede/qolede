@@ -26,7 +26,7 @@ export function pinSize(w: number, h: number, max: number): { width: number; hei
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)), scale };
 }
 
-interface View { s: number; x: number; y: number }   // 写真の見え方 (倍率と位置)
+interface View { s: number; x: number; y: number }   // 写し取った絵の見え方 (倍率と位置)
 
 export const SidePin = {
   el: null as HTMLElement | null,
@@ -34,8 +34,8 @@ export const SidePin = {
   iw: 0, ih: 0,
   v: { s: 1, x: 0, y: 0 } as View,
   drag: null as { id: number; x: number; y: number } | null,
-  isOpen() { return !!SidePin.el && !SidePin.el.hidden; },   // 横に留めた写真が出ているか
-  toggle() { if (SidePin.isOpen()) SidePin.close(); else void SidePin.pin(); },   // 今の写真を横に留める・外す
+  isOpen() { return !!SidePin.el && !SidePin.el.hidden; },   // 左に残した欄が出ているか
+  toggle() { if (SidePin.isOpen()) SidePin.close(); else void SidePin.pin(); },   // 今の表示を左に残す・やめる
   nameOfCurrent() {   // 今のファイルの題名とファイル名
     const fd = AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
@@ -101,7 +101,7 @@ export const SidePin = {
     SidePin.sync();
     requestAnimationFrame(() => SidePin.fit());
   },
-  close() {   // 留めた写真を外す
+  close() {   // 左の欄をやめる
     if (!SidePin.el) return;
     SidePin.el.hidden = true;
     (SidePin.el.querySelector('img') as HTMLImageElement).removeAttribute('src');
@@ -158,7 +158,7 @@ export const SidePin = {
     return el;
   },
   fitted: true,
-  fit() {   // 写真を枠に合わせる
+  fit() {   // 写し取った絵を欄に合わせる
     const body = SidePin.el?.querySelector('.sp-body') as HTMLElement | null;
     if (!body || !SidePin.iw) return;
     const W = body.clientWidth, H = body.clientHeight;
@@ -167,7 +167,7 @@ export const SidePin = {
     SidePin.apply();
     SidePin.fitted = true;
   },
-  apply() {   // 位置と倍率を写真に当てる
+  apply() {   // 位置と倍率を写し取った絵に当てる
     const img = SidePin.el?.querySelector('img') as HTMLImageElement | null;
     if (!img) return;
     const v = SidePin.v;
