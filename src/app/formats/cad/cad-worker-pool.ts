@@ -251,6 +251,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (e.txt !== undefined && e.refW !== undefined) {
     const mt = new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
     if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+    if (e.spacingExact) mt.spacingExact = true;   // 【追加 0.13901】
     if (e.cols) mt.cols = e.cols;   // 【追加 0.3434】段組み・図形の高さ・文字スタイルの幅係数と斜体
     if (e.defH) mt.defH = e.defH;
     if (e.styleWf) mt.styleWf = e.styleWf;
@@ -281,6 +282,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     const ins = new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
     if (Array.isArray(e.clip)) ins.clip = e.clip.map((q: any) => new Point2D(q.x, q.y));   // 【追加 0.1185】ブロックの切り抜き
     if (e.clipInv) ins.clipInv = true;   // 【追加 0.3436】反転
+    if (e.clipFrame) ins.clipFrame = true;   // 【追加 0.13901】
     return ins;
   }
   if (e.pos !== undefined) return new CadPoint(new Point2D(e.pos.x, e.pos.y), props);

@@ -1,7 +1,8 @@
 import { GeoDataReader } from './objects';   // 【追加 0.1183】
 import { SortEnts } from './objects';   // 【追加 0.1184】
 import { XClip } from './objects';   // 【追加 0.1185】
-import { buildDimension } from './dim-build';   // 【追加 0.3432】
+import { buildDimension } from './dim-build';
+import { propsWith } from '../../../../src/cad-engine/common/dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/common/model';
 import type { HatchPatLine, SxfRaster } from '../../../../src/cad-engine/common/model';   // 【追加 0.706】
@@ -1733,7 +1734,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
     if (type === "OLE2FRAME") return buildOleFrame(P(10), P(11), this.getStr(codes, 3, ""), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
-    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
+    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return codes.some(gc => gc.code === 280 && (parseInt(gc.value) & 2) === 0) ? [] : this.underlayOf(type, codes, p);
     if (type === "ARCALIGNEDTEXT") {
       // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
       // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
@@ -1813,6 +1814,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    p = propsWith(p, this.dimVarsOf(codes, 3).clrd);   // 【追加 0.13901】
     const verts = [];
     let x = 0;
     for (const gc of codes) {
@@ -1978,6 +1980,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const mt = new CadMtext(new Point2D(this.getNum(head, 10, 0), this.getNum(head, 20, 0)), this.getNum(head, 40, 2.5), txt, mrot, this.getNum(head, 41, 0), this.getNum(head, 71, 1), this.getStr(codes, 7, ""), p);
     const ls = this.getNum(head, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+    // 【追加 0.13901】行間の型 (73) が 2 = 正確に。101 より後ろ (埋め込みの物) の 73 は見ない
+    { const end = codes.findIndex(c => c.code === 101); if (codes.slice(0, end < 0 ? codes.length : end).some(c => c.code === 73 && parseInt(c.value) === 2)) mt.spacingExact = true; }
     this.mtextColumnsOf(codes, mt);   // 【追加 0.3434】
     // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
     //   上下に返した写しが元の文字に重なった
