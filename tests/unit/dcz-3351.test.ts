@@ -1,4 +1,6 @@
 // 【追加 0.3351】DynaCAD の貼り付けた物 (OLE): 最初の物の型の名前・番号は並びの順・EMF を包んだ注釈 (WMFC) を外す
+import { buildCfb } from '../fixtures/msg-make.mjs';
+import * as Ref from './ref/dcz-ts';
 import { expect, test } from 'vitest';
 import { DczReader } from '../../src/cad-engine/dcz';
 import { dczPickPaper } from '../../src/cad-engine/dcz-paper';
@@ -66,4 +68,19 @@ test('物の中身に先に WMF の形の並びがあっても、直前に決ま
   const bytes = [...new Array(40).fill(0), ...it.slice(0, at), ...head, ...inner, ...it.slice(at)];
   const v = new DataView(DczReader.oleImages(new Uint8Array(bytes), 0).get(1)!.buffer);
   expect(v.getUint32(36, true)).toBe(1000);   // 中の図の幅 7 ではない
+});
+
+test('貼り付けた物は複合ファイルの流れ OlePres000 を読む (バイトが飛び飛びでもよい。rust と ref)', () => {
+  const inner = wmf(false), pad = new Array(6000).fill(0);   // 4096 バイト以上にして、ふつうのセクタに置く
+  const w = [...inner.slice(0, inner.length), ...pad];
+  const pres = [...u32(0xffffffff), ...u32(3), ...u32(4), ...u32(1), ...u32(0xffffffff), ...u32(2), ...u32(0), ...u32(2000), ...u32(900), ...u32(w.length), ...w];
+  const cfb = [...buildCfb({ '\u0002OlePres000': Buffer.from(pres), '\u0001CompObj': Buffer.from(new Array(9000).fill(7)) })];
+  const tag = [0xff, 0xff, ...u16(0), ...u16(16), ...new TextEncoder().encode('CDynaCADCntrItem')];
+  const bytes = new Uint8Array([...new Array(40).fill(0), ...tag, 0, 1, ...u16(0), ...u16(1), ...u32(0), ...u32(1), ...u32(1), ...u16(0), ...u16(0), ...cfb, ...new Array(33).fill(5)]);
+  for (const R of [DczReader, Ref.DczReader]) {
+    const data = R.oleImages(bytes, 0).get(1)!;
+    const v = new DataView(data.buffer, data.byteOffset);
+    expect(v.getUint32(36, true)).toBe(2000);
+    expect(data.length).toBe(48 + w.length);
+  }
 });

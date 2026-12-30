@@ -34,6 +34,7 @@
 //              まとまりの中身として描ける。枠での切り取りはしない)、0x91 (境界。0x94 が使う)。
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
+import { readCfb } from '../../../src/office-core/cfb';
 import { FormatError } from '../../../src/common/errors';
 import { withKernels } from '../../../src/common/kernels';   // 【追加 0.6344】
 import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.3351】
@@ -349,6 +350,11 @@ export const DczReader = {
     const out = new Map<number, Uint8Array>();
     heads.forEach((hd, j) => {
       const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
+      const pres = olePresentation(u8.slice(hd.at, until));
+      if (pres) {
+        if (out.size < DCZ_IMAGES) { const data = DczReader.wrapWmf(pres.wmf, pres.w, pres.h); if (pres.icon) OLE_ICONS.set(data, [pres.w / 100, pres.h / 100]); out.set(j + 1, data); }
+        return;
+      }
       let pick: [number, number, number, number] | null = null;   // 見た目の図: 決まった頭のそろった物、無ければ最初の物
       for (let k = hd.at + 20; k + 18 <= until; k++) {
         if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
@@ -673,6 +679,27 @@ function closedSpline(v: Point2D[]): Point2D[] {
   return out;
 }
 
+/** 枠 (左下・左上・右上・右下) の中央に、元の大きさ (枠より大きければ収まる大きさ) の 4 隅を置く */
+function centerIcon(q: Point2D[], [w, h]: [number, number]): Point2D[] {
+  const [bl, tl, tr, br] = q as [Point2D, Point2D, Point2D, Point2D];
+  const fw = Math.hypot(br.x - bl.x, br.y - bl.y), fh = Math.hypot(tl.x - bl.x, tl.y - bl.y);
+  if (!(fw > 0 && fh > 0)) return q;
+  const k = Math.min(1, fw / w, fh / h), a = w * k / fw / 2, b = h * k / fh / 2;
+  const cx = (bl.x + tr.x) / 2, cy = (bl.y + tr.y) / 2, ux = (br.x - bl.x) * a, uy = (br.y - bl.y) * a, vx = (tl.x - bl.x) * b, vy = (tl.y - bl.y) * b;
+  return [new Point2D(cx - ux - vx, cy - uy - vy), new Point2D(cx - ux + vx, cy - uy + vy), new Point2D(cx + ux + vx, cy + uy + vy), new Point2D(cx + ux - vx, cy + uy - vy)];
+}
+/** アイコンで貼った物の図 (wrapWmf の結果) → 元の大きさ (mm) */
+const OLE_ICONS = new WeakMap<Uint8Array, [number, number]>();
+/** 貼り付けた物を複合ファイルとして開き、流れ "\x02OlePres000" の見た目の WMF を読む。開けないときは null */
+function olePresentation(obj: Uint8Array): { wmf: Uint8Array; w: number; h: number; icon: boolean } | null {
+  try {
+    const f = readCfb(obj.buffer as ArrayBuffer), v = f.stream('\u0002OlePres000');
+    if (!v || v.length < 58 || v[40] !== 1 || v[41] !== 0 || v[42] !== 9 || v[43] !== 0 || v[44] !== 0 || v[45] !== 3) return null;
+    const d = new DataView(v.buffer, v.byteOffset, v.byteLength), w = d.getUint32(28, true), h = d.getUint32(32, true), size = d.getUint32(36, true);
+    if (!w || !h || size < 18 || size > v.length - 40) return null;
+    return { wmf: v.slice(40, 40 + size), w, h, icon: f.has('\u0001Ole10Native') };
+  } catch { return null; }
+}
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
 /** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
@@ -1503,13 +1530,15 @@ function dczEmitter(c: {
         if (n < 6 || U32(h0 + 2, 4) !== 4 || c.some(p => !p)) throw new Error('画像の枠が読めない');
         const [bl, br, tr, tl] = c as Point2D[];
         const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : imgData[idx - 1];
+        const icon = t === 0x96 && data ? OLE_ICONS.get(data) : undefined;
+        const quad = [bl, tl, tr, br].map(p => P(p!, xf));
         pr.lineTypeName = '';
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
         const paper = meta.version !== '7';   // 【追加 0.13051】
         rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
-        (paper && t === 0x96 ? pushPasted : push)(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
+        (paper && t === 0x96 ? pushPasted : push)(new CadPolyline((icon ? centerIcon(quad, icon) : quad).map(p => new CadPolyline.Vertex(p)), true, pr));
         meta.images++; count('画像'); return true;
       }
       case 0x9b: return true;   // 【追加 0.1361】画像の名前 (上で読んだ)

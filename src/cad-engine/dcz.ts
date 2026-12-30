@@ -199,7 +199,7 @@ export const DczReader = {
     // 【変更 0.3351】0x96 の番号は物の並びの順 (1 から)。頭の u16 (頭の 18 バイト前) は消した物の番号を詰めない通し番号で、
     //   消した物があるとずれる (p1-11 は 15、p7-50 は 12・13 が無い。DynaCAD ビューアの表と比べて確かめた)。これまではその u16 で引いていた
     // 【変更 0.6941】探すのは rust/kernels (dcz_ole_images と、型の名前を見る isOleClassName も)
-    return onBytes(u8, (k, p, n) => oleImagesAt(u8, u32Result(k, k.dcz_ole_images(p, n, from, DCZ_IMAGES))));
+    return onBytes(u8, (k, p, n) => { k.dcz_ole_images(p, n, from, DCZ_IMAGES); return oleImagesAt(takeResult(k)).data; });
   },
 
   /* 本体の後ろの「画面設定」(Shift_JIS) があるか */
@@ -276,7 +276,8 @@ export const DczReader = {
     const lt = lineTypesAt(u8, k.dcz_find(0, 0, 2, best), best);
     // 本体の後ろの画像 (使うのは画像の枠 0x96・0x97 の記録があるときだけ。探すのは先に済ませ、ファイルの写しを放す)
     const imgFound = u32Result(k, k.dcz_images(0, 0, bodyEnd + 10, DCZ_IMAGES));
-    const oleFound = u32Result(k, k.dcz_ole_images(0, 0, bodyEnd + 10, DCZ_IMAGES));
+    k.dcz_ole_images(0, 0, bodyEnd + 10, DCZ_IMAGES);
+    const oleFound = takeResult(k);
     k.dcz_file_free();
     // 【変更 0.1692】本体の行を読む小道具・表の読み取り・図形にする所を、この下の関数 (dczRows・readLayers・readLayerSections・
     //   readPartTable・findGroupTable・listRecords・reachGroups・assignParts・readImageNames・dczEmitter) に分けた
@@ -329,10 +330,11 @@ export const DczReader = {
     meta.subViews = subViews;   // 【追加 0.4501】
     if (grp) meta.groupsDrawn = groupsDrawn;
     const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? imagesAt(u8, imgFound) : [];
-    const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
+    const ole = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(oleFound) : { data: new Map<number, Uint8Array>(), icons: new Map<number, [number, number]>() };
+    const oleData = ole.data, oleIcons = ole.icons;
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, layerPens });
+    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, oleIcons, rasters, layerPens });
     const inOrder = under.length ? under.concat(ents) : ents;
     const all = front.length ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
@@ -495,11 +497,27 @@ function imagesAt(u8: Uint8Array, r: number[]): Uint8Array[] {
   for (let i = 0; i + 5 <= r.length; i += 5) out.push(r[i] !== 1 ? u8.slice(r[i + 1], r[i + 1] + r[i + 2]) : DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
   return out;
 }
-/* dcz_ole_images の結果 (1 件 5 つ: 番号、始まり、長さ、幅、高さ) から番号 → METAFILE の頭を付けた WMF */
-function oleImagesAt(u8: Uint8Array, r: number[]): Map<number, Uint8Array> {
-  const out = new Map<number, Uint8Array>();
-  for (let i = 0; i + 5 <= r.length; i += 5) out.set(r[i], DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
-  return out;
+/* dcz_ole_images の結果 (件数、1 件 6 つ: 番号、始まり、長さ、幅、高さ、アイコンか、続けて WMF の並び) から、番号 → METAFILE の頭を付けた WMF と、
+   アイコンで貼った物の大きさ (mm) */
+function oleImagesAt(res: Uint8Array): { data: Map<number, Uint8Array>; icons: Map<number, [number, number]> } {
+  const data = new Map<number, Uint8Array>(), icons = new Map<number, [number, number]>();
+  const v = new DataView(res.buffer, res.byteOffset, res.byteLength), u = (i: number) => v.getUint32(i * 4, true);
+  const n = res.byteLength >= 4 ? u(0) : 0, base = 4 + n * 24;
+  for (let i = 0; i < n; i++) {
+    const [no, at, len, w, h, icon] = [0, 1, 2, 3, 4, 5].map(k => u(1 + i * 6 + k));
+    data.set(no, DczReader.wrapWmf(res.subarray(base + at, base + at + len), w, h));
+    if (icon) icons.set(no, [w / 100, h / 100]);
+  }
+  return { data, icons };
+}
+/* アイコンで貼った物の図の 4 隅 (ops の at から左下・左上・右上・右下の x, y) を、枠の中央の元の大きさ (枠より大きければ収まる大きさ) にする */
+function centerIcon(ops: Float64Array, at: number, [w, h]: [number, number]): void {
+  const [blx, bly, tlx, tly, trx, try_, brx, bry] = ops.subarray(at, at + 8);
+  const fw = Math.hypot(brx! - blx!, bry! - bly!), fh = Math.hypot(tlx! - blx!, tly! - bly!);
+  if (!(fw > 0 && fh > 0)) return;
+  const k = Math.min(1, fw / w, fh / h), a = w * k / fw / 2, b = h * k / fh / 2;
+  const cx = (blx! + trx!) / 2, cy = (bly! + try_!) / 2, ux = (brx! - blx!) * a, uy = (bry! - bly!) * a, vx = (tlx! - blx!) * b, vy = (tly! - bly!) * b;
+  ops.set([cx - ux - vx, cy - uy - vy, cx - ux + vx, cy - uy + vy, cx + ux + vx, cy + uy + vy, cx + ux - vx, cy + uy - vy], at);
 }
 
 /* 図面 1 つの読み取りに起こした部品。ファイルの写し・戻した本体・レイヤの区分をその中に置く */
@@ -607,9 +625,9 @@ function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Arra
  *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
 function dczBuild(ops: Float64Array, strs: string[], c: {
   meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string; layerPens: number[];
-  imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[];
+  imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; oleIcons: Map<number, [number, number]>; rasters: SxfRaster[];
 }): { ents: CadEntity[]; under: CadEntity[]; levelFill: boolean; unseen: number } {
-  const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters, layerPens } = c;
+  const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, oleIcons, rasters, layerPens } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   const paper = meta.version !== '7';   // 【追加 0.13051】
@@ -682,6 +700,8 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         // 【追加 0.1362】0x96 = 貼り付けた OLE の物 (Excel の表など) の枠。番号は OLE の物の番号で、見た目の WMF を描く
         const t = ops[i + 2], idx = ops[i + 3];
         const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : dczImageFor(imgData, idx);
+        const icon = t === 0x96 ? oleIcons.get(idx) : undefined;
+        if (icon) centerIcon(ops, i + 4, icon);
         pr.lineTypeName = '';
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
