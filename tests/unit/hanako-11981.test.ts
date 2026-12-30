@@ -150,15 +150,30 @@ describe('花子の図面', () => {
     const el = textEl(b as Parameters<typeof textEl>[0], r.fonts).querySelector('text')!;
     expect([el.getAttribute('textLength'), el.getAttribute('lengthAdjust')]).toEqual(['400', 'spacingAndGlyphs']);
   });
+  test('行の中の字は下の端にそろえ、縦組みは先頭と終わりを行の始まりと終わりに合わせる', () => {
+    const box = (v: number, w: number) => textEl({ t: 1, x: 100, y: 200, w: 400, h: 600, r: 0, v, l: [[0, 50, w, 200, [['大', 200, 0, 0], ['小', 100, 0, 0], ['大', 200, 0, 0]]]] }, ['仮明朝']).querySelector('text')!;
+    // 行の上端 250、高さ 200。並びの線は 450 − 字の大きさ × 0.14
+    const t = box(0, 500);
+    expect(t.getAttribute('y')).toBe('422.0');
+    expect([...t.querySelectorAll('tspan')].map(s => s.getAttribute('dy'))).toEqual([null, '14.0', '-14.0']);
+    // 字の大きさの和 500 を長さ 600 に空ける: 間は 50 ずつ。先頭は枠の上 200 から、終わりの字の下端は 800
+    expect(box(1, 600).getAttribute('y')).toBe('200.0 450.0 600.0');
+    expect(box(1, 0).getAttribute('y')).toBe('200.0 400.0 500.0');
+  });
   test('文字: 行・大きさ・色・書体・制御・回転・縦組み', () => {
     const units = [13, 0x41, 0x1E, 6, 0x302, 0, 6, 0x1E, 0x42, 0x1C, 4, 4, 0x1C, 0x65E5, 0x1D, 1, 0x1D, 0x672C, 13, 13];
     const n = units.length - 2;
     const r = read([[text(units, [{ x: 10, y: 0, w: 300, h: 148, to: 9 }, { x: 20, y: 160, w: 280, h: 100, to: n + 1 }], [[9, 148, 0, 0, 0], [n + 2 - 9, 100, 255, 0, 1]], { turn: 90 })]]);
     const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
     expect(t).toMatchObject({ t: 1, x: O, y: O, w: 1000, h: 200, r: 90, v: 0 });
-    expect('l' in t && t.l).toEqual([[10, 0, 300, 148, [['AB', 148, 0, 0]]], [20, 160, 280, 100, [['日本', 100, '#ff0001', 0]]]]);
+    expect('l' in t && t.l).toEqual([[10, 0, 290, 148, [['AB', 148, 0, 0]]], [20, 160, 260, 100, [['日本', 100, '#ff0001', 0]]]]);
     expect(r.fonts).toEqual(['テスト明朝']);
     expect(read([[T('縦', { kind: 0x60 })]]).pages[0][0]).toMatchObject({ v: 1 });
+  });
+  test('行の +18 は終わりの位置。0 は長さが分からない', () => {
+    const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
+    const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
+    expect('l' in t && t.l.map(l => [l[0], l[2]])).toEqual([[50, 0], [50, 600]]);
   });
   test('0.12171 途中で変わる書体・下線。字送りは色にしない', () => {
     const units = chars('甲乙丙丁戊');
@@ -235,6 +250,11 @@ describe('花子の図面', () => {
     const mid = (a: number[], b: number[]) => /<stop offset="0.5" stop-color="(#[0-9a-f]{6})"/.exec(area(256, 0x22, a, b, spec))?.[1];
     const red = [0, 0, 0, 255], blue = [0, 255, 0, 0], white = [0, 255, 255, 255];
     expect(mid(red, blue)).toBe('#ff00ff');
+    // 途中の色がある塗りは、隣り合う色の間ごとに中ほどの色を置く (赤・緑 50%・青)
+    const three = [...b16(2, 40), ...b32(100, 100, 150, 100, 0, 0), 0, 0, 0, 0, ...b16(3), ...b16(50), 0, 0, 255, 0];
+    const s3 = area(256, 0x22, red, blue, three);
+    expect(s3).toContain('<stop offset="0.25" stop-color="#ffff00"/>');
+    expect(s3).toContain('<stop offset="0.75" stop-color="#00ffff"/>');
     expect(mid([0, 0, 153, 255], [0, 204, 0, 255])).toBe('#ff4c66');   // 橙 (255,153,0) と赤紫 (255,0,204)
     expect(mid(red, [0, 0, 255, 0])).toBe('#ffff00');
     expect(mid(white, blue)).toBe('#7f7fff');   // 直線で混ぜた色と同じ
