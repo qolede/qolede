@@ -52,7 +52,11 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     try { doc = run(); } catch (e) { throw DwgReader.asFormatError(e); }
     if (doc) {
       // 【追加 0.1212】点の表示の形と大きさ ($PDMODE・$PDSIZE)。DXF (0.971) と同じ組み立て。0.1211 までは DWG ではいつも小さな丸だった
-      try { DxfReader.applyPointDisplay(new CadHeader(doc._header as Record<string, any>), doc._entities, [], doc._blocks); }
+      try {
+        const header = new CadHeader(doc._header as Record<string, any>);
+        DxfReader.applyPointDisplay(header, doc._entities, [], doc._blocks);
+        for (const l of doc._paperLayouts) DxfReader.applyFillMode(header, [], l.entitiesArr, {});   // 【追加 0.13901】用紙の図形も
+      }
       catch (e) { ParseWarn.skip('DwgReader.pointDisplay', e); }
       return doc;
     }

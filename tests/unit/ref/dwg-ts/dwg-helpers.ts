@@ -19,6 +19,7 @@ export const dwgKernelTuning = { kernel: true, last: '' };
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
+  fillMode?: number; psLtScale?: number; splFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
   tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
@@ -753,7 +754,8 @@ export class DwgHelpers {
         let nb = 2 + 7 + 4 + 2 + 3 + 2;   // DIMASO・DIMSHO / PLINEGEN〜LIMCHECK / USRTIMER〜SPLFRAME / MIRRTEXT・WORLDVIEW / TILEMODE〜VISRETAIN / DISPSILH・PELLIPSE
         if (ver <= 14) nb += 1 + 1 + 2 + 1 + 1;   // DIMSAV・BLIPMODE・ATTREQ と ATTDIA・WIREFRAME・DELOBJ
         if (ver >= 18) nb += 1;
-        for (let i = 0; i < nb; i++) r.readBit();
+        const fill = ver <= 14 ? 6 : 5, spl = fill + 4 + (ver <= 14 ? 1 : 0) + (ver >= 18 ? 1 : 0) + 3, flags = [0, 0, 0];   // 【変更 0.13901】
+        for (let i = 0; i < nb; i++) { const b = r.readBit() ? 1 : 0; if (i === fill) flags[0] = b; else if (i === fill + 2) flags[1] = b; else if (i === spl) flags[2] = b; }
         r.readBS();   // PROXYGRAPHICS
         if (ver <= 14) r.readBS();   // DRAGMODE
         r.readBS();   // TREEDEPTH
@@ -768,7 +770,7 @@ export class DwgHelpers {
         for (let i = 0; i < 19; i++) r.readBS();   // USERI1〜5・SPLINESEGS〜TEXTQLTY
         const ltScale = r.readBD(), textSize = r.readBD();
         if (!(lunits >= 1 && lunits <= 6) || !(Number.isFinite(ltScale) && ltScale > 0) || !(Number.isFinite(textSize) && textSize >= 0)) continue;
-        const out: DwgHeaderVars = { ltScale, textSize, lunits, attMode, pdMode };
+        const out: DwgHeaderVars = { ltScale, textSize, lunits, attMode, pdMode, fillMode: flags[0], psLtScale: flags[1], splFrame: flags[2] };
         // 【追加 0.1212】LTSCALE より後ろも読む (読めた所まで使う)
         try { DwgHelpers._readHeaderRest(r, ver, out); } catch (e) { ParseWarn.skip('DwgHelpers.readHeaderVars', e); }
         return out;
@@ -789,6 +791,7 @@ export class DwgHelpers {
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
     put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
     put('$INSUNITS', hv.insUnits);
+    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame);
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
     put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】

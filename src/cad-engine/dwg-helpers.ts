@@ -17,6 +17,7 @@ import { kernelsF64, takeF64, takeResult, withKernels } from '../common/kernels'
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
+  fillMode?: number; psLtScale?: number; splFrame?: number;   // 【追加 0.13901】塗りを出すか・用紙の線種の尺度・スプラインの枠
   tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
@@ -501,7 +502,7 @@ export class DwgHelpers {
     K.k.dwg_header(ver, maint);
     const R = K.R(), b = K.takeBytes();
     if (R[8] !== 1) return null;
-    const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13] };
+    const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13], fillMode: R[33], psLtScale: R[34], splFrame: R[35] };   // 【変更 0.13901】表示の旗
     const has = (i: number) => !Number.isNaN(R[i]);   // 値が入っているか
     if (has(14)) out.pdSize = R[14];
     if (R[17] === 1) {
@@ -528,6 +529,7 @@ export class DwgHelpers {
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
     put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
     put('$INSUNITS', hv.insUnits);
+    put('$FILLMODE', hv.fillMode); put('$PSLTSCALE', hv.psLtScale); put('$SPLFRAME', hv.splFrame);   // 【追加 0.13901】
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
     put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
