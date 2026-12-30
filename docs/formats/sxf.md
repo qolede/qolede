@@ -255,7 +255,7 @@ y(l) = ∫0..l sin(t² / 2A²) dt      向きが 1 (時計回り) なら y の�
 | 非表示 | `INVISIBILITY((対象…))` |
 | 部分図 | 複合インスタンスの `MAPPED_ITEM(写像,SYMBOL_TARGET)`。写像 `SYMBOL_REPRESENTATION_MAP(原点の配置,表現)`、中身 `DRAUGHTING_SUBFIGURE_REPRESENTATION(名前,(要素…))`。置き方は SYMBOL_TARGET の点と尺度、回転は (置き先の角度 − 原点の角度)。名前の `$$SXF_種類_` の後ろが SFC の部分図名 (`$$SXF_FG_` は測地座標系) |
 | 用紙 | `PLANAR_BOX(名前,幅,高さ,…)` のうち幅が最大のもの |
-| 表題欄 | `DRAUGHTING_TITLE` の 2 = 図面名、`CONTRACT` の 0 = 工事名・1 = 事業名、`CONTRACT_TYPE` の 0 = 契約区分、`DRAUGHTING_DRAWING_REVISION` の 2 = 尺度、`CALENDAR_DATE(年,日,月)` (**日が月より先**)、`DRAUGHTING_ORGANIZATION_ASSIGNMENT(組織,役割)` の役割 creator = 会社名・owner = 事務所名 |
+| 表題欄 | `DRAUGHTING_TITLE` の 2 = 図面名 (指す先が `DRAUGHTING_DRAWING_REVISION` の表題を使う。用紙の版を指すものは別)、その版の 1 が指す `DRAWING_DEFINITION` の 0 = 図面番号 (`番号$$総数`)・1 = 図面種別、`CONTRACT` の 0 = 工事名・1 = 事業名、`CONTRACT_TYPE` の 0 = 契約区分、`DRAUGHTING_DRAWING_REVISION` の 2 = 尺度、`CALENDAR_DATE(年,日,月)` (**日が月より先**)、`DRAUGHTING_ORGANIZATION_ASSIGNMENT(組織,役割)` の役割 creator = 会社名・owner = 事務所名 |
 
 寸法や引出線の部品 (補助線・矢印) は、複合インスタンスの端末記号の指す寸法線から線幅 (と、記号の色指定が無ければ色) を引き継ぎます。
 

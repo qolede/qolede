@@ -1492,7 +1492,7 @@ impl<'a> Ctx<'a> {
     }
 }
 /// split('$$') の最初の 2 つ (残りは使わない)
-fn split_dd(s: &[u16]) -> Vec<&[u16]> {
+pub(crate) fn split_dd(s: &[u16]) -> Vec<&[u16]> {
     let mut out = Vec::new();
     let mut a = 0;
     let mut i = 0;

@@ -1276,11 +1276,20 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const str = (inst: P21Instance | undefined, i: number) => inst && inst.params[i] !== undefined && inst.params[i] !== '$' ? P21Reader.unquote(inst.params[i]).trim()   /* 【変更 0.1152】unquote が戻すので 2 度戻さない (\\\\ が 1 字になった後に \\X2\\ と読み違える) */ : '';
     const all = Array.from(raw.values());
     const first = (name: string) => all.find(i => i.name === name);
-    out.push(['図面名', str(first('DRAUGHTING_TITLE'), 2)]);
+    // 表題の DRAUGHTING_TITLE は図面の版を指す (AP202 編 2-1-1)
+    const rev = (t: P21Instance) => (t.params[0]?.match(/#\d+/g) || []).map(r => raw.get(this.parseRef(r))).find(r => r?.name === 'DRAUGHTING_DRAWING_REVISION');
+    const titled = all.find(i => i.name === 'DRAUGHTING_TITLE' && rev(i));
+    out.push(['図面名', str(titled || first('DRAUGHTING_TITLE'), 2)]);
+    const revision = titled ? rev(titled) : first('DRAUGHTING_DRAWING_REVISION');
+    const def = titled && revision?.params[1] ? raw.get(this.parseRef(revision.params[1])) : undefined;
+    if (def?.name === 'DRAWING_DEFINITION') {
+      const [no, total] = str(def, 0).split('$$');
+      out.push(['図面番号', total ? no + ' / ' + total : no || ''], ['図面種別', str(def, 1)]);
+    }
     const contract = first('CONTRACT');
     out.push(['工事名', str(contract, 0)], ['事業名', str(contract, 1)]);
     out.push(['契約区分', str(first('CONTRACT_TYPE'), 0)]);
-    out.push(['尺度', str(first('DRAUGHTING_DRAWING_REVISION'), 2)]);
+    out.push(['尺度', str(revision, 2)]);
     const d = first('CALENDAR_DATE');
     if (d && d.params.length >= 3) {
       const y = parseInt(d.params[0], 10), dd = parseInt(d.params[1], 10), m = parseInt(d.params[2], 10);
