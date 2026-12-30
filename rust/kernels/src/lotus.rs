@@ -252,6 +252,7 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
     let mut i = 0;
     let mut lines: HashMap<(usize, usize), [u8; 4]> = HashMap::new();   // (行, 列) → 罫線 (左・右・上・下)
     let mut room = RULED;
+    let mut widths: [Option<usize>; 256] = [None; 256];   // 【追加 0.14101】列ごとの最後の幅 (罫線のたびに一覧を探し直さない)
     let ver = u16_at(b, 4);
     let mut decos: HashMap<(usize, usize), u8> = HashMap::new();   // 【追加 0.12641】(行, 列) → 文字飾りの番号 (日本語版だけ)
     bk.sheet(0).defw = 9;
@@ -269,7 +270,7 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
         match id {
             0x4b if len == 2 => return 2,
             0x07 if len >= 8 => bk.sheet(0).defw = u16_at(b, p + 6),
-            0x08 if len >= 3 && u16_at(b, p) < 256 => { let c = (u16_at(b, p), b[p + 2] as usize); bk.sheet(0).cols.push(c); }
+            0x08 if len >= 3 && u16_at(b, p) < 256 => { let c = (u16_at(b, p), b[p + 2] as usize); widths[c.0] = Some(c.1); bk.sheet(0).cols.push(c); }
             0x64 if len == 32 => for c in 0..256 { if b[p + c / 8] >> (c % 8) & 1 == 1 { bk.sheet(0).hidden.push(c); } },
             0x0d if ok && len >= 7 => bk.put(0, row, col, fmt, 0, Val::Num(u16_at(b, p + 5) as u16 as i16 as f64)),
             0x0e | 0x10 if ok && len >= 13 => if let Some(v) = f64_at(b, p + 5) { bk.put(0, row, col, fmt, 0, num(v)) },
@@ -278,13 +279,13 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
                 let (c1, r1, c2, r2) = (col_at(b, p), u16_at(b, p + 2), col_at(b, p + 4), u16_at(b, p + 6));
                 let (across, frame, down) = (b[p + 9] >> 4, b[p + 9] & 15, b[p + 10] & 15);
                 let n = (c2 + 1).saturating_sub(c1) * (r2 + 1).saturating_sub(r1);
-                if n > room { bk.cut = true; } else {
+                if n == 0 {} else if n > room { bk.cut = true; } else {   // 【変更 0.14101】空の範囲は行を回らない
                     room -= n;
                     for r in r1..=r2 { for c in c1..=c2 {
                         let l = lines.entry((r, c)).or_default();
                         // 【変更 0.12641】線種の番号: 1 細線、2 点線、3・4 長い破線、5・6 鎖線 (破線で引く)、7・8 太線、15 消す、ほかは細線 (番号を並べた試験用のシートを別の閲覧ソフトで表示して確かめた)。
                         // 3・4 の長い破線はセルごとに始まるので、縦線と幅 2 字以下の列の横線は実線に見える。そのとおりに引く (0.12631 までは 3〜6 も細線)
-                        let narrow = bk.sheets.first().is_some_and(|s| s.cols.iter().rev().find(|x| x.0 == c).map_or(s.defw, |x| x.1) < 3);
+                        let narrow = widths.get(c).copied().flatten().unwrap_or_else(|| bk.sheets.first().map_or(9, |s| s.defw)) < 3;
                         let mut set = |on: bool, side: usize, v: u8| if on && v != 0 { l[side] = match v { 15 => 0, 2 => 4, 3 | 4 if side >= 2 && !narrow => 6, 5 | 6 => 6, 7 | 8 => 3, _ => 1 }; };
                         set(true, 3, across);
                         set(true, 0, down);
@@ -418,6 +419,7 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
         for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
             let Some(&u) = used.get(&(sh as usize)) else { continue; };
             let over = (e.sect == Sect::Lines) as i64;   // 端の線は 1 つ外の番号にある
+            if e.at[1].0.max(0) > e.at[1].1.min((u.1 + over).min(256)) { continue; }   // 【追加 0.14101】列が空なら行も回らない
             for r in e.at[2].0.max(0)..=e.at[2].1.min(u.0 + over) {
                 for c in e.at[1].0.max(0)..=e.at[1].1.min((u.1 + over).min(256)) {
                     if room == 0 { bk.cut = true; return; }
