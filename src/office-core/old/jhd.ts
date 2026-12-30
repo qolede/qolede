@@ -19,7 +19,7 @@ import type { JtdVector } from '../jtd/entry';
 
 type Cfb = ReturnType<typeof readCfb>;   // 複合ファイルを読んだ結果
 /* 1 行: [始まりの位置, 上からの位置, 長さ (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 飾り (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
-type Line = [number, number, number, number, [string, number, string | 0, number, Deco?][]];
+type Line = [number, number, number, number, [string, number, string | 0, number, Deco?][], 1?];   // 6 つめが 1 の行は中央そろえで、高さの所は字の中心の位置
 /* 字の飾り (並びは jhd.rs の deco)。u 下線、bx 囲み線、uc その色、b 太字、i 斜体の角度、rv 反転、r 字の回転、st 取消線、ms 網掛け、o 中抜き、sx・sy 横と縦の倍率 */
 interface Deco { u?: number; bx?: number; uc?: string; b?: number; i?: number; rv?: 1; r?: number; st?: 1; ms?: 1; o?: number; sx?: number; sy?: number; }
 /* 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み */
@@ -95,7 +95,7 @@ function paint(el: SVGElement, size: number, color: string | 0, k: Deco): void {
 /* 文字の枠を SVG の text にする (試験も使う) */
 export function textEl(b: TextBox, fonts: string[]): SVGElement {
   const g = svgEl('g', { transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
-  for (const [x, y, w, h, runs] of b.l) {
+  for (const [x, y, w, h, runs, center] of b.l) {
     // 字ごとの、詰めも空けもしないときの進み (半角は半分)。倍率 sx (+6) は行の進む向き、sy (+7) は直角の向き (縦組みでは sx が字の高さ)
     const chars = runs.flatMap(([s, size, , , k]) => [...s].map(c => size * (/[ -~｡-ﾟ]/.test(c) ? 0.5 : 1) * (k?.sx ?? 1)));
     const natural = chars.reduce((n, c) => n + c, 0), fit = w > 0 && chars.length > 1;
@@ -106,8 +106,10 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
     const a0 = b.v ? b.y + x : b.x + x, pos: number[] = [];
     slots.reduce((at, c) => { pos.push(at); return at + c; }, a0);
     const bottom = b.y + y + h, col = b.x + b.w - y - h / 2;   // 横組みの行の下の端と、縦組みの列の真ん中
-    // 横組みの並びの線は字ごとに「行の上端 + 行の高さ − 字の大きさ × 0.14」(字は行の下の端にそろう)
-    const base = (size: number) => (bottom - size * 0.14).toFixed(1);
+    // 字の下端の位置。下端そろえの行は行の下の端、中央そろえの行は中心の位置 + 字の高さ ÷ 2
+    const low = (tall: number) => bottom + (center ? tall / 2 : 0);
+    // 横組みの並びの線は字ごとに「字の下端 − 字の大きさ × 0.14」
+    const base = (size: number, sy = 1) => (low(size * sy) - size * 0.14).toFixed(1);
     const shaped = runs.some(([, , , , k]) => k && (k.sx || k.sy || k.i || k.r));   // 字の形を変える行は、続きごと (回すときは字ごと) に text を分ける
     const t = shaped ? null : b.v
       // 縦組み: 右の列から左へ、列の真ん中が並びの線。字の始まりを 1 つずつ書く (縦組みの textLength は、ブラウザーでは決めた長さに合わない)
@@ -116,12 +118,12 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
         style: 'writing-mode:vertical-rl', transform: flat < 1 ? 'translate(0 ' + a0 + ') scale(1 ' + flat.toFixed(3) + ')' : null,
       })
       : svgEl('text', {
-        x: b.x + x, y: base(runs[0]?.[1] ?? h), 'xml:space': 'preserve',
+        x: b.x + x, y: base(runs[0]?.[1] ?? h, runs[0]?.[4]?.sy), 'xml:space': 'preserve',
         // 花子が割り付けた幅に合わせる。字の間を空けた行は間だけを広げ、そうでなければ字の幅も合わせる (書体が違うと英字の幅が変わるため)
         textLength: fit ? w : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
       });
     const back: SVGElement[] = [], front: SVGElement[] = [], texts: SVGElement[] = t ? [t] : [];
-    let done = 0, at = Number(base(runs[0]?.[1] ?? h));   // ここまでに置いた字の数と、横組みの今の並びの線
+    let done = 0, at = Number(base(runs[0]?.[1] ?? h, runs[0]?.[4]?.sy));   // ここまでに置いた字の数と、横組みの今の並びの線
     for (const [s, size, color, face, k = {}] of runs) {
       const letters = [...s], n = letters.length, from = done;
       done += n;
@@ -130,13 +132,13 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       // 飾り。字の並びの始まり a と終わり z、直角の向きの大きさ wide
       const a = pos[from]!, z = pos[done - 1]! + exts[done - 1]!, wide = size * across;
       const mid = col - (across < 1 ? size * (1 - across) / 2 : 0);   // 縦組みで幅が縮む字は、列の左にそろえる
-      const box: [number, number, number, number] = b.v ? [mid - wide / 2, a, wide, z - a] : [a, bottom - wide, z - a, wide];
+      const box: [number, number, number, number] = b.v ? [mid - wide / 2, a, wide, z - a] : [a, low(wide) - wide, z - a, wide];
       if (k.rv) back.push(svgEl('rect', { x: box[0].toFixed(1), y: box[1].toFixed(1), width: box[2].toFixed(1), height: box[3].toFixed(1), fill: color || '#000000' }));
       if (k.ms) back.push(mesh(...box));
       // 下線は、横組みでは字の下、縦組みでは字の右
-      if (k.u) front.push(stroke(b.v, a, z, b.v ? b.x + b.w - y + 6 : bottom - size * 0.03, k.u, k.uc || '#000000'));
+      if (k.u) front.push(stroke(b.v, a, z, b.v ? b.x + b.w - y + 6 : low(wide) - size * 0.03, k.u, k.uc || '#000000'));
       if (k.bx) front.push(...frame(...box, k.bx, k.uc || '#000000'));
-      if (k.st) front.push(stroke(b.v, a, z, b.v ? mid : bottom - wide / 2, 1, color || '#000000'));
+      if (k.st) front.push(stroke(b.v, a, z, b.v ? mid : low(wide) - wide / 2, 1, color || '#000000'));
       if (t) {
         // 【変更 0.12171】書体は続きごと (0.12151 までは枠に 1 つ)
         const ts = svgEl('tspan', { 'font-family': family, 'font-size': size });
@@ -145,7 +147,7 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
         t.appendChild(ts);
         if (!b.v) {
           // 大きさの違う続きは dy で下の端にそろえる (y を書くと textLength の割り付けが切れる)
-          const next = Number(base(size));
+          const next = Number(base(size, k.sy));
           if (next !== at) { ts.setAttribute('dy', (next - at).toFixed(1)); at = next; }
         }
         continue;
@@ -154,7 +156,7 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       for (let i = from; i < done; i = each ? i + 1 : done) {
         const end = each ? i + 1 : done, len = pos[end - 1]! + exts[end - 1]! - pos[i]!;
         const turn = k.r ? ' rotate(' + k.r + ' ' + (b.v ? '0 ' + (exts[i]! / 2).toFixed(1) : (exts[i]! / 2).toFixed(1) + ' ' + (-size * across * 0.36).toFixed(1)) + ')' : '';
-        const move = 'translate(' + (b.v ? mid : pos[i]!).toFixed(1) + ' ' + (b.v ? pos[i]!.toFixed(1) : base(size)) + ')';
+        const move = 'translate(' + (b.v ? mid : pos[i]!).toFixed(1) + ' ' + (b.v ? pos[i]!.toFixed(1) : base(size, across)) + ')';
         const run = along * flat, scale = ' scale(' + +(b.v ? across : run).toFixed(3) + ' ' + +(b.v ? run : across).toFixed(3) + ')';
         const el = svgEl('text', {
           x: 0, y: b.v ? pos.slice(i, end).map(p => ((p - pos[i]!) / run).toFixed(1)).join(' ') : 0, 'xml:space': 'preserve', 'font-family': family, 'font-size': size,

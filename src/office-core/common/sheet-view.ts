@@ -38,7 +38,7 @@ const BORDER_CSS: Record<string, [number, string]> = {
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
 /* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
-function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pick<XlLine, 'style' | 'color'>) {
+function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pick<XlLine, 'style' | 'color'>, arrow = 0) {   // arrow: 矢じり (1 = a の側、2 = b の側)
   const NS = 'http://www.w3.org/2000/svg';
   const left = Math.min(a.x, b.x), top = Math.min(a.y, b.y);
   const svg = document.createElementNS(NS, 'svg');
@@ -55,6 +55,15 @@ function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pi
     el.setAttribute('stroke', l.color);
     if (l.style === 4) el.setAttribute('stroke-dasharray', '4 2');
     svg.appendChild(el);
+  }
+  for (const [bit, tip, from] of [[1, a, b], [2, b, a]] as const) {   // 線の色で塗った小さい三角
+    if (!(arrow & bit)) continue;
+    const ux = (tip.x - from.x) / len, uy = (tip.y - from.y) / len, long = 7 + width, half = 2 + width;
+    const x = tip.x - left, y = tip.y - top, bx = x - ux * long, by = y - uy * long;
+    const head = document.createElementNS(NS, 'polygon');
+    head.setAttribute('points', `${x},${y} ${bx - uy * half},${by + ux * half} ${bx + uy * half},${by - ux * half}`);
+    head.setAttribute('fill', l.color);
+    svg.appendChild(head);
   }
   return svg;
 }
@@ -990,7 +999,8 @@ export class SheetView {
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
       if (d.diag && box) {   // 1-2-3 の直線 (幅か高さが 0 の横線・縦線もある)
-        this.draw.appendChild(lineSvg({ x: box.x, y: d.diag.up ? box.y + box.h : box.y }, { x: box.x + box.w, y: d.diag.up ? box.y : box.y + box.h }, d.diag));
+        const [x0, y0, x1, y1] = d.diag.ends || (d.diag.up ? [0, 1, 1, 0] : [0, 0, 1, 1]), at = (x: number, y: number) => ({ x: box.x + box.w * x, y: box.y + box.h * y });
+        this.draw.appendChild(lineSvg(at(x0!, y0!), at(x1!, y1!), d.diag, d.diag.arrow));
         continue;
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
