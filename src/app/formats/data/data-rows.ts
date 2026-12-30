@@ -26,7 +26,7 @@ export const DataRows = {
     if (isObj(v)) return [S('dt-punc', '{ }')];
     return [S('dt-str', String(v))];
   },
-  // 木の 1 行の見出し (名前・型・値) の span を作る (XML の要素・属性・文字、JSON の値)
+  // 木の 1 行の見出し (名前・値) の span を作る (XML の要素・属性・文字、JSON の値)
   headSpans(e: DataNode, cur: Parsed | null): HTMLElement[] {
     const S = DataRows.span;
     const v = e.v;
