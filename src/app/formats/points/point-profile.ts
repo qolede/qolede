@@ -42,7 +42,7 @@ export function shiftLine(a: number[], b: number[], d: number): [number[], numbe
 }
 
 /* 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする。距離の順 (同じ距離は元の順)。
- *  【変更 0.9811】行は計算の部品 (pts_view.rs の pv_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
+ *  【変更 0.9811】行は計算の部品 (points/view.rs の pv_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
 export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
   const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
   return [head, withPts((q) => {

@@ -66,7 +66,7 @@ impl T {
 }
 
 pub(crate) struct Obj { pub(crate) keys: Vec<S>, pub(crate) vals: Vec<V>, ix: Option<FxMap<S, usize>> }
-/// 【変更 0.10990】geo_map.rs (TopoJSON) からも使う
+/// 【変更 0.10990】geo/map.rs (TopoJSON) からも使う
 pub(crate) struct Js { pub(crate) arrs: Vec<Vec<V>>, pub(crate) objs: Vec<Obj> }
 
 /// 配列の添え字の鍵 (0 から 2^32-2 の整数を正しい形で書いたもの)

@@ -1,4 +1,4 @@
-//! 【追加 0.10989】DWF・DWFx の XML の読み (src/cad-engine/dwf.ts の xmlTags・readPackage の manifest と説明・readDwfx の並び・drawFixedPage・
+//! 【追加 0.10989】DWF・DWFx の XML の読み (src/cad-engine/dwf/reader.ts の xmlTags・readPackage の manifest と説明・readDwfx の並び・drawFixedPage・
 //! parseXpsData・xpsColor・arcSample・bezierSample から移した。0.10988 の TypeScript は tests/unit/ref/dwf-10989/dwf.ts)。
 //!
 //! XML は JS が文字 (UTF-16) にして置く (decodeXmlBytes)。小さな XML の読み手 (xml_tags) は前の JS の正規表現と同じ所を同じ形で切る

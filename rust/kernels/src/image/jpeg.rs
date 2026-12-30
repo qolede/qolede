@@ -1,4 +1,4 @@
-// 【追加 0.1599】JPEG の復号 (ブラウザが描けない JPEG の予備)。src/app/formats/image/jpeg-decode.ts (0.1503〜0.1598。libjpeg-turbo 3.1 の
+// 【追加 0.1599】JPEG の復号 (ブラウザが描けない JPEG の予備)。src/common/jpeg-decode.ts (0.1503〜0.1598。libjpeg-turbo 3.1 の
 // jdhuff・jdphuff・jdarith・jdlhuff・jdlossls・jidctint の islow・jdsample の fancy upsampling・jdcolor を写したもの) をそのまま写した。
 // JS の数の扱い (Int16Array に入れたときの桁あふれ、32 ビットの掛け算・ずらし) も同じにしたので、画素は 1 つも違わない。
 // 壊れた入力: 1 つ目の走査を読んだ後なら、そこまでの絵と知らせを返す。それより前なら失敗の理由を返す。

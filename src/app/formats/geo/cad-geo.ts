@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.1183】DWG・DXF の地理的位置 (GEODATA。読みと値を整える所は rust/kernels の dwg_tbl.rs・dxf_objects.rs・cad_geom.rs) から、図面の座標を緯度経度に直す。
+// 【追加 0.1183】DWG・DXF の地理的位置 (GEODATA。読みと値を整える所は rust/kernels の dwg/tbl.rs・dxf/objects.rs・common/geom.rs) から、図面の座標を緯度経度に直す。
 //   ・座標系の定義は CS-MAP の XML (AutoCAD 2010 以降) か WKT (2009)。平面直角座標系 (JGD2000・JGD2011・JGD2024) は
 //     EPSG の別名 (Alias の CoordinateSystem)・名前・横メルカトルの数値 (原点・縮尺係数 0.9999・偽の東距と北距 0) から系を決め、
 //     plane-coords で正しく直す。旧日本測地系 (Tokyo) は数百 m ずれるので重ねない。経緯度の座標系はその点の接平面で直す。
@@ -20,7 +20,7 @@ export type CadGeoCs =   // 図面の座標系の見分けの結果
   | { kind: 'no'; label: string; why: string }
   | { kind: 'other'; label: string };
 
-/* 図面の座標 → [緯度, 経度] の関数。【追加 0.11944】p は部品 (cad_flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
+/* 図面の座標 → [緯度, 経度] の関数。【追加 0.11944】p は部品 (common/flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
 export type GeoConv = ((x: number, y: number) => [number, number] | null) & { p: number[] };
 const geoConv = (f: (x: number, y: number) => [number, number] | null, p: number[]): GeoConv => Object.assign(f, { p });   // 直し方の関数に、部品へ渡す数 (p) を付ける
 /* 直さずそのまま (x, y) を返す */
@@ -82,7 +82,7 @@ export const CadGeo = {
   /* モデル空間の線 (線・折れ線・円・円弧・楕円・スプライン・点) を画層ごとの [緯度, 経度] の列にする。配置 (INSERT) は展開する。
    *  見えない画層 (オフ・凍結) は描かない。文字・ハッチ・寸法の文字は描かない。点の数は max まで */
   lines(doc: CadDocument, conv: GeoConv, max: number) {
-    // 【変更 0.11944】点を作る所・緯度経度への直し・上限は rust/kernels の cad_flat.rs (cad_geo_lines_*)。ここは図形の数を拾って渡し、画層ごとに分けるだけ
+    // 【変更 0.11944】点を作る所・緯度経度への直し・上限は rust/kernels の common/flat.rs (cad_geo_lines_*)。ここは図形の数を拾って渡し、画層ごとに分けるだけ
     const layers = doc.layers();
     const names: string[] = [], ids = new Map<string, number>();
     const hidden = (e: CadEntity) => { const l = layers[e.properties()?.layerName || '0']; return !!l && l.visible === false; };   // レイヤが非表示の図形か

@@ -18,7 +18,7 @@ export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中�
 
 const SNAP_KINDS: SnapKind[] = ['end', 'mid', 'center', 'vertex', 'node', 'cross', 'quad', 'ins', 'base', 'dim'];
 /* 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated)。
- *  【変更 0.11257】図形から数を取り出すところだけ TypeScript。点の組み立て (中点・四分点・楕円の軸の端など) は rust/kernels/src/cad_measure.rs の cad_snaps。
+ *  【変更 0.11257】図形から数を取り出すところだけ TypeScript。点の組み立て (中点・四分点・楕円の軸の端など) は rust/kernels/src/cad/common/measure.rs の cad_snaps。
  *  数の並び: 図形ごとに [種類, f, …]。種類は 0 = 数えるだけ・1 線・2 折れ線・3 円弧・4 円・5 点・6 楕円・7 スプライン・8 SOLID・9 ハッチング・10 文字・11 寸法 */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
   const r: number[] = [];
@@ -115,7 +115,7 @@ function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   return { a, plain: isM ? m.plainText() : String(e.txt || '') };
 }
 const noNul = (t: string) => t.includes('\0') ? t.replaceAll('\0', ' ') : t;   // \0 を空白にする (\0 でつないで部品に渡すため)
-/* 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad_measure.rs の cad_texts */
+/* 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad/common/measure.rs の cad_texts */
 export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: CadEntity) => boolean }[], max: number): CadTextHit[] {
   const ents: (CadText | CadMtext)[] = [], nums: number[] = [], strs: string[] = [];
   for (const g of groups) for (const e of g.ents) {
@@ -137,7 +137,7 @@ export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: C
   return out;
 }
 /* 【追加 0.1371】文字の枠の四隅 (図面の座標、左下・右下・右上・左上の順)。描く側 (app の cad-renderer) と同じ基点・揃え・縦書き・
- *  字数での幅 (全角 = 高さ、半角 = 高さの半分、幅の倍率) で見積もる。【変更 0.11257】組み立ては rust/kernels/src/cad_measure.rs の cad_text_frame。
+ *  字数での幅 (全角 = 高さ、半角 = 高さの半分、幅の倍率) で見積もる。【変更 0.11257】組み立ては rust/kernels/src/cad/common/measure.rs の cad_text_frame。
  *  図面で「調べる」の当たり、文字を探したときの枠と寄せる先に使う */
 export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | null {
   const { a, plain } = textRec(e);

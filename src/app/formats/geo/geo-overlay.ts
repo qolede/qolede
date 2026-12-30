@@ -37,7 +37,7 @@ import type { CadDocument } from '../../../cad-engine/index';
 import { GridView, gridShade, gridSample, readGridFile, sniffGridFile } from './grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './grid-read';
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9411】GeoTIFF の座標のタグ・ワールドファイルを読む部品 (geo_photo.rs)
+import { takeResult, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.9411】GeoTIFF の座標のタグ・ワールドファイルを読む部品 (geo/photo.rs)
 
 // -------------------------------------------------------------------------------------------------
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
@@ -71,7 +71,7 @@ export const WorldFile = {
 
 // -------------------------------------------------------------------------------------------------
 // GeoTIFF の座標のタグ (先頭のページだけ)。ファイル全体は読まない (ヘッダー・IFD・タグの値だけを切り出して読む)
-// 【変更 0.9411】タグを読んで位置と座標系を決めるのは rust/kernels の geo_tiff_read (geo_photo.rs)。ここはファイルの切れ端を読んで渡すだけ
+// 【変更 0.9411】タグを読んで位置と座標系を決めるのは rust/kernels の geo_tiff_read (geo/photo.rs)。ここはファイルの切れ端を読んで渡すだけ
 // (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。読みを直すときは geo/photo.rs だけを直す
 export interface GeoTiffInfo { affine: Affine; epsg: number; geographic: boolean; pixelIsPoint: boolean; citation: string }
 export const GeoTiff = {

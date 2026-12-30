@@ -41,7 +41,7 @@ export function propsWith(base: EntityProperties, aci: number | undefined): Enti
 
 /*
  * 寸法を線・矢印・文字の図形の並びにする (図面の座標)。blockExists は矢印のブロックがあるか (あれば挿入にする)。
- * 【変更 0.11054】組み立ての計算 (点・矢印・値の書き方・字の幅) は rust/kernels の cad_dim.rs。ここは並びを渡し、答えの記録から図形を作るだけ
+ * 【変更 0.11054】組み立ての計算 (点・矢印・値の書き方・字の幅) は rust/kernels の common/dim.rs。ここは並びを渡し、答えの記録から図形を作るだけ
  *   (0.11053 までの式は凍結した tests/unit/ref/dxf-ts/dim-build.ts)
  */
 export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProperties, blockExists: (name: string) => boolean): CadEntity[] {

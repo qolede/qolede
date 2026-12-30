@@ -67,7 +67,7 @@ function apply(root) {
   if (!moves.length) throw new Error('移すファイルが無い (もう当ててある)');
   if (fs.existsSync(at(`${SRC}/base/mod.rs`))) throw new Error('もうフォルダーに分けてある所に古い置き場のファイルがある。先に移した先へ中身を写す');
 
-  // 古い部品の名前 → 新しい道筋 (cad::dwg::ent)。部品の下の部品 (sxf_ap202/doc.rs) は親と一緒に動くので除く
+  // 古い部品の名前 → 新しい道筋 (cad::dwg::ent)。部品の下の部品 (ap202/doc.rs) は親と一緒に動くので除く
   const mods = new Map();
   for (const [from, to] of rows) {
     const m = from.match(new RegExp(`^${SRC}/([a-z0-9_]+)\\.rs$`));

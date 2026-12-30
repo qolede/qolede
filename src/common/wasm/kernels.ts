@@ -38,11 +38,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
   e57_acc(i: number): number;
   e57_nb(): number;
-  e57_scan_scan(d: number, n: number): void;   // 【追加 0.11941】E57 の走査を 1 つ始める (pts_e57.rs。点群ごとに起こした部品で使う)
+  e57_scan_scan(d: number, n: number): void;   // 【追加 0.11941】E57 の走査を 1 つ始める (points/e57_feed.rs。点群ごとに起こした部品で使う)
   e57_scan_feed(b: number, n: number): number;
   e57_scan_const(lot: number): number;
   e57_scan_state(i: number): number;
-  ifc_geom_begin(lim: number): void;   // 【追加 0.11943】IFC の頂点の束・線形・最初に見せる範囲・断面の面・階の高さ (ifc_geom.rs)
+  ifc_geom_begin(lim: number): void;   // 【追加 0.11943】IFC の頂点の束・線形・最初に見せる範囲・断面の面・階の高さ (ifc/geom.rs)
   ifc_geom_free(): void;
   ifc_geom_elem(): void;
   ifc_geom_in(nf: number, ni: number): number;
@@ -61,7 +61,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   ifc_geom_span(b: number): void;
   ifc_geom_clip(a: number, v: number, has: number, d: number, nd: number): void;
   ifc_geom_storeys(v: number, n: number): void;
-  cad_spline_eval(p: number, n: number): number;   // 【追加 0.11944】図形の並びから計算する小さな処理 (cad_flat.rs)
+  cad_spline_eval(p: number, n: number): number;   // 【追加 0.11944】図形の並びから計算する小さな処理 (common/flat.rs)
   cad_curve_pts(p: number, n: number): void;
   cad_ellipse_pts(g: number): void;
   cad_ellipse_ent(g: number): number;
@@ -79,7 +79,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   cad_diff_end(): void;
   p21_decode(p: number, n: number, flags: number): void;   // 【追加 0.11945】P21・SFC の値の文字 (p21_text.rs)
   p21_params(p: number, n: number, sxf: number): void;
-  sxf_at_parse(p: number, pn: number, d: number, dn: number): void;   // 【追加 0.11945】SXF の図面確認 (sxf_check.rs)
+  sxf_at_parse(p: number, pn: number, d: number, dn: number): void;   // 【追加 0.11945】SXF の図面確認 (sxf/check.rs)
   sxf_dim_note(p: number, pn: number, d: number, n: number): void;
   sxf_background(p: number, pn: number, seen: number): number;
   sxf_sheet_begin(w: number, h: number, bg: number): void;
@@ -96,7 +96,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   xlsx_text_sheets(w: number, wn: number, r: number, rn: number): void;
   xlsx_text_numfmts(p: number, n: number): void;
   xlsx_text_comments(p: number, n: number): void;
-  point_measure(kind: number, p: number, n: number, ox: number, oy: number, oz: number, ft: number): void;   // 【追加 0.11946】点群の測定 (point_measure.rs)
+  point_measure(kind: number, p: number, n: number, ox: number, oy: number, oz: number, ft: number): void;   // 【追加 0.11946】点群の測定 (points/measure.rs)
   point_measure_csv(s: number, sn: number, c: number, cn: number, p: number, pn: number, ox: number, oy: number, oz: number): void;
   point_kept_box(pos: number, keep: number, n: number): void;
   ojpeg_head(p: number, n: number, a: number, an: number): number;   // 【追加 0.11946】旧方式の JPEG の TIFF (ojpeg.rs)
@@ -119,7 +119,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   title_block(pool: number, pn: number, shape: number, sn: number): number;
   table_align(a: number, n: number): void;
   xls_xor_key(p: number, n: number): number;   // 【追加 0.11946】Excel の XOR 難読化の鍵 (office_crypt.rs)
-  pts_lines_begin(mode: number, d: number, n: number): void;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行 (pts_lines.rs。同じく)
+  pts_lines_begin(mode: number, d: number, n: number): void;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行 (points/lines.rs。同じく)
   pts_lines_feed(b: number, n: number, last: number): number;
   pts_lines_state(i: number): number;
   pts_lines_obj_color_max(b: number, n: number): number;
@@ -166,7 +166,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
   empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
   near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け
-  // 【追加 0.11971】点ごとの差の計算 (compare.rs。点・結果・順を置いたまま少しずつ) と、点群の断面図・地図重ねの描き (pts_draw.rs)
+  // 【追加 0.11971】点ごとの差の計算 (points/nearest.rs。点・結果・順を置いたまま少しずつ) と、点群の断面図・地図重ねの描き (points/draw.rs)
   cmp_begin(pos: number, out: number, order: number, ox: number, oy: number, oz: number, maxDist: number): void;
   cmp_step(kind: number, i0: number, i1: number): void;
   tin_flip(xy: number, n: number, ox: number, oy: number): void;
@@ -220,45 +220,45 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dxf_doc_blocks(s: number, e: number): number;
   dxf_doc_paper(bs: number, be: number, os: number, oe: number): number;   // 【追加 0.10859】用紙空間のビューポートと LAYOUT の用紙
   dxf_doc_objects(os: number, oe: number): number;   // 【追加 0.10860】OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティ
-  // 【追加 0.11051】ブロックの展開の座標の変換の式 (rust/kernels/src/cad_geom.rs。呼ぶ所は src/cad-engine/cad-geom.ts)。結果は f64_ptr・f64_len
+  // 【追加 0.11051】ブロックの展開の座標の変換の式 (rust/kernels/src/cad/common/geom.rs。呼ぶ所は src/cad-engine/common/geom.ts)。結果は f64_ptr・f64_len
   cad_bulge_points(ptr: number, n: number, closed: number): void;
-  cad_wide_pl(ptr: number, n: number, closed: number): void;   // 【追加 0.11261】幅のある折れ線の帯 (cad_geom.rs)
-  dwg_info(ptr: number, n: number, ver: number, kind: number, lp: number, ln: number, maxChars: number, maxProps: number): void;   // 【追加 0.11271】DWG のファイルの情報 (dwg_info.rs)
-  dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11281】DWG の R2004 形式のページの表 (dwg_maps.rs)
-  dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11281】DWG の R2004 形式の区画の表 (dwg_maps.rs)
-  dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11281】ページを区画に置くときの長さ (dwg_maps.rs)
-  dwg_r2007_fh(ptr: number, n: number): void;   // 【追加 0.11332】DWG R2007 のファイルの頭の値 (dwg_maps.rs)
-  dwg_r2007_pages(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11332】DWG R2007 のページの表 (dwg_maps.rs)
-  dwg_r2007_secs(ptr: number, n: number, nb: number): void;   // 【追加 0.11332】DWG R2007 の区画の表 (dwg_maps.rs)
-  dwg_r2000_locs(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11361】DWG R13〜R2000 の区画の位置の表 (dwg_maps.rs)
-  dwg_r2004_head(ptr: number, n: number): void;   // 【追加 0.11361】DWG R2004 形式のファイルの頭 (dwg_maps.rs)
-  dwg_r2004_sys(ptr: number, n: number, expected: number): void;   // 【追加 0.11361】DWG R2004 形式のシステムの区画の頭 (dwg_maps.rs)
-  dwg_acds(ptr: number, n: number, max: number): number;   // 【追加 0.11401】DWG の立体の保管庫 (dwg_acds.rs)
-  dwg_r2007_head(ptr: number, n: number, max: number): number;   // 【追加 0.11411】DWG R2007 のファイルの頭 (dwg_r2007.rs)
+  cad_wide_pl(ptr: number, n: number, closed: number): void;   // 【追加 0.11261】幅のある折れ線の帯 (common/geom.rs)
+  dwg_info(ptr: number, n: number, ver: number, kind: number, lp: number, ln: number, maxChars: number, maxProps: number): void;   // 【追加 0.11271】DWG のファイルの情報 (dwg/info.rs)
+  dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11281】DWG の R2004 形式のページの表 (dwg/maps.rs)
+  dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11281】DWG の R2004 形式の区画の表 (dwg/maps.rs)
+  dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11281】ページを区画に置くときの長さ (dwg/maps.rs)
+  dwg_r2007_fh(ptr: number, n: number): void;   // 【追加 0.11332】DWG R2007 のファイルの頭の値 (dwg/maps.rs)
+  dwg_r2007_pages(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11332】DWG R2007 のページの表 (dwg/maps.rs)
+  dwg_r2007_secs(ptr: number, n: number, nb: number): void;   // 【追加 0.11332】DWG R2007 の区画の表 (dwg/maps.rs)
+  dwg_r2000_locs(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11361】DWG R13〜R2000 の区画の位置の表 (dwg/maps.rs)
+  dwg_r2004_head(ptr: number, n: number): void;   // 【追加 0.11361】DWG R2004 形式のファイルの頭 (dwg/maps.rs)
+  dwg_r2004_sys(ptr: number, n: number, expected: number): void;   // 【追加 0.11361】DWG R2004 形式のシステムの区画の頭 (dwg/maps.rs)
+  dwg_acds(ptr: number, n: number, max: number): number;   // 【追加 0.11401】DWG の立体の保管庫 (dwg/acds.rs)
+  dwg_r2007_head(ptr: number, n: number, max: number): number;   // 【追加 0.11411】DWG R2007 のファイルの頭 (dwg/r2007.rs)
   dwg_r2007_sys(ptr: number, n: number, c: number, u: number, rep: number, off: number, max: number): number;   // 【追加 0.11411】R2007 のシステムのページ
   dwg_r2007_data(ptr: number, n: number, pg: number, np: number, ph: number, nph: number, sec: number, raw: number, max: number): number;   // 【追加 0.11411】R2007 のデータの区画
-  dwg_r2004_secs(p: number, n: number, mp: number, mn: number, pg: number, npg: number, want: number, nw: number, max: number): number;   // 【追加 0.11461】R2004 形式の区画をページから組み立てる (dwg_r2004.rs)
-  cad_ocs(kind: number, ptr: number, n: number): void;   // 【追加 0.11481】押し出しの向き (OCS) の当てはめ (cad_geom.rs)
-  cad_mesh(kind: number, ptr: number, n: number): void;   // 【追加 0.11511】3DFACE の辺・3D メッシュ・画像の枠 (cad_geom.rs)
-  cad_minsert(x: number, y: number, rot: number, dx: number, dy: number, cols: number, rows: number): void;   // 【追加 0.11521】列・行に並べる挿入の挿入点 (cad_geom.rs)
-  cad_ocs_matrix(nx: number, ny: number, nz: number): void;   // 【追加 0.11481】任意軸のアルゴリズム (cad_geom.rs)
-  cad_ellipse_params(sp: number, ep: number, nz: number): void;   // 【追加 0.11481】法線が下向きのだ円弧のパラメーター (cad_geom.rs)
+  dwg_r2004_secs(p: number, n: number, mp: number, mn: number, pg: number, npg: number, want: number, nw: number, max: number): number;   // 【追加 0.11461】R2004 形式の区画をページから組み立てる (dwg/r2004.rs)
+  cad_ocs(kind: number, ptr: number, n: number): void;   // 【追加 0.11481】押し出しの向き (OCS) の当てはめ (common/geom.rs)
+  cad_mesh(kind: number, ptr: number, n: number): void;   // 【追加 0.11511】3DFACE の辺・3D メッシュ・画像の枠 (common/geom.rs)
+  cad_minsert(x: number, y: number, rot: number, dx: number, dy: number, cols: number, rows: number): void;   // 【追加 0.11521】列・行に並べる挿入の挿入点 (common/geom.rs)
+  cad_ocs_matrix(nx: number, ny: number, nz: number): void;   // 【追加 0.11481】任意軸のアルゴリズム (common/geom.rs)
+  cad_ellipse_params(sp: number, ep: number, nz: number): void;   // 【追加 0.11481】法線が下向きのだ円弧のパラメーター (common/geom.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
-  cad_vp_clip(kind: number, ptr: number, n: number): void;   // 【追加 0.11113】ビューポートの切り抜きの形を点の列に (cad_geom.rs)
-  cad_dim_build(ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11054】寸法のブロックの無い寸法の組み立て (cad_dim.rs)
+  cad_vp_clip(kind: number, ptr: number, n: number): void;   // 【追加 0.11113】ビューポートの切り抜きの形を点の列に (common/geom.rs)
+  cad_dim_build(ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11054】寸法のブロックの無い寸法の組み立て (common/dim.rs)
   js_sort_check(ptr: number, n: number): void;   // 【追加 0.11055】V8 と同じ並べ替え (jsutil.rs の js_sort_by) の答え合わせ用
-  cad_mline(ptr: number, n: number): void;   // 【追加 0.11055】多重線の組み立て (cad_mline.rs)
-  cad_annot_build(kind: number, ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11056】注釈の図形の組み立て (cad_build.rs)
-  cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11111】通過点のスプラインの制御点とノット (cad_spline.rs)
-  cad_text_decode(ptr: number, n: number): void;   // 【追加 0.11114】図面の文字の書き方の印を直す (cad_mtext.rs)
-  cad_mtext_layout(dp: number, dn: number, sp: number, sn: number, native: number): void;   // 【追加 0.11141】MTEXT の組み版 (cad_mtext.rs)
-  cad_dim_dedupe(dp: number, n: number, sp: number, sn: number): void;   // 【追加 0.11182】寸法の文字の重なり (cad_dim.rs)
-  cad_dim_fill(x0: number, y0: number, x1: number, y1: number, tp: number, tn: number): void;   // 【追加 0.11221】寸法のブロックに入れる文 (cad_dim.rs)
-  cad_dim_text_h(dp: number, n: number): void;   // 【追加 0.11221】寸法の文字の高さの見積り (cad_dim.rs)
-  cad_mtext_cols(ptr: number, n: number, cnt: number, defH0: number): void;   // 【追加 0.11142】DWG の拡張データの MTEXT の段組み (cad_annot.rs)
-  cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11121】MTEXT の書式の読み (cad_mtext.rs)
+  cad_mline(ptr: number, n: number): void;   // 【追加 0.11055】多重線の組み立て (common/mline.rs)
+  cad_annot_build(kind: number, ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11056】注釈の図形の組み立て (common/build.rs)
+  cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11111】通過点のスプラインの制御点とノット (common/spline.rs)
+  cad_text_decode(ptr: number, n: number): void;   // 【追加 0.11114】図面の文字の書き方の印を直す (common/mtext.rs)
+  cad_mtext_layout(dp: number, dn: number, sp: number, sn: number, native: number): void;   // 【追加 0.11141】MTEXT の組み版 (common/mtext.rs)
+  cad_dim_dedupe(dp: number, n: number, sp: number, sn: number): void;   // 【追加 0.11182】寸法の文字の重なり (common/dim.rs)
+  cad_dim_fill(x0: number, y0: number, x1: number, y1: number, tp: number, tn: number): void;   // 【追加 0.11221】寸法のブロックに入れる文 (common/dim.rs)
+  cad_dim_text_h(dp: number, n: number): void;   // 【追加 0.11221】寸法の文字の高さの見積り (common/dim.rs)
+  cad_mtext_cols(ptr: number, n: number, cnt: number, defH0: number): void;   // 【追加 0.11142】DWG の拡張データの MTEXT の段組み (common/annot.rs)
+  cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11121】MTEXT の書式の読み (common/mtext.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
   geom_thumb_begin(size: number): void;
@@ -267,14 +267,14 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   geom_thumb_draw(ptr: number, n: number, idx: number, m: number): void;
   geom_thumb_finish(): number;
   points_thumb(pos: number, n: number, col: number, size: number): number;
-  dxf_doc_tables(hs: number, he: number, ts: number, te: number, os: number, oe: number, maxDashes: number): number;   // 【追加 0.10621】HEADER と表 (dxf_tables.rs、結果は JSON)。【変更 0.10622】OBJECTS の範囲も (寸法スタイル・小さな表)
+  dxf_doc_tables(hs: number, he: number, ts: number, te: number, os: number, oe: number, maxDashes: number): number;   // 【追加 0.10621】HEADER と表 (dxf/tables.rs、結果は JSON)。【変更 0.10622】OBJECTS の範囲も (寸法スタイル・小さな表)
   dxf_doc_dimvars(): number;   // 【追加 0.10852】図形の寸法の変数の表 (結果は JSON)
   dxf_enc(data: number, len: number): number;   // 【追加 0.10051】DXF の文字コードの決め方 (結果は JSON)
   dxf_code_page(data: number, len: number): number;   // 【追加 0.10051】試験用 ($DWGCODEPAGE の値の行)
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
-  jbig_kind(p: number, n: number): number;   // 【追加 0.12361】JBIG・JBIG2 の見分け (rust/kernels/src/jbig.rs)
+  jbig_kind(p: number, n: number): number;   // 【追加 0.12361】JBIG・JBIG2 の見分け (rust/kernels/src/image/jbig.rs)
   jbig_tiff(p: number, n: number): number;   // 【追加 0.12361】単体の JBIG・JBIG2 を TIFF に包む
-  tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
+  tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/image/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
   /* 【追加 0.10975】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */
   las_head(data: number, len: number, fileSize: number): number;
@@ -288,12 +288,12 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   las_col_scale(data: number, len: number, pdrf: number, recLen: number, probe: number): number;
   /* 【追加 0.10975】LAS 1.5 の知らせ (takeResult = JSON の文字の並び) */
   las_notes(data: number, len: number): number;
-  // 【追加 0.10976】点群の PLY・PCD の見出し (pts_text_head.rs。結果は RESULT の JSON)
+  // 【追加 0.10976】点群の PLY・PCD の見出し (points/text_head.rs。結果は RESULT の JSON)
   ply_head(data: number, len: number): number;
   ply_face_count(data: number, len: number): number;
   pcd_head(data: number, len: number): number;
   e57_xml(p: number, n: number): number;   // 【追加 0.10977】E57 の XML の見出し (UTF-16 を置く。結果は RESULT の JSON)
-  stl_sniff(data: number, len: number): number;   // 【追加 0.10978】STL (mesh_stl.rs)
+  stl_sniff(data: number, len: number): number;   // 【追加 0.10978】STL (mesh/stl.rs)
   stl_plan(data: number, len: number): number;
   stl_ascii(p: number, n: number): number;
   tds_sniff(data: number, len: number, total: number): number;   // 【追加 0.10979】3DS の塊の木 (tds_read.rs)
@@ -327,7 +327,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   tiff_lab(samples: number, n: number, spp: number, icc: number, alpha: number): number;
   tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
   tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
-  // 【追加 0.10741】図面の 1 コマの描く手順 (rust/kernels/src/cad_draw.rs。呼ぶ所は src/app/formats/cad/cad-draw-kernel.ts)
+  // 【追加 0.10741】図面の 1 コマの描く手順 (rust/kernels/src/cad/common/draw.rs。呼ぶ所は src/app/formats/cad/cad-draw-wasm.ts)
   cad_draw_seg_names(id: number, p: number, n: number): number;
   cad_draw_scene(data: number, len: number, n: number, layerEnd: number, nl: number, dash: number, dlen: number): number;
   cad_draw_colors(id: number, colors: number, n: number): number;
@@ -338,13 +338,13 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   cad_draw_last_layer(h: number): number;
   cad_draw_out_ptr(): number;
   cad_draw_out_len(): number;
-  cad_gl_build(id: number, lod: number, ox: number, oy: number): number;   // 【追加 0.10742】図面のかけらを GPU に送る並びに (cad_gl.rs)
+  cad_gl_build(id: number, lod: number, ox: number, oy: number): number;   // 【追加 0.10742】図面のかけらを GPU に送る並びに (common/gl.rs)
   cad_gl_inst_ptr(): number;
   cad_gl_inst_len(): number;
   cad_gl_js_ptr(): number;
   cad_gl_js_len(): number;
   cad_gl_release(): void;
-  dcz_file(len: number): number;   // 【追加 0.6941】DynaCAD の読み取り (rust/kernels/src/dcz_doc.rs)。図面ごとに起こした部品にファイルと戻した本体を置く
+  dcz_file(len: number): number;   // 【追加 0.6941】DynaCAD の読み取り (rust/kernels/src/cad/dcz/doc.rs)。図面ごとに起こした部品にファイルと戻した本体を置く
   dcz_file_free(): void;
   dcz_candidates(data: number, len: number): number;
   dcz_walk(pos: number, maxRows: number, lim: number): number;
@@ -371,7 +371,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   thumb_dilate(m: number, w: number, h: number): number;
   thumb_rasterize(segs: number, ns: number, w: number, h: number, win: number): number;
   dcz_paper_score(rgba: number, w: number, h: number, segs: number, ns: number, wins: number): number;
-  // 【追加 0.6951】SXF (P21・SFC) の文字の切り分け (rust/kernels/src/sxf_text.rs)
+  // 【追加 0.6951】SXF (P21・SFC) の文字の切り分け (rust/kernels/src/cad/sxf/text.rs)
   sxf_text(len: number): number;
   sxf_text_grow(len: number): number;
   sxf_cut_begin(mode: number, len: number): void;
@@ -383,10 +383,10 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   sxf_cut_free(): void;
   sxf_vals_ptr(): number;   // 【追加 0.9691】記録 7 の値 (mode 4)
   sxf_vals_len(): number;
-  // 【追加 0.10971】SXF のフィーチャの形 (SFC・P21) の図面の組み立て (rust/kernels/src/sxf_feat.rs)。並びは f64、文字は result (UTF-16LE)
+  // 【追加 0.10971】SXF のフィーチャの形 (SFC・P21) の図面の組み立て (rust/kernels/src/cad/sxf/feat.rs)。並びは f64、文字は result (UTF-16LE)
   sxf_feat_convert(kind: number, curveMembers: number, ellipseMax: number, tileMax: number, tileSegs: number): number;
   sxf_feat_free(): void;
-  // 【追加 0.6952】SXF の第 2 段 (rust/kernels/src/sxf_ap202.rs): AP202 のインスタンスを部品に蓄えて表を作る
+  // 【追加 0.6952】SXF の第 2 段 (rust/kernels/src/cad/sxf/ap202.rs): AP202 のインスタンスを部品に蓄えて表を作る
   sxf_store_clear(): void;
   sxf_store_failed(): number;
   sxf_ap202_finish(): number;
@@ -404,23 +404,23 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   sxf_point_of(id: number): number;
   sxf_axis_of(id: number): number;
   sxf_axis_angle(): number;
-  // 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (rust/kernels/src/jww.rs)。結果は result (JSON)・f64 (図形の並び)・text (文字列)
+  // 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (rust/kernels/src/cad/jww/tape.rs)。結果は result (JSON)・f64 (図形の並び)・text (文字列)
   jww_read(data: number, len: number): void;
   jwc_doc(data: number, len: number, kind: number, poolMax: number, recordsMax: number, textBytes: number): void;   // 【追加 0.9942】JWC・JWK を図形の並びに (jwc_doc.rs)
-  jww_pages(v: number, n: number, paperW: number, paperH: number): void;   // 【追加 0.9943】Jw_cad の図面を用紙に並べる (jww_pages.rs)
-  jww_overlaps(text: number, len: number, prm: number, n: number): void;   // 【追加 0.10022】Jw_cad の同じ位置の違う文字を数える (jww_image.rs)
+  jww_pages(v: number, n: number, paperW: number, paperH: number): void;   // 【追加 0.9943】Jw_cad の図面を用紙に並べる (jww/pages.rs)
+  jww_overlaps(text: number, len: number, prm: number, n: number): void;   // 【追加 0.10022】Jw_cad の同じ位置の違う文字を数える (jww/image.rs)
   f64_ptr(): number;   // 【追加 0.6991】f64 の結果の置き場 (写さずに Float64Array で読む)
   f64_len(): number;
   f64_free(): void;
-  // 【追加 0.6991】バイナリ DXF の読み分け (dxf.rs) と DWG のオブジェクトの表 (dwg.rs)
+  // 【追加 0.6991】バイナリ DXF の読み分け (dxf/lines.rs) と DWG のオブジェクトの表 (dwg/pages.rs)
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
-  // 【追加 0.9421】大きな LandXML の面の点・三角形 (landxml.rs)。流し読み 1 回ごとに起こした部品で使う
+  // 【追加 0.9421】大きな LandXML の面の点・三角形 (landxml/surface.rs)。流し読み 1 回ごとに起こした部品で使う
   mesh_lines(p: number, n: number, m: number): void;   // 【追加 0.11972】
   mesh_lines_box(p: number, n: number, s: number, box: number): void;
   wav_cols(p: number, len: number, n: number, cols: number, c0: number, c1: number): void;
   wav_draw(p: number, cols: number, n: number): void;
-  // 【追加 0.11973】文書・納品の小さな処理 (text_calc.rs・ifc_detail.rs・epub_book.rs)
+  // 【追加 0.11973】文書・納品の小さな処理 (text_calc.rs・ifc/detail.rs・epub_book.rs)
   csv_rows(p: number, n: number): void;
   xml_paras(p: number, n: number, ns: number, tab: number): void;
   ooxml_path(b: number, bn: number, t: number, tn: number): void;
@@ -462,7 +462,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   lx_tin_begin(): void;
   lx_buf(len: number): number;
   lx_points(len: number): number;
-  lx_plan(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10943】平面線形 (lx_align.rs)
+  lx_plan(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10943】平面線形 (landxml/align.rs)
   lx_clothoid(p: number, n: number, sx: number, sy: number, px: number, py: number, ex: number, ey: number): number;   // 【追加 0.10943】
   soil_read(ptr: number, len: number): number;   // 【追加 0.10945】土質試験の表 (soil.rs)
   boring_read(ptr: number, len: number, depthMax: number): number;   // 【追加 0.10946】柱状図の読み (boring.rs)
@@ -492,7 +492,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   scan_info(id: number, idx: number): number;   // 【追加 0.11241】全体の管理ファイルの工事名称・発注者など (projectInfo と根の名前)
   scan_smart(id: number, idx: number, rec: number, p: number, n: number): number;   // 【追加 0.11151】記録の表題・種類 (extractSmartLabel)
   scan_end(id: number): void;   // 【追加 0.11071】
-  lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)
+  lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (landxml/prof.rs)
   lx_faces(len: number): number;
   lx_out_p(): number;
   lx_out_f(): number;
@@ -502,8 +502,8 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   /* 【追加 0.9501】面の F の要素の数 (見えない三角形も) */
   lx_f_seen(): number;
   lx_range(i: number): number;
-  dwg_r12(data: number, len: number, gen: number, itemMax: number): number;   // 【追加 0.9731】R12 以前の DWG の読み取り (dwg_r12.rs)
-  // 【追加 0.9851】DWG のオブジェクトを開く所・図形の共通の見出しと共通のハンドル (dwg_bits.rs・dwg_obj.rs)。結果は dwg_rec_ptr の f64 の並び
+  dwg_r12(data: number, len: number, gen: number, itemMax: number): number;   // 【追加 0.9731】R12 以前の DWG の読み取り (dwg/r12.rs)
+  // 【追加 0.9851】DWG のオブジェクトを開く所・図形の共通の見出しと共通のハンドル (dwg/bits.rs・dwg/obj.rs)。結果は dwg_rec_ptr の f64 の並び
   dwg_rec_ptr(): number;
   dwg_obj_set(p: number, n: number): void;
   dwg_obj_mtext_types(p: number, n: number): void;
@@ -513,17 +513,17 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dwg_hseq(pos: number, end: number, n: number, room: number): number;   // 【追加 0.10951】図形のハンドルの区画の続きを n 個
   dwg_acis(pos: number, end: number, start: number, ds: number, max: number): number;   // 【追加 0.10952】図形の中の ACIS (版 1 の SAT・版 2 の SAB)
   dwg_classes(start: number, end: number, spos: number, send: number, ver: number): number;   // 【追加 0.10953】クラスの表の項目
-  dwg_classes_all(ver: number, maint: number, lp: number, ln: number): number;   // 【追加 0.11331】クラスの表の全部 (dwg_tbl.rs)
+  dwg_classes_all(ver: number, maint: number, lp: number, ln: number): number;   // 【追加 0.11331】クラスの表の全部 (dwg/tbl.rs)
   dwg_header(ver: number, maint: number): number;   // 【追加 0.10954】ヘッダーの変数
   dwg_xrec(pos: number, end: number, uni: number, max: number): number;   // 【追加 0.10961】XRECORD の群コードと値
   dwg_eed_decode(pos: number, len: number, ver: number): number;   // 【追加 0.10962】拡張データの塊 1 つの中身 (REC 8 = 項目の数、RESULT = 項目)
-  /* 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
+  /* 【追加 0.9871】DWG の図形ごとの本体 (dwg/ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
   dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
   /* 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */
   dwg_ent_body_s(kind: number, pos: number, end: number, ver: number, spos: number, send: number): number;
-  /* 【追加 0.10891】DWG の表のオブジェクトの共通の見出し (dwg_obj.rs)。REC[1] は読み終えた位置、2 = ds、3 = 反応の数、4 = 外部辞書なし */
+  /* 【追加 0.10891】DWG の表のオブジェクトの共通の見出し (dwg/obj.rs)。REC[1] は読み終えた位置、2 = ds、3 = 反応の数、4 = 外部辞書なし */
   dwg_obj_tbl_head(pos: number, end: number, ver: number, flags: number): number;
-  /* 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg_tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
+  /* 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg/tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
   dwg_tbl(kind: number, pos: number, end: number, ver: number, flags: number, spos: number, send: number, hpos: number, hend: number, start: number, ds: number): number;
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
   acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
@@ -557,7 +557,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   text_ptr(): number;   // 【追加 0.9431】文の置き場 (UTF-16)
   text_len(): number;
   text_free(): void;
-  // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
+  // 【追加 0.9031】EPUB の XML の読み (book/epub_xml.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
   // 【追加 0.12391】青空文庫 (aozora.rs)
@@ -565,11 +565,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   aozora_gaiji(data: number, len: number): void;
   // 【追加 0.12391】Mobipocket・Kindle の本 (mobi.rs)。0 = できた、1 = 開けない (result に理由の語)
   mobi_book(data: number, len: number): number;
-  // 【追加 0.9371】一太郎 (jtd.rs。呼ぶ所は src/office-core/jtd-kernels.ts)。base64 (BMP の頭を付けられる)
+  // 【追加 0.9371】一太郎 (jtd/scan.rs。呼ぶ所は src/office-core/jtd/wasm.ts)。base64 (BMP の頭を付けられる)
   b64(data: number, len: number, bmp: number, head: number): number;
-  // 【追加 0.9371】複合文書のセクタの鎖 (cfb.rs。呼ぶ所は src/office-core/cfb.ts)
+  // 【追加 0.9371】複合文書のセクタの鎖 (cfb.rs。呼ぶ所は src/office-core/common/cfb.ts)
   cfb_chain(table: number, n: number, start: number, secSize: number, outsideFrom: number): number;
-  // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
+  // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd/scan.rs)
   jtdx_normalize(data: number, len: number): number;
   taro_old(p: number, n: number, q: number, m: number, a: number, z: number, f: number, w: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6。【変更 0.11961】q・m: Ver.2・3 の用紙の設定 (.ctl)。【変更 0.12121】a・z: 飾り (.atr)、f・w: ファイル名 (UTF-8)
   lotus_book(p: number, n: number, q: number, m: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
@@ -581,27 +581,27 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   lotus_is(p: number, n: number): number;   // 【追加 0.11946】Lotus 1-2-3 か (1 = はい)
   // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
   jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
-  // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
+  // 【追加 0.9371】一太郎の本文の流れの字句 (jtd/scan.rs)
   jtd_parse(data: number, len: number, scan: number): number;
   jtd_fragments(data: number, len: number): number;
-  // 【追加 0.9891】一太郎の埋め込みの画像・JSSnapShot32・図 (gciSvg)・埋め込みと枠の組 (jtd_pic.rs。kind 1 JPEG・2 画像・3 DIB・4 JSSnapShot32)
+  // 【追加 0.9891】一太郎の埋め込みの画像・JSSnapShot32・図 (gciSvg)・埋め込みと枠の組 (jtd/pic.rs。kind 1 JPEG・2 画像・3 DIB・4 JSSnapShot32)
   jtd_pic(kind: number, data: number, len: number, pix: number, recs: number): number;
   jtd_gci(data: number, len: number, side: number): number;
-  // 【追加 0.10611】一太郎の本文の段落・表 (jtd_blocks.rs。jtd_paragraphs は jtd_parse の結果と同じ形の字句、jtd_layout_boxes は LayoutBoxText)
+  // 【追加 0.10611】一太郎の本文の段落・表 (jtd/blocks.rs。jtd_paragraphs は jtd_parse の結果と同じ形の字句、jtd_layout_boxes は LayoutBoxText)
   jtd_paragraphs(data: number, len: number): number;
   jtd_layout_boxes(data: number, len: number, scan: number, limit: number): number;
-  // 【追加 0.10651】一太郎の図形 (jtd_fig.rs。lim は u32 × 6 の上限、nums は f64 の並び)
+  // 【追加 0.10651】一太郎の図形 (jtd/fig.rs。lim は u32 × 6 の上限、nums は f64 の並び)
   jtd_figures(data: number, len: number, bm: number, bl: number, lim: number): number;
   jtd_frame_figures(nums: number, nl: number, data: number, dl: number, lim: number): number;
-  // 【追加 0.10652】一太郎のシートの並び (jtd_sheets.rs。has: 1 SheetInfo・2 DocItemInfo・4 OleSheet/ItemInfo があるか)
+  // 【追加 0.10652】一太郎のシートの並び (jtd/sheets.rs。has: 1 SheetInfo・2 DocItemInfo・4 OleSheet/ItemInfo があるか)
   jtd_sheets(info: number, il: number, items: number, tl: number, oi: number, ol: number, has: number, dirs: number, dl: number): number;
-  // 【追加 0.10731】一太郎の文書 1 枚の読みの段取り (jtd_read.rs。1 枚ごとに起こした部品で begin → embed・press → figs → end の順に呼ぶ)
+  // 【追加 0.10731】一太郎の文書 1 枚の読みの段取り (jtd/read.rs。1 枚ごとに起こした部品で begin → embed・press → figs → end の順に呼ぶ)
   jtd_read_begin(cfg: number, cl: number, data: number, dl: number): number;
   jtd_read_embed(n: number, data: number, len: number): number;
   jtd_read_press(n: number, data: number, len: number): number;
   jtd_read_figs(nums: number, nl: number, data: number, dl: number, lim: number): number;
   jtd_read_end(): number;
-  jtd_read_drawn(n: number, was: number): void;   // 【追加 0.12002】埋め込み n を花子の元データから描けた (jtd_read.rs)
+  jtd_read_drawn(n: number, was: number): void;   // 【追加 0.12002】埋め込み n を花子の元データから描けた (jtd/read.rs)
   jtd_link_match(info: number, il: number, frame: number, fl: number, maxFrames: number, nums: number, nl: number): number;   // 【追加 0.10731】画像・図と本文の目印 (Jtd.linkAnchors)
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
@@ -641,7 +641,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
   avi_movi(data: number, len: number, winStart: number, eof: number, stack: number, nstack: number, n: number, count: number, max: number): number;
-  // 【追加 0.9381】【変更 0.9752】CD・DVD・BD のイメージの目次 (disc.rs。呼ぶ所は src/common/disc-image.ts。0.9381 の iso_records・rr_area・udf_* は中に入れた)
+  // 【追加 0.9381】【変更 0.9752】CD・DVD・BD のイメージの目次 (disc.rs。呼ぶ所は src/common/archive/disc-image.ts。0.9381 の iso_records・rr_area・udf_* は中に入れた)
   disc_open(size: number, chunk: number, keep: number, limit: number, dirMax: number, suspMax: number): void;
   disc_step(): number;
   disc_feed(data: number, len: number): void;
@@ -650,7 +650,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   disc_is_head(data: number, len: number): number;
   // 【追加 0.9401】ZIP の Deflate の展開 (【変更 0.9951】inflate.rs、zlib-rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
-  // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグから幅・高さと位置・座標系 (切れ端を渡し、足りなければ位置と長さが返る)・ワールドファイル (geo_photo.rs)
+  // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグから幅・高さと位置・座標系 (切れ端を渡し、足りなければ位置と長さが返る)・ワールドファイル (geo/photo.rs)
   geo_tiff_read(data: number, len: number, size: number): number;
   geo_world_file(data: number, len: number): number;
   // 【追加 0.9411】平面直角座標と緯度経度の変換 (plane.rs。2 つ目の値は plane_out1)
@@ -662,7 +662,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   // 【追加 0.9421】DGN V7・V8 の読み取り (dgn.rs)。手順の並びは f64_ptr・f64_len、文字のバイト列は result_ptr・result_len
   dgn7_read(data: number, len: number): number;
   dgn8_read(data: number, len: number, params: number, nParams: number): number;
-  // 【追加 0.9441】IFC (STEP の文字) の流し読みと引数の読み (rust/kernels/src/ifc.rs。formats/ifc/ifc-read の IfcBytesScanner・parseIfcArgs が呼ぶ)
+  // 【追加 0.9441】IFC (STEP の文字) の流し読みと引数の読み (rust/kernels/src/mesh/ifc/scan.rs。formats/ifc/ifc-read の IfcBytesScanner・parseIfcArgs が呼ぶ)
   ifc_begin(bom: number, typeLimit: number): void;
   ifc_buf(len: number): number;
   ifc_feed(len: number): void;
@@ -690,7 +690,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   // 【追加 0.9461】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
   pdf_facts(data: number, len: number, check: number): number;
   pdf_page_size(data: number, len: number): number;   // 【追加 0.9462】1 ページ目の大きさ
-  // 【追加 0.9471】写真の Exif の読み (exif.rs。呼ぶ所は common/exif-kernels.ts)
+  // 【追加 0.9471】写真の Exif の読み (exif.rs。呼ぶ所は wasm/exif-wasm.ts)
   exif_read(data: number, len: number, kind: number): number;
   exif_finish(data: number, len: number): number;
   exif_raw(data: number, len: number): number;
@@ -745,16 +745,16 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mjpeg_huffman(data: number, len: number): number;
   jpeg_std_dht(): void;
   pcm_s16(data: number, len: number, bits: number): number;
-  // 【追加 0.9771】EMF・WMF の図を SVG にする (metafile.rs。呼ぶ所は src/common/metafile-kernels.ts)
+  // 【追加 0.9771】EMF・WMF の図を SVG にする (metafile.rs。呼ぶ所は src/common/wasm/metafile-wasm.ts)
   meta_limits(fontHeight: number, polyItems: number, polyPoints: number, drawSide: number, imagePixels: number, emfWrap: number, wmfWrap: number, dibBytes: number, wmfExtent: number, wmfRecords: number, svgParts: number, emfRecordsJtd: number, playRecords: number, playParts: number, playPixels: number, playBytes: number): void;
   meta_emf(data: number, len: number, start: number, length: number, maxRecords: number, more: number): number;
   meta_wmf(data: number, len: number): number;
   meta_wants(kind: number, head: number, headLen: number, total: number): number;
   meta_press(data: number, len: number): number;
   wmfc_split(data: number, len: number): number;
-  // 【追加 0.12401】単体の EMF・WMF・EMF+ のファイルを SVG にする (metafile_play.rs。呼ぶ所は src/common/metafile-kernels.ts)
+  // 【追加 0.12401】単体の EMF・WMF・EMF+ のファイルを SVG にする (metafile_play.rs。呼ぶ所は src/common/wasm/metafile-wasm.ts)
   meta_play(data: number, len: number, maxRecords: number, maxParts: number, maxPixels: number, maxBytes: number): number;
-  // 【追加 0.9781】点群の読み取りの芯 (pts.rs): 間引き・決まった長さの記録・PCD の LZF。点群を 1 つ読むごとに openKernels した部品で
+  // 【追加 0.9781】点群の読み取りの芯 (points/thin.rs): 間引き・決まった長さの記録・PCD の LZF。点群を 1 つ読むごとに openKernels した部品で
   pts_new(cap: number, alloc: number, withCol: number, withInten: number, withCls: number): void;
   pts_add(p: number, count: number): void;
   pts_records(data: number, len: number, desc: number): number;
@@ -763,7 +763,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   pts_finish(): number;
   pts_ptr(kind: number): number;
   pts_lzf(src: number, len: number, outLen: number): number;
-  // 【追加 0.9791】3D メッシュの組み立て (mesh.rs): addMesh の本体・finish の倍率と範囲・目立つ辺・2 進の STL。GeomBuilder ごとに openKernels した部品で
+  // 【追加 0.9791】3D メッシュの組み立て (mesh/build.rs): addMesh の本体・finish の倍率と範囲・目立つ辺・2 進の STL。GeomBuilder ごとに openKernels した部品で
   mesh_add(pos: number, posTy: number, posLen: number, nrm: number, nrmLen: number, idx: number, idxTy: number, idxLen: number, uv: number, uvLen: number, wantUv: number, mat: number, base: number, box: number): number;
   mesh_skipped(): number;
   mesh_out_ptr(kind: number): number;
@@ -795,9 +795,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   ply_group_ptr(g: number): number;
   ply_group_len(g: number): number;
   ply_free(): void;
-  // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え (gs.rs)
+  // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え (gs/read.rs)
   gs_head(data: number, len: number): number;
-  gs_sog_begin(count: number, mm: number): void;   // 【追加 0.11082】SOG (gs_sog.rs)
+  gs_sog_begin(count: number, mm: number): void;   // 【追加 0.11082】SOG (gs/sog.rs)
   gs_sog_codebook(kind: number, data: number, n: number): number;
   gs_sog_image(kind: number, data: number, len: number): number;
   gs_sog_build(max: number): number;
@@ -922,7 +922,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   geo_kml(t: number, n: number): void;
   geo_gml(t: number, n: number, zone: number, swap: number): void;
   geo_topo(t: number, n: number): void;
-  /* 【追加 0.10991】Jw_cad の 2.5D の立体の線 (ents は図形 13 個ずつ、labs は文字 4 個ずつ、t は文字の中身 (UTF-16)、scales はレイヤの縮尺)。takeF64 = 結果の並び (jww_25d.rs) */
+  /* 【追加 0.10991】Jw_cad の 2.5D の立体の線 (ents は図形 13 個ずつ、labs は文字 4 個ずつ、t は文字の中身 (UTF-16)、scales はレイヤの縮尺)。takeF64 = 結果の並び (jww/solid25d.rs) */
   jww_25d(ents: number, ne: number, labs: number, nl: number, t: number, nt: number, scales: number, nlay: number, unitMm: number, maxMm: number): void;
   /* 【追加 0.10991】2.5D の文字 1 つの値。takeF64 = [a, b] (mm) か空 */
   jww_25d_values(t: number, n: number, unitMm: number, maxMm: number): void;
@@ -941,7 +941,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
-  // 【追加 0.10812】3D の形の断面と光線 (mesh_cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
+  // 【追加 0.10812】3D の形の断面と光線 (mesh/cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
   mesh_cut_ptr(k: number): number;
   mesh_cut_len(k: number): number;
   mesh_cut_stat(k: number): number;
@@ -953,7 +953,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mesh_cut_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
   /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
   mesh_cut_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
-  // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
+  // 【追加 0.9811】点群の画面の操作 (points/view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
   pts_view_ptr(k: number): number;
   pts_view_len(k: number): number;
   pts_view_stat(k: number): number;
@@ -978,9 +978,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   office_rc4(data: number, len: number, mark: number, skip: number, block: number, mode: number, base: number, baseLen: number, keyBits: number): void;
   xls_xor(wb: number, mark: number, out: number, len: number, xor: number): void;
   blowfish_cfb(key: number, klen: number, iv: number, data: number, len: number, decrypt: number): void;
-  // 【追加 0.9822】Excel 97-2003 のシート 1 枚のセルの値 (xls.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
+  // 【追加 0.9822】Excel 97-2003 のシート 1 枚のセルの値 (excel/cells.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
   xls_sheet(data: number, len: number, start: number, b5: number): number;   // 【変更 0.9833】b5: BIFF5 (文字はコードページのバイト)
-  // 【追加 0.9823】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
+  // 【追加 0.9823】Visio (.vsd) (visio/chunks.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
   vsd_inflate(data: number, len: number, limit: number): number;
   vsd_chunks(data: number, len: number, version: number, maxChunks: number): number;
   // 【追加 0.9824】Access のデータベース (mdb.rs)。部品はデータベースごとに openKernels で起こす
@@ -991,32 +991,32 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mdb_rows(first: number, want: number, nw: number, limit: number): number;
   mdb_strs_ptr(): number;
   mdb_strs_len(): number;
-  /* 【追加 0.9825】MS Project の計画 (rust/kernels/src/mpp.rs) */
+  /* 【追加 0.9825】MS Project の計画 (rust/kernels/src/office/mpp.rs) */
   mpp_read(ptr: number, len: number, ver: number): number;
-  /* 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/xls_book.rs) */
+  /* 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/office/excel/book.rs) */
   xls_book(ptr: number, len: number, b5: number): number;
-  /* 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
+  /* 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/office/word/text.rs) */
   doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
   /* 【追加 0.9828】Word の書式の指定の並び (ファイルの base からを写したもの) を指図 (種類, a, b, c) の並びにして OUT_F64 へ ([数, 指図…])。rust/kernels/src/doc_sprm.rs */
   doc_sprm_ops(ptr: number, len: number, mode: number, base: number): number;
-  /* 【追加 0.9829】Word の表の行の書式 (rust/kernels/src/doc_sprm.rs の doc_tap)。prm は f64 の並び */
+  /* 【追加 0.9829】Word の表の行の書式 (rust/kernels/src/office/word/sprm.rs の doc_tap)。prm は f64 の並び */
   doc_tap(prm: number, nPrm: number, data: number, len: number): number;
-  /* 【追加 0.9830】Word 6.0 / 95 の書体の表 (rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9830】Word 6.0 / 95 の書体の表 (rust/kernels/src/office/word/tables.rs) */
   doc_ffn6(ptr: number, len: number, fc: number, lcb: number): number;
-  /* 【追加 0.9830】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9830】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/office/word/tables.rs) */
   doc_tables(ptr: number, len: number, mode: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
-  /* 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/office/word/tables.rs) */
   doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
-  /* 【追加 0.9834】Word の図 (rust/kernels/src/doc_art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
+  /* 【追加 0.9834】Word の図 (rust/kernels/src/office/word/art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
   doc_pics(ptr: number, len: number, spans: number, n: number, word6: number, cap: number): number;
   doc_pic_fx(ptr: number, len: number, spans: number, n: number): number;   // 【追加 0.13011】図の切り取り・明るさなど (図ごとに 8 つ)
   doc_art_blip(ptr: number, len: number, cap: number): number;
   doc_shapes(tbl: number, tblLen: number, wdLen: number, spaFc: number, spaLcb: number, dggFc: number, dggLcb: number): number;
   dib_to_bmp(ptr: number, len: number): number;
-  /* 【追加 0.9835】Word の段落・文字の書式を当てる (rust/kernels/src/doc_fmt.rs)。doc_fmt_init で文書の表を置き、doc_paras で段落 (始め, 終わり) n 個 */
+  /* 【追加 0.9835】Word の段落・文字の書式を当てる (rust/kernels/src/office/word/fmt.rs)。doc_fmt_init で文書の表を置き、doc_paras で段落 (始め, 終わり) n 個 */
   doc_fmt_init(prm: number, nPrm: number): number;
   doc_paras(wd: number, wdLen: number, tbl: number, tblLen: number, ranges: number, n: number, lvls: number): number;
-  /* 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
+  /* 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/office/word/fmt.rs) */
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
   doc_field(ptr: number, len: number): number;   // 【追加 0.9837】
   rtf_read(ptr: number, len: number): number;   // 【追加 0.9838】
@@ -1024,11 +1024,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   wordml_parts(ptr: number, len: number): number;   // 【追加 0.9840】
   ods_read(cp: number, cn: number, sp: number, sn: number, gp: number, gn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9911】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
-  /* 【追加 0.9912】OpenDocument の文書 (rust/kernels/src/odt.rs)。結果は JSON */
+  /* 【追加 0.9912】OpenDocument の文書 (rust/kernels/src/office/odf/odt.rs)。結果は JSON */
   odt_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;
   odp_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9913】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
-  /* 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/ooxml.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
+  /* 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/office/ooxml/package.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
   ooxml_rels(tp: number, tn: number, pp: number, pn: number): number;
   ooxml_theme(tp: number, tn: number, has: number): number;
   xlsx_sheet(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.9915】
@@ -1037,21 +1037,21 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
   /* 【追加 0.9931】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
   yaml_read(ptr: number, len: number): number;
-  // 【追加 0.9961】DWG・DXF の埋め込み縮小画像 (cad_thumb.rs。呼ぶ所は cad-engine/cad-thumb.ts)
+  // 【追加 0.9961】DWG・DXF の埋め込み縮小画像 (common/thumb.rs。呼ぶ所は common/thumb.ts)
   cad_dwg_addr(data: number, len: number): number;
   cad_dwg_pick(data: number, len: number, fileSize: number): number;
   cad_png_ok(data: number, len: number): number;
   cad_dxf_tail(data: number, len: number, binary: number): number;
   cad_dib(data: number, len: number): number;
   cad_for_list(data: number, n: number): number;
-  // 【追加 0.9962】ZIP 書庫の目次 (zip_toc.rs。呼ぶ所は common/zip.ts)。目次は f64 の置き場
+  // 【追加 0.9962】ZIP 書庫の目次 (zip_toc.rs。呼ぶ所は archive/zip.ts)。目次は f64 の置き場
   zip_list(data: number, len: number, max: number): number;
   zip_tail(data: number, len: number, tailStart: number, size: number): number;
   zip_z64(data: number, len: number): number;
   zip_cd_ok(cdOff: number, cdSize: number, size: number, max: number): number;
   zip_central(data: number, len: number, cdOff: number, count: number, max: number): number;
   zip_salvage(data: number, len: number, withPartial: number, max: number): number;
-  // 【追加 0.9963】LZH・tar・gz の目次 (archive_toc.rs。呼ぶ所は common/archive.ts)
+  // 【追加 0.9963】LZH・tar・gz の目次 (archive/toc.rs。呼ぶ所は archive/archive.ts)
   lzh_find(data: number, len: number): number;
   lzh_head(data: number, len: number, p: number, l3: number): number;
   lzh_list(data: number, len: number, max: number, l3: number): number;
@@ -1072,17 +1072,17 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dml_geom_names(): number;   // 【追加 0.9992】
   dml_node(tp: number, tn: number, hp: number, hn: number, x: number, y: number, w: number, h: number, flags: number): number;   // 【追加 0.10671】0.10401〜0.10631 の dml_sp・dml_text・dml_blip をまとめた
   xlsx_drawing(tp: number, tn: number): number;   // 【追加 0.10672】Excel のシートの図の部品
-  // 【追加 0.10711】ZIP を書く所 (zip_write.rs。呼ぶ所は common/zip-write.ts)
+  // 【追加 0.10711】ZIP を書く所 (zip_write.rs。呼ぶ所は archive/write.ts)
   zip_heads(names: number, namesLen: number, meta: number, n: number): number;
-  // 【追加 0.10712】外接矩形の格子の索引 (box_grid.rs。部品 1 つに 1 つ。呼ぶ所は cad-engine/box-grid.ts)
+  // 【追加 0.10712】外接矩形の格子の索引 (box_grid.rs。部品 1 つに 1 つ。呼ぶ所は common/box-grid.ts)
   grid_build(bb: number, n: number, perCell: number, maxSide: number, bigCells: number, mode: number): void;
   grid_query(minX: number, minY: number, maxX: number, maxY: number): number;
-  // 【追加 0.10713】納品の比べ合わせの違いの文 (office_diff.rs。呼ぶ所は common/office-diff.ts・delivery-diff.ts)
+  // 【追加 0.10713】納品の比べ合わせの違いの文 (office_diff.rs。呼ぶ所は delivery/office-diff.ts・delivery/diff.ts)
   diff_seq(pool: number, poolLen: number, shape: number, shapeLen: number): void;
   diff_pdf(pool: number, poolLen: number, shape: number, shapeLen: number): void;
   diff_xlsx(pool: number, poolLen: number, shape: number, shapeLen: number): number;
   diff_xml(pool: number, poolLen: number, shape: number, shapeLen: number): void;
-  // 【追加 0.10714】図面で測るときの線の形 (cad_pick.rs。呼ぶ所は cad-engine/cad-pick.ts。pieces_* は PieceGrid の部品で)
+  // 【追加 0.10714】図面で測るときの線の形 (common/pick.rs。呼ぶ所は common/pick.ts。pieces_* は PieceGrid の部品で)
   seg_dist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number;
   in_sweep(a: number, a0: number, sw: number, eps: number): number;
   pieces_isect2(a: number, b: number): number;
@@ -1201,7 +1201,7 @@ export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }   // RTF の�
 export type GltfMeshoptHook = (out: number, count: number, stride: number, src: number, len: number, mode: number, fp: number, fl: number) => number;
 let gltfMeshopt: GltfMeshoptHook | null = null;
 export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }   // glTF の meshopt の復号のフックを入れる (null で外す)
-/* 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の cad_mtext.rs が js_mt_measure で呼ぶ) */
+/* 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の common/mtext.rs が js_mt_measure で呼ぶ) */
 export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number, hAbs: number) => number;
 let mtMeasure: MtMeasureHook | null = null;
 export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }   // MTEXT の字の幅を測るフックを入れる (null で外す)
@@ -1209,7 +1209,7 @@ export function getMtMeasure() { return mtMeasure; }   // 入れてある字の�
 /* 【追加 0.11946】名前の並びの i 番目と j 番目を比べる関数 (tree-sort.ts が tree_sort の間だけ入れる。部品の file_lists.rs が js_collate で呼ぶ) */
 let collate: ((i: number, j: number) => number) | null = null;
 export function setCollate(f: ((i: number, j: number) => number) | null) { collate = f; }   // 名前の比べのフックを入れる (null で外す)
-/* 【追加 0.11973】IFC の実体の行を部品に渡す関数 (ifc-read.ts が ifc_detail・ifc_units の間だけ入れる。部品の ifc_detail.rs が js_ifc_ent で呼ぶ) */
+/* 【追加 0.11973】IFC の実体の行を部品に渡す関数 (ifc-read.ts が ifc_detail・ifc_units の間だけ入れる。部品の ifc/detail.rs が js_ifc_ent で呼ぶ) */
 export type IfcEntHook = (id: number) => number;
 let ifcEnt: IfcEntHook | null = null;
 export function setIfcEnt(f: IfcEntHook | null) { ifcEnt = f; }   // 実体の行を渡すフックを入れる (null で外す)
@@ -1233,8 +1233,8 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
     js_log2: Math.log2,   // 【追加 0.10977】E57 の整数の幅 (e57.rs の e57_xml)
-    js_log: Math.log,   // 【追加 0.11971】メルカトル図法の縦の位置 (pts_draw.rs の merc_y)
-    js_acos: Math.acos,   // 【追加 0.11701】DWG の引出線の引っかけ線 (dwg_ent.rs の leader)
+    js_log: Math.log,   // 【追加 0.11971】メルカトル図法の縦の位置 (points/draw.rs の merc_y)
+    js_acos: Math.acos,   // 【追加 0.11701】DWG の引出線の引っかけ線 (dwg/ent.rs の leader)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_mt_measure: (i: number, k: number, s0: number, s1: number, h: number) => (mtMeasure ? mtMeasure(i >>> 0, k >>> 0, s0 >>> 0, s1 >>> 0, h) : 0),   // 【追加 0.11141】
     js_collate: (i: number, j: number) => (collate ? collate(i >>> 0, j >>> 0) : 0),   // 【追加 0.11946】

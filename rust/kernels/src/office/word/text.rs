@@ -12,10 +12,10 @@ use crate::{bytes, set_result};
 const W6: u32 = 1;     // Word 6.0 / 95
 const EXT6: u32 = 2;   // Word 95 の 2 バイトの単位 (fExtChar)
 const SIMPLE6: u32 = 4;   // Word 6.0 / 95 の「複雑な保存」でないもの (本文は fcMin〜fcMac)
-const KEEP: u32 = 64;   // 【追加 0.9836】本文の文字を DOC_TEXT に残す (doc_fmt.rs の doc_paras が文字の種類を見る。readDoc の文書ごとの部品だけ)
+const KEEP: u32 = 64;   // 【追加 0.9836】本文の文字を DOC_TEXT に残す (word/fmt.rs の doc_paras が文字の種類を見る。readDoc の文書ごとの部品だけ)
 /// 【追加 0.9836】本文の文字 (KEEP のとき)。Word 6.0 / 95 の 2 バイトの単位はそのまま
 pub(crate) static mut DOC_TEXT: Vec<u16> = Vec::new();
-// 【変更 0.9835】0.9831〜0.9834 の 16 (書式の表の書式の指定も指図にして返す)・32 はやめた (書式を当てるのは doc_fmt.rs)
+// 【変更 0.9835】0.9831〜0.9834 の 16 (書式の表の書式の指定も指図にして返す)・32 はやめた (書式を当てるのは word/fmt.rs)
 
 struct Oob;   // 範囲の外を読んだ印
 type R<T> = Result<T, Oob>;   // 読みの結果 (だめなら誤り Oob)
@@ -45,7 +45,7 @@ const CP1252_HIGH: [u16; 32] = [
 fn push_1252(out: &mut Vec<u16>, b: &[u8]) {   // CP1252 のバイト列を UTF-16 にして足す
     for &c in b { out.push(if (0x80..0xA0).contains(&c) { CP1252_HIGH[(c - 0x80) as usize] } else { c as u16 }); }
 }
-pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9827】xls_book.rs でも使う
+pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9827】excel/book.rs でも使う
     let n = b.len() / 2;
     let mut i = 0;
     while i < n {

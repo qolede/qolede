@@ -42,7 +42,7 @@ export const Svgz = {
   // 先頭が SVG の文書らしいか (UTF-16 の BOM も見る)
   // 【変更 0.251】先頭 64 KB まで見る。0.250 は 4 KB で、長い注記や DOCTYPE の後に <svg が来る SVG を断っていた (R10)
   HEAD_BYTES: 65536,
-  // 【変更 0.9974】見分けは Rust (rust/kernels/src/svgz.rs の svg_looks。BOM に合わせて字にするのは部品が JS の TextDecoder を呼ぶ)。
+  // 【変更 0.9974】見分けは Rust (rust/kernels/src/image/svgz.rs の svg_looks。BOM に合わせて字にするのは部品が JS の TextDecoder を呼ぶ)。
   //   0.9973 までの TypeScript は tests/unit/ref/svgz-ts.ts に凍結した
   looksSvg(u8: Uint8Array) {
     return withKernels((k, put) => { const h = put(u8.subarray(0, Svgz.HEAD_BYTES)); return k.svg_looks(h.ptr, h.len) === 1; });
@@ -144,7 +144,7 @@ export const SvgParse = {
    *  ・中身に < > & " ' と XML で使えない字 (制御文字・U+FFFE・U+FFFF・サロゲート) のどれかがあるものは触らない。属性の値・文字・注釈の中に
    *    留まり、要素の境・実体の参照をまたがず、XML として読めるかも変わらない (引用符は残すので、消した前後の字がつながらない)。
    *  ・名前空間の宣言 (xmlns…) は残す (要素の名前空間が変わるため)。href は data: なら「data:,」に、ほかは残す (外の画像の見分けのため) */
-  // 【変更 0.9974】探すのは Rust (rust/kernels/src/svgz.rs の svg_skim)。文字は TextEncoder.encodeInto で UTF-8 にして置き (対になっていない
+  // 【変更 0.9974】探すのは Rust (rust/kernels/src/image/svgz.rs の svg_skim)。文字は TextEncoder.encodeInto で UTF-8 にして置き (対になっていない
   //   サロゲートがある文字だけは UTF-16 のまま)、空にする値の位置 (この文字列の UTF-16 の位置) を受け取って、切ってつなぐだけ。
   //   0.9973 までの TypeScript (正規表現の置き換え) は tests/unit/ref/svgz-ts.ts に凍結した
   skimText(text: string): string | null {

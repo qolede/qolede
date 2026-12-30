@@ -17,7 +17,7 @@ import { bundled, bundledDataUrl, importBundled } from '../../../common/wasm/bun
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
-import { type KernelsExports, openKernels, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】束の組み立て (ifc_geom.rs)
+import { type KernelsExports, openKernels, takeF64, withKernels } from '../../../common/wasm/kernels';   // 【追加 0.11943】束の組み立て (ifc/geom.rs)
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 type Vec<T> = { size(): number; get(i: number): T };   // web-ifc の並び
@@ -283,7 +283,7 @@ function readAlignments(mod: WebIfcMod, model: number, k: KernelsExports) {
 /* 最初に見せる範囲。形の大半から遠く離れた小さな物 (原点や測地基準の印など) があると全体が点になるので、
  *  三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、その範囲を返す。それ以外は null (全体を見せる) */
 export function mainBox(elems: IfcElem[]): number[] | null {
-  // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (ig_main_box)
+  // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ig_main_box)
   if (elems.length < 3) return null;
   const f = new Float64Array(elems.length * 7);
   elems.forEach((e, i) => { f.set(e.box, i * 7); f[i * 7 + 6] = e.tris; });

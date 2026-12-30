@@ -1,4 +1,4 @@
-// 【追加 0.11255】工事写真台帳の数の計算 (src/common/photo-album.ts の日付・和暦・部の分け方・ページの割り付け・枠の大きさ・縮めた大きさ・番号の並び)。
+// 【追加 0.11255】工事写真台帳の数の計算 (src/common/delivery/photo-album.ts の日付・和暦・部の分け方・ページの割り付け・枠の大きさ・縮めた大きさ・番号の並び)。
 // 0.11254 までの TypeScript は tests/unit/ref/photo-album-11255-ts.ts に凍結し、wasm-kernels-11255 が同じ結果かを比べる。
 // 数の扱いは JS と同じ: Math.round は半分を大きい方へ、Math.min・Math.max は NaN を通す、Date.UTC の年 0〜99 は 1900 年代になる (= 年が合わず null)、
 // 文字の trim・空白は JS の空白 (jsutil::js_ws)。

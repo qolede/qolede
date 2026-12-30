@@ -14,12 +14,12 @@
 // 進む (暗号化されていない所も鍵の流れを使ったものとして数える)。1,024 バイトごとに鍵を作り直す。
 // -------------------------------------------------------------------------------------------------
 
-import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
+import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9821】計算は rust/kernels/src/codec/office_crypt.rs
 
 /* 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
 export const XLS_DEFAULT_PASSWORD = 'VelvetSweatshop';
 
-// 【変更 0.9821】MD5 (RFC 1321)・SHA-1 (FIPS 180-4)・RC4 の計算は rust/kernels/src/office_crypt.rs (md5_digest・sha1_digest・rc4_apply)。
+// 【変更 0.9821】MD5 (RFC 1321)・SHA-1 (FIPS 180-4)・RC4 の計算は rust/kernels/src/codec/office_crypt.rs (md5_digest・sha1_digest・rc4_apply)。
 // 0.9811 までの TypeScript は tests/unit/ref/office-crypt-ts.ts
 /* MD5 (RC4 の暗号の鍵を作るのに使う) */
 export function md5Digest(msg: Uint8Array): Uint8Array {

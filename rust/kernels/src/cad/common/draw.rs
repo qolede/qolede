@@ -36,7 +36,7 @@ pub(crate) const K_ARC: u32 = 3;
 pub(crate) const K_POLY: u32 = 4;
 pub(crate) const K_SOLID: u32 = 5;
 pub(crate) const K_WIPEOUT: u32 = 6;
-// 【追加 0.10841】楕円・スプライン (JS が求めた折れ線)・点・XLINE と RAY。GPU の再生器 (cad_gl.rs) はまだ JS で描く図形として扱う
+// 【追加 0.10841】楕円・スプライン (JS が求めた折れ線)・点・XLINE と RAY。GPU の再生器 (common/gl.rs) はまだ JS で描く図形として扱う
 pub(crate) const K_ELLIPSE: u32 = 7;
 pub(crate) const K_SPLINE: u32 = 8;
 pub(crate) const K_POINT: u32 = 9;
@@ -129,7 +129,7 @@ pub(crate) struct Scene {   // 描く図面 1 枚 (図形の数の並び・図�
     /// 【追加 0.11172】区間ごとのレイヤ名の番号 (描く順の指定のある図面は、同じレイヤが何度も出る。空なら区間ごとに別)
     pub(crate) seg_ln: Vec<u32>,
 }
-/// 【追加 0.10742】GPU の再生器 (cad_gl.rs) が場面を読む
+/// 【追加 0.10742】GPU の再生器 (common/gl.rs) が場面を読む
 pub(crate) fn scene_ref(id: usize) -> Option<&'static Scene> { scenes().get(id).and_then(|s| s.as_ref()) }
 
 struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }   // 線種 1 つの、画面の単位に直した破線の控え (尺度が同じなら作り直さない)

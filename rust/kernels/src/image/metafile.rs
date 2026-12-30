@@ -32,7 +32,7 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64, play_records: f64, play_parts: f64, play_pixels: f64, play_bytes: f64 }   // 読み方の上限の値 (JS の limits.ts から受け取る)
 static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0, play_records: 0.0, play_parts: 0.0, play_pixels: 0.0, play_bytes: 0.0 };
 fn lim() -> Limits { unsafe { *(&raw const LIMITS) } }   // 今の上限
-/// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
+/// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd/read.rs が埋め込みの EMF の絵に使う)
 pub(crate) fn emf_records_jtd() -> f64 { lim().emf_records_jtd }
 
 /// 上限を受け取る (EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
@@ -107,10 +107,10 @@ impl V<'_> {
 fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }   // b の位置 p が s と一致するか
 
 /// 図の値 (SVG 以外の JSON) と SVG
-pub(crate) struct Vector { json: String, pub(crate) svg: String, pub(crate) w: f64, pub(crate) h: f64 }   // 【変更 0.10731】w・h: 幅・高さ (jtd_read.rs が EMF の絵の大きさに使う)
+pub(crate) struct Vector { json: String, pub(crate) svg: String, pub(crate) w: f64, pub(crate) h: f64 }   // 【変更 0.10731】w・h: 幅・高さ (jtd/read.rs が EMF の絵の大きさに使う)
 /// 結果の置き場: [SVG (UTF-8)][JSON][JSON の長さ u32]。SVG は写さずにそのまま置く (大きな画像の入った図で写しを減らすため)
 fn put_result(v: Vector) { set_result(vector_bytes(v)); }
-/// 【追加 0.10731】put_result の置き場の形のバイト列 (jtd_read.rs も使う)
+/// 【追加 0.10731】put_result の置き場の形のバイト列 (jtd/read.rs も使う)
 pub(crate) fn vector_bytes(v: Vector) -> Vec<u8> {
     let mut out = v.svg.into_bytes();
     out.reserve_exact(v.json.len() + 4);

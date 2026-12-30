@@ -68,7 +68,7 @@ export function xmlLeaves(text: string, allIdx = false): Map<string, string> | n
 }
 export interface XmlDiffLine { path: string; a: string | null; b: string | null; }   // 管理ファイルの項目の違い 1 つ
 /* 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null
- *  【変更 0.10713】葉を比べて道筋を見せる形にする所は Rust の diff_xml (rust/kernels/src/office_diff.rs)。葉を取り出すのは DOMParser (xmlLeaves) */
+ *  【変更 0.10713】葉を比べて道筋を見せる形にする所は Rust の diff_xml (rust/kernels/src/office/common/office_diff.rs)。葉を取り出すのは DOMParser (xmlLeaves) */
 export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {
   // 【修正 0.5571】道筋はどちらの文書でも [何番目] を付けてそろえ、見せるときにどちらにも 2 つ目の無い要素の [1] を外す。0.5561 までは
   // 文書ごとに「兄弟が 2 つ以上なら [何番目]」としたので、片方で 1 つ・相手で 2 つの要素 (図面情報を 1 枚足した訂正など) は、
