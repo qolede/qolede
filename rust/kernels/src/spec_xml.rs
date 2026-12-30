@@ -480,7 +480,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 { uns
         let key = |x: f64| (x + 0.0).to_bits();
         let mut seen: HashSet<u64> = HashSet::new();
         let mut dup: Vec<f64> = Vec::new();
-        for &x in list { if !seen.insert(key(x)) && !dup.contains(&x) { dup.push(x); } }
+        for &x in list { if !seen.insert(key(x)) && dup.len() < 5 && !dup.contains(&x) { dup.push(x); } }
         if !dup.is_empty() { notes.note("warn:serial", msg!("<", pk.clone(), "> のシリアル番号が重なっています (", dup.iter().take(5).map(|&x| num(x)).collect::<Vec<_>>().join("・"), ")")); }
         let (mut max, mut min) = (0f64, f64::INFINITY);
         for &x in list { if x > max { max = x; } if x < min { min = x; } }
