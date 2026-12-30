@@ -30,7 +30,10 @@ pub(crate) fn fit(d: &[f64], o: &mut Vec<f64>) -> Option<()> {   // 通過点か
     }
     if closed && qs.len() >= 3 {
         let (f, l) = (qs[0], qs[qs.len() - 1]);
-        if f.x != l.x || f.y != l.y || zz[0] != zz[zz.len() - 1] { qs.push(f); zz.push(zz[0]); }
+        // 【追加 0.13901】周期: 尻が頭とわずかに違うだけ (丸めの差) なら同じ点にする。別の点として足すと、長さがほぼ 0 の区間ができて形が崩れる
+        let tol = 1e-9 * qs.iter().fold(0.0f64, |m, q| m.max((q.x - f.x).abs()).max((q.y - f.y).abs()));
+        if d[1] == 2.0 && (f.x - l.x).abs() <= tol && (f.y - l.y).abs() <= tol && (zz[0] - zz[zz.len() - 1]).abs() <= tol { let z = qs.len() - 1; qs[z] = f; zz[z] = zz[0]; }
+        else if f.x != l.x || f.y != l.y || zz[0] != zz[zz.len() - 1] { qs.push(f); zz.push(zz[0]); }
     }
     if qs.is_empty() { return None; }
     let n = qs.len() - 1;
