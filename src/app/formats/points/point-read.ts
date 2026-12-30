@@ -133,7 +133,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     const km = this.k, p = km.alloc8(b.length) >>> 0;
     try { new Uint8Array(km.memory.buffer, p, b.length).set(b); return f(p, b.length); } finally { km.free8(p, b.length); }
   }
-  /* 【追加 0.11941】E57 の点の組を部品 (points/e57_feed.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
+  /* 【追加 0.11941】E57 の点の組を部品 (points/e57_feed.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は e57_scan_feed) */
   e57 = {
     scan: (d: number[]) => this.nums(d, (p, n) => this.k.e57_scan_scan(p, n)),
     feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.e57_scan_feed(p, n)),

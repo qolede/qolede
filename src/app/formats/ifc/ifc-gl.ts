@@ -610,12 +610,12 @@ export class IfcGl extends Gl3d {
   }
   /* 【追加 0.10812】範囲の角を向き n に当てた最小と最大 */
   private spanOn(n: number[]): [number, number] {
-    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (iv_span)
+    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ifc_geom_span)
     return withKernels((k, put) => { k.ifc_geom_span(put(f64Bytes([...this.bounds, ...n])).ptr); const o = takeF64(k); return [o[0], o[1]]; });
   }
   /* 【追加 0.10812】切る面の並び (1 つ 4 つの数 nx ny nz d、残す側は n·x <= d)。切っていなければ空 */
   clipPlanes(): number[][] {
-    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (iv_clip)
+    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ifc_geom_clip)
     const c = this.cut, a = c.axis, f = a === 3 ? c.face : null, sy = a === 6 ? this.storeys[c.pick] : null;
     if (!(a >= 0)) return [];
     return withKernels((k, put) => {
@@ -635,7 +635,7 @@ export class IfcGl extends Gl3d {
   }
   /* 【追加 0.10815】測点 (選んだ線形の at の割合の長さ) の点・水平の向き・始点からの長さ・全長 */
   station(): [number[], number[], number, number] | null {
-    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (iv_station)
+    // 【変更 0.11943】計算は rust/kernels の ifc/geom.rs (ifc_geom_station)
     const d = this.aligns[this.cut.pick];
     if (!d) return null;
     const o = withKernels((k, put) => { k.ifc_geom_station(put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)).ptr, d.length, this.cut.at); return takeF64(k); });
