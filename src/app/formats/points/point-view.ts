@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.503】3D 点群の表示 (PointView): WebGL2 で点を描き、回転・移動・拡大縮小ができる (作者の依頼)
 //
-// 読み取りと間引きは PointRead (formats/points/point-read.ts)。ここは画面の部分で、ネットには繋がず、部品も増やさない。
+// 読み取りと間引きは PointRead (formats/points/point-read.ts)。ここは画面の部分で、地図の背景 (国土地理院のタイル) のほかはネットに繋がない。
 //   ・回転: 左ドラッグ / 1 本指ドラッグ / ← → ↑ ↓
 //   ・移動: 右ドラッグ・Shift+左ドラッグ / 2 本指ドラッグ / Shift+矢印
 //   ・拡大縮小: ホイール / ピンチ / + −    ・全体: 0・ダブルクリック・「全体」    ・真上: 1 (「真上」)
@@ -15,9 +15,9 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { PointRead, plyFaceCount } from './point-read';
 import type { PointSet } from './point-read';
-import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
+import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../../../common/gl-common';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する【変更 0.10814】
 import { PlaneCoords, zoneOfEpsg } from '../geo/plane-coords';   // 【変更 0.1513】zoneOfEpsg も (0.1512 までは point-grid の別のもの)
-import { PointMap } from './point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
+import { PointMap } from './point-map';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
 import { Reopen } from '../../shell/unsupported';   // 【追加 0.901】

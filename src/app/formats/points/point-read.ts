@@ -263,13 +263,13 @@ function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
 export function lasNotes(head: ArrayBuffer): string[] {
   return withKernels((k, put) => { const d = put(new Uint8Array(head)); k.las_notes(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as string[]; });
 }
+// 16 ビットの色を 8 ビットにする (0.9780 までの ColShift。今は部品の pts_records が記録を読むときに行う。shift は colScaleOf の値)。
+// 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
+// 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
 // 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。先頭の 2 万点で 0〜255 の枠か 0〜65535 の枠かを見分ける (部品の las_col_scale)
 function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
   return withKernels((k, put) => { const d = put(new Uint8Array(buf)); return k.las_col_scale(d.ptr, d.len, h.pdrf, h.recLen, LAS_COLOR_PROBE_POINTS); });
 }
-// 16 ビットの色を 8 ビットにする (0.9780 までの ColShift。今は部品の pts_records が記録を読むときに行う。shift は colScaleOf の値)。
-// 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
-// 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
 // 【追加 0.689】見出しと VLR を、点のデータの先頭まで読む (上限 LAS_HEAD_BYTES)。0.680 までは先頭の約 64 KB だけを読み、
 // それより後ろの VLR にある座標系を見落とした (0.653 のレビューの X16)
 async function lasHeadOf(file: File): Promise<{ head: ArrayBuffer; h: LasHeader }> {
@@ -843,6 +843,7 @@ async function estimateLines(file: File): Promise<number> {
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
 // 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は pts_lines.rs の head_is が見る
+// OBJ の頭 64 KB の頂点の色の最大 (数でない色があれば NaN)
 async function objColorMax(file: File): Promise<number> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
   return withKernels((k, put) => { const d = put(head); return k.pl_obj_color_max(d.ptr, d.len); });

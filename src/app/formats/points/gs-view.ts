@@ -75,7 +75,7 @@ async function loadKsplat(file: File, alive: () => boolean, progress: (f: number
 
 /* GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
 interface GlbHead { json: Record<string, unknown>; binAt: number; binLen: number; gs: boolean }
-// GLB の頭 20 バイトを読み、JSON の塊の長さを返す (GLB の印・版 2・JSON の印が合わなければ null)
+// GLB の頭を読み、JSON の塊 (64 MB まで)・BIN の塊の位置と長さ・Gaussian Splatting の有無を返す (GLB の印・版 2・JSON の印が合わなければ null)
 async function glbHead(file: Blob): Promise<GlbHead | null> {
   try {
     const h = new DataView(await file.slice(0, 20).arrayBuffer());
@@ -161,7 +161,7 @@ function isLodMeta(m: unknown): m is LodMeta {
     && o.filenames.every(f => typeof f === 'string') && !!o.tree && typeof o.tree === 'object';
 }
 
-/* 【追加 0.11371】段階つき SOG (lod-meta.json と、組ごとのフォルダ 0_0/meta.json など)。予算に収まる一番細かい段階の組を全部読んで 1 つにつなぐ */
+/* 【追加 0.11371】段階つき SOG (lod-meta.json と、組ごとのフォルダ 0_0/meta.json など)。予算に収まる一番細かい段階の組を全部読んで 1 つにつなぐ。一番細かい段階が予算を超えるときは、見ている所に合わせる (gs-lod) */
 async function loadLod(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const sib = GsView.siblings;
   if (!sib) throw new FormatError('同じフォルダの SOG の組を探せません (段階つき SOG は、成果品のフォルダ・ZIP から開いてください)');
@@ -377,7 +377,7 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
   return finish(k, total, false, false);
 }
 
-/* 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
+/* 読み終わった後の中心・広がり (どの形式でも同じ) */
 function finish(k: KernelsExports, total: number, splat: boolean, compressed: boolean): Loaded {
   const n = k.gs_count();
   if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');

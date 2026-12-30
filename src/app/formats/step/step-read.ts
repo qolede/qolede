@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.756】STEP (ISO 10303-21)・IGES・BREP の読み取りの本体側 (形にするのは Worker の occt-import-js。src/occt/worker.ts)。
+// 【追加 0.756】STEP (ISO 10303-21)・IGES・BREP の読み取りの本体側 (形にするのは Worker の occt-import-js。src/occt/worker.ts)。3D メッシュは src/mesh/worker.ts。
 //   ・同梱の wasm (Brotli + base64、【変更 0.9712】0.9711 までは gzip) は、初めて開いたときに展開して持っておく。Worker には毎回写しを渡す。
 //   ・見出し (HEADER の FILE_DESCRIPTION・FILE_NAME・FILE_SCHEMA) は自前で読む (概要の欄と、SXF の P21 との見分け)。
 //   ・SXF の P21 も同じ ISO 10303-21 の書式なので、FILE_SCHEMA で見分ける: SXF は ASSOCIATIVE_DRAUGHTING (AP202)。
