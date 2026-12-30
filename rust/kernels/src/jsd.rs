@@ -293,6 +293,10 @@ fn sheet(no: usize, name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut 
     order.sort_unstable_by_key(|c| *c.0);
     for (&(r, c), v) in order {
         let runs: Vec<(u32, usize, usize)> = v.runs.as_chunks::<8>().0.iter().map(|e| (u32_at(e, 0), u16_at(e, 4), u16_at(e, 6))).collect();
+        // 【追加 0.13931】位置は、出さないそろえの印 (' ^ ") を 0 番目に数えてある。出す文字の位置は 1 つ前 (終わりの 0xFFFF はそのまま)。印だけに掛かる続きは捨てる
+        let runs: Vec<(u32, usize, usize)> = if matches!(v.val, Val::Text(_)) {
+            runs.into_iter().filter(|r| r.2 > 0).map(|(id, a, z)| (id, a.saturating_sub(1), if z == 0xFFFF { z } else { z - 1 })).collect()
+        } else { runs };
         let f = if runs.len() == 1 && runs[0].1 == 0 { font(runs[0].0, pool) } else { plain };   // セルの全部にかかる見た目
         let x = pool.xf((v.fmt, v.align, v.flags, v.fill, v.line, f));
         j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().num(x as f64).sep();
