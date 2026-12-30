@@ -1954,7 +1954,7 @@ export class BaseDwgParser {
     // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
     // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
     if (v >= 15) {
-      try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
+      try { const style = r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; if (style === 2) (ent as CadMtext).spacingExact = true; }   // 【追加 0.13901】行間の型
       catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
       // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
       // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。

@@ -1316,6 +1316,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   styleName() {   // 文字スタイルの名前
     return this.style;
   }
+  declare spacingExact?: boolean;   // 【追加 0.13901】行間の型が 2 (正確に)。大きい字があっても行送りを広げない (DXF の MTEXT の 73)
   lineSpacing() {
     // 【変更 0.706】DXF の 44 (行送りの倍率) を掛ける。0.701 までは 1・2・4 倍のどれも同じ 1.2 だった (0.720 のレビューの DXF MTEXT の行送り)
     const f = this.spacing;

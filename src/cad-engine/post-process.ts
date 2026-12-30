@@ -412,6 +412,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const F = place(7, PL, [e.rot, e.h, e.refW, e.pos.x, e.pos.y, e.defH ?? NaN, c ? c.width : NaN, c ? c.gutter : NaN, hs.length, ...hs]);
           const mt = new CadMtext(pt2(F, 3), F[1], e.txt, F[0], F[2], e.ap, e.style, resolveByBlock(e._props));
           if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+          if (e.spacingExact) mt.spacingExact = true;   // 【追加 0.13901】
           if (c) mt.cols = { ...c, width: F[6], gutter: F[7], heights: Array.from(F.subarray(8)) };
           if (e.defH) mt.defH = F[5];
           if (e.styleWf) mt.styleWf = e.styleWf;

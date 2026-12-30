@@ -1697,6 +1697,7 @@ export class BaseDwgParser {
     if (v >= 15) {
       if (spSt !== 0) ParseWarn.skip("BaseDwgParser.mtextSpacing", DwgKernel.error(spSt));
       else if (ls !== 1 && ls >= 0.25 && ls <= 4) ent.spacing = ls;
+      if (spSt === 0 && R[37] === 2) ent.spacingExact = true;   // 【追加 0.13901】行間の型 (ODA 20.4.46)
       // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
       // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。
       // 並びは libdxfrw (GPL-2.0 以降) の DRW_MText::parseDwg とも同じ。読めなければ背景なしで文字だけ出す
