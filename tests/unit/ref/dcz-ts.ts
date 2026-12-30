@@ -1442,9 +1442,9 @@ function dczEmitter(c: {
         const c = pt(h0 + 2), s = X(h0 + 3);
         if (!c || n < 4) throw new Error('点の印の位置が読めない');
         const h = (s > 0 && s < 100 ? s : 1) * sx / 2;
-        const q = P(c, xf);
-        push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), pr));
-        push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), pr));
+        const q = P(c, xf), solid = EntityProperties.of(pr.handle, pr.layerName, pr.color, 'CONTINUOUS', EntityProperties.LW_BY_LAYER);   // 点の印は実線
+        push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), solid));
+        push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), solid));
         count('点の印'); return true;
       }
       case 0x95: {

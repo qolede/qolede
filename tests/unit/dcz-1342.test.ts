@@ -1022,8 +1022,10 @@ test('部品の中の線は、定義した側のレイヤが非表示でも、�
   nextId = 1;
   const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
   const def = line([1, 1], [9, 1], 0, 1, true); def[0][12] = 1;
+  const mark = [...head(0x85, 4, 0, 1, [1, 2], [2, 3], true), P(0x85, 2, 3), P(0x85, 1, 0)]; mark[0][12] = 1;   // 点の印も同じ規則
+  def.push(...mark);
   const part = [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, def.length), u32(u32(row(), 8, def.length), 12, 2), ...def];
-  const table = layers(['テスト', '図面']); table[0][15] = 0x80; table[3][15] = 0;   // 2 番目のレイヤは非表示
+  const table = layers(['テスト', '図面']); table[0][15] = 0x80; table[3][15] = 0; table[3][10] = 5;   // 2 番目のレイヤは非表示で、線種は実線でない
   const size = [f64(u32(u32(row(), 4, 0), 8, part.length), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))];
   const body = [...line([0, 50], [1, 50]), ...insert];
   const rows: Row[] = [...table, u32(u32(row(), 4, 2), 8, body.length), u32(u32(u32(row(), 4, 0), 8, body.length), 12, 1), ...body, ...size, ...part];
@@ -1032,6 +1034,8 @@ test('部品の中の線は、定義した側のレイヤが非表示でも、�
     const doc = R.parse(u8.slice().buffer);
     const ls = doc.entities().filter((e): e is CadLine => e instanceof CadLine);
     expect(ParseWarn.snapshot().samples).toEqual([]);
+    const cross = ls.filter(x => x.start().y > 2);
+    expect(cross.filter(x => x.start().x > 50).map(x => [x.properties().lineTypeName, doc.layer(x.properties().layerName)?.visible])).toEqual([['CONTINUOUS', true], ['CONTINUOUS', true]]);
     const l = ls.find(x => x.start().x > 50)!;
     expect(l, R === DczReader ? 'rust' : 'ref').toBeDefined();
     expect(doc.layer(l.properties().layerName)?.visible).toBe(true);

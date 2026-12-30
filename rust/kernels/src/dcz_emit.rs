@@ -153,7 +153,8 @@ impl Em<'_> {
         // 【追加 0.13221】記号の定義の記録 (0x81・0x88・0x8a、12 バイト目 0xFF、ペン 0 でない) は、置いた側のレイヤのペンで描く。
         //   ペンの欄に −(置いた側のレイヤの番号) を入れて JS に知らせる
         if xf.is_some() && matches!(t, 0x81 | 0x88 | 0x8a) && self.b(h0, 12) == Some(0xff) && pen > 0.0 && self.host >= 1.0 && self.host <= 4096.0 { pen = -self.host; }
-        let lt = self.b(a, 10).map_or(f64::NAN, |v| v as f64);
+        // 点の印はレイヤの線種を当てず実線で描く (小さい十字が破線などの切れ目に入って消える)
+        let lt = if t == 0x85 { 1.0 } else { self.b(a, 10).map_or(f64::NAN, |v| v as f64) };
         self.out.extend_from_slice(&[HEAD, h0 as f64, ly, pen, lt]);
         // 【追加】部品の中身でペン 0・12 バイト目が 0xFF でないものは、定義した側のレイヤの色で、置いた側のレイヤが表示なら描く (HOST で知らせる)
         if xf.is_some() && pen == 0.0 && self.b(h0, 12) != Some(0xff) && self.host >= 1.0 && self.host <= 4096.0 && self.host != ly { self.out.extend_from_slice(&[HOST, self.host]); }
