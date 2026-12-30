@@ -80,17 +80,23 @@ describe('円周だけのソリッド (111) の色', () => {
 });
 
 describe('実点の画面の大きさ', () => {
-  // 後ろの 11 個の指定の 2 番目 (flags[1]) が「実点を指定の半径で描く」
-  const load = async (flags: Record<number, number>) => await JwwReader.parse(buf([...fullHeader({ flags, tenMm: [0, 1, 1] }), ...count(0), ...count(0)])) as any;
-  const radius = (doc: any, extra: object = {}) => CadRenderer.prototype._pointRadius.call({ doc, ...extra } as never);
-  test('指定の無い図面は画面で直径 7 画素。指定のある図面・印刷・一覧の絵・ほかの図面は今までどおり', async () => {
-    const plain = await load({}), spec = await load({ 1: 1 });
-    expect(spec._jww.pointSpec).toBe(true);
-    expect(radius(plain)).toBe(3.5);
-    expect(radius(spec)).toBe(0.75);
-    expect(radius(plain, { _printing: true })).toBe(0.75);
-    expect(radius(plain, { isThumbnail: true })).toBe(0.75);
-    expect(radius({})).toBe(0.75);
-    expect(radius({ _shp: {} })).toBe(2.5);
+  // 後ろの 11 個の指定の 0 番は画面、1 番は印刷で「実点を指定の半径で描く」
+  const load = async (flags: Record<number, number>) => await JwwReader.parse(buf([...fullHeader({ flags, tenMm: [0, 2, 2] }), ...count(0), ...count(0)])) as any;
+  const call = (name: '_pointRadius' | '_pointMm', doc: any, extra: object = {}) => (CadRenderer.prototype[name] as (e?: unknown) => number).call({ doc, ...extra } as never, { _props: { pointMm: 2 } });
+  test('指定の無い図面は画面で直径 7 画素。印刷・一覧の絵・ほかの図面は今までどおり', async () => {
+    const plain = await load({});
+    expect(call('_pointRadius', plain)).toBe(3.5);
+    expect(call('_pointRadius', plain, { _printing: true })).toBe(0.75);
+    expect(call('_pointRadius', plain, { isThumbnail: true })).toBe(0.75);
+    expect(call('_pointRadius', {})).toBe(0.75);
+    expect(call('_pointRadius', { _shp: {} })).toBe(2.5);
+  });
+  test('指定の半径は、画面では 0 番、印刷では 1 番が立つ時だけ使う', async () => {
+    const screen = await load({ 0: 1 }), print = await load({ 1: 1 });
+    expect([screen._jww.pointScreen, screen._jww.pointPrint]).toEqual([true, undefined]);
+    expect([print._jww.pointScreen, print._jww.pointPrint]).toEqual([undefined, true]);
+    expect([call('_pointMm', screen), call('_pointMm', screen, { _printing: true })]).toEqual([2, 0]);
+    expect([call('_pointMm', print), call('_pointMm', print, { _printing: true })]).toEqual([0, 2]);
+    expect(call('_pointMm', {})).toBe(2);
   });
 });
