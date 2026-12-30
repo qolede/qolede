@@ -106,7 +106,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試�
             if !col_at.contains_key(&key) { col_at.insert(key.clone(), cols.len()); cols.push(Col { group: group.clone(), key: key.clone(), label: local.clone(), unit: unit(local, ver) }); }
             let a = sink.entry(key).or_default();
             while a.len() < at { a.push(S::new()); }
-            if a.len() == at { a.push(v); } else if a[at].is_empty() { a[at] = v; } else { let mut x = a[at].clone(); x.push(0x20); x.extend_from_slice(&v); a[at] = x; }
+            if a.len() == at { a.push(v); } else if a[at].is_empty() { a[at] = v; } else { a[at].push(0x20); a[at].extend_from_slice(&v); }
             return;
         }
         for c in ch { walk(d, c, group, sink, at, cols, col_at, ver); }
@@ -187,7 +187,7 @@ fn is_flat(d: &Doc, e: usize) -> bool {
         let ln = &d.els[c].local;
         if eq(ln, "グラフ") { return false; }
         let kc = has_kids(d, c);
-        if names.contains(&ln) && kc { return false; }
+        if kc && names.contains(&ln) { return false; }
         names.push(ln);
         if kc && !is_flat(d, c) { return false; }
     }
