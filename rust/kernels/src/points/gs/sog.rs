@@ -158,7 +158,7 @@ pub extern "C" fn gs_sog_build(max: usize) -> u32 {
         let lerp = |lo: f32, hi: f32, b: u8| lo + (hi - lo) * (b as f32 / 255.0);
         let scale: [f32; 3] = if s.version == 1 { std::array::from_fn(|a| lerp(s.v1[a], s.v1[3 + a], sc[a]).exp()) } else { std::array::from_fn(|a| s.cb[0][sc[a] as usize].exp()) };
         let col: [f32; 3] = if s.version == 1 { std::array::from_fn(|a| (0.5 + lerp(s.v1[6 + a], s.v1[10 + a], c[a]) * SH0).clamp(0.0, 1.0)) } else { std::array::from_fn(|a| (0.5 + s.cb[1][c[a] as usize] * SH0).clamp(0.0, 1.0)) };
-        let op = if s.version == 1 { 1.0 / (1.0 + (-lerp(s.v1[9], s.v1[13], c[3])).exp()) } else if s.version == 2 { c[3] as f32 / 255.0 } else { ((c[3] as f32 / 204.0).powi(2)).min(1.0) };
+        let op = if s.version == 1 { 1.0 / (1.0 + (-lerp(s.v1[9], s.v1[13], c[3])).exp()) } else if s.version == 2 { c[3] as f32 / 255.0 } else { (c[3] as f32 / 204.0).powi(2) };
         if crate::points::gs::read::push_into(&mut out, pos, col, op, scale, quat) && kk > 0 {
             // shN: labels の番号 → centroids (番号 % 64 番目の枠、係数ごとに 1 画素。RGB が 3 チャンネルの codebook の番号)
             let lb = &s.lab[p..p + 4];

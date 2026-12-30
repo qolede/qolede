@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { openKernels, type KernelsExports } from '../../src/common/wasm/kernels';
 import { GsView } from '../../src/app/formats/points/gs-view';
+import { GS_CORE } from '../../src/app/formats/points/gs-render';
 
 // SPZ version 2 の 1 点 (位置 1 2 3・SH の次数 deg)。ext = 座標系の拡張の番号
 function spz(deg: number, ext?: number): Uint8Array {
@@ -90,4 +91,15 @@ test('GLB の節の変換を、このビューアーの座標に直して返す'
   const got = GsView.glbPlacements({ meshes: [{ primitives: [prim] }], nodes: [{ translation: [10, 0, 0], children: [1] }, { mesh: 0, translation: [1, 2, 3], scale: [2, 2, 2] }], scenes: [{ nodes: [0] }] });
   expect(got.length).toBe(1);
   expect(Array.from(got[0].m).map(v => v + 0)).toEqual([2, 0, 0, 0, 2, 0, 0, 0, 2, -11, -2, 3]);
+});
+
+test('1 を超える不透明度: 中心の塗りつぶしを広げた形は、描く量が不透明度の倍になる', () => {
+  const c = Math.sqrt(8), f = Math.exp(-c * c / 2), n = 4000;
+  const mass = (A: number) => {
+    const u = Math.sqrt(GS_CORE.r0 ** 2 + GS_CORE.q * (A - 1)) - GS_CORE.r0;
+    let s = 0;
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n, r = Math.max(0, x - u) * c / (1 - u); s += (Math.exp(-r * r / 2) - f) * x / n; }
+    return s;
+  };
+  for (const A of [1.25, 1.5625]) expect(mass(A) / mass(1)).toBeCloseTo(A, 4);
 });

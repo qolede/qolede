@@ -47,6 +47,14 @@ const SH_SUM = (deg: number, v3: string): string => {   // rgb に高次の和�
   return b.map((e, j) => `  rgb += ${v3}(sh(${j}u), sh(${kk + j}u), sh(${2 * kk + j}u)) * (${e});`).join('\n');
 };
 
+/* 1 を超える不透明度 (SOG v3、1.5625 まで) の描き方 (splat-transform の utils/opacity.ts と同じ)。中心の「半径の u0 倍」を
+   塗りつぶし、残りに正規分布の裾を引き伸ばす。u0 = √(r0² + q (A − 1)) − r0。r0・q は打ち切りが 2√2 σ の時の値で、
+   描く量が普通の形の A 倍になる。 */
+export const GS_CORE = { r0: 0.5383931, q: 0.6250499 };
+// A = −(中心からの距離)² (−4 で打ち切り)、a = 不透明度 → 画素の濃さ。GLSL と WGSL で同じ式
+const CORE_U = `sqrt(${(GS_CORE.r0 * GS_CORE.r0).toFixed(7)} + ${GS_CORE.q} * (min(a, 1.5625) - 1.0)) - ${GS_CORE.r0}`;
+const CORE_R = 'max(0.0, sqrt(-A) - 2.0 * u) / (1.0 - u)';
+
 // ---- WebGL2 ----
 const TEX_W = 4096;
 // 色を作る側 (色の表へ、1 画素 = 1 ガウス)。係数の表は 16 バイト = 1 テクセル (RGBA32UI)
@@ -125,7 +133,9 @@ out vec4 o;
 void main() {
   float A = -dot(vPos, vPos);
   if (A < -4.0) discard;
-  o = vec4(vColor.rgb, exp(A) * vColor.a);
+  float a = vColor.a;
+  if (a > 1.0) { float u = ${CORE_U}; float r = ${CORE_R}; o = vec4(vColor.rgb, exp(-r * r)); return; }
+  o = vec4(vColor.rgb, exp(A) * a);
 }`;
 
 // WebGL2 で 3D Gaussian Splatting を描く描き手を作る。WebGL2 が使えなければ null
@@ -328,7 +338,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let A = -dot(i.p, i.p);
   if (A < -4.0) { discard; }
-  return vec4f(i.color.rgb, exp(A) * i.color.a);
+  let a = i.color.a;
+  if (a > 1.0) { let u = ${CORE_U}; let r = ${CORE_R}; return vec4f(i.color.rgb, exp(-r * r)); }
+  return vec4f(i.color.rgb, exp(A) * a);
 }
 `;
 // 【追加 0.12021】色を作る計算の段 (1 ガウス = 1 回)。係数の並びは詰めたバイトの並びのまま読む
