@@ -9,6 +9,7 @@
 //   ここは ZIP から部品と関係を読み、部品の結果 (JSON) から模型の物を作り、貼った画像のバイトを ZIP から読むだけ。
 //   0.10985 までの TypeScript は tests/unit/ref/visio-10986/vsdx.ts。
 // =================================================================================================
+import { ignored } from '../../common/ignore';
 import { elTree, readRels, sniffImage } from '../common/prelude';
 import type { OfficeZip } from '../common/prelude';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES } from '../../common/limits';
@@ -88,6 +89,16 @@ export function readDocumentPart(doc: VDoc, root: Element | null) {
   for (const [id, nm] of d.fo) doc.fonts.set(id, nm);
 }
 
+/* base64 の .ico。読めなければ null */
+export function iconBytes(e: Element | undefined): Uint8Array | null {
+  const s = (e?.textContent ?? '').replace(/\s+/g, '');
+  if (!s) return null;
+  try {
+    const b = Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    return b.length > 6 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0 ? b : null;
+  } catch (x) { ignored('アイコンが読めなければ名前だけを出す', x); return null; }
+}
+
 export interface VsdxResult { doc: VDoc; notes: string[]; cut: boolean; }   // .vsdx を読んだ結果
 /* ZIP の中の Visio の図面を読む */
 export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
@@ -110,6 +121,12 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
     const mx = await z.xml(mRel.target);
     const mrels = await readRels(z, mRel.target);
     let n = 0;
+    // マスターのアイコン (masters.xml の Icon。図形を描けないマスターの一覧の絵にする)
+    const icons = new Map<string, Element>();
+    for (const m of mx?.documentElement?.children ?? []) {
+      const icon = [...m.children].find(c => c.localName === 'Icon');
+      if (icon) icons.set(m.getAttribute('ID') ?? '', icon);
+    }
     for (const [id, name, rid, hidden] of part<[number | null, string, string | null, 0 | 1][]>(mx?.documentElement, 1, 0, VISIO_MASTERS)[0]) {
       if (++n > VISIO_MASTERS) { notes.push('マスターが多いため、' + VISIO_MASTERS + ' 個までを読みました。'); break; }
       const prt = rid ? mrels.get(rid) : null;
@@ -119,6 +136,8 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
       const shapes = await readShapes(px?.documentElement || null, { z, rels: prels, count, notes });
       const vm: VMaster = { id, name, shapes, byId: new Map() };
       if (hidden) vm.hidden = true;
+      const icon = iconBytes(icons.get(String(id)));
+      if (icon) vm.icon = icon;
       indexShapes(shapes, vm.byId);
       doc.masters.set(id, vm);
     }
