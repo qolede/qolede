@@ -25,6 +25,7 @@ import { pptDocument } from './ppt-wasm';   // 【追加 0.10757】自前の読�
 export function pptErrorText(code: string): string {
   if (code === 'not_cfb' || code === 'no_stream') return 'PowerPoint 97-2003 形式のファイルとして読めませんでした (PowerPoint 4.0 以前の形式かもしれません)。';
   if (code === 'no_slides') return 'この PowerPoint のファイルにはスライドが見つかりませんでした (PowerPoint 95 以前の形式かもしれません)。';
+  if (code === 'empty_template') return 'この PowerPoint のファイルは、スライドが 1 枚もないひな形です (表示するスライドがありません)。';
   if (code === 'bad_crypt') return 'この PowerPoint のファイルの暗号化の方式には対応していません。';
   return 'この PowerPoint のファイルは、予備の読み取りでも開けませんでした' + (code ? ' (' + code + ')' : '') + '。';
 }

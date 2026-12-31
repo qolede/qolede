@@ -15,6 +15,7 @@ describe('小道具', () => {
     expect(pptErrorText('not_cfb')).toContain('97-2003');
     expect(pptErrorText('no_stream')).toContain('PowerPoint 4.0');
     expect(pptErrorText('no_slides')).toContain('PowerPoint 95');
+    expect(pptErrorText('empty_template')).toContain('ひな形');
     expect(pptErrorText('bad_crypt')).toContain('暗号化の方式');
     expect(pptErrorText('xyz')).toBe('この PowerPoint のファイルは、予備の読み取りでも開けませんでした (xyz)。');
     expect(pptErrorText('')).toBe('この PowerPoint のファイルは、予備の読み取りでも開けませんでした。');
