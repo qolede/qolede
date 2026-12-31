@@ -16,19 +16,24 @@ export function p21StripQuotes(s: string) {
 export function p21Unquote(s: string, iso = false, bs = false) {
   return p21DecodeStepString(p21StripQuotes(s), iso, bs);
 }
+// \P?\ で選ばれた文字の表 (ISO 8859-page) の code の文字
+function iso8859(page: number, code: number): string {
+  return page === 1 ? String.fromCharCode(code) : new TextDecoder(page === 9 ? 'windows-1254' : 'iso-8859-' + page).decode(Uint8Array.of(code));
+}
 // STEP (P21) の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す。iso・bs は SXF の古い書き方 (ISO 8859・\ の字) を受けるか
 export function p21DecodeStepString(s: string, iso = false, bs = false) {
   if (!s || (!s.includes('\\') && !s.includes("''"))) return s;
   let sb = '';
   let i = 0;
+  let page = 1;
   while (i < s.length) {
     if (i === 0 && s.startsWith("\\'") && s.endsWith("\\'") && s.length >= 4) {
       s = s.slice(2, -2);
       continue;
     }
     if ((iso || bs) && s.startsWith('\\\\', i)) { sb += '\\'; i += 2; continue; }
-    if (iso && s.startsWith('\\S\\', i) && i + 3 < s.length) { sb += String.fromCharCode((s.charCodeAt(i + 3) & 0x7F) + 0x80); i += 4; continue; }
-    if (iso && /^\\P[A-I]\\/.test(s.substring(i, i + 4))) { i += 4; continue; }
+    if (iso && s.startsWith('\\S\\', i) && i + 3 < s.length) { sb += iso8859(page, (s.charCodeAt(i + 3) & 0x7F) + 0x80); i += 4; continue; }
+    if (iso && /^\\P[A-I]\\/.test(s.substring(i, i + 4))) { page = s.charCodeAt(i + 2) - 64; i += 4; continue; }
     if (s.startsWith("\\X2\\", i)) {
       let end = s.indexOf("\\X0\\", i + 4);
       if (end < 0) {
