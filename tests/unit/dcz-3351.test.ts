@@ -4,7 +4,8 @@ import * as Ref from './ref/dcz-ts';
 import { expect, test } from 'vitest';
 import { DczReader } from '../../src/cad-engine/dcz/reader';
 import { dczPickPaper } from '../../src/cad-engine/dcz/paper';
-import { Bounds2D } from '../../src/cad-engine/common/model';
+import { Bounds2D, CadColor, CadPolyline, Point2D } from '../../src/cad-engine/common/model';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];
@@ -94,4 +95,19 @@ test('画像の番号は BMP も同じ列で、ファイルの順に数える (r
     expect(got.map(d => d[0])).toEqual([0x42, 0xff]);
     expect([...got[0]!]).toEqual(bmp);
   }
+});
+
+test('アイコンで貼った物は、倍率に関係なく決まった画素の大きさで枠の中央に描く。印刷は枠のまま', () => {
+  const ent = new CadPolyline([[0, 0], [0, 10], [20, 10], [20, 0]].map(([x, y]) => new CadPolyline.Vertex(new Point2D(x!, y!))), true, { rasterIdx: 0, color: CadColor.of('#000000') });
+  const run = (scale: number, pxPerUnit?: number) => {
+    let m: number[] = [];
+    const ctx = { pxPerUnit, save() {}, restore() {}, setLineDash() {}, drawImage() {}, transform: (...a: number[]) => { m = a; } };
+    const self = { ctx, _cullRect: null, doc: { _sxfRasters: [{ figId: '', name: '', file: '', px: [30, 40] }] }, theme: undefined, toScreen: (x: number, y: number) => [x * scale, -y * scale] };
+    CadRenderer.prototype._drawRasterEnt.call(self as never, ent, { color: CadColor.of('#000000') } as never, new Map([[0, { cv: { width: 8, height: 8 }, mono: false }]]) as never);
+    return m;
+  };
+  // transform(横の x, y, 縦の x, y, 左上の x, y)
+  expect(run(1)).toEqual([30, 0, 0, 40, -5, -25]);
+  expect(run(8)).toEqual([30, 0, 0, 40, 65, -60]);
+  expect(run(8, 2)).toEqual([160, 0, 0, 80, 0, -80]);
 });

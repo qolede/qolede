@@ -1617,11 +1617,13 @@ export class CadRenderer {
     if (!img || !(ent instanceof CadPolyline)) return;
     const v = ent.vertices();
     if (v.length < 4) return;
-    if (cull) {
+    // 画面の画素で大きさの決まった画像 (DynaCAD のアイコン) は、枠の外へはみ出すので範囲で省かない。印刷 (pxPerUnit あり) は枠に描く
+    const px = ctx.pxPerUnit ? undefined : this.doc?._sxfRasters?.[ri!]?.px;
+    if (cull && !px) {
       const b = CadRenderer.entityBounds(ent);
       if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
     }
-    const a = this.toScreen(v[0].point.x, v[0].point.y);
+    let a = this.toScreen(v[0].point.x, v[0].point.y);
     let o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
     // 【追加 0.12991】JWW のトリミングしない画像は、高さを画像の縦横比にする (左下 a はそのまま)
     const wide = Math.hypot(c[0] - o[0], c[1] - o[1]), tall = Math.hypot(o[0] - a[0], o[1] - a[1]);
@@ -1630,6 +1632,10 @@ export class CadRenderer {
       const top = [a[0] + (o[0] - a[0]) * q, a[1] + (o[1] - a[1]) * q];
       c = [c[0] + top[0] - o[0], c[1] + top[1] - o[1]] as typeof c;
       o = top as typeof o;
+    }
+    if (px) {
+      const x = (a[0] + c[0]) / 2 - px[0] / 2, y = (a[1] + c[1]) / 2 - px[1] / 2;
+      o = [x, y] as typeof o; c = [x + px[0], y] as typeof c; a = [x, y + px[1]] as typeof a;
     }
     // 紙の白黒印刷では黒、それ以外は図面の線の色
     const color = ctx.mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);   // 【変更 0.1564】as any を外した
