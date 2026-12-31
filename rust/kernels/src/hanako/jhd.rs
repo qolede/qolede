@@ -102,7 +102,7 @@ fn rows_end(b: &B, n: i64) -> i64 {
     last
 }
 /// 行の表の無い短い文字の枠 (まとめた図形の中に多い)。+0x24 が 0x02 の横書き 1 行で、+0x48 に 0D・字 (n − 1 個)・0D・0D、字の大きさは +0x37 (0 なら枠の高さ)。
-/// 字は黒で、枠の左から右まで、枠の下の端にそろえる
+/// 字の色は +0x3e からの 00 青 緑 赤。字は枠の左から右まで、枠の下の端にそろえる
 fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     let b = B(d);
     let at = |i: i64| b.be16(0x48 + 2 * i);
@@ -114,10 +114,11 @@ fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);
     let (w, h) = (x1 - x0, y1 - y0);
     let size = b.be16(0x37).filter(|&v| v > 0).unwrap_or(h);
+    let c = d.get(0x3F..0x42).filter(|c| **c != [0, 0, 0]).map_or("0".to_string(), |c| format!("\"#{:02x}{:02x}{:02x}\"", c[2], c[1], c[0]));
     let mut o = String::new();
     let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[[", b.be16(0x26)? % 360);
     json_str(&mut o, &text);
-    let _ = write!(o, ",{size},0,{}]]]]}}", font_no(String::new(), fonts));
+    let _ = write!(o, ",{size},{c},{}]]]]}}", font_no(String::new(), fonts));
     Some(o)
 }
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None

@@ -215,12 +215,14 @@ describe('花子の図面', () => {
       [...b16(s.length + 1), kind].forEach((v, i) => { b[0x22 + i] = v; });
       b16(90).forEach((v, i) => { b[0x37 + i] = v; });
       b.push(...chars(s).flatMap(u => b16(u)));
+      [0, 0x33, 0x66, 0x99].forEach((v, i) => { if (s === '色') b[0x3e + i] = v; });
       b32(b.length).forEach((v, i) => { b[4 + i] = v; });
       return { type: 22, bytes: b };
     };
     const t = read([[short('甲乙')]]).pages[0][0] as Exclude<(ReturnType<typeof read>)['pages'][0][0], string>;
     expect(t).toMatchObject({ t: 1, x: O, y: O, w: 600, h: 100, v: 0, l: [[0, 0, 600, 100, [['甲乙', 90, 0, 0]]]] });
     expect(textsOf(read([[group([{ ...short('丙'), type: 11 }])]]))).toEqual(['丙']);
+    expect(read([[short('色')]]).pages[0][0]).toMatchObject({ l: [[0, 0, 600, 100, [['色', 90, '#996633', 0]]]] });
     expect(textsOf(read([[short('  '), short('甲', 0x61)]]))).toEqual([]);
   });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
