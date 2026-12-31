@@ -29,10 +29,28 @@ struct Gs {   // 3D Gaussian Splatting の点を読む作業の状態 (並びの
     keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
     acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
+    chunk_w: usize,       // 圧縮 PLY の範囲の表の欄の数 (18。色の範囲が無い古い形は 12)
+    aa: bool,             // にじみ止め (mip) を掛けて学習したもの。描くときに同じ小さなぼかしを掛け、その分薄くする
+    linear: bool,         // PLY の不透明度が opacity_linear (そのままの値。1 を超えてよい)
 }
 struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }   // 複数の塊を 1 つにつなぐ入れ物 (使っているか・高次の係数の数・点・係数)
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0), chunk_w: 18, linear: false, aa: false };
 fn st() -> &'static mut Gs { unsafe { &mut *(&raw mut G) } }   // 静的な G を返す
+
+/// PLY の見出しの注記から、にじみ止めを掛けて学習したものかを読む (Brush の SplatRenderMode: mip、Postshot の postshot.anti_aliasing=1)。後の行が優先
+fn antialiased(head: &str) -> bool {
+    let mut aa = false;
+    for line in head.lines() {
+        let Some(c) = line.trim().strip_prefix("comment ") else { continue };
+        let c = c.trim().to_ascii_lowercase();
+        if let Some(m) = c.strip_prefix("splatrendermode:") { match m.trim() { "mip" => aa = true, "default" | "2dgs" => aa = false, _ => {} } }
+        if let Some(v) = c.strip_prefix("postshot.anti_aliasing=") { match v.trim() { "1" => aa = true, "0" => aa = false, _ => {} } }
+    }
+    aa
+}
+pub(crate) fn set_antialiased(v: bool) { st().aa = v; }
+#[unsafe(no_mangle)]
+pub extern "C" fn gs_antialiased() -> u32 { u32::from(st().aa) }
 
 fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     match t {
@@ -44,7 +62,7 @@ fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     }
 }
 
-/// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数])、
+/// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数, sh の位置, sh の 1 点のバイト数, 塊の表の 1 行のバイト数])、
 /// 1 PLY でない、2 3DGS の欄が足りない、3 対応しない形式 (ascii・big endian・欄の型・頂点が先頭の要素でない)、4 見出しが終わらない。
 /// 種類: 1 = 普通の 3DGS の PLY (欄の位置から読む)、2 = SuperSplat の圧縮 PLY (chunk の表 + vertex の packed_*。256 点ごとの範囲に
 /// 位置・大きさ・色を量子化して詰めたもの。【0.11301】sh の要素 (uchar の f_rest_*) があれば高次の係数も読む)
@@ -77,33 +95,37 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
         }
     }
     let g = st();
+    g.aa = antialiased(&txt);
     let o = &mut *(&raw mut OUT_F64);
     // SuperSplat の圧縮 PLY: chunk (f32 × 18) の表 → vertex (u32 × 4) → sh
     if elems.len() >= 2 && elems[0].0 == "chunk" && elems[1].0 == "vertex" {
         let (c, v) = (&elems[0], &elems[1]);
         let names: Vec<&str> = v.2.iter().map(|p| p.1.as_str()).collect();
-        if !little || c.2.len() != 18 || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
+        if !little || (c.2.len() != 18 && c.2.len() != 12) || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
             || names != ["packed_position", "packed_rotation", "packed_scale", "packed_color"] || v.2.iter().any(|p| p.0 != "uint" && p.0 != "uint32") { return 3; }
         if c.1 == 0 || v.1 > c.1 * 256 { return 3; }
-        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0;
+        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0; g.chunk_w = c.2.len(); g.linear = false;
+        let row = g.chunk_w * 4;
         // 【0.11301】sh の要素 (uchar の f_rest_0〜n-1。9・24・45 個 = 1〜3 次) があれば、高次の係数も読む
         let mut sh_at = 0usize;
         if let Some(e) = elems.get(2) {
             let ok_names = e.2.iter().enumerate().all(|(i, p)| p.1 == format!("f_rest_{i}") && (p.0 == "uchar" || p.0 == "uint8"));
             if e.0 == "sh" && e.1 == v.1 && ok_names {
                 g.kk = match e.2.len() { 9 => 3, 24 => 8, 45 => 15, _ => 0 };
-                sh_at = at + c.1 * 72 + v.1 * 16;
+                sh_at = at + c.1 * row + v.1 * 16;
             }
         }
         o.clear();
-        o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64, sh_at as f64, (3 * g.kk) as f64]);
+        o.extend_from_slice(&[v.1 as f64, (at + c.1 * row) as f64, 16.0, 2.0, at as f64, c.1 as f64, sh_at as f64, (3 * g.kk) as f64, row as f64]);
         return 0;
     }
     let v = match elems.first() { Some(e) if e.0 == "vertex" => e, _ => return if elems.iter().any(|e| e.0 == "vertex") { 3 } else { 2 } };
     let mut off = [usize::MAX; 14];
     let mut rest = [usize::MAX; 45];
     let mut rec = 0usize;
+    let mut linear_at = None;   // splat-transform の opacity_linear (そのままの不透明度)。あれば opacity より優先
     for (ty, name) in &v.2 {
+        if name == "opacity_linear" && (ty == "float" || ty == "float32") { linear_at = Some(rec); }
         if let Some(k) = PLY_PROPS.iter().position(|p| *p == name) {
             if ty != "float" && ty != "float32" { bad_type = true; }
             off[k] = rec;
@@ -113,9 +135,11 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
     }
     // 高次の係数: 45 (3 次) か 24 (2 次) か 9 (1 次) がそろっているときだけ使う
     let kk = [15usize, 8, 3].into_iter().find(|&k| (0..3 * k).all(|i| rest[i] != usize::MAX)).unwrap_or(0);
-    if off.contains(&usize::MAX) { return 2; }
+    if let Some(a) = linear_at { off[6] = a; }
+    // 2DGS (大きさが scale_0・scale_1 の 2 つだけの平たい形) は、3 つ目の大きさを 0 にする
+    if off.iter().enumerate().any(|(k, &v)| v == usize::MAX && k != 9) { return 2; }
     if !little || bad_type || rec == 0 { return 3; }
-    g.splat = false; g.compressed = false; g.rec = rec; g.off = off; g.kk = kk; g.rest = rest;
+    g.splat = false; g.compressed = false; g.rec = rec; g.off = off; g.kk = kk; g.rest = rest; g.linear = linear_at.is_some();
     o.clear();
     o.extend_from_slice(&[v.1 as f64, at as f64, rec as f64, 1.0, 0.0, 0.0]);
     0
@@ -124,9 +148,12 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
 /// 圧縮 PLY の chunk の表 (f32 × 18 × 塊の数) を置く。返り 0 = できた、1 = 大きさが合わない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 { unsafe {
-    if len == 0 || !len.is_multiple_of(72) { return 1; }
+    let w = st().chunk_w;
+    if len == 0 || !len.is_multiple_of(w * 4) { return 1; }
     let d = bytes(data, len);
-    st().chunks = d.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let v: Vec<f32> = d.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    // 色の範囲が無い表 (12 欄) は、色の範囲を 0〜1 として 18 欄にそろえる
+    st().chunks = if w == 12 { v.chunks(12).flat_map(|c| c.iter().copied().chain([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).collect() } else { v };
     0
 }}
 
@@ -135,7 +162,7 @@ pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 { uns
 pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 { unsafe {
     if len == 0 || !len.is_multiple_of(32) { return 1; }
     let g = st();
-    g.splat = true; g.compressed = false; g.rec = 32; g.kk = 0;
+    g.splat = true; g.compressed = false; g.rec = 32; g.kk = 0; g.aa = false;
     let o = &mut *(&raw mut OUT_F64);
     o.clear();
     o.extend_from_slice(&[(len / 32) as f64, 0.0, 32.0, 0.0, 0.0, 0.0]);
@@ -160,17 +187,30 @@ pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new()
 /// 【0.11371】つなぐ入れ物を空にして始める
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_accum_begin() { st().acc = Acc { on: true, kk: usize::MAX, out: Vec::new(), sh: Vec::new() }; }
-/// 直前に作った 1 つの塊 (gs_sog_build の出力) を入れ物の後ろに足す。球面調和関数は全部の塊で次数が同じときだけ残す。返り: 入れ物の個数
+/// 直前に作った 1 つの塊を入れ物の後ろに足す。球面調和関数の次数が違う塊は、少ない方の高次を 0 にして多い方にそろえる。返り: 入れ物の個数
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_accum_push() -> usize {
     let g = st();
     if !g.acc.on { return 0; }
-    let (kk, n) = (g.kk, g.out.len() / 16);
+    let n = g.out.len() / 16;
+    let kk = if g.kk > 0 && g.sh.len() == n * 3 * g.kk { g.kk } else { 0 };
     let a = &mut g.acc;
-    if a.kk == usize::MAX { a.kk = kk; }
-    if a.kk != kk || (kk > 0 && g.sh.len() != n * 3 * kk) { a.kk = 0; a.sh = Vec::new(); } else if kk > 0 { a.sh.extend_from_slice(&g.sh); }
+    let had = a.out.len() / 16;
+    let prev = if a.kk == usize::MAX { 0 } else { a.kk };
+    let wide = prev.max(kk);
+    if wide > prev { a.sh = widen_sh(&a.sh, had, prev, wide); }
+    a.kk = wide;
+    if wide > 0 { a.sh.extend_from_slice(&widen_sh(&g.sh, n, kk, wide)); }
     a.out.extend_from_slice(&g.out);
     a.out.len() / 16
+}
+/// 高次の係数の並び (点ごとにチャンネル × from 個) を、チャンネルごと to 個に広げる (足りない分は 0 = 128)。from = 0 は係数が無い
+pub(crate) fn widen_sh(sh: &[u8], n: usize, from: usize, to: usize) -> Vec<u8> {
+    let mut out = vec![128u8; n * 3 * to];
+    if from > 0 && sh.len() >= n * 3 * from {
+        for i in 0..n * 3 { out[i * to..i * to + from].copy_from_slice(&sh[i * from..(i + 1) * from]); }
+    }
+    out
 }
 /// 入れ物を出力にする (gs_count・gs_ptr で読める)
 #[unsafe(no_mangle)]
@@ -259,8 +299,8 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
             let v = |k: usize| f32le(b, off[k]);
             let p = [v(0), v(1), v(2)];
             let col = [(0.5 + SH0 * v(3)).clamp(0.0, 1.0), (0.5 + SH0 * v(4)).clamp(0.0, 1.0), (0.5 + SH0 * v(5)).clamp(0.0, 1.0)];
-            let op = 1.0 / (1.0 + (-v(6)).exp());
-            let s = [v(7).exp(), v(8).exp(), v(9).exp()];
+            let op = if g.linear { v(6).clamp(0.0, 1.5625) } else { 1.0 / (1.0 + (-v(6)).exp()) };
+            let s = [v(7).exp(), v(8).exp(), if off[9] == usize::MAX { 0.0 } else { v(9).exp() }];
             if push(&mut g.out, p, col, op, s, [v(10), v(11), v(12), v(13)]) && g.kk > 0 {
                 for i in 0..3 * g.kk { g.sh.push(quant_sh(f32le(b, g.rest[i]))); }
             }
@@ -404,24 +444,25 @@ pub extern "C" fn gs_sh_degree() -> usize { match st().kk { 3 => 1, 8 => 2, 15 =
 
 /// 【0.12021】量子化した係数 (0〜255) を元の値にする表
 fn sh_lut() -> [f32; 256] { std::array::from_fn(|i| dequant_sh(i as u8)) }
+/// 単位の向き d での高次の基底 15 個 (1 次 3・2 次 5・3 次 7)
+fn sh_basis(d: [f32; 3]) -> [f32; 15] {
+    let [x, y, z] = d;
+    let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
+    [
+        -0.488_602_5 * y, 0.488_602_5 * z, -0.488_602_5 * x,
+        1.092_548_4 * xy, -1.092_548_4 * yz, 0.315_391_6 * (2.0 * zz - xx - yy), -1.092_548_4 * xz, 0.546_274_2 * (xx - yy),
+        -0.590_043_6 * y * (3.0 * xx - yy), 2.890_611_4 * xy * z, -0.457_045_8 * y * (4.0 * zz - xx - yy),
+        0.373_176_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy), -0.457_045_8 * x * (4.0 * zz - xx - yy),
+        1.445_305_7 * z * (xx - yy), -0.590_043_6 * x * (xx - 3.0 * yy),
+    ]
+}
 /// 【0.12021】1 つのガウス (o = 位置・不透明度・0 次の色、sh = チャンネルごとに kk 個の係数) を目の位置 e から見た色 (0〜1)。
 /// 同じ式が WebGL2 のシェーダーと WGSL (gs-render.ts の SH_SUM) にもある。直すときは両方直す
 fn sh_color(o: &[f32], sh: &[u8], kk: usize, lut: &[f32; 256], e: [f32; 3]) -> [f32; 3] {
     let (mut x, mut y, mut z) = (o[0] - e[0], o[1] - e[1], o[2] - e[2]);
     let l = (x * x + y * y + z * z).sqrt();
     if l > 1e-12 { x /= l; y /= l; z /= l; }
-    let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
-    let mut bs = [0f32; 15];
-    bs[0] = -0.488_602_5 * y; bs[1] = 0.488_602_5 * z; bs[2] = -0.488_602_5 * x;
-    if kk >= 8 {
-        bs[3] = 1.092_548_4 * xy; bs[4] = -1.092_548_4 * yz; bs[5] = 0.315_391_6 * (2.0 * zz - xx - yy);
-        bs[6] = -1.092_548_4 * xz; bs[7] = 0.546_274_2 * (xx - yy);
-    }
-    if kk >= 15 {
-        bs[8] = -0.590_043_6 * y * (3.0 * xx - yy); bs[9] = 2.890_611_4 * xy * z; bs[10] = -0.457_045_8 * y * (4.0 * zz - xx - yy);
-        bs[11] = 0.373_176_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy); bs[12] = -0.457_045_8 * x * (4.0 * zz - xx - yy);
-        bs[13] = 1.445_305_7 * z * (xx - yy); bs[14] = -0.590_043_6 * x * (xx - 3.0 * yy);
-    }
+    let bs = sh_basis([x, y, z]);
     std::array::from_fn(|c| {
         let mut v = o[4 + c];
         for j in 0..kk { v += lut[sh[c * kk + j] as usize] * bs[j]; }
@@ -431,6 +472,100 @@ fn sh_color(o: &[f32], sh: &[u8], kk: usize, lut: &[f32; 256], e: [f32; 3]) -> [
 /// 【0.12021】量子化した高次の係数の並び (1 つのガウスに 3 × 係数の数 バイト)。GPU の描き手が載せて、色を GPU で作る
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_sh_ptr() -> *const u8 { st().sh.as_ptr() }
+
+/// 出力の色が線形 (glTF の lin_rec709_display) のとき、画面の sRGB に直す。高次の係数は 0 次の色のまわりの傾きで合わせる (近似)
+#[unsafe(no_mangle)]
+pub extern "C" fn gs_linear_colors() {
+    let g = st();
+    let (kk, n) = (g.kk, g.out.len() / 16);
+    let has = kk > 0 && g.sh.len() >= n * 3 * kk;
+    let lut = sh_lut();
+    let srgb = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    for i in 0..n {
+        for c in 0..3 {
+            let v = g.out[i * 16 + 4 + c].clamp(0.0, 1.0);
+            g.out[i * 16 + 4 + c] = srgb(v);
+            if has {
+                let slope = if v <= 0.003_130_8 { 12.92 } else { (1.055 / 2.4 * v.powf(1.0 / 2.4 - 1.0)).min(12.92) };
+                for b in &mut g.sh[(i * 3 + c) * kk..(i * 3 + c + 1) * kk] { *b = quant_sh(lut[*b as usize] * slope); }
+            }
+        }
+    }
+}
+
+/// 出力の全ガウスを p' = A p + t で動かす (m = A の 9 個 (行ごと) と t の 3 個)。共分散は A Σ Aᵀ、高次の球面調和関数は A の回転 (と鏡映) の分だけ回す。
+/// glTF の節の変換と、SPZ の座標系の拡張に使う
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_transform(m: *const f32) { unsafe {
+    let v = std::slice::from_raw_parts(m, 12);
+    transform(&[[v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8]]], [v[9], v[10], v[11]]);
+}}
+pub(crate) fn transform(a: &[[f32; 3]; 3], t: [f32; 3]) {
+    if *a == [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] && t == [0.0; 3] { return; }
+    let g = st();
+    let mul = |p: [f32; 3]| -> [f32; 3] { std::array::from_fn(|r| a[r][0] * p[0] + a[r][1] * p[1] + a[r][2] * p[2]) };
+    for o in g.out.chunks_exact_mut(16) {
+        let p = mul([o[0], o[1], o[2]]);
+        for c in 0..3 { o[c] = p[c] + t[c]; }
+        let s = [[o[7], o[8], o[9]], [o[8], o[10], o[11]], [o[9], o[11], o[12]]];
+        // A S は列ごと、A (A S)ᵀ で A S Aᵀ
+        let cols: [[f32; 3]; 3] = std::array::from_fn(|c| mul([s[0][c], s[1][c], s[2][c]]));
+        let r: [[f32; 3]; 3] = std::array::from_fn(|i| mul([cols[0][i], cols[1][i], cols[2][i]]));
+        o[7] = r[0][0]; o[8] = r[0][1]; o[9] = r[0][2]; o[10] = r[1][1]; o[11] = r[1][2]; o[12] = r[2][2];
+    }
+    let kk = g.kk;
+    if kk == 0 || g.sh.len() < g.out.len() / 16 * 3 * kk { return; }
+    let Some(rot) = sh_rotation(a, kk) else { g.kk = 0; g.sh = Vec::new(); return; };
+    let lut = sh_lut();
+    for ch in g.sh.chunks_exact_mut(kk) {
+        let old: [f32; 15] = std::array::from_fn(|j| if j < kk { lut[ch[j] as usize] } else { 0.0 });
+        for (j, b) in ch.iter_mut().enumerate() { *b = quant_sh((0..kk).map(|k| rot[j][k] * old[k]).sum()); }
+    }
+}
+
+/// A の向きの部分 (拡大を除く) で高次の係数を回す行列。新しい係数 = M × 元の係数。帯 (1〜3 次) ごとに、多くの向きでの値が合うように最小二乗で求める
+fn sh_rotation(a: &[[f32; 3]; 3], kk: usize) -> Option<[[f32; 15]; 15]> {
+    // 列を正規直交にする (グラム・シュミット)。鏡映はそのまま残る
+    let mut q = [[0f64; 3]; 3];   // q[c] = 列 c
+    for c in 0..3 {
+        let mut v: [f64; 3] = std::array::from_fn(|r| a[r][c] as f64);
+        for p in q.iter().take(c) { let d: f64 = (0..3).map(|i| v[i] * p[i]).sum(); for i in 0..3 { v[i] -= d * p[i]; } }
+        let l = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if !(l > 1e-12 && l.is_finite()) { return None; }
+        q[c] = v.map(|x| x / l);
+    }
+    const N: usize = 64;
+    let dirs: [[f32; 3]; N] = std::array::from_fn(|i| {   // 球面に均等に散らした向き (フィボナッチ)
+        let z = 1.0 - (2.0 * i as f64 + 1.0) / N as f64;
+        let (r, th) = ((1.0 - z * z).sqrt(), i as f64 * 2.399_963_229_728_653);
+        [(r * th.cos()) as f32, (r * th.sin()) as f32, z as f32]
+    });
+    let mut m = [[0f32; 15]; 15];
+    for (lo, hi) in [(0usize, 3usize), (3, 8), (8, 15)] {
+        if hi > kk { break; }
+        let w = hi - lo;
+        // (BᵀB) M = Bᵀ B'。B は元の向き d での基底、B' は Qᵀ d での基底 (回した後の色 = 元の色を逆に回した向きで見た色)
+        let mut eq = vec![vec![0f64; 2 * w]; w];
+        for d in dirs {
+            let back: [f32; 3] = std::array::from_fn(|c| (q[c][0] * d[0] as f64 + q[c][1] * d[1] as f64 + q[c][2] * d[2] as f64) as f32);
+            let (b, bq) = (sh_basis(d), sh_basis(back));
+            for i in 0..w {
+                for j in 0..w { eq[i][j] += b[lo + i] as f64 * b[lo + j] as f64; eq[i][w + j] += b[lo + i] as f64 * bq[lo + j] as f64; }
+            }
+        }
+        for c in 0..w {   // ガウスの消去法 (BᵀB は正定値なので軸の入れ替えは要らない)
+            let d = eq[c][c];
+            if d.abs() < 1e-12 { return None; }
+            for x in eq[c].iter_mut() { *x /= d; }
+            let row = eq[c].clone();
+            for (r, e) in eq.iter_mut().enumerate() {
+                if r != c { let f = e[c]; for (x, y) in e.iter_mut().zip(&row) { *x -= f * y; } }
+            }
+        }
+        for i in 0..w { for j in 0..w { m[lo + i][lo + j] = eq[i][w + j] as f32; } }
+    }
+    Some(m)
+}
 
 /// 目の位置 (ex ey ez) から見た向きの色を、全ガウスについて作る (0 次の色 + 高次の和、0〜1 に丸める)。返り: 点の数 (高次が無いときは 0)
 #[unsafe(no_mangle)]

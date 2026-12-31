@@ -201,6 +201,12 @@ describe('花子の図面', () => {
     expect(line(120)).toEqual([200, undefined, (O + 186).toFixed(1)]);
     expect(line(100, 0x60)[1]).toBeUndefined();   // 縦組みは変えない
   });
+  test('位置 0 が 000D でない枠は、n と n + 1 の 000D で探す', () => {
+    // +0x22 は 4。位置 0 は関係のない値、位置 1〜3 が字、位置 4 と 5 が 000D
+    const item = text([0x5A, ...chars('甲乙丙').slice(1, 4), 13, 13], [{ x: 0, y: 0, w: 444, h: 148, to: 5 }], [[6, 148, 0, 0, 0]]);
+    const t = read([[item]]).pages[0][0] as Exclude<(ReturnType<typeof read>)['pages'][0][0], string>;
+    expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0]]);
+  });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
     const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;

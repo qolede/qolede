@@ -83,6 +83,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   sxf_dim_note(p: number, pn: number, d: number, n: number): void;
   sxf_background(p: number, pn: number, seen: number): number;
   sxf_sheet_begin(w: number, h: number, bg: number): void;
+  sxf_sheet_group(): void;
   sxf_sheet_pattern(i: number, p: number, n: number): void;
   sxf_sheet_word(p: number, n: number): void;
   sxf_sheet_add(p: number, n: number): void;
@@ -832,6 +833,10 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gs_lod_compose(): number;
   gs_lod_drop(id: number): void;
   gs_lod_free(): void;
+  gs_transform(m: number): void;   // 全ガウスを行列 (12 個の f32) で動かす
+  gs_lcc_build(data: number, len: number, stride: number, sh: number, shLen: number, shStride: number, n: number, range: number, first: number, step: number): number;   // LCC の記録から
+  gs_antialiased(): number;   // にじみ止めを掛けて学習したものか
+  gs_linear_colors(): void;   // 線形の色を sRGB に直す
   gs_accum_begin(): void;   // 【追加 0.11381】LOD の SOG の組を 1 つにつなぐ入れ物
   gs_accum_push(): number;
   gs_accum_end(): number;

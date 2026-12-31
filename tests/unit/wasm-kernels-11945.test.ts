@@ -107,9 +107,10 @@ describe('0.11945 SXF の図面確認 (Rust と前の TypeScript)', () => {
       const bg = pick([0xffffff, 0, 0x123456]);
       const len = () => pick([0.2, 1, 1.01, 3, 6]);
       const pats = { SXF_USER_17: Array.from({ length: pick([2, 4, 6, 8]) }, (_, j) => (j % 2 ? -1 : 1) * len()), SXF_USER_18: pick([[6, -1, 6, -1, 1, -1], [6, -1, 1, -1, 3, -1], [1, -1, 1, -1, 1, -1, 6, -1]]) };
-      const want = Ref.afterLayout(all, W, H, bg, pats);
+      const defs = i % 3 === 0 ? [] : [all, all.slice(0, pick([0, 3, 20]))];
+      const want = Ref.afterLayout(all, W, H, bg, pats, defs);
       count(want);
-      expect(SxfCheck.afterLayout(all, W, H, bg, pats), JSON.stringify([i, W, H, bg, pats])).toEqual(want);
+      expect(SxfCheck.afterLayout(all, W, H, bg, pats, defs), JSON.stringify([i, W, H, bg, pats])).toEqual(want);
     }
     for (const k of ['用紙error', '図面の大きさinfo', '図面の大きさwarn', '図面の正位warn', 'レイヤ名warn', '色warn', '背景同色warn', '線種warn', '線幅warn', '線幅の比率info', '文字コードwarn', '文字配置warn', 'SXF の版info', 'SXF の版warn', '用紙外図形warn', '重複図形warn', 'ショートベクトルinfo', '文字の大きさwarn', '輪郭線warn', '輪郭線info', '余白warn', '余白info'])
       expect([k, (items.get(k) || 0) > 0]).toEqual([k, true]);

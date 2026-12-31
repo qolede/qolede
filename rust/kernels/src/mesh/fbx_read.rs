@@ -25,6 +25,7 @@ const RANGE_MSG: &str = "Offset is outside the bounds of the DataView";
 const DEFAULT_GREY: [f64; 3] = [0.72, 0.72, 0.72];
 
 /// 節の値 (JS の number・bigint・string・boolean・配列の参照・数の並び・Uint8Array)
+#[derive(Clone)]
 enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
 struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }   // 節 1 つ (名前・値・子の節の番号)
 enum Er { Mesh(&'static str, Vec<u16>), Range }
@@ -503,6 +504,124 @@ impl St {
         }
         out
     }
+    /// 版 6000 より前: 一番上に並ぶ Model の節
+    fn old_models(&self) -> Vec<u32> { self.nodes[0].kids.iter().copied().filter(|&k| eqs(&self.nodes[k as usize].name, "Model")).collect() }
+    /// 版 6000 より前の節の名前。文字の形は Model::X、2 進の 5800 は X\0\1Model で、どれも X にする
+    fn old_name(&self, nd: u32) -> Vec<u16> {
+        match self.nodes[nd as usize].props.first() { Some(PV::Str(s)) => old_name_of(s), _ => Vec::new() }
+    }
+    /// 名前 name の節を作り、番号を返す
+    fn push_node(&mut self, name: &str, props: Vec<PV>, kids: Vec<u32>) -> u32 {
+        self.nodes.push(Node { name: xml::u(name), props, kids });
+        (self.nodes.len() - 1) as u32
+    }
+    /// nd の子のうち Channel: "名前" の節
+    fn channel(&self, nd: Option<u32>, name: &str) -> Option<u32> {
+        nd.and_then(|n| self.nodes[n as usize].kids.iter().copied().find(|&k| { let c = &self.nodes[k as usize]; eqs(&c.name, "Channel") && matches!(c.props.first(), Some(PV::Str(s)) if eqs(s, name)) }))
+    }
+    /**
+     * 版 3000〜5999 の場面を作る。Objects・Connections は無く、一番上の Model の中に形・材料 (Material)・子の名前 (Children)・
+     * 止まった姿勢 (Channel: "Transform") がある。6 系と同じ読み手で描けるように、LayerElement と Properties60 の節を足す
+     */
+    fn old_scene(&mut self) -> Result<(), Er> {
+        let root = Some(0u32);
+        let takes = self.kid(root, "Takes");
+        let cur = self.str_(takes, "Current");
+        let take = takes.and_then(|t| {
+            let all: Vec<u32> = self.nodes[t as usize].kids.iter().copied().filter(|&k| eqs(&self.nodes[k as usize].name, "Take")).collect();
+            all.iter().copied().find(|&k| matches!((self.nodes[k as usize].props.first(), &cur), (Some(PV::Str(a)), Some(b)) if a == b)).or_else(|| all.first().copied())
+        });
+        let mut take_models: FxMap<Vec<u16>, u32> = FxMap::default();
+        if let Some(t) = take {
+            for &k in &self.nodes[t as usize].kids {
+                if eqs(&self.nodes[k as usize].name, "Model") { take_models.entry(self.old_name(k)).or_insert(k); }
+            }
+        }
+        let models = self.old_models();
+        let mut by_name: FxMap<Vec<u16>, Vec<u16>> = FxMap::default();
+        let mut ids: Vec<Vec<u16>> = Vec::with_capacity(models.len());
+        for (i, &nd) in models.iter().enumerate() {
+            let name = self.old_name(nd);
+            let mut id = name.clone();
+            if id.is_empty() || by_name.contains_key(&name) { id.push(1); id.extend(xml::u(&i.to_string())); }   // 同じ名前の物は番号で分ける
+            by_name.entry(name.clone()).or_insert_with(|| id.clone());
+            ids.push(id);
+        }
+        for (i, &nd) in models.iter().enumerate() {
+            let (name, id) = (self.old_name(nd), ids[i].clone());
+            let sub = match self.nodes[nd as usize].props.get(1) { Some(PV::Str(s)) => s.clone(), _ => self.str_(Some(nd), "Type").unwrap_or_default() };
+            let mut added = Vec::new();
+            // 置き方 (Model の中、無ければ Takes の同じ名前の Model の中)
+            let tf = self.channel(Some(nd), "Transform").or_else(|| self.channel(take_models.get(&name).copied(), "Transform"));
+            let mut rows = Vec::new();
+            for (ch, key, d) in [("T", "Lcl Translation", 0.0), ("R", "Lcl Rotation", 0.0), ("S", "Lcl Scaling", 1.0)] {
+                let c = self.channel(tf, ch);
+                let mut p = vec![PV::Str(xml::u(key)), PV::Str(Vec::new()), PV::Str(Vec::new())];
+                for axis in ["X", "Y", "Z"] {
+                    let v = self.kid(self.channel(c, axis), "Default").and_then(|k| self.nodes[k as usize].props.first()).map_or(f64::NAN, |v| v.num());
+                    p.push(PV::Num(if v.is_finite() { v } else { d }));
+                }
+                rows.push(self.push_node("Property", p, Vec::new()));
+            }
+            added.push(self.push_node("Properties60", Vec::new(), rows));
+            // 形
+            let drawn = !["Light", "Camera", "LimbNode", "Null"].iter().any(|w| eqs(&sub, w));
+            let vn = self.kid(Some(nd), "Vertices");
+            let pn = self.kid(Some(nd), "PolygonVertexIndex");
+            if let (Some(vn), Some(pn), true) = (vn, pn, drawn) {
+                if let Some(nn) = self.kid(Some(nd), "Normals") {
+                    let count = |a: Option<Vec<f64>>| a.map_or(0, |a| a.len());
+                    let (n, verts, corners) = (count(self.num_arr(Some(nn))?) / 3, count(self.num_arr(Some(vn))?) / 3, count(self.num_arr(Some(pn))?));
+                    // 個数が頂点の数なら頂点ごと、角の数なら角ごと (両方同じなら版 5000 は頂点ごと)
+                    let by = if n == verts && (n != corners || self.version == 5000.0) { Some("ByVertice") } else if n == corners { Some("ByPolygonVertex") } else { None };
+                    if let Some(by) = by {
+                        let m = self.push_node("MappingInformationType", vec![PV::Str(xml::u(by))], Vec::new());
+                        added.push(self.push_node("LayerElementNormal", Vec::new(), vec![m, nn]));
+                    }
+                }
+                if let Some(mn) = self.kid(Some(nd), "Materials") {
+                    let by = self.str_(Some(nd), "MaterialAssignation").unwrap_or_else(|| xml::u("AllSame"));
+                    let m = self.push_node("MappingInformationType", vec![PV::Str(by)], Vec::new());
+                    added.push(self.push_node("LayerElementMaterial", Vec::new(), vec![m, mn]));
+                }
+            } else if let Some(vn) = vn {
+                self.nodes[vn as usize].name = Vec::new();   // 面の形でない物の頂点は描かない
+            }
+            // 材料 (Model の中の子。並びの順が番号)
+            let mats: Vec<u32> = self.nodes[nd as usize].kids.iter().copied().filter(|&k| eqs(&self.nodes[k as usize].name, "Material")).collect();
+            for (j, &mn) in mats.iter().enumerate() {
+                let mut mid = id.clone(); mid.push(2); mid.extend(xml::u(&j.to_string()));
+                let mut rows = Vec::new();
+                for (from, to, len) in [("Diffuse", "DiffuseColor", 3usize), ("Alpha", "Opacity", 1)] {   // 不透明度は Alpha (推測)
+                    let Some(k) = self.kid(Some(mn), from) else { continue };
+                    let v = self.nodes[k as usize].props.clone();
+                    if v.len() < len { continue; }
+                    let mut p = vec![PV::Str(xml::u(to)), PV::Str(Vec::new()), PV::Str(Vec::new())];
+                    p.extend(v.into_iter().take(len));
+                    rows.push(self.push_node("Property", p, Vec::new()));
+                }
+                let p60 = self.push_node("Properties60", Vec::new(), rows);
+                self.nodes[mn as usize].kids.insert(0, p60);
+                let mname = self.old_name(mn);
+                self.obj_ix.insert(mid.clone(), self.objs.len());
+                self.objs.push(Obj { id: mid.clone(), cls: xml::u("Material"), name: mname, sub: Vec::new(), node: mn });
+                self.children.entry(id.clone()).or_default().push((mid, None));
+            }
+            // 子の名前
+            let kids: Vec<u32> = self.nodes[nd as usize].kids.iter().copied().filter(|&k| eqs(&self.nodes[k as usize].name, "Children")).collect();
+            for k in kids {
+                let names: Vec<Vec<u16>> = self.nodes[k as usize].props.iter().filter_map(|p| if let PV::Str(s) = p { Some(old_name_of(s)) } else { None }).collect();
+                for c in names {
+                    let Some(cid) = by_name.get(&c).cloned() else { continue };
+                    if cid != id { self.parents.entry(cid).or_default().push(id.clone()); }
+                }
+            }
+            self.nodes[nd as usize].kids.splice(0..0, added);
+            self.obj_ix.insert(id.clone(), self.objs.len());
+            self.objs.push(Obj { id, cls: xml::u("Model"), name, sub, node: nd });
+        }
+        Ok(())
+    }
     /// numArr
     fn num_arr(&self, nd: Option<u32>) -> Result<Option<Vec<f64>>, Er> {
         let Some(nd) = nd else { return Ok(None) };
@@ -786,6 +905,16 @@ impl St {
     }
 }
 
+/// 版 6000 より前の名前から種類の印を除く
+fn old_name_of(s: &[u16]) -> Vec<u16> {
+    if let Some(k) = s.windows(2).position(|w| w == [0, 1]) { return s[..k].to_vec(); }
+    for p in ["Model::", "Material::"] {
+        let p = xml::u(p);
+        if s.starts_with(&p) { return s[p.len()..].to_vec(); }
+    }
+    s.to_vec()
+}
+
 /// base の名前 (前の道筋を外して小文字に)。/^.*[\\/]/ の . は改行の類に合わない
 fn base_name(f: &[u16]) -> Vec<u16> {
     let lt = f.iter().position(|&c| matches!(c, 10 | 13 | 0x2028 | 0x2029)).unwrap_or(f.len());
@@ -847,21 +976,31 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     }
     let mut s = St::empty(nodes);
     s.data = (ptr, data.len());
+    // 版 5000・5800 の 2 進は、頭の版が 3000 のままで、FBXHeaderExtension の FBXVersion が本当の版
+    let mut version = version;
+    if binary && version >= 3000.0 && version < 6000.0 {
+        let hv = s.kid(s.kid(Some(0), "FBXHeaderExtension"), "FBXVersion").and_then(|k| s.nodes[k as usize].props.first());
+        if let Some(PV::Num(x)) = hv && *x > version && *x < 6000.0 { version = *x; }
+    }
     s.binary = binary;
     s.version = version;
     let root = Some(0u32);
     let hdr = s.kid(root, "FBXHeaderExtension");
     if let Some(PV::Num(e)) = s.kid(hdr, "EncryptionType").and_then(|k| s.nodes[k as usize].props.first())
         && *e != 0.0 { return err_json("m", "encrypted", &xml::u("FBX のファイルが暗号化されています"), true); }
-    if version < 6000.0 && version != 0.0 { return err_json("m", "unsupported-version", &xml::u(&format!("FBX の版 {} は読めません", js_num_str(version))), true); }
+    if version < 3000.0 && version != 0.0 { return err_json("m", "unsupported-version", &xml::u(&format!("FBX の版 {} は読めません", js_num_str(version))), true); }
     s.legacy = version < 7000.0;
-    if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
+    let old = version >= 3000.0 && version < 6000.0;   // Objects・Connections の無い作り (版 6000 より前)
+    if old { warns.push(xml::u(&format!("FBX {} (2006 年より前の作り) は、形と色だけを描いています (質感と動きは描きません)", js_to_fixed(version / 1000.0, 1)))); }
+    else if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
     if version > 7700.0 { warns.push(xml::u(&format!("FBX の版 {} は確かめた版 (7300〜7700) より新しいものです", js_num_str(version)))); }
     // 全体の設定
     // 6 系は全体の設定が一番上でなく Objects の直下にある (公開の ufbx の読み方)
     let gn = s.kid(root, "GlobalSettings").or_else(|| if s.legacy { s.kid(s.kid(root, "Objects"), "GlobalSettings") } else { None });
     let gs = s.props(gn, None);
-    let (up_axis, up_sign) = (s.num(&gs, "UpAxis", 1.0), s.num(&gs, "UpAxisSign", 1.0));
+    // 版 5800 は、軸を直す物 Fbx_Root が無ければ Z が上 (推測)
+    let z_up = old && version >= 5800.0 && !s.old_models().iter().any(|&k| eqs(&s.old_name(k), "Fbx_Root"));
+    let (up_axis, up_sign) = (s.num(&gs, "UpAxis", if z_up { 2.0 } else { 1.0 }), s.num(&gs, "UpAxisSign", 1.0));
     let (coord_axis, coord_sign) = (s.num(&gs, "CoordAxis", 0.0), s.num(&gs, "CoordAxisSign", 1.0));
     let unit = s.num(&gs, "UnitScaleFactor", 1.0);
     let (mut ex, mut ez) = ([0.0f64; 3], [0.0f64; 3]);
@@ -888,29 +1027,33 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
             }
         }
     }
-    // 物
-    let Some(on) = s.kid(root, "Objects") else { return err_json("m", "corrupt", &xml::u("FBX に Objects の区分がありません"), true) };
-    let d = s.data();
-    for &nd in &s.nodes[on as usize].kids.clone() {
-        let n = &s.nodes[nd as usize];
-        if eqs(&n.name, "GlobalSettings") { continue; }   // 全体の設定は物に数えない
-        let (id, raw, sub) = if s.legacy {
-            let raw = str_or_empty(n.props.first(), d);
-            (raw.clone(), raw, str_or_empty(n.props.get(1), d))
-        } else { (id_of(n.props.first(), d), str_or_empty(n.props.get(1), d), str_or_empty(n.props.get(2), d)) };
-        let o = Obj { name: split_name(&raw, binary && !s.legacy), cls: n.name.clone(), sub, node: nd, id: id.clone() };
-        match s.obj_ix.get(&id) { Some(&k) => s.objs[k] = o, None => { s.obj_ix.insert(id, s.objs.len()); s.objs.push(o); } }
-    }
-    // つながり
-    if let Some(cn) = s.kid(root, "Connections") {
-        for &c in &s.nodes[cn as usize].kids.clone() {
-            let n = &s.nodes[c as usize];
-            if !(eqs(&n.name, "C") || eqs(&n.name, "Connect")) { continue; }
-            let ty = id_of(n.props.first(), d);
-            let (child, parent) = (id_of(n.props.get(1), d), id_of(n.props.get(2), d));
-            let prop = if eqs(&ty, "OP") { if let Some(PV::Str(p)) = n.props.get(3) { Some(p.clone()) } else { None } } else { None };
-            s.children.entry(parent.clone()).or_default().push((child.clone(), prop));
-            if eqs(&ty, "OO") { s.parents.entry(child).or_default().push(parent); }
+    if old {
+        if let Err(Er::Mesh(c, m)) = s.old_scene() { return err_json("m", c, &m, true); }
+    } else {
+        // 物
+        let Some(on) = s.kid(root, "Objects") else { return err_json("m", "corrupt", &xml::u("FBX に Objects の区分がありません"), true) };
+        let d = s.data();
+        for &nd in &s.nodes[on as usize].kids.clone() {
+            let n = &s.nodes[nd as usize];
+            if eqs(&n.name, "GlobalSettings") { continue; }   // 全体の設定は物に数えない
+            let (id, raw, sub) = if s.legacy {
+                let raw = str_or_empty(n.props.first(), d);
+                (raw.clone(), raw, str_or_empty(n.props.get(1), d))
+            } else { (id_of(n.props.first(), d), str_or_empty(n.props.get(1), d), str_or_empty(n.props.get(2), d)) };
+            let o = Obj { name: split_name(&raw, binary && !s.legacy), cls: n.name.clone(), sub, node: nd, id: id.clone() };
+            match s.obj_ix.get(&id) { Some(&k) => s.objs[k] = o, None => { s.obj_ix.insert(id, s.objs.len()); s.objs.push(o); } }
+        }
+        // つながり
+        if let Some(cn) = s.kid(root, "Connections") {
+            for &c in &s.nodes[cn as usize].kids.clone() {
+                let n = &s.nodes[c as usize];
+                if !(eqs(&n.name, "C") || eqs(&n.name, "Connect")) { continue; }
+                let ty = id_of(n.props.first(), d);
+                let (child, parent) = (id_of(n.props.get(1), d), id_of(n.props.get(2), d));
+                let prop = if eqs(&ty, "OP") { if let Some(PV::Str(p)) = n.props.get(3) { Some(p.clone()) } else { None } } else { None };
+                s.children.entry(parent.clone()).or_default().push((child.clone(), prop));
+                if eqs(&ty, "OO") { s.parents.entry(child).or_default().push(parent); }
+            }
         }
     }
     s.models = (0..s.objs.len()).filter(|&i| eqs(&s.objs[i].cls, "Model")).collect();
@@ -952,7 +1095,7 @@ pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの
     if c.lines != 0.0 { w.push(format!("線の形 {} 個は描いていません", js_num_str(c.lines))); }
     if c.nurbs != 0.0 { w.push(format!("NURBS の形 {} 個は描いていません", js_num_str(c.nurbs))); }
     if c.hidden != 0.0 { w.push(format!("隠した形 (Visibility 0) {} 個は描いていません", js_num_str(c.hidden))); }
-    if !s.objs.is_empty() && c.mesh_models == 0.0 { w.push("この FBX には形 (メッシュ) がありません".into()); }
+    if (!s.objs.is_empty() || (3000.0..6000.0).contains(&s.version)) && c.mesh_models == 0.0 { w.push("この FBX には形 (メッシュ) がありません".into()); }
     if s.objs.iter().any(|o| eqs(&o.cls, "Deformer")) { w.push("骨組みで動く形は元の姿勢で描き、動きは見ません".into()); }
     let mut o = String::from("{\"w\":[");
     for (i, x) in w.iter().enumerate() { if i > 0 { o.push(','); } xml::json_str(&mut o, &xml::u(x)); }

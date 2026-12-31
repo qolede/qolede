@@ -11,6 +11,7 @@ import { openKernels } from '../../../common/wasm/kernels';
 import { ZipReader } from '../../../common/archive/zip';
 import type { KernelsExports } from '../../../common/wasm/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
+import { readLcc, readLcc2 } from './gs-lcc';
 import { createLodView, type LodLeaf, type LodView } from './gs-lod';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_LOD_META_BYTES as LOD_META_BYTES, GS_LOD_BUDGET as LOD_BUDGET, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
@@ -30,11 +31,11 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
+interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; aa?: boolean; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
-  if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
+  if (/\.(splat|sog|spz|ksplat|lcc|lcc2)$/i.test(file.name)) return true;
   if (/\.json$/i.test(file.name)) {   // 【追加 0.11203】展開した SOG の meta.json
     if (/(^|[\\/])lod-meta\.json$/i.test(file.name)) return file.size <= LOD_META_BYTES && isLodMeta(await readLodMeta(file));   // 【追加 0.11371】
     if (file.size > (1 << 20)) return false;
@@ -93,7 +94,44 @@ async function glbHead(file: Blob): Promise<GlbHead | null> {
   } catch { return null; }
 }
 
-/* GLB の KHR_gaussian_splatting (1 つの primitive。BIN は GLB の中) を読む。値の取り出しと変換は部品 (gs_glb.rs) */
+/* GLB の場面をたどって、Gaussian Splatting の primitive と、置かれた節の変換 (このビューアーの座標系の 3×3 と平行移動の 12 個) の組を作る。
+ * 仕様: 節の全体の変換を位置と共分散に掛ける。どの節にも置かれていない primitive しか無いときは、そのまま (変換なし) で読む */
+type Mat = number[];   // 4×4 (列ごと。glTF の matrix と同じ)
+function glbPlacements(json: Record<string, unknown>): Array<{ prim: unknown; m: Float32Array }> {
+  type Node = { matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; children?: number[] };
+  const j = json as { scene?: number; scenes?: { nodes?: number[] }[]; nodes?: Node[]; meshes?: { primitives?: { extensions?: Record<string, unknown> }[] }[] };
+  const isGs = (p: { extensions?: Record<string, unknown> }) => !!p.extensions && Object.hasOwn(p.extensions, 'KHR_gaussian_splatting');
+  const nodes = j.nodes ?? [];
+  const local = (n: Node): Mat => {
+    if (n.matrix?.length === 16) return n.matrix;
+    const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], [sx, sy, sz] = n.scale ?? [1, 1, 1], [tx, ty, tz] = n.translation ?? [0, 0, 0];
+    return [(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + w * z) * sx, 2 * (x * z - w * y) * sx, 0,
+      2 * (x * y - w * z) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + w * x) * sy, 0,
+      2 * (x * z + w * y) * sz, 2 * (y * z - w * x) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1];
+  };
+  const mul = (a: Mat, b: Mat): Mat => Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; });
+  const F = [-1, -1, 1];   // glTF (左・上・前) と、このビューアー (右・下・前) は x・y の符号が逆
+  const toViewer = (m: Mat): Float32Array => new Float32Array([...[0, 1, 2].flatMap(r => [0, 1, 2].map(c => F[r] * m[c * 4 + r] * F[c])), ...[0, 1, 2].map(r => F[r] * m[12 + r])]);
+  const out: Array<{ prim: unknown; m: Float32Array }> = [];
+  const identity: Mat = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const children = new Set(nodes.flatMap(n => n.children ?? []));
+  const roots = j.scenes?.[j.scene ?? 0]?.nodes ?? nodes.map((_, i) => i).filter(i => !children.has(i));
+  const todo: Array<[number, Mat]> = roots.map(i => [i, identity]);
+  const seen = new Set<number>();   // 節は木なので 1 度だけ (輪になった壊れたファイルで止まる)
+  while (todo.length) {
+    const [i, parent] = todo.pop()!;
+    const n = nodes[i];
+    if (!n || seen.has(i)) continue;
+    seen.add(i);
+    const world = mul(parent, local(n));
+    for (const prim of (n.mesh === undefined ? [] : j.meshes?.[n.mesh]?.primitives ?? []).filter(isGs)) out.push({ prim, m: toViewer(world) });
+    for (const c of n.children ?? []) todo.push([c, world]);
+  }
+  if (!out.length) for (const prim of (j.meshes ?? []).flatMap(m => m.primitives ?? []).filter(isGs)) out.push({ prim, m: toViewer(identity) });
+  return out;
+}
+
+/* GLB の KHR_gaussian_splatting (BIN は GLB の中) を読む。primitive が複数あればつなぎ、節の変換を掛ける。値の取り出しと変換は部品 (gs_glb.rs) */
 async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   const head = await glbHead(file);
@@ -102,13 +140,22 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   type View = { buffer?: number; byteOffset?: number; byteStride?: number };   // glTF の bufferView のうち使う欄
   type Prim = { attributes?: Record<string, number>; extensions?: Record<string, unknown> };   // glTF の primitive のうち使う欄
   const j = head.json as { meshes?: { primitives?: Prim[] }[]; accessors?: Acc[]; bufferViews?: View[]; buffers?: { uri?: string }[] };
-  const prims = (j.meshes ?? []).flatMap(m => m.primitives ?? []).filter(p => p.extensions && Object.hasOwn(p.extensions, 'KHR_gaussian_splatting'));
-  if (prims.length !== 1) throw new FormatError('GLB に Gaussian Splatting の primitive が ' + prims.length + ' 個あります (1 個だけ読めます)');
-  const ext = prims[0].extensions!.KHR_gaussian_splatting as { kernel?: string; compression?: unknown };
-  if (ext.kernel !== undefined && ext.kernel !== 'ellipse') throw new FormatError('KHR_gaussian_splatting の kernel "' + String(ext.kernel) + '" には対応していません (ellipse を読めます)');
-  if (Object.keys(prims[0].extensions!).some(n => /compression/i.test(n))) throw new FormatError('圧縮した Gaussian Splatting の GLB (KHR_gaussian_splatting_compression_*) には対応していません');
+  const parts = glbPlacements(head.json);
+  if (!parts.length) throw new FormatError('GLB の場面に Gaussian Splatting の primitive がありません');
   if (!head.binLen || head.binLen > GLB_BYTES) throw new FormatError(head.binLen ? 'GLB の BIN が大きすぎます (' + mbText(GLB_BYTES) + ' まで)' : 'GLB に BIN の塊がありません');
-  const attrs = prims[0].attributes ?? {};
+  progress(0.1, 'GLB の BIN を読んでいます');
+  const bin = new Uint8Array(await file.slice(head.binAt, head.binAt + head.binLen).arrayBuffer());
+  if (!alive()) throw new UserError('中止しました');
+  const bp = k.alloc8(Math.max(1, bin.length)) >>> 0;
+  new Uint8Array(k.memory.buffer, bp, bin.length).set(bin);
+  // primitive ごとの点の数 (多すぎるときは、上限を数の割合で分けて間引く)
+  const countOf = (p: Prim) => Number(j.accessors?.[p.attributes?.POSITION ?? -1]?.count) || 0;
+  const total = parts.reduce((s, p) => s + countOf(p.prim as Prim), 0);
+  const build = (prim: Prim, max: number): void => {
+  const ext = prim.extensions!.KHR_gaussian_splatting as { kernel?: string; compression?: unknown; colorSpace?: string };
+  if (ext.kernel !== undefined && ext.kernel !== 'ellipse') throw new FormatError('KHR_gaussian_splatting の kernel "' + String(ext.kernel) + '" には対応していません (ellipse を読めます)');
+  if (Object.keys(prim.extensions!).some(n => /compression/i.test(n))) throw new FormatError('圧縮した Gaussian Splatting の GLB (KHR_gaussian_splatting_compression_*) には対応していません');
+  const attrs = prim.attributes ?? {};
   const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
   const ncomp: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
   const ncompOf = (n: string, into: Uint32Array, slot: number) => {   // アクセサーの置き場所・間隔・型を into に書き、成分の数を返す
@@ -133,26 +180,34 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   }
   const sdesc = new Uint32Array(Math.max(6, shNames.length * 6));
   shNames.forEach((n, i) => ncompOf(n, sdesc, i));
-  const count = desc[2];
-  progress(0.1, 'GLB の BIN を読んでいます');
-  const bin = new Uint8Array(await file.slice(head.binAt, head.binAt + head.binLen).arrayBuffer());
-  if (!alive()) throw new UserError('中止しました');
-  const bp = k.alloc8(Math.max(1, bin.length)) >>> 0;
-  new Uint8Array(k.memory.buffer, bp, bin.length).set(bin);
   const dp = k.alloc8(120) >>> 0;
   new Uint32Array(k.memory.buffer, dp, 30).set(desc);
   const sp = k.alloc8(sdesc.byteLength) >>> 0;
   new Uint32Array(k.memory.buffer, sp, sdesc.length).set(sdesc);
+  const r = k.gs_glb_build(bp, bin.length, dp, max, sp, shNames.length);
+  k.free8(dp, 120); k.free8(sp, sdesc.byteLength);
+  if (r !== 0) throw new FormatError(r === 1 ? 'GLB の属性の型・成分の数が KHR_gaussian_splatting の決まりと合いません' : r === 2 ? 'GLB のアクセサーが BIN の塊に収まりません' : 'GLB の属性の要素の数がそろいません');
+  if (ext.colorSpace === 'lin_rec709_display') k.gs_linear_colors();
+  };
   progress(0.6, 'ガウスに変換しています');
-  const r = k.gs_glb_build(bp, bin.length, dp, MAX_SPLATS, sp, shNames.length);
-  k.free8(bp, Math.max(1, bin.length)); k.free8(dp, 120); k.free8(sp, sdesc.byteLength);
-  if (r !== 0) throw new FormatError(r === 1 ? 'GLB の属性の型・成分の数が KHR_gaussian_splatting の決まりと合いません' : r === 2 ? 'GLB のアクセサーが BIN の塊に収まりません' : 'GLB の属性の個数がそろっていません');
-  return finish(k, count, false, false);
+  k.gs_accum_begin();
+  try {
+    for (const p of parts) {
+      build(p.prim as Prim, parts.length === 1 ? MAX_SPLATS : Math.max(1, Math.floor(MAX_SPLATS * countOf(p.prim as Prim) / Math.max(1, total))));
+      const mp = k.alloc8(48) >>> 0;
+      new Float32Array(k.memory.buffer, mp, 12).set(p.m);
+      k.gs_transform(mp);
+      k.free8(mp, 48);
+      k.gs_accum_push();
+    }
+  } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
+  finally { k.free8(bp, Math.max(1, bin.length)); }
+  k.gs_accum_end();
+  return finish(k, total, false, false);
 }
 
-
 interface LodNode { bound?: { min?: number[]; max?: number[] }; children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
-interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }   // 細かさの段の目録 (lod-meta.json)
+interface LodMeta { environment?: string; version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }   // 細かさの段の目録 (lod-meta.json)
 async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }   // 段階つきのデータの説明 (JSON) を読む (読めなければ null)
 /* 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
 function isLodMeta(m: unknown): m is LodMeta {
@@ -195,10 +250,19 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   // 【追加 0.11431】利用者が選んだ段階 (GsView.lodNext。1 回だけ使う) があればそれ、無ければ予算に収まる一番細かい段階
   const want = GsView.lodNext; GsView.lodNext = null;
   const pick = have.find(x => x.i === want) ?? have.find(x => x.n <= LOD_BUDGET) ?? have[have.length - 1];
+  // 背景 (environment。空などの SOG の組) は、どの段階でも足して描く。組が無い・個数が読めないときは背景なし
+  const files = [...meta.filenames];
+  let env = 0;
+  if (typeof meta.environment === 'string') {
+    const b = sib(meta.environment.replaceAll('\\', '/'));
+    const m = b && b.size <= LOD_META_BYTES ? await readLodMeta(new File([b], 'meta.json')) as { count?: number; means?: { shape?: number[] } } | null : null;
+    const n = Number(m?.count ?? m?.means?.shape?.[0]);
+    if (Number.isInteger(n) && n > 0 && n <= MAX_SPLATS) { env = n; files.push(meta.environment); }
+  }
   // 一番細かい段階が予算を超えるときは、見ている場所に合わせる (段階を番号で選んだときは、その段階だけを開く)
-  const auto = ranged && have.length > 1 && have[0].n > LOD_BUDGET && (want === null || want === LOD_AUTO);
+  const auto = ranged && have.length > 1 && have[0].n + env > LOD_BUDGET && (want === null || want === LOD_AUTO);
   const readUnit = async (f: number, part: (p: number, s: string) => void, k: KernelsExports): Promise<void> => {   // 組 f を部品の実体 k に読む
-    const path = meta.filenames[f].replaceAll('\\', '/');
+    const path = files[f].replaceAll('\\', '/');
     const dir = path.slice(0, path.lastIndexOf('/') + 1);
     await loadSogFiles(async (name: string): Promise<Uint8Array> => {
       const b = sib(dir + name);
@@ -208,14 +272,15 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   };
   let k = openKernels();
   if (auto) {
-    const view = createLodView(k, leaves, meta.lodLevels, meta.filenames.length, async f => { const u = openKernels(); await readUnit(f, () => { /* 組ごとの進み具合は出さない */ }, u); return u; });
+    if (env) leaves.push({ min: [0, 0, 0], max: [0, 0, 0], refs: Array.from({ length: meta.lodLevels }, () => [files.length - 1, 0, env] as [number, number, number]) });
+    const view = createLodView(k, leaves, meta.lodLevels, files.length, async f => { const u = openKernels(); await readUnit(f, () => { /* 組ごとの進み具合は出さない */ }, u); return u; });
     try {
       // 初めは粗い段階で全体を出す (予算をその段階の数にすると、全部の節がその段階になる)。細かい組は画面を出した後で読む
-      const n = await view.refine([0, 0, 0], pick.n, alive, (i, all) => progress(i / all, '段階 ' + pick.i + ' の ' + (i + 1) + ' / ' + all + ' 組目を読んでいます'));
+      const n = await view.refine([0, 0, 0], pick.n + env, alive, (i, all) => progress(i / all, '段階 ' + pick.i + ' の ' + (i + 1) + ' / ' + all + ' 組目を読んでいます'));
       if (!alive()) throw new UserError('中止しました');
       const d = finish(k, n, false, false);
       d.lods = have; d.lodAt = LOD_AUTO; d.lodView = view;
-      d.note = lodAutoNote(have[0].n);
+      d.note = lodAutoNote(have[0].n) + envNote(env);
       return d;
     } catch (e) {   // 見ている所に合わせられないデータは、今までどおり 1 つの段階で開く
       try { k.gs_lod_free(); k.gs_free(); } catch { /* 部品が落ちた後は片付けられない */ }
@@ -225,6 +290,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
     }
   }
   const units = [...per[pick.i].keys()].sort((a, b) => a - b);
+  if (env) units.push(files.length - 1);
   k.gs_accum_begin();
   try {
     for (let u = 0; u < units.length; u++) {
@@ -235,13 +301,14 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
     }
   } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
   k.gs_accum_end();
-  const d = finish(k, pick.n, false, false);
+  const d = finish(k, pick.n + env, false, false);
   d.lods = have; d.lodAt = pick.i;
-  d.note = '段階 ' + pick.i + ' / ' + (meta.lodLevels - 1) + ' (0 が一番細かい。全 ' + have[0].n.toLocaleString('ja-JP') + ' 個のうち ' + pick.n.toLocaleString('ja-JP') + ' 個の段階を開いています)';
+  d.note = '段階 ' + pick.i + ' / ' + (meta.lodLevels - 1) + ' (0 が一番細かい。全 ' + have[0].n.toLocaleString('ja-JP') + ' 個のうち ' + pick.n.toLocaleString('ja-JP') + ' 個の段階を開いています)' + envNote(env);
   return d;
 }
 
 const LOD_AUTO = -1;   // 段階の選びの「自動」
+const envNote = (n: number) => (n ? ' ・ 背景 ' + n.toLocaleString('ja-JP') + ' 個を含む' : '');
 const lodAutoNote = (finest: number) => '段階は自動 (見ている所の近くを細かく。一番細かい段階は ' + finest.toLocaleString('ja-JP') + ' 個)';
 
 /* meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
@@ -254,7 +321,7 @@ function isSogMeta(m: unknown): boolean {
 }
 
 /* SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
-async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k?: KernelsExports): Promise<Loaded> {
   let entries;
   try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
   const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));   // 書庫の中のファイルを名前で探す
@@ -262,7 +329,7 @@ async function loadSog(file: File, alive: () => boolean, progress: (f: number, s
     const e = find(name);
     if (!e) throw new FormatError('SOG に ' + name + ' がありません');
     return ZipReader.extractOfBlob(file, e);
-  }, alive, progress);
+  }, alive, progress, k);
 }
 
 /* 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す。【追加 0.11371】lod-meta.json なら段階つき */
@@ -337,8 +404,7 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
 
 /* SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
  *  ガウスへの変換は部品 (gs_spz.rs) */
-async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
-  const k = openKernels();
+async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void, k: KernelsExports = openKernels()): Promise<Loaded> {
   progress(0, 'SPZ を展開しています');
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   const ngsp = head.length === 4 && head[0] === 0x4e && head[1] === 0x47 && head[2] === 0x53 && head[3] === 0x50;   // "NGSP" (version 4)
@@ -378,13 +444,28 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
   return finish(k, total, false, false);
 }
 
+/* XGRIDS の LCC・LCC2 (読みは gs-lcc)。段階の選びは段階つき SOG と同じ */
+async function loadLcc(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const sib = GsView.siblings;
+  if (!sib) throw new FormatError('同じフォルダのデータを探せません (LCC は、成果品のフォルダ・ZIP から開いてください)');
+  const want = GsView.lodNext; GsView.lodNext = null;
+  const chunk = async (b: Blob, spz: boolean, k: KernelsExports) => { await (spz ? loadSpz : loadSog)(new File([b], spz ? 'chunk.spz' : 'chunk.sog'), alive, () => { /* 塊ごとの進み具合は出さない */ }, k); };
+  const r = await (/\.lcc2$/i.test(file.name) ? readLcc2 : readLcc)(file, { sib, chunk, alive, progress, want });
+  const d = finish(r.k, r.total, false, false);
+  d.noAuto = true;   // LCC は見ている所に合わせる表示が無い
+  const finest = r.lods[0].n, shown = r.lods.find(x => x.i === r.lodAt)!.n;
+  if (r.lods.length > 1) { d.lods = r.lods; d.lodAt = r.lodAt; }
+  d.note = (r.lods.length > 1 ? '段階 ' + r.lodAt + ' (0 が一番細かい。全 ' + finest.toLocaleString('ja-JP') + ' 個のうち ' + shown.toLocaleString('ja-JP') + ' 個の段階を開いています)' : 'XGRIDS の LCC') + envNote(r.env);
+  return d;
+}
+
 /* 読み終わった後の中心・広がり (どの形式でも同じ) */
 function finish(k: KernelsExports, total: number, splat: boolean, compressed: boolean): Loaded {
   const n = k.gs_count();
   if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
   k.gs_bounds();
   const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
-  return { k, n, shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
+  return { k, n, aa: !!k.gs_antialiased(), shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
 }
 
 // .splat と PLY の 3DGS を読む。.splat は大きさから、PLY は頭を部品 (gs_head) に調べさせ、点の並びを作って Loaded にする。中止 (alive が偽) なら途中でやめる
@@ -405,15 +486,15 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
       : r === 2 ? '3D Gaussian Splatting の欄 (f_dc_0〜2・opacity・scale_0〜2・rot_0〜3) が足りません'
       : r === 3 ? '対応していない PLY の形式です (3DGS は 2 進の little endian の float だけ読めます)' : 'PLY の見出しが終わりません');
   }
-  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 8).slice();   // [6] [7] は圧縮 PLY の sh の位置と 1 点のバイト数 (0.11301)
+  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 9).slice();   // [6] [7] は圧縮 PLY の sh の位置と 1 点のバイト数 (0.11301)、[8] は範囲の表の 1 行のバイト数
   const [total, bodyAt, rec] = [h[0], h[1], h[2]];
   const [shAt, shRec] = h[3] === 2 ? [h[6], h[7]] : [0, 0];
   const compressed = h[3] === 2;
   if (compressed) {   // SuperSplat の圧縮 PLY: 256 点ごとの範囲の表を先に置く
-    const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * 72).arrayBuffer());
+    const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * h[8]).arrayBuffer());
     const tp = k.alloc8(tb.length) >>> 0;
     new Uint8Array(k.memory.buffer, tp, tb.length).set(tb);
-    if (tb.length !== h[5] * 72 || k.gs_set_chunks(tp, tb.length) !== 0) throw new FormatError('圧縮 PLY の範囲の表が途中で切れています');
+    if (tb.length !== h[5] * h[8] || k.gs_set_chunks(tp, tb.length) !== 0) throw new FormatError('圧縮 PLY の範囲の表が途中で切れています');
     k.free8(tp, tb.length);
   }
   if (!(total > 0)) throw new FormatError('ガウスがありません');
@@ -449,6 +530,7 @@ export const GsView = {
   siblings: null as ((name: string) => Blob | null) | null,
   isSogMeta,
   isLodMeta,
+  glbPlacements,   // GLB の節の変換 (試験が確かめる)
   host: null as HTMLElement | null,
   gen: 0,
   raf: 0,
@@ -467,7 +549,7 @@ export const GsView = {
     if (file.size > THUMB_BYTES || /\.json$/i.test(file.name) || !(await sniff(file))) return null;
     let d: Loaded | null = null;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, alive, () => { /* 進みは出さない */ });
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : /\.lcc2?$/i.test(file.name) ? loadLcc : load)(file, alive, () => { /* 進みは出さない */ });
       if (!alive()) return null;
       const k = d.k;
       const U = UP_VEC.yDown;
@@ -508,7 +590,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.json$/i.test(file.name) ? loadSogFolder : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.json$/i.test(file.name) ? loadSogFolder : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : /\.lcc2?$/i.test(file.name) ? loadLcc : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();
@@ -614,6 +696,7 @@ export const GsView = {
         view: mat4LookAt(eye, target, UP_VEC[up]), proj: mat4Perspective(fovy, W / H, near, Math.max(d.radius * 200, dist * 4)),
         w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near, eye,
         bg: lightBg ? [0.94, 0.94, 0.94] : [0.05, 0.05, 0.06],
+        aa: d.aa,
       };
       if (shDeg > 0 && !gpuSh && (!lastEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > d.radius * 0.01)) {
         // 描き手が高次の色を作れないときの控え: 動きが止まってから CPU で作る (数百万個では 1 回に時間がかかる)
@@ -709,7 +792,7 @@ export const GsView = {
       const ls = htmlEl('select');
       ls.setAttribute('aria-label', '段階 (LOD)');
       ls.title = '段階つき SOG の細かさ。0 が一番細かい (ガウスが多く、重い)。選ぶと読み直します';
-      if (d.lodView || d.lods[0].n > LOD_BUDGET) { const o = htmlEl('option', null, '自動 (見ている所を細かく)'); o.value = String(LOD_AUTO); ls.appendChild(o); }
+      if (d.lodView || (!d.noAuto && d.lods[0].n > LOD_BUDGET)) { const o = htmlEl('option', null, '自動 (見ている所を細かく)'); o.value = String(LOD_AUTO); ls.appendChild(o); }
       for (const l of d.lods) { const o = htmlEl('option', null, '段階 ' + l.i + ' (' + l.n.toLocaleString('ja-JP') + ' 個)'); o.value = String(l.i); ls.appendChild(o); }
       ls.value = String(d.lodAt);
       ls.addEventListener('change', () => { GsView.lodNext = Number(ls.value); void GsView.show(wrap, file, GsView.alive0, onPoints); });

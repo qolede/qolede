@@ -119,7 +119,7 @@ function modelProps(c: Ctx): FN[] {
 function makeScene(): Uint8Array {
   const kind = rnd(10);
   const binary = kind < 6, legacy = kind === 5 || kind === 9;
-  const version = legacy ? pick([6100, 6100, 5800]) : binary ? pick([7400, 7400, 7500, 7700, 7800]) : pick([7400, 7300]);
+  const version = legacy ? pick([6100, 6100, 2800]) : binary ? pick([7400, 7400, 7500, 7700, 7800]) : pick([7400, 7300]);
   const c: Ctx = { binary, legacy, ids: [], next: 0 };
   const top: FN[] = [];
   const hdrKids: FN[] = [{ name: 'FBXHeaderVersion', props: [I(1003)] }, { name: 'FBXVersion', props: [I(version)] }];

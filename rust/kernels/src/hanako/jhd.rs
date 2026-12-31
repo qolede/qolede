@@ -107,9 +107,14 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let n = b.be16(0x22)?;
     if n < 2 { return None; }   // 文字の無い枠
     // 文字: 0D で始まり、n 個めと n + 1 個めが 0D
-    let find = |gap: i64| (0xC4..d.len() as i64 - 2 * n - 2).step_by(2).find(|&p| b.be16(p) == Some(13) && b.be16(p + 2 * n + 2) == Some(13) && (gap == 1 || b.be16(p + 2 * n) == Some(13)));
-    // 位置 n も字の枠 (後ろの 0D が 1 つ) がある: 前の形で見つからず、行の表の終わりの値が n + 2 なら、位置 0 と n + 1 だけを見て探す
-    let p = find(0).or_else(|| (rows_end(&b, n) == n + 2).then(|| find(1)).flatten())?;
+    let find = |ok: &dyn Fn(&dyn Fn(i64) -> bool) -> bool| (0xC4..d.len() as i64 - 2 * n - 2).step_by(2).find(|&p| ok(&|i| b.be16(p + 2 * i) == Some(13)));
+    // ふつうは位置 0・n・n + 1 が 0D。見つからなければ、行の表の終わりの値で形を選ぶ:
+    // n + 2 なら位置 n も字 (0 と n + 1 が 0D)、n + 1 なら位置 0 が 0D でない (n と n + 1 が 0D)
+    let p = find(&|cr| cr(0) && cr(n) && cr(n + 1)).or_else(|| match rows_end(&b, n) - n {
+        2 => find(&|cr| cr(0) && cr(n + 1)),
+        1 => find(&|cr| cr(n) && cr(n + 1)),
+        _ => None,
+    })?;
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
