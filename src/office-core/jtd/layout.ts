@@ -51,6 +51,12 @@ function lineKind(el: HTMLElement, kind: number) {
 }
 const GRID_FILL = 0.79;   // 【追加 0.12311】行取りで 1 行に入る字の大きさ (行送りに対する割合)
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
+/** 【追加 0.14521】表の行の行間の半分 (px)。行の最初の段落の、行の高さと字の大きさの差の半分。行の高さが決まっていなければ 0 */
+export function rowLift(el: Element): number {
+  const cs = getComputedStyle(el.nodeName === 'P' ? el : el.querySelector('p') || el);
+  const half = (parseFloat(cs.lineHeight) - parseFloat(cs.fontSize)) / 2;
+  return half > 0 ? half : 0;
+}
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
 /* 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
 const OLD_TONES: Record<number, [string, string]> = {
@@ -1538,6 +1544,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         else if (k === 14) path(wave(-PX) + wave(PX), 0.5);
         else path(seg(0), lineWidth(k));
       };
+      const ends: [number, number, number][] = [];   // 【追加 0.14521】引いた行の [左端, 下の端, 横罫を上げた量]
       for (const el of els) {
         const L = el._jtdRow?.lines, u = el._jtdUnit;
         if (!L || !u) continue;
@@ -1553,13 +1560,20 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           for (let e: HTMLElement = vb; e && e !== pg.el; e = e.offsetParent as HTMLElement) ox += e.offsetTop;
         } else { top0 = top; bottom = top + el.offsetHeight + (L.join ? 1 : 0); ox = leftOf(el, pg.el); }   // 【変更 0.273】段組なら段の左端から
         const mid = (top0 + bottom) / 2;
+        // 【追加 0.14521】横罫は行の下の端から行間の半分だけ上 (PDF と照合。字は行の上に寄せているので、字と字の中ほどになる)。
+        // 横書きの新しい一太郎だけ (比べて確かめる前の試し)
+        // 【変更 0.14521】縦罫の下の端も横罫と一緒に上げる。上の端は、上の行の横罫を上げた量に合わせる (行ごとに量が違うと、縦罫が横罫の外へ突き出る)
+        const lift = !vert && !fm?.oldFigs ? rowLift(el) : 0;
+        const upper = vert ? undefined : ends.findLast(e => Math.abs(e[0] - ox) < 1 && Math.abs(e[1] - top0) < 2);
+        const liftUp = upper ? upper[2] : lift;
+        ends.push([ox, bottom, lift]);
         const x = (g: number) => ox + g * u;   // 格子の位置を用紙の横の位置に
         const add2 = (g1: number, r1: number, g2: number, r2: number, k: number, c?: string | null) => (vb ? add(r1, g1, r2, g2, k, c) : add(g1, r1, g2, r2, k, c));   // 線を引く (縦書きなら縦横を入れ替える)
         for (const [g, up, down, ku, kd, cu, cd] of L.verticals) {
-          if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add2(x(g), top0, x(g), mid, ku, cu); add2(x(g), mid, x(g), bottom, kd, cd); }
-          else add2(x(g), up ? top0 : mid, x(g), down ? bottom : mid, up ? ku : kd, up ? cu : cd);
+          if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add2(x(g), top0 - liftUp, x(g), mid, ku, cu); add2(x(g), mid, x(g), bottom - lift, kd, cd); }
+          else add2(x(g), up ? top0 - liftUp : mid, x(g), down ? bottom - lift : mid, up ? ku : kd, up ? cu : cd);
         }
-        for (const [a, b, k, c] of L.below) add2(x(a), bottom, x(b), bottom, k, c);
+        for (const [a, b, k, c] of L.below) add2(x(a), bottom - lift, x(b), bottom - lift, k, c);
         for (const [a, b, k, c] of L.middle) add2(x(a), mid, x(b), mid, k, c);
       }
       // 【追加 0.12801】2 点を結ぶ線 (表の斜線など。横書きだけ)。両端が同じ用紙にあるものを引く
