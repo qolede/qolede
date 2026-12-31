@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+// Visio の図形集の一覧の試験。中身は架空の最小の物。
+import { describe, expect, test } from 'vitest';
+import type { VDoc, VMaster, VShape } from '../../src/office-core/visio/model';
+import { renderVisio } from '../../src/office-core/visio/render';
+import { itemsBox, stencilPages } from '../../src/office-core/visio/stencil';
+
+const cells = (o: Record<string, string>) => new Map(Object.entries(o));
+function square(id: number): VShape {
+  const rows = new Map([['MoveTo', 0, 0], ['LineTo', 1, 0], ['LineTo', 1, 1], ['LineTo', 0, 0]].map(([t, x, y], i) => [String(i + 1), { t: String(t), del: false, cells: cells({ X: String(x), Y: String(y) }) }]));
+  return { id, type: 'Shape', master: null, masterShape: null, lineStyle: null, fillStyle: null, textStyle: null, text: null, children: [], foreign: null,
+    cells: cells({ PinX: '0.5', PinY: '0.5', Width: '1', Height: '1', LocPinX: '0.5', LocPinY: '0.5' }),
+    sections: new Map([['Geometry:0', { n: 'Geometry', ix: '0', del: false, cells: new Map(), rows }]]) };
+}
+const master = (id: number, name: string, shapes: VShape[]): VMaster => ({ id, name, shapes, byId: new Map() });
+
+describe('Visio の図形集の一覧', () => {
+  test('絵が無くても名前は出す。隠すマスターは出さない', () => {
+    const doc: VDoc = { pages: [], masters: new Map([[1, master(1, '名前だけ', [])], [2, { ...master(2, '隠す', [square(1)]), hidden: true }]]), styles: new Map(), colors: [], fonts: new Map(), theme: null };
+    const p = stencilPages(doc, { maxItems: 10 }).pages[0]();
+    expect(p.items.map(x => x.kind === 'text' && x.paras[0].runs[0].text)).toEqual(['名前だけ']);
+  });
+  test('図形を描けないマスターはアイコンを出す', () => {
+    const icon = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const doc: VDoc = { pages: [], masters: new Map([[1, { ...master(1, '絵札', []), icon }]]), styles: new Map(), colors: [], fonts: new Map(), theme: null };
+    const p = stencilPages(doc, { maxItems: 10 }).pages[0]();
+    expect(p.items.filter(x => x.kind === 'image').map(x => x.kind === 'image' && [x.imgKind, x.w, x.h])).toEqual([['svg', 64, 64]]);
+  });
+  test('マスターの絵と名前を 24 個ずつのページに並べる', async () => {
+    const list = Array.from({ length: 26 }, (_, i) => master(i, i === 1 ? '' : '見本' + i, [square(i + 1)]));
+    const doc: VDoc = { pages: [], masters: new Map([...list, master(99, '', [])].map(m => [m.id, m])), styles: new Map(), colors: [], fonts: new Map(), theme: null };
+    const s = stencilPages(doc, { maxItems: 1000 });
+    expect(s.names).toEqual(['図形の一覧 1〜24', '図形の一覧 25〜26']);
+    const p = s.pages[0]();
+    const groups = p.items.filter(x => x.kind === 'group');
+    expect(groups.length).toBe(24);
+    // 1 インチ (96 px) の見本は、枠の高さ 116 px に合わせて大きくする
+    const g = groups[0] as Extract<typeof p.items[number], { kind: 'group' }>, box = itemsBox(g.items)!;
+    expect(g.m[0]).toBeCloseTo(116 / (box[3] - box[1]), 5);
+    const host = document.createElement('div');
+    await renderVisio(s.pages, s.names, host, { push() {}, closed: false } as never, []);
+    expect(host.querySelectorAll('g[transform^="matrix"]').length).toBe(26);
+    for (const t of ['見本0', '図形 2', '見本25']) expect(host.textContent).toContain(t);
+    expect(host.textContent).not.toContain('図形 27');
+  });
+});

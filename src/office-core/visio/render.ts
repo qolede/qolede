@@ -228,6 +228,13 @@ export function strokeBox(d: string, pad: number): { x: number; y: number; width
 }
 // 描く部品 1 つ (path・画像・文字) を SVG に足す
 function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
+  if (it.kind === 'group') {
+    // 中の物は自分の座標のまま描き、まとまりごと移して縮める (塗り・型の定義も中の座標)
+    const g = svgEl('g', { transform: 'matrix(' + it.m.map(x => x.toFixed(5)).join(' ') + ')' }) as SVGElement as SVGSVGElement;
+    for (const x of it.items) drawItem(g, x, urls);
+    svg.appendChild(g);
+    return;
+  }
   if (it.kind === 'path') {
     const paint = it.fill && it.paint ? paintDef(svg, it.paint, it.fill, it.fillOpacity) : null;
     const cap = it.cap === 1 ? 'butt' : it.cap === 2 ? 'square' : 'round';
@@ -236,7 +243,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
     if (it.stroke && it.compound && it.width > 0) {
       const id = 'vsd-mask-' + (++paintSeq);
       // 【変更 0.14011】型の範囲は線のまわりだけにする (0.14001 まではページ全体。二重線が 3,000 本の図面で、描き直しのたびに数秒かかった)
-      const size = strokeBox(it.d, it.width * 2 + 2) ?? { x: 0, y: 0, width: svg.getAttribute('width'), height: svg.getAttribute('height') };
+      const size = strokeBox(it.d, it.width * 2 + 2) ?? { x: 0, y: 0, width: svg.getAttribute('width') ?? '100%', height: svg.getAttribute('height') ?? '100%' };
       const m = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...size });
       const cut = (color: string, w: number) => m.appendChild(svgEl('path', { d: it.d, fill: 'none', stroke: color, 'stroke-width': w.toFixed(2), 'stroke-linejoin': 'round', 'stroke-linecap': cap }));
       m.appendChild(svgEl('rect', { ...size, fill: '#FFFFFF' }));

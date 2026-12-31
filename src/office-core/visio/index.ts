@@ -14,6 +14,7 @@ import type { DrawPage, VDoc } from './model';
 import { readVsdx } from './vsdx';
 import { readVsd } from './vsd';
 import { renderVisio } from './render';
+import { stencilMasters, stencilPages } from './stencil';
 
 export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }   // Visio の図面のあらまし
 /* 見本の絵 (EMF・WMF・PNG など) を 1 枚のページとして描く物 */
@@ -32,6 +33,12 @@ function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: strin
       return out;
     }
   };
+}
+/* 図形集 (ページに図形が無く、マスターがある) なら、見本の一覧にする。当てはまらなければ null */
+function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], urls: OfficeUrls, destroy: () => void) {
+  if (doc.pages.some(p => !p.background && p.shapes.length) || !stencilMasters(doc).length) return null;
+  const s = stencilPages(doc, { maxItems: VISIO_ITEMS });
+  return visioDoc(format, info, { pages: s.pages.length, masters: doc.masters.size, thumbOnly: false }, s.names, s.pages, notes, urls, destroy);
 }
 /* 縮小画像の大きさを見て、ページの大きさを合わせる (EMF の枠・PNG の大きさ) */
 function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
@@ -69,6 +76,8 @@ export async function openVsdx(z: OfficeZip, format: string, props: DocProps, ur
   } catch (e) { err = e; }
   const app = { ...props, application: props.application || 'Microsoft Visio' };
   if (doc) {
+    const stencil = stencilDoc(format, app, doc, notes, urls, destroy);
+    if (stencil) return stencil;
     const shown = doc.pages.filter(p => !p.background);
     const list = shown.length ? shown : doc.pages;
     if (list.length) {
@@ -139,10 +148,12 @@ export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, for
       try {
         const r = readVsd(main);
         const doc = r.doc;
+        const app = { ...props, application: props.application || 'Microsoft Visio' };
+        const stencil = stencilDoc(format, app, doc, r.notes, urls, destroy);
+        if (stencil) return stencil;
         const shown = doc.pages.filter(p => !p.background);
         const list = shown.length ? shown : doc.pages;
         if (list.length && (list.some(p => p.shapes.length) || (ver >= 6 && !summaryThumbnail(summary)))) {
-          const app = { ...props, application: props.application || 'Microsoft Visio' };
           return visioDoc(format, app, { pages: list.length, masters: doc.masters.size, thumbOnly: false }, list.map(p => p.name),
             list.map(p => () => layoutPage(doc, p, { maxItems: VISIO_ITEMS })), r.notes, urls, destroy);
         }

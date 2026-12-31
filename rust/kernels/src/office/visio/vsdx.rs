@@ -460,7 +460,8 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
                 if i as f64 > limit { break; }
                 if i > 0 { o.push(','); }
                 o.push('['); jon(&mut o, int_or_null(oa(&d, Some(m), "ID"))); o.push(',');
-                if kind == 1 { js(&mut o, or(oa(&d, Some(m), "NameU"), oa(&d, Some(m), "Name")).unwrap_or(&[])); }
+                // マスターの一覧の名前は Name (無ければ NameU)
+                if kind == 1 { js(&mut o, or(oa(&d, Some(m), "Name"), oa(&d, Some(m), "NameU")).unwrap_or(&[])); }
                 else {
                     js(&mut o, or(oa(&d, Some(m), "Name"), oa(&d, Some(m), "NameU")).unwrap_or(&[]));
                     o.push_str(if oa(&d, Some(m), "Background").is_some_and(|x| eq(x, "1")) { ",true," } else { ",false," });
@@ -470,6 +471,8 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
                 o.push(',');
                 let rel = kid(&d, Some(m), "Rel");
                 jos(&mut o, rel.and_then(|r| rel_id(&d, Some(r), "id")));
+                // マスターは Hidden='1' を一覧に出さない印にする
+                if kind == 1 { o.push_str(if oa(&d, Some(m), "Hidden").is_some_and(|x| eq(x, "1")) { ",1" } else { ",0" }); }
                 o.push(']');
             }
             o.push(']');
