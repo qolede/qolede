@@ -80,7 +80,8 @@ fn text(b: &[u8], ja: bool) -> String {
             0x01..=0x1F => i += 1,
             0x20..=0x7E => { flush!(); out.push(c as char); i += 1; }
             _ if !ja => { out.push(cp850(c)); i += 1; }
-            0x81..=0x9F | 0xE0..=0xFC => { run.push(c); if i + 1 < b.len() { run.push(b[i + 1]); } i += 2; }
+            // 2 バイト文字の 1 バイト目だけで終わる文字列がある (文字の式の結果)。半端なバイトは出さない
+            0x81..=0x9F | 0xE0..=0xFC => { if at(i + 1) != 0 { run.push(c); run.push(at(i + 1)); } i += 2; }
             _ => { run.push(c); i += 1; }
         }
     }
@@ -93,6 +94,13 @@ fn looks_sjis(b: &[u8]) -> Option<bool> {
     let mut i = 0;
     while i < b.len() { match b[i] { 0 => break, 0x10..=0x14 => i += 3, 1..=8 | 0x0B | 0x0F => i += 2, c => { v.push(c); i += 1; } } }
     if v.iter().all(|&c| c < 0x80) { return None; }
+    // 末尾の半端な 1 バイト目は外して判定する。前に 0x80 以上が無いときは、コードページ 850 の字 (é など) かもしれないので残す
+    let mut k = 0;
+    while k < v.len() {
+        if !matches!(v[k], 0x81..=0x9F | 0xE0..=0xFC) { k += 1; continue; }
+        if k + 1 == v.len() { if v[..k].iter().any(|&c| c >= 0x80) { v.pop(); } break; }
+        k += 2;
+    }
     Some(sjis_decode_opt(&v, true).is_some())
 }
 
@@ -433,6 +441,7 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
                     // 上の線と左の線。端の外の番号の線は、内側のセルの下・右に引く
                     for (color, kind, side, other) in [(d[0], d[1] & 15, 2, 3), (d[2], d[3] & 15, 0, 1)] {
                         if kind == 0 || kind == 15 { continue; }
+                        let kind = if kind == 5 { 6 } else { kind };   // .123 の 5 は破線 (後の段の 5 は点線なので、破線の番号にする。.wk4 の 0x0FE6 の 5 は点線のまま)
                         let (mut key, mut at) = ((sh, r, c), side);
                         if side == 2 && r as i64 > u.0 { if r == 0 { continue; } key.1 = r - 1; at = other; }
                         if side == 0 && c as i64 > u.1 { if c == 0 { continue; } key.2 = c - 1; at = other; }

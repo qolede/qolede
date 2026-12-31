@@ -59,7 +59,7 @@ function stroke(u: number, from: number, to: number, at: number, kind: number, c
   const p = (a: number, c: number) => (u ? c.toFixed(1) + ' ' + a.toFixed(1) : a.toFixed(1) + ' ' + c.toFixed(1));
   const straight = (d: number) => 'M' + p(from, at + d) + (u ? 'V' : 'H') + to.toFixed(1);
   let d = kind === 7 ? straight(0) + straight(12) : straight(0);
-  if (kind === 13) {   // 波線
+  if (kind === 13 && to - from <= JHD_MESH_SPAN) {   // 波線 (【変更 0.14411】壊れた大きさの長い線は波にしないで直線にする)
     d = 'M' + p(from, at);
     for (let a = from, side = 1; a < to; a += 16, side = -side) d += 'Q' + p(a + 8, at + 8 * side) + ' ' + p(Math.min(a + 16, to), at);
   }

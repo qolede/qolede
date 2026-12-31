@@ -352,8 +352,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const p = JwwReader.props(ctx, o[i + 1]);
         p.lineTypeName = '';   // 【追加 0.604】部品の線種は部品の中の図形が持つ
         if (!(p.penAttr & 0x40)) p.jwwRefLayer = true;   // 【追加 0.12871】
-        out.push(new CadInsert("BLOCK_" + o[i + 7], P(i + 2), o[i + 4], o[i + 5], o[i + 6], p));
-        i += 8;
+        const ins = new CadInsert("BLOCK_" + o[i + 7], P(i + 2), o[i + 4], o[i + 5], o[i + 6], p);
+        if (o[i + 8]) ins.jwwTextMirror = true;   // 【追加】［文字も倍率］
+        out.push(ins);
+        i += 9;
       } else if (op === OP.POINT) {
         // 実点 (仮点は部品が除いた)。【追加 0.1232】実点を指定半径で描く図面は、線色ごとの実点の半径 (mm) を持たせる
         const p = JwwReader.props(ctx, o[i + 1]);
@@ -461,6 +463,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
     if (o[k + 5] & 2) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)。【変更 0.10021】見分けは部品 (jww_image.rs の has_embed)
     if ((o[k + 5] & 1) && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
+    if (o[k + 5] & 4) t.jwwKeepSize = true;   // 【追加】部分図の中で大きさを変えない文字
     JwwReader.applySets(t, o, k + 11, ctx.str);
     return t;
   }

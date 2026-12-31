@@ -679,7 +679,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // ほかの行の指定は使わない)。表のセルと枠の中は確かめていないので、文書の最初の指定の間隔のまま
     const perLine = !p.inCell && !boxPt && !boxTable;
     const ownTabs = perLine ? (p.tabs || []).map(v => v / 100) : [];
-    const stepCols = perLine ? 8 : tabCols;
+    const stepCols = perLine ? 8 : p.inCell && !(fmTabMm > 0) ? 4 : tabCols;   // 【変更 0.14451】表の欄の中で 0x2A の指定が無いタブは半角 4 字ごと (PDF と照合)
     const stopMm = tabPitch && fmTabMm > 0 && !perLine ? fmTabMm / tabCols : (tabPitch || 0) / 2;
     // 【追加 0.14391】タブ指定のある行は、タブの幅を「指定の位置 − 実際に描く位置」にする。字下げは桁に丸めず mm のまま使い、
     // 中黒 U+00B7 は描く幅の 1 桁に数える (全角の 2 桁に数えると、タブが約 1.6 mm 手前で止まった。一太郎の PDF と比べた)
@@ -727,11 +727,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       s.split('\t').forEach((x, i) => {
         if (i && tabPitch) {
           const own = ownTabs.find(v => v > xMm + 0.05);
-          const next = own !== undefined ? Math.round(own / (tabPitch / 2)) : (Math.floor(col / stepCols) + 1) * stepCols;
+          // 【追加 0.14451】1 行の字数を指定する文書 (字間の割合が無い) の本文で、行にタブの指定が無ければ、字の大きさ × 4 の倍数 (字間を含まない。PDF と照合)
+          const byEm = own === undefined && !ownTabs.length && perLine && !fm?.oldFigs && ps && ps.charPitch === undefined ? ps.fontPt * 25.4 / 72 * 4 : 0;
+          const emTo = byEm ? (Math.floor(xMm / byEm + 0.001) + 1) * byEm : undefined;
+          const next = own !== undefined ? Math.round(own / (tabPitch / 2)) : emTo !== undefined ? Math.round(emTo / (tabPitch / 2)) : (Math.floor(col / stepCols) + 1) * stepCols;
           // 【変更 0.803】箱の中にタブの文字を残す (選んで写すとタブが入る。見た目は CSS で字の大きさ 0)。0.766 までは空の箱で、
           // 選んだ文字からタブが消え、項目名と値がつながった (0.680 のレビューの JTD タブの文字選択)
           const t = htmlEl('span', 'jtd-tab', '\t');
-          const to = own ?? next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
+          const to = own ?? emTo ?? next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
           t.style.inlineSize = Math.max(0, to - xMm).toFixed(2) + 'mm';   // 【変更 0.275】縦書きでは高さ
           f.appendChild(t);
           col = next;

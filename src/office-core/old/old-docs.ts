@@ -239,17 +239,21 @@ function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fi
 function lotusLines(s: RawLotus['sheets'][number]): XlDrawing[] {
   if (!s.lines?.length) return [];
   const axis = (sizes: Map<number, number>, def: number, max: number) => {
-    const list = [...sizes].sort((a, b) => a[0] - b[0]);
+    // 【変更 0.14411】指定のある番号ごとの始まりと終わりの位置を先に足し、二分して引く (直線と行の多い表で、直線ごとに先頭から足し直さない)
+    let next = 0, end = 0;
+    const list = [...sizes].sort((a, b) => a[0] - b[0]).map(([i, size]) => {
+      const gap = { no: next, at: end }, at = end + (i - next) * def;
+      next = i + 1; end = at + size;
+      return { i, gap, at, end };
+    });
     return (pos: number): [number, number] => {   // 位置 (pt) の番号と、その中の位置
-      let next = 0, start = 0;
-      for (const [i, size] of list) {
-        if (pos < start + (i - next) * def) break;
-        start += (i - next) * def;
-        if (pos < start + size) return [i, pos - start];
-        start += size; next = i + 1;
-      }
-      const k = Math.min(max - next, Math.max(0, Math.floor((pos - start) / def)));
-      return [next + k, Math.max(0, pos - start - k * def)];
+      let lo = 0, hi = list.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (pos < list[m]!.end) hi = m; else lo = m + 1; }
+      const hit = list[lo];
+      if (hit && pos >= hit.at) return [hit.i, pos - hit.at];
+      const from = hit ? hit.gap : { no: next, at: end };
+      const k = Math.min(max - from.no, Math.max(0, Math.floor((pos - from.at) / def)));
+      return [from.no + k, Math.max(0, pos - from.at - k * def)];
     };
   };
   const col = axis(new Map(s.wide || []), s.defpt || 60, 255), row = axis(new Map(s.heights), s.defh || 15, 8191);
@@ -359,8 +363,10 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   if (!b || b.length < 4) return map;
   const u16 = (p: number) => b[p]! | b[p + 1]! << 8, u32 = (p: number) => (u16(p) | u16(p + 2) << 16) >>> 0;
   const count = u32(0);
-  for (let p = 4, k = 1; k <= count && p + 20 <= b.length; p++) {
+  for (let p = 4, k = 1; k <= count && p + 16 <= b.length; p++) {
     if (u32(p) !== 0xFFFFFFFF) continue;   // 項目の中の並び: FFFFFFFF・u32・名前のバイト数・名前・物の番号・u16・シートの番号
+    // 【追加 0.14431】名前の無い項目 (旗が 0x20): 旗のすぐ後ろが物の番号・u16・シートの番号 (曲がった矢印など。控えの絵だけを持つ)
+    if (u32(p + 4) === 0x20 && p + 16 <= b.length) { map.set(u16(p + 14) + ':' + u32(p + 8), k); k++; p += 15; continue; }
     const n = u32(p + 8), at = p + 12 + n;
     const named = n >= 2 && n <= 200 && n % 2 === 0 && at + 8 <= b.length && u16(at - 2) === 0 && u16(p + 12) >= 0x20 && u16(p + 12) <= 0x7E;
     if (named) map.set(u16(at + 6) + ':' + u32(at), k);

@@ -97,9 +97,10 @@ export function clipProxyEntity(e: CadEntity, clips: Point2D[][]): CadEntity[] {
   else if (e instanceof CadArc) path = arcPath(e.center(), e.radius(), e.startAngle(), e.endAngle());
   else if (e instanceof CadPolyline) path = polyPath(e);
   else if (e instanceof CadXline) {
-    const xs = clips[0].map(p => p.x), ys = clips[0].map(p => p.y);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;   // 【変更 0.14411】頂点が多い切り抜きで Math.min(...) があふれないように
+    for (const p of clips[0]) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     const b = e.base, d = e.dir, len = Math.hypot(d.x, d.y) || 1;
-    const far = Math.hypot(b.x - Math.min(...xs), b.y - Math.min(...ys)) + Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const far = Math.hypot(b.x - x0, b.y - y0) + Math.hypot(x1 - x0, y1 - y0);
     const at = (s: number) => new Point2D(b.x + d.x / len * s, b.y + d.y / len * s);
     path = [e.ray ? b : at(-far), at(far)];
   } else if (e instanceof CadHatch) {

@@ -267,9 +267,14 @@ export const DczReader = {
     const found: { at: number; data: Uint8Array }[] = [];
     let i = Math.max(0, from);
     while (found.length < DCZ_IMAGES) {
-      let s = -1;
-      for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
+      let s = -1, bmp = 0;
+      for (let k = i; k + 3 <= u8.length; k++) {
+        if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
+        const l = bmpLen(u8, k);
+        if (l) { s = k; bmp = l; break; }
+      }
       if (s < 0) break;
+      if (bmp) { found.push({ at: s, data: u8.slice(s, s + bmp) }); i = s + bmp; continue; }
       // 【追加 0.13051】区分をたどって終わりを決め、たどれないときだけ FF D9 の後の 0 で見分ける。MPF の索引があれば控えの画像まで
       let e = u8.length;
       const walked = jpegEnd(u8, s);
@@ -540,6 +545,7 @@ export const DczReader = {
     // 【追加 0.13051】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
     const views = head.version !== '7' && !meta.partFile ? unplacedViews(rows, recs, defs, defsEnd, byNo, rowsAll) : [];
     if (head.version === '21') for (const v of views) for (const rec of recs) if (rec.r >= v.from && rec.r < v.end) rec.part = false;
+    const shift = meta.partFile ? [] : sheets(rows, recs, defs, defsEnd, byNo, rowsAll);
     const vp = views.filter(v => 'Viewport'.split('').every((c, k) => rows.B(v.head, 8 + k) === c.charCodeAt(0)) && recs.some(rec => !rec.part && rec.r >= v.from && rec.r < v.end));
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
     const imgNames = readImageNames(rows, recs);
@@ -556,8 +562,9 @@ export const DczReader = {
       if (rec.hidden) { meta.hidden++; continue; }
       { const g = groupOf(rec.r); if (g && !reached.has(g)) continue; }   // 【追加 0.1677】どこからも指されないまとまり
       try {
-        if (rec.t === 0x10) { drawInsert(rec.r, rec.n); continue; }
-        if (!emit(rec.t, rec.r, rec.n, null, 1, 0)) {
+        const mv = shift.find(s => rec.r >= s.from && rec.r < s.end);   // サブシートの中身は移動量だけ動かす
+        if (rec.t === 0x10) { drawInsert(rec.r, rec.n, mv); continue; }
+        if (!emit(rec.t, rec.r, rec.n, mv ? (p: Point2D) => new Point2D(p.x + mv.dx, p.y + mv.dy) : null, 1, 0)) {
           const key = rec.t.toString(16).padStart(2, '0');
           meta.ignored[key] = (meta.ignored[key] || 0) + 1;
         }
@@ -699,6 +706,14 @@ function olePresentation(obj: Uint8Array): { wmf: Uint8Array; w: number; h: numb
     if (!w || !h || size < 18 || size > v.length - 40) return null;
     return { wmf: v.slice(40, 40 + size), w, h, icon: f.has('\u0001Ole10Native') };
   } catch { return null; }
+}
+/** 位置 k が Windows の BMP (BM、ファイル長、0 が 4 バイト、画素の始まり、40 バイトの見出し) なら、ファイル長 (ほかは 0) */
+function bmpLen(u8: Uint8Array, k: number): number {
+  if (k + 54 > u8.length || u8[k] !== 0x42 || u8[k + 1] !== 0x4d) return 0;
+  const d = new DataView(u8.buffer, u8.byteOffset + k, 54);
+  if (d.getUint32(6, true) !== 0 || d.getUint32(14, true) !== 40) return 0;
+  const size = d.getUint32(2, true), off = d.getUint32(10, true);
+  return size >= 54 && size <= u8.length - k && off >= 54 && off < size ? size : 0;
 }
 const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
 const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
@@ -1019,6 +1034,26 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
+/** サブシート (0x22、9 行) の中身: 枠の欄が有限の物は、2 行目の番号の項の範囲の記録を 2 行目の 16 バイト目の移動量だけ動かして本体として描く */
+function sheets(rows: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, byNo: number[] | null, rowsAll: number[] | null): { from: number; end: number; dx: number; dy: number }[] {
+  const { U32, pt, nRows } = rows;
+  const list = rowsAll || defs.map(d => d.row!);
+  const placed = new Set<number>();
+  for (const x of recs) if (x.t === 0x10 && !x.part && !x.hidden && x.n >= 7) { const i = U32(x.r + 2, 4) - 1; placed.add(byNo ? (byNo[i] ?? -1) : i); }
+  const found = recs.filter(x => x.t === 0x22 && !x.part && !x.hidden && x.n === 9 && pt(x.r) && pt(x.r + 1)).map(x => ({ no: U32(x.r + 2, 4), p: pt(x.r + 2) })).filter(x => x.p);
+  const out: { from: number; end: number; dx: number; dy: number }[] = [];
+  for (const { no, p } of found) {
+    if (no < 1 || no > list.length) continue;
+    const row = list[no - 1]!;
+    const k = defs.findIndex(d => d.row === row);
+    if (k >= 0 && placed.has(k)) continue;
+    const s = U32(row - 6, 4), c = U32(row - 6, 8), from = defsEnd + 1 + s, end = from + c;
+    if (!c || end > nRows) continue;
+    for (const rec of recs) if (rec.r >= from && rec.r < end) { rec.part = false; rec.sub = false; rec.viaInsert = false; }
+    out.push({ from, end, dx: p!.x, dy: p!.y });
+  }
+  return out;
+}
 function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
@@ -1808,7 +1843,7 @@ function dczEmitter(c: {
   };
 
   // 部品の配置: 2 行目 = 位置 (4 バイト目の u32 = 部品の番号)、5・6 行目 = 回転と倍率の行列の行
-  const drawInsert = (h0: number, n: number) => {
+  const drawInsert = (h0: number, n: number, mv?: { dx: number; dy: number }) => {
     meta.inserts++;
     if (n < 7) throw new Error('部品の配置の記録が短い');
     const k = U32(h0 + 2, 4), at = pt(h0 + 2);
@@ -1819,7 +1854,7 @@ function dczEmitter(c: {
     if (![a, b, c, e].every(ok)) throw new Error('部品の配置の行列が読めない');
     const xf = (p: Point2D) => {
       const dx = p.x - d.base.x, dy = p.y - d.base.y;
-      return new Point2D(at.x + a * dx + b * dy, at.y + c * dx + e * dy);
+      return new Point2D(at.x + (mv ? mv.dx : 0) + a * dx + b * dy, at.y + (mv ? mv.dy : 0) + c * dx + e * dy);
     };
     const sx = Math.sqrt(Math.abs(a * e - b * c)) || 1;
     const rotDeg = Math.atan2(c, a) * 180 / Math.PI;

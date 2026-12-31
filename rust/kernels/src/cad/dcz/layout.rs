@@ -127,13 +127,15 @@ fn read_part_table(rs: &Rows, part_rows: &[u32]) -> (Vec<Def>, usize, Option<Vec
     // 1 件目には縮尺の文字の無い図面がある。中身の行がすき間なく続く 7 行を前へたどって、いつも数える。
     // 7 行の先頭の 2 バイト目は 0 でない図面がある (02) ので見ない
     let mut unnamed = 0;
-    while let Some(&r0) = found.first() {
+    let mut front: Vec<usize> = Vec::new();   // 前へたどって見つけた分 (新しい順)
+    while let Some(&r0) = front.last().or_else(|| found.first()) {
         if r0 < 13 || rs.u(r0 - 13, 0) & !0xff00 != 0 || (r0 - 12..r0 - 6).any(|r| rs.u(r, 0) != 0) || rs.u(r0 - 7, 4) != 0 { break; }
         let (start, count) = (rs.u(r0 - 13, 4) as u64, rs.u(r0 - 13, 8) as u64);
         if count == 0 || start + count != rs.u(r0 - 6, 4) as u64 { break; }
-        found.insert(0, r0 - 7);
+        front.push(r0 - 7);
         unnamed += 1;
     }
+    if unnamed > 0 { found.splice(0..0, front.into_iter().rev()); }   // 【変更 0.14411】1 件ごとに先頭へ入れない (壊れた図面で 2 乗の時間)
     for (i, &r) in found.iter().enumerate() {
         let lab: Vec<u16> = rs.str(r, 8, 1).encode_utf16().collect();
         let sl = scale_label(&lab);
@@ -357,9 +359,35 @@ pub(crate) fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
     (lo + 1) as u64
 }
 
+/// サブシート (0x22、9 行) の中身: 2 行目の 4 バイト目が部品の表の番号で、その項の範囲の記録を、2 行目の 16 バイト目の移動量だけ動かして
+/// 図面の本体として描く。枠の欄 (0・1 行目) が有限の値の物だけ。枠の無い物 (±DBL_MAX) と部品として置かれる項はそのまま。返り値は (中身の始まりの行、終わりの行、移動量 x、y)
+fn sheets(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>) -> Vec<(usize, usize, f64, f64)> {
+    let rows: Vec<usize> = match rows_all { Some(r) => r.clone(), None => defs.iter().map(|d| d.row).collect() };
+    let placed: HashSet<i64> = recs.iter().filter(|x| x.t == 0x10 && !x.part && !x.hidden && x.n >= 7).map(|x| {
+        let i = rs.u(x.r + 2, 4) as i64 - 1;
+        match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i }
+    }).collect();
+    let found: Vec<(usize, (f64, f64))> = recs.iter().filter(|x| x.t == 0x22 && !x.part && !x.hidden && x.n == 9 && rs.pt(x.r).is_some() && rs.pt(x.r + 1).is_some())
+        .filter_map(|x| Some((rs.u(x.r + 2, 4) as usize, rs.pt(x.r + 2)?))).collect();
+    let mut out = Vec::new();
+    for (no, (dx, dy)) in found {
+        if no < 1 || no > rows.len() { continue; }
+        let row = rows[no - 1];
+        if defs.iter().position(|d| d.row == row).is_some_and(|k| placed.contains(&(k as i64))) { continue; }
+        let (s, c) = (rs.u(row - 6, 4) as usize, rs.u(row - 6, 8) as usize);
+        let (from, to) = (defs_end + 1 + s, defs_end + 1 + s + c);
+        if c == 0 || to > rs.n { continue; }
+        let mut i = lower(recs, from as u64);
+        while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; x.part = false; x.sub = false; x.via = false; i += 1; }
+        out.push((from, to, dx, dy));
+    }
+    out
+}
+
 /// 【追加 0.10942】dcz_layout の結果 (dcz_emit.rs が図形にするのに使う)
 pub(crate) struct State {
     pub recs: Vec<Rec>,
+    pub shift: Vec<(usize, usize, f64, f64)>,   // サブシートの中身の行の範囲 (始まり、終わり) と移動量
     pub defs: Vec<((f64, f64), Vec<(u32, usize, usize, bool)>)>,
     pub by_no: Option<Vec<i64>>,
     pub grp: Option<(u64, u64, Vec<u32>)>,
@@ -416,6 +444,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
             while i < recs.len() && (recs[i].r as u64) < end { recs[i].part = false; i += 1; }
         }
     }
+    let shift = if part_file == 0 { sheets(&rs, &mut recs, &defs, defs_end, &by_no, &rows_all) } else { Vec::new() };
     j.k("front").raw("[");
     for (a, b) in front_views(&rs, &recs, &views) { j.sep().raw("[").num(a as f64).raw(",").num(b as f64).raw("]"); }
     j.raw("]");
@@ -492,7 +521,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
     set_result(j.s.into_bytes());
     unsafe {
         STATE = Some(State {
-            defs: defs.into_iter().map(|d| (d.base, d.ents)).collect(), by_no, grp, recs,
+            defs: defs.into_iter().map(|d| (d.base, d.ents)).collect(), by_no, grp, recs, shift,
             reached: reached.into_iter().collect(), owner: owner.into_iter().collect(),
             members: mem_keys.iter().map(|g| (*g, members[g].clone())).collect(),
         });

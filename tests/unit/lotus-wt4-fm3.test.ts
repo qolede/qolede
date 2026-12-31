@@ -54,6 +54,14 @@ describe('.wk3 の書式 (.fm3)', () => {
   });
 });
 
+test('.123 の罫線の番号 4 は点線、5 は破線', async () => {
+  const sect = rec(0x0804, [3, 0, 3, 0, 1, 0x20, 1, 1, 0, 1]), n = (k: number) => rec(0x0800, w(k)), down = rec(0x0106, []), up = rec(0x0107, []);
+  const item = rec(0x0801, [0, 4, 0, 5, 0, 0, 0, 0]);   // 上の線 4、左の線 5
+  const { at } = await open(bytes(bof(0x1003), num(0, 0, 1), sect, down, n(1), down, n(1), down, n(1), item, up, up, up, rec(1, [])));
+  expect(at(1, 1).border!.t!.style).toBe('dotted');
+  expect(at(1, 1).border!.l!.style).toBe('dashed');
+});
+
 test('.123 の指定の無い行の高さ', async () => {
   const sect = rec(0x0804, [3, 0, 1, 0, 0, 1]), n = (k: number) => rec(0x0800, w(k));
   const item = rec(0x0801, [0, 0, 0, 0, 0, 0, ...u32(60 * 256), ...u32(15 * 256), ...new Array(16).fill(0)]);

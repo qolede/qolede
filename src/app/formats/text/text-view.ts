@@ -710,13 +710,16 @@ const TextView_ = {
     if (text.length <= 256 * 1024 && !TextView.hasLongLine(text)) { el.textContent = text; return; }
     const frag = document.createDocumentFragment();
     const lh = TextView.size * 1.5;
+    // 【変更 0.14411】次の改行の位置を覚える。0.14411 までは塊ごとに探し直し、改行の無い大きなファイルで長さの 2 乗の時間がかかった
+    let from = 0, next = text.indexOf('\n');
     for (let start = 0; start < text.length;) {
       let end = start, n = 0;
       while (n < 2000) {
-        const k = text.indexOf('\n', end);
-        if (k < 0) { end = text.length; n++; break; }
-        end = k + 1;
+        if (end < from || (next !== -1 && end > next)) { from = end; next = text.indexOf('\n', end); }
+        if (next < 0) { end = text.length; n++; break; }
+        end = next + 1;
         n++;
+        if (end - start > TEXT_CHUNK_CHARS) break;   // この塊は下で TEXT_CHUNK_CHARS 字に切る
       }
       // 【追加 0.2871】改行の無い長い行 (1 行に詰めた大きな JSON・XML など) は TEXT_CHUNK_CHARS 字ごとに塊を分ける。0.2870 までは
       // 1 行が 1 つの塊になり、66 MB の 1 行の JSON で画面が数分固まった。塊の境目で行が改まって見える (折り返しの無いときも)

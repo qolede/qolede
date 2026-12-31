@@ -5,7 +5,7 @@
 import type { Cfb } from '../common/cfb';
 import { OfficeError } from '../common/prelude';
 import type { MppProject, TaskExtra } from './model';
-import { rtfPlain } from './extra';
+import { money, rtfPlain, toAmounts } from './extra';
 import type { PCalendar, Times, Week } from './extra';
 
 const DAY = 86400000, EPOCH = Date.UTC(1983, 11, 31);
@@ -176,6 +176,8 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
       outlineLevel: r.u16(48) || 1, parentUid: 0, durationUnits: UNITS[unit], estimated: (units & 0x20) !== 0, percentComplete: r.u16(130), manual: false,
       milestone: (r.u8(12) & 1) !== 0, wbs: str(104), notes: rtfPlain(memo), priority: step <= 9 ? (step + 1) * 100 : undefined,
       constraint: r.u16(88) <= 7 ? r.u16(88) : undefined, constraintDate: r.date(120), baselineStart: r.date(112), baselineFinish: r.date(116),
+      actualStart: r.date(104), actualFinish: r.date(108), pctWork: r.u16(132), baselineDuration: r.i32(82) > 0 ? r.i32(82) / len.day : undefined, fixedCost: money(r.int6(228)),
+      ...toAmounts([r.int6(168), r.int6(180), r.int6(174), r.int6(222), r.int6(234), r.int6(246)]),
     });
   }
   list.sort((a, b) => a.id - b.id);
@@ -198,7 +200,8 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
     if (!name) continue;
     const ext = extended(tr.vdata, r.i32(192));
     rscCal.set(r.i32(24), uid);
-    resources.push({ uid, name, initials: utf16(deferred(tr.vdata, r.i32(160))), maxUnits: round4(r.i32(52) / 10000), notes: ext.has(169) ? rtfPlain(deferred(tr.vdata, ext.get(169)!)) : '' });
+    resources.push({ uid, name, initials: utf16(deferred(tr.vdata, r.i32(160))), maxUnits: round4(r.i32(52) / 10000), notes: ext.has(169) ? rtfPlain(deferred(tr.vdata, ext.get(169)!)) : '',
+      ...toAmounts([r.int6(56), r.int6(62), r.int6(68), r.int6(120), r.int6(114), r.int6(126)]) });
   }
 
   // 割り当て
@@ -225,10 +228,11 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
 
   // カレンダー
   const tc = table('TBkndCal');
-  const calendars: PCalendar[] = [];
+  const calendars: PCalendar[] = [], calUids = new Set<number>();   // 【変更 0.14411】番号の重なりは Set で見る (行の多い壊れた表で 2 乗にしない)
   for (const d of records(tc.fix, 36)) {
     const r = reader(d), uid = r.i32(0), base = r.i32(4);
-    if (uid < 0 || calendars.some(c => c.uid === uid)) continue;
+    if (uid < 0 || calUids.has(uid)) continue;
+    calUids.add(uid);
     const ext = extended(tc.vdata, r.i32(32));
     const cal = calendar8(uid, base > 0 ? base : -1, utf16(deferred(tc.vdata, r.i32(20))), ext.has(8) ? deferred(tc.vdata, ext.get(8)!) : new Uint8Array(0));
     if (base > 0) cal.resourceUid = rscCal.get(uid) ?? -1;
@@ -240,5 +244,6 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
   const stamp = props.get(37748738);
   const start = (stamp && reader(stamp).date(0)) || new Date(Number.isFinite(first) ? first : Date.now());
   const tasks = list.map(({ id: _id, milestone: _m, ...t }) => t);
-  return { project: { title, start, tasks, resources, assignments, relations, calendars, calendarName: utf16(props.get(37748750) ?? new Uint8Array(0)) }, extras };
+  const digits = props.get(37748754), currency = { symbol: utf16(props.get(37748752) ?? new Uint8Array(0)), digits: digits && digits.length >= 2 ? reader(digits).u16(0) : 2 };
+  return { project: { title, start, tasks, resources, assignments, relations, calendars, currency, calendarName: utf16(props.get(37748750) ?? new Uint8Array(0)) }, extras };
 }

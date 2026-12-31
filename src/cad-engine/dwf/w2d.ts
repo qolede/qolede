@@ -89,7 +89,7 @@ class W2dOutReader {
     for (let s = f[t++]; s > 0; s--) {
       const off = f[t++], len = f[t++];
       let text = '';
-      for (let a = 0; a < len; a += 8192) text += String.fromCharCode.apply(null, Array.from(new Uint16Array(pool.slice(off + a * 2, off + Math.min(len, a + 8192) * 2).buffer)));
+      for (let a = 0; a < len; a += 8192) text += String.fromCharCode.apply(null, new Uint16Array(pool.slice(off + a * 2, off + Math.min(len, a + 8192) * 2).buffer) as unknown as number[]);   // 【変更 0.14411】配列に写さずに渡す
       strs.push(text);
     }
     const nums = (p: number, n: number) => { const v: number[] = []; for (let j = p; j < p + n; j++) v.push(f[j]); return v; };   // Array.from(subarray) より速い

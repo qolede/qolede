@@ -223,6 +223,17 @@ pub(crate) fn drawn_length(text: &[u16], size_x: f64, h: f64, spacing: f64, vert
     Some(advances.iter().enumerate().map(|(i, &m)| m * (cell + if i < last { spacing } else { 0.0 })).sum())
 }
 
+/// 【追加】始点から終点までの長さ len に字送りが合う字の幅 (spacing は字間)。drawn_length が len になる値を返す。
+/// 特殊文字の指定 (^) を含む文字は長さの決まり方が違うので None
+pub(crate) fn fitted_cell(text: &[u16], len: f64, spacing: f64) -> Option<f64> {
+    if text.contains(&0x5E) { return None; }
+    let ch = chars(text);
+    let advances: Vec<f64> = ch.iter().map(|c| if full(c) { 1.0 } else { 0.5 }).collect();
+    let cells: f64 = advances.iter().sum();
+    let last = *advances.last()?;
+    Some((len - (cells - last) * spacing) / cells)
+}
+
 /// 文字の形 (均等割付でない文字)。text は描く文字、size_x は幅 (絶対値)、h は高さ、end は始点から終点までの長さ。
 /// ops に代入の並び (欄の番号と値) を足し、数を返す。文字の列は push_text で置き場に置いて (位置, 長さ) を得る
 pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spacing: f64, end: f64, rot: f64, vert: bool, special_on: bool,

@@ -192,6 +192,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【追加 0.3401】
         if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.3403】
+        if (t.jwwKeepSize) nt.jwwKeepSize = true;
         if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;   // 【追加 0.3405】埋め込み文字
         if (t.bold) nt.bold = true;   // 【追加 0.1232】
         entities[i] = nt;
@@ -391,9 +392,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す。
             // 【修正 0.103】文字列長 (fitW・fitSp) も部分図の縮尺を受ける。式は cad_geom.rs の place_text (【変更 0.11053】)
             const al = e.alignPt;
+            // 【追加】JWW の部分図の文字 (仕様書 8A.1): 1 = ［文字も倍率］ (符号ごと移す)、2 = 大きさを変えない
+            const mode = !DocumentPostProcessor._textUnmirrored ? 0 : e.jwwKeepSize ? 2 : insert.jwwTextMirror ? 1 : 0;
             const F = place(6, PL, [e.rot, e.h, e.wf, e.fitW, e.fitSp, DocumentPostProcessor._textUnmirrored ? 1 : 0, e.pos.x, e.pos.y, al ? al.x : NaN, al ? al.y : NaN,
               // 【追加 0.12901】縦書きか、文字の長さ (等幅の幅を持たない字は、半角を半分に数えて高さと幅係数から)
-              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1), e.jwwEnd ?? NaN]);
+              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1), e.jwwEnd ?? NaN, mode]);
             const nt = new CadText(pt2(F, 8), F[1], e.txt, F[0], F[2] ? F[3] : e.wf, e.style, e.ha, e.va, al ? pt2(F, 10) : null, e.isVert, resolveByBlock(e._props));
             if (F[4]) nt.fitW = F[5];
             if (F[6]) nt.fitSp = F[7];
@@ -404,6 +407,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (e.jwwCell) nt.jwwCell = true;   // 【追加 0.3403】字の枠の下の端が始点
             if (e.jwwEmbed !== undefined) nt.jwwEmbed = e.jwwEmbed;   // 【追加 0.3405】埋め込み文字
             if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
+            if (mode === 1 && insert.xScale() * insert.yScale() < 0) nt.mirror = (e.mirror || 0) ^ 4;   // 【追加】鏡文字 (基線で上下に返す)
+            if (e.jwwKeepSize) nt.jwwKeepSize = true;
             if (e.oblique) nt.oblique = e.oblique;   // 【追加 0.971】斜体の角度
             if (e.bold) nt.bold = true;   // 【追加 0.1232】太字
             result.push(nt);
@@ -494,6 +499,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const C = place(10, PL, [e.position().x, e.position().y, e.xScale(), e.yScale(), e.rotation()]);
         if (C[0]) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
+          if (e.jwwTextMirror || insert.jwwTextMirror) child.jwwTextMirror = true;
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; if (e.clipFrame) child.clipFrame = true; }   // 【追加 0.1185】(反転 0.3436)
           const pl = DocumentPostProcessor.placements;
           // 【追加 0.8361】子はこのブロックの座標で展開する (置いた先の座標でない) ので、中では窓で見分けない
@@ -512,6 +518,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
           const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
           const child = new CadInsert(e.blockName(), pt2(C, 1), C[3], C[4], C[5], resolveByBlock(e._props));
+          if (e.jwwTextMirror || insert.jwwTextMirror) child.jwwTextMirror = true;
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; if (e.clipFrame) child.clipFrame = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
           if (pc) { const r = pc.cull(child, child, blocks[e.blockName()]); if (r !== undefined) { if (r) result.push(r); continue; } }   // 【追加 0.8361】
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {

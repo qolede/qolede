@@ -3085,37 +3085,60 @@ export class CadRenderer {
     const tf = this.doc && this.doc._textFonts;
     return tf && style ? tf[String(style).toUpperCase()] || null : null;
   }
+  /* 【追加】JWW の文字の枠を背景色で塗る (文字と同じ向き・裏返し)。pad は四方に広げる長さ (mm、負なら縮める) */
+  _paintJwwTextFrame(ent: CadText, pad: number) {
+    const h = Math.abs(ent.height());
+    // 画面で小さくなる文字には塗らない
+    if (!(h * this.view.scale >= this._minFontPx(4))) return;
+    let len = 0;
+    if ((ent.ha === 3 || ent.ha === 5) && ent.alignPt) len = Math.hypot(ent.alignPt.x - ent.pos.x, ent.alignPt.y - ent.pos.y);
+    else if (Number.isFinite(ent.fitW) && ent.fitW > 0) len = ent.fitW * (ent.isVert ? 1 : Math.abs(ent.wf) || 1);
+    else if (ent.jwwEnd !== undefined && ent.jwwEnd > 0) len = ent.jwwEnd;
+    else for (const c of ent.plainText()) len += (CadRenderer.isJwwFullChar(c) ? 1 : 0.5) * h * (Math.abs(ent.wf) || 1);
+    const [w, t] = ent.isVert ? [h * (Math.abs(ent.wf) || 1), len] : [len, h];
+    if (!(w + 2 * pad > 0 && t + 2 * pad > 0)) return;
+    const a = (ent.alignPt && (ent.ha === 3 || ent.ha === 5)) ? Math.atan2(ent.alignPt.y - ent.pos.y, ent.alignPt.x - ent.pos.x) : (ent.rot || 0) * Math.PI / 180;
+    const c = Math.cos(a), s = Math.sin(a), mx = (ent.mirror || 0) & 2 ? -1 : 1, my = (ent.mirror || 0) & 4 ? -1 : 1;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = this.bgColor();
+    ctx.beginPath();
+    [[-pad, -pad], [w + pad, -pad], [w + pad, t + pad], [-pad, t + pad]].forEach(([u0, v0], i) => {
+      const u = u0! * mx, v = v0! * my;
+      const [x, y] = this.toScreen(ent.pos.x + u * c - v * s, ent.pos.y + u * s + v * c);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
   // 1 行の文字 (TEXT・ATTRIB) を描く (MTEXT は _paintMtext)。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
   /* 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
-  _paintText(ent: CadText, effectiveScale: number) {
+  _paintText(ent: CadText, effectiveScale: number, edge?: 'under' | 'over') {
     const ctx = this.ctx;
+    // 【追加】JWW の文字の背景の指定 (見出し)。属性の旗 0x40・0x80・0x8000 の文字 (jwwKeepSize) には付けない (仕様書 8.5)
+    const tbg = ent instanceof CadText && !ent.jwwKeepSize && this.doc && this.doc._jww && this.doc._jww.textBg;
+    // 輪郭は、文字列の全部の縁取りを先に描いてから字を描く (後の字の縁取りが前の字を削らないように)
+    if (tbg && tbg.mode === 2 && !edge) { this._paintText(ent, effectiveScale, 'under'); this._paintText(ent, effectiveScale, 'over'); return; }
     // 【追加 0.3405】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
     //   置き換えた文字は元の文字の幅に縮めず、字の大きさのまま並べる
     if (ent.jwwEmbed !== undefined && JwwEmbed.current) {
       const rep = this._jwwEmbed(ent);
       if (rep !== null) ent = Object.assign(Object.create(ent) as CadText, { txt: rep, jwwGlyphs: undefined, fitW: NaN });
     }
-    // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
-    //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
-    const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
-    const fillT = (t: string, x: number, y: number) => {   // 文字を描く (背景を塗る指定があれば、先に下を塗る)
-      if (tbg && t) {
+    // 【変更】範囲の指定は、字を 1 つずつでなく文字の枠 (始点から長さ分 × 高さ) を増寸法だけ広げて 1 度塗る。0.14381 までは字の見た目の箱を塗った
+    if (tbg && tbg.mode === 3) this._paintJwwTextFrame(ent, tbg.pad);
+    const fillT = (t: string, x: number, y: number) => {   // 文字を描く (輪郭の指定があれば、1 回目は背景色の縁取りだけ)
+      if (edge === 'under') {
+        if (!t) return;
         ctx.save();
-        const bgc = this.bgColor();
-        if (tbg.mode === 3) {
-          const m = ctx.measureText(t), pad = tbg.pad * effectiveScale;
-          ctx.fillStyle = bgc;
-          ctx.fillRect(x - m.actualBoundingBoxLeft - pad, y - m.actualBoundingBoxAscent - pad,
-            m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 2 * pad, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad);
-        } else {
-          const px = parseFloat((/([0-9.]+)px/.exec(ctx.font) || [])[1] || '') || 10;
-          ctx.strokeStyle = bgc;
-          ctx.lineWidth = Math.max(1, px * 0.18);
-          ctx.lineJoin = 'round';
-          ctx.setLineDash([]);
-          ctx.strokeText(t, x, y);
-        }
+        ctx.strokeStyle = this.bgColor();
+        ctx.lineWidth = 2 * (Math.abs(ent.height() * this.view.scale) / 30 + 1);   // 片側が高さの 1/30 + 1 画素 (仕様書 8.5)
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([]);
+        ctx.strokeText(t, x, y);
         ctx.restore();
+        return;
       }
       ctx.fillText(t, x, y);
     };

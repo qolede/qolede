@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww/reader';
-import { ParseWarn } from '../../src/cad-engine/common/model';
+import { CadInsert, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/jww-9851-ts';
 import { ascii, base, count, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
@@ -24,7 +24,7 @@ function fingerprint(doc: object, old = false): string {
   const rep = (_k: string, v: unknown) => {
     if (old && _k === 'lineWeightMm') return undefined;
     // 【追加 0.14351】描く順の設定 (値 0 も持つ)・ブロックから展開した印・SXF の線種の形と名前は変えた (jww-14101.test.ts で確かめる)
-    if (_k === 'order' || _k === 'jwwInBlock' || _k === 'jwwMark' || /^JWW_SXF\d+$/.test(_k)) return undefined;
+    if (_k === 'order' || _k === 'jwwInBlock' || _k === 'jwwMark' || _k === 'jwwKeepSize' || _k === 'jwwTextMirror' || /^JWW_SXF\d+$/.test(_k)) return undefined;
     if (_k === 'lineTypeName' && /^JWW_SXF\d+$/.test(String(v))) return '';
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
     if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint' || _k === 'screenDash' || _k === 'pointScreen' || _k === 'pointPrint') return undefined;   // 【追加 0.12991】同じ
@@ -46,7 +46,7 @@ function fingerprint(doc: object, old = false): string {
   };
   const dd = doc as Record<string, unknown>;
   // 【追加 0.14351】ブロックは置いた所で展開するようにしたので (前は一覧の後ろ)、図形の並びは順を問わずに比べる (順は jww-14101.test.ts で確かめる)
-  const skip = new Set(['jwwMark', 'fitW', 'fitSp', 'jwwEnd', 'halfSp', 'jwwInBlock', 'penAttr', 'jwwScreenColor', 'lineWeightMm', 'jwwRefLayer', 'halfUpright', 'lineTypeName']);
+  const skip = new Set(['jwwMark', 'jwwKeepSize', 'jwwTextMirror', 'fitW', 'fitSp', 'jwwEnd', 'halfSp', 'jwwInBlock', 'penAttr', 'jwwScreenColor', 'lineWeightMm', 'jwwRefLayer', 'halfUpright', 'lineTypeName']);
   const key = (e: unknown) => String((e as object)?.constructor?.name) + JSON.stringify(e, (k, v) => (skip.has(k) ? undefined : v));
   const sorted = (a: unknown) => { if (Array.isArray(a)) a.sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0)); };
   sorted(dd._entities);
@@ -58,6 +58,8 @@ function fingerprint(doc: object, old = false): string {
   h.update(JSON.stringify(rest, rep));
   return h.digest('hex');
 }
+// 【追加】部分図の文字の［文字も倍率］と大きさを変えない旗 (0.9851 には無い。jww-block-text.test.ts) は、比べる時は使わない
+for (const [proto, key] of [[CadText.prototype, 'jwwKeepSize'], [CadInsert.prototype, 'jwwTextMirror']] as const) Object.defineProperty(proto, key, { get: () => undefined, set: () => {}, configurable: true });
 let utf8Docs = 0;
 // 【追加 0.10022】部品が文字の高さの直しの倍率を返した図面の数 (偏りを見る)
 const scaleTexts0 = JwwReader.scaleTexts;
@@ -317,9 +319,9 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     if (u8.length >= 400 && String.fromCharCode(...u8.subarray(200, 399)).split('\0')[0].split(',').length < 9) return '';
     if (await badSjis(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'))) return '';
     if (jwkChanged(u8)) return '';   // 【追加 0.13871】読み方を変えた所 (ペン 90 以上・文字) に当たる入力は比べない (jwc-13871.test.ts)
-    const noText = async (p: Promise<object>) => {   // 文字の長さ (始点と終点の距離に合わせない) は比べない
+    const noText = async (p: Promise<object>) => {   // 文字の長さと字の大きさ (始点と終点の距離に合わせて決める) は比べない (jwk-4521.test.ts)
       const doc = await p as { _entities: object[] };
-      for (const e of doc._entities) if (e.constructor.name.endsWith('CadText')) Object.assign(e, { fitW: null });
+      for (const e of doc._entities) if (e.constructor.name.endsWith('CadText')) Object.assign(e, { fitW: null, fitSp: null, h: null, wf: null });
       return doc;
     };
     const a = await run(() => noText(JwkReader.parse(u8.slice().buffer, 'x.jwk')));

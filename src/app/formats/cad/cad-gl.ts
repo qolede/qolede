@@ -438,7 +438,10 @@ export function* glDraw(r: any, cache: Cache, compositionScale: number): Generat
     const cv = be.canvas();
     // 区切りごとに GPU で描いて重ね、描く順を守る図形を描く。ほかの JS の図形は最後にまとめて描く
     const late: { ent: number; layer: number }[] = [];
-    const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };   // 通し番号の図形が、どのレイヤのものか
+    // 【変更 0.14411】図形の画層は、画層ごとの件数の積み上げを二分して引く (図形 1 つごとに画層を頭から数えていた)
+    let sum = 0;
+    const layerEnds = sc!.layerCounts.map(n => (sum += n));
+    const layerOfEnt = (i: number) => { let lo = 0, hi = layerEnds.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (i < layerEnds[m]!) hi = m; else lo = m + 1; } return lo; };
     const cull = r._cullRect;
     const R = r.constructor;
     const drawJs = (ei: number, li: number) => {   // GPU で描けない図形 1 つを JS で描く
