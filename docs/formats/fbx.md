@@ -27,7 +27,7 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 - バイナリ: 全体が 27 バイト以上で、先頭 20 バイトが `Kaydara FBX Binary  ` (空白 2 つ)、続いて 0x00 0x1A 0x00、位置 23 の u32 = 版 (7400 など)。本体は 27 バイト目から。
 - 文字 (ASCII): 先頭が (空白を除いて) `; FBX 数字…` の注釈、または先頭 4 KB に `FBXHeaderExtension: {` と `FBXVersion: 数` の両方がある。
 - 版: 2 進は位置 23 の値。文字は `FBXHeaderExtension` の `FBXVersion`、無ければ先頭の注釈の `FBX 7.7` を 100 倍した値 (7700)。
-- `FBXHeaderExtension` の `EncryptionType` が 0 でなければ暗号化されている (読まない)。版が 6000 未満は読まない。7000 未満は古い作り (下の「6.x」)。7700 より新しい版は注意を出して読む。
+- `FBXHeaderExtension` の `EncryptionType` が 0 でなければ暗号化されている (読まない)。版が 3000 未満は読まない。3000〜5999 は作りが違う (4.0)。7000 未満は古い作り (下の「6.x」)。7700 より新しい版は注意を出して読む。
 
 ## 2. バイナリの節 (ほぼ確か)
 
@@ -61,6 +61,17 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 ## 4. 中身の組み立て (確か〜ほぼ確か)
 
 一番上の区分のうち `GlobalSettings` (6.x は `Objects` の直下にあるので、一番上に無ければそこを読み、物には数えない。確か)・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
+
+### 4.0 版 3000〜5999 (確か。書き添えた所を除く)
+
+- 2 進の 5000・5800 は頭の版が 3000 なので、`FBXHeaderExtension` の `FBXVersion` が頭より大きく 6000 未満ならそちらを版にする。
+- `Objects`・`Connections`・`Definitions` は無く、物は一番上の `Model: "名前"`。名前は文字が `Model::X`、2 進は `X` か `X\x00\x01Model`。
+- 親の `Model` の `Children` が子の名前の並び。`Type` が `Light`・`Camera`・`LimbNode`・`Null` のものは描かない (子の置き方には使う)。
+- `Model` の直下に `Vertices`・`PolygonVertexIndex`・`Normals`・`MaterialAssignation` (`AllSame`・`ByPolygon`)・`Materials`・`Material`。`Material` は並びの順が番号で、色は `Diffuse`、不透明度は `Alpha` (推測)。
+- `Normals` は個数が頂点の数なら頂点ごと、角の数なら角ごと。両方同じなら版 5000 は頂点ごと、ほかは角ごと。
+- 置き方は `Channel: "Transform"` → `T`・`R`・`S` → `X`・`Y`・`Z` の `Default`。回転は度で X→Y→Z。`Model` の中に無ければ、`Takes` の `Current` の `Take` (無ければ 1 つ目) の同じ名前の `Model` を使う。
+- 版 5800 以上で `Fbx_Root` という物が無ければ Z が上 (推測)、ほかは Y が上。単位は 1 = 1 cm (版 5800 は推測)。
+- 画像の貼り付け、動き、骨の変形、形の変化は読まない。
 
 ### 4.1 物とつながり
 
