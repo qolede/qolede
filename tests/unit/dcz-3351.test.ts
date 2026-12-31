@@ -6,6 +6,7 @@ import { DczReader } from '../../src/cad-engine/dcz/reader';
 import { dczPickPaper } from '../../src/cad-engine/dcz/paper';
 import { Bounds2D, CadColor, CadPolyline, Point2D } from '../../src/cad-engine/common/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { iconNameBand } from '../../src/app/formats/cad/sxf-raster';
 
 const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];
@@ -110,4 +111,13 @@ test('アイコンで貼った物は、倍率に関係なく決まった画素�
   expect(run(1)).toEqual([30, 0, 0, 40, -5, -25]);
   expect(run(8)).toEqual([30, 0, 0, 40, 65, -60]);
   expect(run(8, 2)).toEqual([160, 0, 0, 80, 0, -80]);
+});
+
+test('アイコンの名前の帯: 絵と名前の間の空きより下だけを白くする範囲にする', () => {
+  const w = 100, h = 60, d = new Uint8ClampedArray(w * h * 4);
+  const fill = (x0: number, x1: number, y0: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d[(y * w + x) * 4 + 3] = 255; };
+  fill(35, 65, 0, 36);
+  expect(iconNameBand(d, w, h)).toBeNull();
+  fill(10, 90, 44, 49); fill(20, 80, 51, 56);   // 名前は 2 行
+  expect(iconNameBand(d, w, h)).toEqual([7, 41, 86, 18]);
 });

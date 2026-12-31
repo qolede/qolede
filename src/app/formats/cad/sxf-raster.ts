@@ -41,6 +41,25 @@ function fitCanvas(src: CanvasImageSource, w: number, h: number, px: number) {  
   return cv;
 }
 
+/* アイコンで貼った物の画素 (RGBA、下地は透明) から、名前の白い帯 [x, y, 幅, 高さ] を求める。
+   描かれた行の間の一番広い空きより下を名前とし、少し広げる。空きが無ければ null */
+export function iconNameBand(d: Uint8ClampedArray, w: number, h: number): [number, number, number, number] | null {
+  const rows: [number, number, number][] = [];   // 描かれた行: y、左端、右端
+  for (let y = 0; y < h; y++) {
+    let l = w, r = -1;
+    for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]! > 16) { if (x < l) l = x; r = x; }
+    if (r >= 0) rows.push([y, l, r]);
+  }
+  let at = 0, gap = 0;
+  for (let i = 1; i < rows.length; i++) { const g = rows[i]![0] - rows[i - 1]![0] - 1; if (g > gap) { gap = g; at = i; } }
+  if (!at) return null;
+  const name = rows.slice(at), top = name[0]![0], bottom = name[name.length - 1]![0] + 1;
+  const pad = Math.ceil((bottom - top) * 0.2);
+  const x0 = Math.max(0, Math.min(...name.map(r => r[1])) - pad), x1 = Math.min(w, Math.max(...name.map(r => r[2])) + 1 + pad);
+  const y0 = Math.max(0, top - pad);
+  return [x0, y0, x1 - x0, Math.min(h, bottom + pad) - y0];
+}
+
 export const SxfRasterView = {
   // 属性の値のファイル名。パスが付いていても、見るのはファイル名だけ (同じフォルダに置く決まり)
   baseName(file: string) { return file.split(/[\\/]/).pop() || file; },
@@ -84,7 +103,7 @@ export const SxfRasterView = {
     return '';
   },
   // 貼った画像を描ける形にする (JPEG・BMP・PNG・GIF はブラウザで、TIFF は自前で読む)
-  async decode(file: Blob, stale: () => boolean, paper = false): Promise<Decoded> {
+  async decode(file: Blob, stale: () => boolean, paper = false, icon = false): Promise<Decoded> {
     if (file.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
     const kind = SxfRasterView.kindOf(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
     const px = holdPx();
@@ -106,9 +125,12 @@ export const SxfRasterView = {
       cv.height = Math.max(1, Math.round(v.height * k));
       const g = cv.getContext('2d');
       if (!g) throw new Error('canvas が使えません');
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, cv.width, cv.height);
       g.drawImage(im, 0, 0, cv.width, cv.height);
+      // アイコンで貼った物は名前の帯だけを白くする (絵の左右は下の図を透かす)。帯が分からなければ全体
+      const band = icon ? iconNameBand(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height) : null;
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = '#fff';
+      g.fillRect(...(band || [0, 0, cv.width, cv.height] as const));
       return { cv, mono: false };
     }
     if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF・WMF) ではありません');
@@ -191,7 +213,7 @@ export const SxfRasterView = {
       try {
         if (!blob) blob = await SxfRasterView.unpack(r.data as Uint8Array, !!r.packed);
         if (stale()) return;
-        const d = await SxfRasterView.decode(blob, stale, r.paper);
+        const d = await SxfRasterView.decode(blob, stale, r.paper, !!r.px);
         if (stale()) { d.cv.width = 0; return; }
         // 【追加 0.3404】JWW の画像のトリミング。画像のその部分だけを切り出す (枠はトリミングした範囲)。0.3403 までは画像の全体を枠に縮めて描いていた
         if (r.crop) {
