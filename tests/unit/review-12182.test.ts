@@ -10,6 +10,7 @@ import { DrawEngine } from '../../src/app/base/view-prefs';
 const gpu = vi.hoisted(() => ({ draws: [] as number[][], ended: 0 }));
 vi.mock('../../src/app/formats/cad/cad-gpu', () => ({
   DASH_ROW: 36,
+  SMALL_FILL: 5,
   MAX_DASH: 34,   // 【追加 0.14061】WebGL 側が模様の表の行の幅に使う
   webgpuFail: () => {},
   webgpuBackend: () => ({ kind: 'webgpu', gen: () => 1, canvas: () => document.createElement('canvas'), makeScene: () => ({}), freeScene() {}, setColors() {}, begin() {}, draw(_h: unknown, a: number, b: number) { gpu.draws.push([a, b]); }, end() { gpu.ended++; } }),
