@@ -31,7 +31,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; aa?: boolean; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
+interface Loaded { lodView?: LodView; k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; byDistance?: boolean; aa?: boolean; noAuto?: boolean; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -203,7 +203,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
   finally { k.free8(bp, Math.max(1, bin.length)); }
   k.gs_accum_end();
-  return finish(k, total, false, false);
+  return { ...finish(k, total, false, false), byDistance: true };   // glTF の決まり: 目からの距離の順に重ねる
 }
 
 interface LodNode { bound?: { min?: number[]; max?: number[] }; children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
@@ -675,6 +675,7 @@ export const GsView = {
 
     // ---- 描く ----
     let lastDir: V3 | null = null;
+    let sortEye: V3 | null = null;   // 距離の順で並べた時の目の位置
     let lastEye: V3 | null = null;   // 【0.11206】見る向きの色を作った目の位置
     let shTimer = 0;
     let dirty = true;
@@ -685,9 +686,10 @@ export const GsView = {
       const W = Math.max(2, Math.round(stage.clientWidth * dpr)), H = Math.max(2, Math.round(stage.clientHeight * dpr));
       const eye = eyeOf();
       const fwd = norm([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
-      if (!lastDir || dot(fwd, lastDir) < 0.99995) {
-        const n = k.gs_sort(fwd[0], fwd[1], fwd[2]);
-        lastDir = fwd;
+      const moved = !!d.byDistance && !!sortEye && Math.hypot(eye[0] - sortEye[0], eye[1] - sortEye[1], eye[2] - sortEye[2]) > d.radius * 0.01;
+      if (!lastDir || moved || (!d.byDistance && dot(fwd, lastDir) < 0.99995)) {
+        const n = d.byDistance ? k.gs_sort_eye(eye[0], eye[1], eye[2]) : k.gs_sort(fwd[0], fwd[1], fwd[2]);
+        lastDir = fwd; sortEye = eye;
         rend.setOrder(new Uint32Array(k.memory.buffer, k.gs_idx_ptr() >>> 0, n));
       }
       const fovy = (50 * Math.PI) / 180;
