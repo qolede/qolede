@@ -613,7 +613,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             let q = payload;
             fit = if q.len() >= 4 && q[1] == 7 && q[2] > 0 { Some(q[2] as u32) } else { None };
             if q.len() == 5 && q[1] == 0x47 { tcy_pending = true; }
-            if q.len() == 11 && q[1] == 0x15 { let mut r = Run::plain(Vec::new(), Look::default(), true); // 【追加 0.18071】本文の中の区切り線の記録 (0017 0090 …) は線の種類に 200 を足し、目次のリーダーと分ける (0 は線なし)
+            if q.len() == 11 && q[1] == 0x15 { let mut r = Run::plain(Vec::new(), Look::default(), true); // 【追加 0.18091】本文の中の区切り線の記録 (0017 0090 …) は線の種類に 200 を足し、目次のリーダーと分ける (0 は線なし)
                 r.leader = Some(if q[3] == 0x17 && q[4] == 0x90 && q[6] == 1 { 200 + q[5] as u32 } else { q[5] as u32 }); b.para.runs.push(r); }
         } else if is_rec && cls == 0x0020 {
             // 【追加 0.13211】最後の切り替えの後ろに、行を閉じる改行と、もう 1 つ段落の記録があるか (tail: 1 切り替え、2 改行、3 段落の記録)

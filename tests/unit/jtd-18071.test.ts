@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { renderJtd } from '../../src/office-core/jtd/layout';
 
-test('囲み線の字の続きは 1 つの四角にし、区切り線は段落いっぱいの線にする (0.18071)', async () => {
+test('囲み線の字の続きは 1 つの四角にし、区切り線は段落いっぱいの線にする (0.18091)', async () => {
   const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
   const run = (text: string, style: object) => ({ text, style, ruby: null, inline: true });
   const blocks = [
