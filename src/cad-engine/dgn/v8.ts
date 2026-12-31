@@ -9,7 +9,7 @@
 //   形式の注釈 (寸法の型 33・タグの型 37・塗りの属性 0x0041・隠した要素など) は dgn.rs と凍結した版にある。
 import { FormatError, UserError } from '../../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../../common/limits';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../common/model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadText, CadXline, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../common/model';
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DGN_OP, DgnReplay, DgnV7Reader, dgnBoxes, dgnBoxesUnion, dgnError, dgnUnits, dgnWeightMm, tightenDgnArcs } from './v7';
 import { decodeShortText } from '../../common/text/encoding';   // 【追加 0.2501】
 import { trimEndChars } from '../../common/text/clip';
@@ -34,7 +34,7 @@ const LEVEL_SHOWN = 0x00200000, LEVEL_FROZEN = 0x40000000;
 
 /*
  * 【追加 0.593】実物に、長さ 7,800 万単位ほどの線がある (無限に伸ばした補助線)。これを範囲に入れると図面が点になる。
- * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
+ * ほかの図形の広がりの 1000 倍より長い線だけを、限りの無い線 (CadXline) にする。それより短い離れた図形は、ファイルにあるとおりに描く。
  */
 export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes(ents)): { ents: CadEntity[]; bb: Float64Array } {
   // 【変更 0.9501】図形の広がり (範囲の幅と高さの大きいほう) は 1 度だけ求める。0.9491 までは広がりの並びのほか、長い線かを見るたびに
@@ -53,10 +53,16 @@ export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes
   if (!restN) return { ents, bb };
   const bd = dgnBoxesUnion(bb, i => !isLong(i, DGN_INFINITE_LINE));
   lim = Math.max(lim, 1000 * Math.max(bd.width(), bd.height()));
-  const kept: CadEntity[] = [], kb: number[] = [];
-  for (let i = 0; i < n; i++) if (!isLong(i, lim)) { kept.push(ents[i]); kb.push(bb[i * 4], bb[i * 4 + 1], bb[i * 4 + 2], bb[i * 4 + 3]); }
-  if (kept.length < n) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (n - kept.length) + ' 本は描いていません'));
-  return { ents: kept, bb: kept.length < n ? Float64Array.from(kb) : bb };
+  // 長い線は XLINE を取り込んだもの。限りの無い線にする (基点は中点)。範囲の並びには数でない値を置き、全体表示の範囲に入れない
+  const out = ents.slice(), ob = Float64Array.from(bb);
+  let turned = false;
+  for (let i = 0; i < n; i++) if (isLong(i, lim)) {
+    const l = ents[i] as CadLine, a = l.start(), b = l.end();
+    out[i] = new CadXline(new Point2D((a.x + b.x) / 2, (a.y + b.y) / 2), new Point2D(b.x - a.x, b.y - a.y), false, l.properties());
+    ob.fill(NaN, i * 4, i * 4 + 4);
+    turned = true;
+  }
+  return turned ? { ents: out, bb: ob } : { ents, bb };
 }
 
 interface Level { name: string; flags: number | null; }   // レベル 1 つ

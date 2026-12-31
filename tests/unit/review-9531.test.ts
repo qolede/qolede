@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { DGN_INFINITE_LINE } from '../../src/common/limits';
 import { dgnBoxes, dgnBoxesUnion, tightenDgnArcs } from '../../src/cad-engine/dgn/v7';
 import { dropInfiniteLines } from '../../src/cad-engine/dgn/v8';
-import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
+import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadXline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
 import * as Old from './ref/dgn-bounds-9521';
 
 const props = () => EntityProperties.of('0', '#000000', '', 0.25);
@@ -41,14 +41,18 @@ describe('DGN の範囲の使い回し (0.9531)', () => {
       ParseWarn.reset();
       const a = Old.tightenDgnArcs(Old.dropInfiniteLines(es));
       const d = dropInfiniteLines(es);
-      const b = tightenDgnArcs(d.ents, d.bb);
+      // 0.9521 が捨てていた長い線は、今は限りの無い線 (範囲の並びは数でない値)
+      const xl = d.ents.filter(e => e instanceof CadXline).length;
+      const b = tightenDgnArcs(d.ents, d.bb).filter(e => !(e instanceof CadXline));
+      const bb = Array.from(d.bb).filter((_, i) => !(d.ents[i >> 2] instanceof CadXline));
       expect(b.length).toBe(a.length);
       for (let i = 0; i < a.length; i++) {
         if (a[i] instanceof CadPolyline && !(es.includes(a[i]))) { tightened++; expect(desc(b[i])).toEqual(desc(a[i])); } else expect(b[i]).toBe(a[i]);
       }
-      if (d.ents.length < es.length) dropped++;
+      expect(a.length + xl).toBe(es.length);
+      if (xl) dropped++;
       // 範囲の並びは直した後の図形の範囲、合わせたものは CadDocument.bounds と同じ
-      expect(Array.from(d.bb)).toEqual(Array.from(dgnBoxes(b)));
+      expect(bb).toEqual(Array.from(dgnBoxes(b)));
       expect(box(dgnBoxesUnion(d.bb))).toEqual(box(new CadDocument({}, {}, {}, b, [], {}).bounds()));
     }
     expect(dropped).toBeGreaterThan(50);
