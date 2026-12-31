@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // 【追加 0.18101】表の横罫を上げる量
 import { expect, test } from 'vitest';
 import { rowLift } from '../../src/office-core/jtd/layout';
