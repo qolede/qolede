@@ -97,7 +97,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     // 【追加 0.12791】id 16 = 下線の色 (00BBGGRR)。0 と FFFFFFFF は指定なし (字の色で引く)。一太郎の PDF で、字の色と違う下線の色が合った
     if let Some(c) = g(16) && s.underline.is_some() && c != 0xffff_ffff && c != 0 { s.ul_color = Some(c); }
     // 【変更 0.18091】属性が有効で id 15 があれば字の指定が勝つ。0 は黒 (段落・文字のスタイルの色を打ち消す)。FFFFFFFF は指定なし
-    if let Some(c) = g(15) && c != 0xffff_ffff { s.color = Some(c); }
+    if let Some(c) = g(15) && c != 0xffff_ffff { s.color = Some(c & 0xff_ffff); }   // 上の 1 バイトは色に出ないので落とす (同じ色の続きを 1 つにする)
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
     if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
