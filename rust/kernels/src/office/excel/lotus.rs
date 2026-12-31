@@ -176,7 +176,7 @@ struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)>, defh: u32, shapes: Vec<Shape>, lines: Vec<[f64; 4]> }   // lines: .123 の直線の両端 (pt、A1 の左上から)。defh: 指定の無い行の高さ (pt × 256、0 は指定なし)。wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 図形 1 つ (.wk4・.wt4)。at は [行 1, 列 1, x 1, y 1, 行 2, 列 2, x 2, y 2] (x は 1/100 文字、y は pt)。kind は形の番号、text はボタン・文字の箱の字 (元のバイト列の位置と長さ)
-struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32, pts: Option<(usize, usize)> }   // pts: 折れ線の点の位置と数
+struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32, pts: Option<(usize, usize)>, pic: Option<[usize; 4]> }   // pts: 折れ線の点の位置と数。pic: 図の絵の位置と長さ、図の幅と高さ (pt)
 const SHAPES: usize = 4000;      // 図形の数の上限
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
@@ -706,10 +706,26 @@ fn bento_joined(b: &[u8], at: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// 地図の物 (OLE 1.0 の埋め込み。MS-OLEDS 2.2) の後ろに付く表示用の絵 (METAFILEPICT の中の WMF) の位置と長さを、ファイルの順に返す
+fn map_pictures(b: &[u8]) -> Vec<(usize, usize)> {
+    let u = |i: usize| b.get(i..i + 4).map(|v| u32::from_le_bytes(v.try_into().unwrap()) as usize);
+    let text = |i: usize| u(i).and_then(|n| (i + 4).checked_add(n));   // [長さ u32][文字]。次の位置を返す
+    let one = |i: usize| -> Option<(usize, usize)> {
+        // i は物の名前の始まり。名前、項目の名前、本体 (どれも長さ付き) の後ろが絵
+        let p = text(text(text(i)?)?)?;
+        if u(p + 4)? != 5 || b.get(p + 8..p + 25)? != b"\x0D\0\0\0METAFILEPICT\0" { return None; }
+        let (at, size) = (p + 37, u(p + 33)?);   // 幅、高さ、大きさ。中身の先頭 8 バイトは WMF の外
+        (size > 8 && at.checked_add(size)? <= b.len()).then_some((at + 8, size - 8))
+    };
+    const CLASS: &[u8] = b"\x02\0\0\0\x0F\0\0\0TvMap.Document\0";
+    b.windows(CLASS.len()).enumerate().filter(|(_, w)| *w == CLASS).filter_map(|(i, _)| one(i + CLASS.len())).take(SHAPES).collect()
+}
+
 /// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、図形ごとに 0x00CA 形・0x00D1 文字・0x00CC 場所の順。場所は直前の形のもの)。崩れた所で止める
 fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
     let (mut inside, mut sheet, mut count) = (false, 0usize, 0usize);
     let mut pending: Option<Shape> = None;   // 場所 (0x00CC) を待っている形
+    let (mut pictures, mut maps) = (None::<Vec<(usize, usize)>>, 0);
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
         let (p, end) = (i + 4, i + 4 + len);
@@ -720,9 +736,14 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
                 0x01 => break,
                 0xC9 if len >= 1 => { sheet = b[p] as usize; pending = None; }
                 0xCA if len >= 43 => {
-                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: -1, pts: None });
+                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: -1, pts: None, pic: None });
                     let s = pending.as_mut().unwrap();
                     if s.kind == 1 && len >= 55 { s.ends = line_ends(b, p); }
+                    // 図 (形 17): 51 に MAP があるものは、埋め込みの地図の物の絵を順に置く
+                    if s.kind == 17 && len >= 54 && b[p + 51..p + 54] == *b"MAP" {
+                        if let Some(&(at, n)) = pictures.get_or_insert_with(|| map_pictures(b)).get(maps) { s.pic = Some([at, n, u16_at(b, p + 47), u16_at(b, p + 49)]); }
+                        maps += 1;
+                    }
                     // 折れ線 (形 2): 43 に点の数、45 に矢印の旗、47 から x, y
                     if s.kind == 2 && len >= 47 {
                         let n = u16_at(b, p + 43);
@@ -966,6 +987,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
                 let (mx, my) = (0..n).map(xy).fold((1, 1), |m, v| (m.0.max(v.0), m.1.max(v.1)));
                 for (x, y) in (0..n).map(xy) { j.sep().num(x as f64 / mx as f64).sep().num(y as f64 / my as f64); }
             }
+            if let Some(v) = sh.pic { for x in v { j.sep().num(x as f64); } }
             j.raw("]]");
         }
         j.raw("]").k("lines").raw("[");
