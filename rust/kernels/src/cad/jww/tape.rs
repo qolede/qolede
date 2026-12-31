@@ -336,10 +336,13 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         }
         for _ in 0..11 { flags.push(r.i32()?); }
         if plausible { info.print = Some((flags[5] == 1, flags[9] == 1, (flags[10] as u32) % 10 == 1, prt)); }
-        if plausible && (flags[2] as u32) < 100 && (moji_bg as u32) < 100 {
-            info.order = Some((flags[2] % 10, flags[2] / 10, (moji_bg / 10) % 10 == 1));
-            let bg = moji_bg % 10;
-            if (bg == 2 || bg == 3) && moji_pad.is_finite() && (0.0..100.0).contains(&moji_pad) { info.text_bg = Some((bg, moji_pad)); }
+        if plausible && (flags[2] as u32) < 100 && (moji_bg as u32) < 1000 {
+            // 【変更】仕様書 8.5 (版17): 0 は指定なし。1 以上は v = (値 − 1) を 100 で割った余り。v ≧ 10 で文字を最後に描き、v の一の位が白抜き
+            //   (1 = 字の輪郭、2 = 文字の範囲)。増寸法は −1〜10 mm の外なら 0。textBg の mode は今までの値 (2 = 輪郭、3 = 範囲)
+            let v = if moji_bg > 0 { (moji_bg - 1) % 100 } else { 0 };
+            info.order = Some((flags[2] % 10, flags[2] / 10, v >= 10));
+            let way = v % 10;
+            if way == 1 || way == 2 { info.text_bg = Some((way + 1, if (-1.0..=10.0).contains(&moji_pad) { moji_pad } else { 0.0 })); }
             // 【変更 0.13871】画面は 0 番、印刷は 1 番 (前は 1 番を画面にも使っていた。Jw_cad の画面で確かめた)
             if (flags[0] != 0 || flags[1] != 0) && ten_mm.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_mm = Some(ten_mm.clone()); info.point_on = (flags[0] != 0, flags[1] != 0); }
         }

@@ -43,18 +43,23 @@ export function jwwKeepOrder(doc: CadDocument, ents: readonly CadEntity[], js: I
     return { ix, grid: new CadGrid(boxes) };
   };
   let fills: ReturnType<typeof make> | null = null, all: ReturnType<typeof make> | null = null;
+  // 【追加】文字の背景の指定があり、文字を最後に描かない図面は、後の図形が文字の背景の上に重なる (仕様書 8.5)。色が同じでも数える
+  const tbg = doc._jww?.textBg && !doc._jww.order?.textLast ? doc._jww.textBg : null;
   for (const i of js) {
     const e = ents[i]!;
+    const erases = !!tbg && e instanceof CadText && !e.jwwKeepSize;
     let set: ReturnType<typeof make>;
-    if (e instanceof CadHatch) set = all ||= make(x => !(x instanceof CadText || x instanceof CadMtext));
+    if (e instanceof CadHatch || erases) set = all ||= make(x => !(x instanceof CadText || x instanceof CadMtext));
     else set = fills ||= make(x => x instanceof CadSolid || x instanceof CadWipeout || x instanceof CadHatch);
     if (!set.ix.length || set.ix[set.ix.length - 1]! <= i) continue;
-    const b = e instanceof CadText ? textBox(e, boundsOf) : boundsOf(e);
+    let b = e instanceof CadText ? textBox(e, boundsOf) : boundsOf(e);
+    const pad = erases ? Math.max(tbg.pad, 0) : 0;
+    if (b && pad) b = { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
     if (!b) { out.add(i); continue; }
     const col = colorOf(e, gray);
     for (const k of set.grid.query(b)) {
       const j = set.ix[k]!;
-      if (j > i && colorOf(ents[j]!, gray) !== col) { out.add(i); break; }
+      if (j > i && (erases || colorOf(ents[j]!, gray) !== col)) { out.add(i); break; }
     }
   }
   return out;
