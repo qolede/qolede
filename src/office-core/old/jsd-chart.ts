@@ -50,7 +50,8 @@ export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; 
   const heads: number[] = [];
   for (let p = find(20, 0x30, 0x46); p >= 0 && heads.length < RANGES; p = find(p + 4, 0x30, 0x46)) heads.push(p);
   heads.forEach((p, i) => {
-    const part = b.subarray(p + 4, heads[i + 1] ?? b.length), no = b[p + 2]! | b[p + 3]! << 8;
+    // 【変更 0.18131】まとまりは 30 46 10 + u16 の系列の番号。番号は 3 バイト後ろ (2 バイト後ろから読むと、どの系列にも当たらなかった)
+    const part = b.subarray(p + 5, heads[i + 1] ?? b.length), no = b[p + 3]! | b[p + 4]! << 8;
     const color = (lo: number) => { for (let q = 0; q + 6 <= part.length; q++) if (part[q] === lo && part[q + 1] === 0x20 && part[q + 5] === 0) return '#' + [2, 3, 4].map(k => part[q + k]!.toString(16).padStart(2, '0')).join('').toUpperCase(); return null; };
     const c = color(0x05) ?? color(0x04);   // 塗りの色、無ければ線の色
     if (c && !colors.has(no)) colors.set(no, c);
