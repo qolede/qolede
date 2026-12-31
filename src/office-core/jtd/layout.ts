@@ -705,6 +705,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           // 1 個ずつの箱にする (並び全体を 1 つの箱にすると行末で途中から折り返せず、並びごと次の行へ送られて行が増えた)。
           // 幅は CSS の .jtd-sp (その文字の大きさの半分 + 字間の半分。文字の大きさを変えた段落でも一太郎の半角 1 字と同じ)
           if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
+          // 【追加 0.14491】古い一太郎の本文の 1 バイトの字は固定幅 (全角の半分)。字ごとに幅を決めた箱に入れる (比べて確かめる前の試し)
+          else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) { const b = htmlEl('span', 'jtd-sx', c); b.style.setProperty('--jtd-cw', '0.5'); into.appendChild(b); } }
           else if (west || westD) {   // 半角カナと半角の括弧は漢字の書体のまま
             for (const z of y.split(west === westD ? /([!-'*-Z\\^-z|~]+)/ : /([!-'*-/:-Z\\^-z|~]+)/)) {
               if (!z) continue;
