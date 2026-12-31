@@ -343,7 +343,11 @@ pub unsafe extern "C" fn gs_bounds() { unsafe {
 
 /// 視線の向き (dx dy dz) への距離で奥から手前に並べた番号を作る。返り: 点の数
 #[unsafe(no_mangle)]
-pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
+pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize { sort_by(|p| p[0] * dx + p[1] * dy + p[2] * dz) }
+/// 目 (x y z) から遠い順に並べる (glTF の KHR_gaussian_splatting の sortingMethod "cameraDistance")
+#[unsafe(no_mangle)]
+pub extern "C" fn gs_sort_eye(x: f32, y: f32, z: f32) -> usize { sort_by(|p| ((p[0] - x).powi(2) + (p[1] - y).powi(2) + (p[2] - z).powi(2)).sqrt()) }
+fn sort_by(key_of: impl Fn([f32; 3]) -> f32) -> usize {
     let g = st();
     let o = &g.out;
     let total = o.len() / 16;
@@ -354,7 +358,7 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     for &i in &ids {
         let i = i as usize;
-        let k = o[i * 16] * dx + o[i * 16 + 1] * dy + o[i * 16 + 2] * dz;
+        let k = key_of([o[i * 16], o[i * 16 + 1], o[i * 16 + 2]]);
         lo = lo.min(k); hi = hi.max(k);
         key.push(k);
     }
@@ -402,7 +406,7 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
         if tz < near { continue; }
         let sx = fx * cx / tz;
         let sy = fy * cy / tz;
-        if sx.abs() > vw * 0.5 * 1.3 || sy.abs() > vh * 0.5 * 1.3 { continue; }
+        if sx.abs() > vw * 1.5 || sy.abs() > vh * 1.5 { continue; }
         // 【変更 0.12021】高次があれば、今の目の位置から見た色をその場で作る (0.12011 までは止まってから作った色の表を引いた)
         let rgb = if sh_on { sh_color(o, &g.sh[i * 3 * kk..(i + 1) * 3 * kk], kk, &lut, eye) } else { [o[4], o[5], o[6]] };
         // J W Σ Wᵀ Jᵀ (W は view の左上の 3×3)
@@ -422,6 +426,8 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
         let l2 = (mid - rad).max(0.1);
         let dv = { let (x, y) = (b, l1 - a); let l = (x * x + y * y).sqrt(); if l > 1e-9 { (x / l, y / l) } else { (1.0, 0.0) } };
         let (ma, mi) = ((2.0 * l1).sqrt().min(1024.0), (2.0 * l2).sqrt().min(1024.0));
+        // 中心が画面の外でも楕円が画面にかかれば描く
+        if sx.abs() - 1.7 * (dv.0.abs() * ma + dv.1.abs() * mi) > vw * 0.5 || sy.abs() - 1.7 * (dv.1.abs() * ma + dv.0.abs() * mi) > vh * 0.5 { continue; }
         // 画面は上が 0 なので y を反転する
         g.proj.extend_from_slice(&[vw * 0.5 + sx, vh * 0.5 - sy, dv.0 * ma, -dv.1 * ma, dv.1 * mi, dv.0 * mi, rgb[0], rgb[1], rgb[2], o[3]]);
         if g.proj.len() >= max * 10 { break; }

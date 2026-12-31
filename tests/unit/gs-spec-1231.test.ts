@@ -94,7 +94,7 @@ test('GLB の節の変換を、このビューアーの座標に直して返す'
 });
 
 test('1 を超える不透明度: 中心の塗りつぶしを広げた形は、描く量が不透明度の倍になる', () => {
-  const c = Math.sqrt(8), f = Math.exp(-c * c / 2), n = 4000;
+  const c = 3, f = Math.exp(-c * c / 2), n = 4000;
   const mass = (A: number) => {
     const u = Math.sqrt(GS_CORE.r0 ** 2 + GS_CORE.q * (A - 1)) - GS_CORE.r0;
     let s = 0;
@@ -155,4 +155,14 @@ test('にじみ止め (mip) の印を PLY の注記と SPZ の見出しから読
   b[14] = 1;
   build(k, b);
   expect(k.gs_antialiased()).toBe(1);
+});
+
+test('glTF の並べ替えは目から遠い順 (向きの順とは横に離れた点で違う)', () => {
+  const k = openKernels();
+  k.gs_accum_begin();
+  for (const p of [[0, 0, 5], [20, 0, 1]]) { build(k, spz(0)); transform(k, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [p[0] - 1, p[1] + 2, p[2] + 3]); k.gs_accum_push(); }
+  k.gs_accum_end();
+  const order = () => Array.from(new Uint32Array(k.memory.buffer, k.gs_idx_ptr() >>> 0, 2));
+  k.gs_sort(0, 0, 1); expect(order()).toEqual([0, 1]);
+  k.gs_sort_eye(0, 0, 0); expect(order()).toEqual([1, 0]);
 });

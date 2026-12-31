@@ -24,10 +24,10 @@ pub struct Doc {
 #[derive(Clone)]
 pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Option<Rec>, pub master: u32, pub outline: Vec<Vec<Rec>> }   // スライド 1 枚の参照 (番号・置き場の番号・記録・マスター・アウトラインの文字)
 
-pub enum OpenErr { NoStream, NoSlides, Password, WrongPassword, BadCrypt, NotCfb }   // 開けなかった理由
+pub enum OpenErr { NoStream, NoSlides, EmptyTemplate, Password, WrongPassword, BadCrypt, NotCfb }   // 開けなかった理由
 impl OpenErr {
     pub fn code(&self) -> &'static str {   // 画面の側に渡す誤りの名前
-        match self { OpenErr::NoStream => "no_stream", OpenErr::NoSlides => "no_slides", OpenErr::Password => "password",
+        match self { OpenErr::NoStream => "no_stream", OpenErr::NoSlides => "no_slides", OpenErr::EmptyTemplate => "empty_template", OpenErr::Password => "password",
             OpenErr::WrongPassword => "wrong_password", OpenErr::BadCrypt => "bad_crypt", OpenErr::NotCfb => "not_cfb" }
     }
 }
@@ -251,7 +251,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
             if !d.slides.is_empty() { d.mode = "outline"; d.diag.push("slides_by_outline".into()); }
         }
     }
-    if d.slides.is_empty() { return Err(OpenErr::NoSlides); }
+    if d.slides.is_empty() { return Err(if d.masters.is_empty() { OpenErr::NoSlides } else { OpenErr::EmptyTemplate }); }   // マスターだけがあるのはスライドの無いひな形
     d.s = s;
     d.pics = pics;
     Ok(d)

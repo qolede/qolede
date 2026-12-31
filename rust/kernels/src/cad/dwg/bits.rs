@@ -1,4 +1,4 @@
-// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトのビット読み (src/cad-engine/dwg-bits.ts の DwgBitReader と同じ振る舞い)。
+// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトのビット読み (src/cad-engine/dwg/bits.ts の DwgBitReader と同じ振る舞い)。
 // 計画: /mnt/project-files/dwg-bits-wasm-plan/ の改訂 3 (読みは Rust だけ、TS は物を作るだけ)。
 // 位置はビットで数え、JS の数と同じに扱えるよう i64 で持つ (区画の外・負の位置へ動くこともある)。止まり方も TS と同じ:
 //   1 ビット読み … 位置が終わり以上か負なら E_END (位置は動かさない)

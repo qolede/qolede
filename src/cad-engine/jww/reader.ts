@@ -394,7 +394,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         p.color = CadColor.of('#0000FF');
         delete p.jwwScreenColor;
         const V = (k: number) => new CadPolyline.Vertex(P(k));   // 並びの k からの頂点
-        out.push(new CadPolyline([V(i + 7), V(i + 9), V(i + 11), V(i + 13)], true, p));
+        const frame = new CadPolyline([V(i + 7), V(i + 9), V(i + 11), V(i + 13)], true, p);
+        if (!ctx.jwc) frame.jwwImage = true;
+        out.push(frame);
         const r0: SxfRaster = { figId: '', name: ctx.str(o[i + 16], o[i + 17]), file: o[i + 18] < 0 ? null : ctx.str(o[i + 18], o[i + 19]) };
         if (!Number.isNaN(o[i + 23])) r0.crop = { left: o[i + 23], bottom: o[i + 24], width: o[i + 25], aspect: o[i + 26] };   // 【追加 0.3404】トリミング
         else r0.fitAspect = true;   // 【追加 0.12991】

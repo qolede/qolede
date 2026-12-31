@@ -434,7 +434,7 @@ fn hash_refs(p: &[u8], out: &mut Vec<f64>) {   // 文字列 p の中の #数 の
         i = j;
     }
 }
-fn referenced_first() {   // 実体が、自分より後ろの番号を指していないか (前方参照) を調べる。番号が昇順なら参照先を見るだけ、そうでなければ並びを確かめる
+fn referenced_first() {   // 後ろの実体を指すもの (前方参照) があるか調べ、あれば参照される実体が先に来るように並べ替える
     let st = s();
     let order = &st.order;
     let mut up = true;

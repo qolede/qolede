@@ -65,7 +65,7 @@ export function sxfFixedProps(p: EntityProperties, x: number, y: number): Entity
 }
 /* 部品の結果の並びから物を作る。base を渡すと属性 0 をその物にする (【追加 0.10973】Jw_cad の点の矢印・点マーカー、sxf_mark) */
 /*
- * 【追加 0.10972】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
+ * 【追加 0.10972】部品 (rust/kernels の sxf/feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
  * 0.10971 は sxfFeatDoc の中)。at は図形の後ろの位置
  */
 export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityProperties) {
@@ -150,7 +150,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityPrope
         lastLoops = ls;
         const h = new CadHatch(ls, ty === 0 ? CadHatch.HatchType.SOLID : ty === 1 ? CadHatch.HatchType.LINE_PATTERN : CadHatch.HatchType.PREDEFINED, S(o[i]), o[i + 1], o[i + 2], p);
         i += 3;
-        if (ty === 0) h.opaque = true;   // 【追加 0.14371】塗りは指定の色で濃く塗り、外形線は引かない (0.14371 までは 30% の薄さで、非表示の外形も引いた)
+        if (ty === 0) h.opaque = true;   // 【追加 0.14371】塗りは指定の色で濃く塗り、外形線は引かない (0.14361 までは 30% の薄さで、非表示の外形も引いた)
         if (ty === 1) {
           const a = o[i], x = o[i + 1], y = o[i + 2], dx = o[i + 3], dy = o[i + 4], nd = o[i + 5];
           i += 6;
@@ -272,7 +272,7 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
  * SFC と P21 の読み取りが共に使う SXF のフィーチャの解析。
  * <p>
  * 読み取った SXF のフィーチャのインスタンスを CadEntity にする。
- * SXF Ver.3.1 が決める形の図形の種類を全部扱う。
+ * 図形の組み立ては部品 (rust/kernels) に移し、ここに残るのは SFC と P21 で共に使う小道具。
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
 export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }

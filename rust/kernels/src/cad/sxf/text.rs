@@ -13,13 +13,13 @@
 //   引数の a の bit31 = STR の位置 (でなければ元の文字の位置)。
 // 2 = 複合インスタンス (AP202 の #n=(A(..)B(..)) の形) [2, 印, w1, w2, = の後の ( の位置, 対の ) の位置]。中身は JS が読む (数が少ない)。
 // 5 = 複合インスタンスを読んだもの (前の TS の P21Ap202Parser._ap202Complex と同じ中身。並びは complex() の説明)。読みきれないときだけ 2 にする。
-// 3 = 新しい型の名前 [3, a, b] (STR の位置)。名前の番号は出た順に 0 から。4 = SFC の読めなかったフィーチャ記述 [4]。
+// 3 = 新しい型の名前 [3, a, b] (STR の位置)。名前の番号は出た順に 0 から。4 = SFC の読めなかったフィーチャ記述 [4]。8 = 1 に値の始めを足したもの (mode 4・5)。
 use std::vec::Vec;
 
 static mut TEXT: Vec<u8> = Vec::new();
 static mut OUT: Vec<u32> = Vec::new();
 static mut STR: Vec<u8> = Vec::new();
-static mut VALS: Vec<f64> = Vec::new();   // 【追加 0.9691】【変更 0.9692】記録 8 の引数の数 (mode 4・5、sxf_sfc.rs)
+static mut VALS: Vec<f64> = Vec::new();   // 【追加 0.9691】【変更 0.9692】記録 8 の引数の数 (mode 4・5、sxf/sfc.rs)
 static mut ST: State = State { mode: 0, pos: 0, done: true, cb: 0, cu: 0, su: 0, nc: None, nh: None, names: Vec::new(), slots: Vec::new() };
 
 struct State {
@@ -269,7 +269,7 @@ pub(crate) fn name_id(nm: &[u8]) -> u32 {
 
 /// インスタンスの番号: 数にできたか、JS が parseInt する文字か
 pub(crate) enum Id { Num(f64), Text(u32, u32) }
-/// parseInt(文字) (前後の空白は落としてある)。js_int で読めないもの (16 進の長いもの) は JS に任せる
+/// parseInt(文字) (前後の空白は落としてある)。js_int は 0.10972 から常に Some (None の分岐は通らない)
 fn parse_id(b: &[u8]) -> Id {
     match js_int(b) {
         Some(v) => Id::Num(v),
@@ -380,9 +380,9 @@ pub(crate) fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec
 /// 記録 1 を出す。src は引数の区間が元の文字 (TEXT) の中か (でなければ buf の中、STR に写す)
 fn emit_inst(flags: u32, id: &Id, name: &[u8], ps: &[P], buf: &[u8], src: bool, own: &[u8]) {
     let nid = name_id(name);
-    // 【追加 0.10971】mode 6 (SFC)・7 (P21 のフィーチャの形) は JS に渡さず sxf_feat.rs に蓄える (図面の組み立ても部品で)
+    // 【追加 0.10971】mode 6 (SFC)・7 (P21 のフィーチャの形) は JS に渡さず sxf/feat.rs に蓄える (図面の組み立ても部品で)
     if matches!(st().mode, 6 | 7) { crate::cad::sxf::feat::store(flags, id, nid, ps, buf, own, sbuf()); return; }
-    // 【追加 0.9692】mode 4 (SFC)・5 (P21 のフィーチャの形) は引数の数も読み、記録 8 = 記録 1 の後ろに値の始め (VALS の位置) を足したもの (sxf_sfc.rs)
+    // 【追加 0.9692】mode 4 (SFC)・5 (P21 のフィーチャの形) は引数の数も読み、記録 8 = 記録 1 の後ろに値の始め (VALS の位置) を足したもの (sxf/sfc.rs)
     let with_vals = matches!(st().mode, 4 | 5);
     out().push(if with_vals { 8 } else { 1 });
     push_id(flags, id);
@@ -652,7 +652,9 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
     const SUFFIXES: [&[u8]; 3] = [b"SXF3.1*/", b"SXF3*/", b"SXF*/"];
     loop {
         let Some(cs) = find_str(s, pos, b"/*SXF") else { return false; };
-        let Some(le) = find(s, cs, b'\n') else { return false; };
+        // 【変更 0.14481】本文は囲みの始め (/*SXF・/*SXF3・/*SXF3.1) のすぐ後から。SFC 編の書き方は改行を求めないので、
+        //   1 行に書いたフィーチャも読む (0.14471 までは次の行からで、そのフィーチャと後ろの 1 個を落とした)
+        let le = cs + 5 + if starts(s, cs + 5, b"3.1") { 3 } else if starts(s, cs + 5, b"3") { 1 } else { 0 };
         let mut ce: Option<usize> = None;
         let mut scan = le;
         while let Some(ci) = find2(s, scan, b'*', b'/') {
@@ -667,7 +669,7 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
             scan = ci + 2;
         }
         let Some(ce) = ce else { return false; };
-        let (ba, bb) = trim(s, le + 1, ce);
+        let (ba, bb) = trim(s, le, ce);
         match feature_match(s, ba, bb) {
             Some((d, nm, pr)) => {
                 let id = digits_id(s, d.0, d.1);
@@ -688,7 +690,7 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
 #[inline]
 fn is_name_head(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' }   // 名前の先頭に使える字か
 /// parseInt(文字) と同じ (前の空白を飛ばし、符号、0x なら 16 進、ほかは 10 進)。数字が無ければ NaN。
-/// 16 進の 14 桁以上は None (JS に任せる)。10 進の 16 桁以上は桁の文字を f64 に直す (JS と同じく正しく丸める)
+/// 16 進の 14 桁以上は hex_round で丸める (常に Some)。10 進の 16 桁以上は桁の文字を f64 に直す (JS と同じく正しく丸める)
 pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
     let n = t.len();
     let mut i = skip_space(t, 0);
@@ -753,7 +755,7 @@ pub(crate) fn js_float(t: &[u8]) -> f64 {
     }
     num.parse::<f64>().unwrap_or(f64::NAN)
 }
-/// p21RefList と同じ (None = JS に任せる)
+/// p21RefList と同じ (常に Some。js_int が None を返さないため)
 pub(crate) fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
     let (a, b) = trim(s, 0, s.len());
     let mut t = &s[a..b];
@@ -773,7 +775,7 @@ pub(crate) fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
     }
     Some(r)
 }
-/// 前の TS の P21Ap202Parser.parseRef と同じ (None = JS に任せる)
+/// 前の TS の P21Ap202Parser.parseRef と同じ (常に Some。js_int が None を返さないため)
 pub(crate) fn parse_ref(s: &[u8]) -> Option<f64> {
     let (a, b) = trim(s, 0, s.len());
     let t = &s[a..b];

@@ -1,4 +1,4 @@
-// 【追加 0.11203】.ksplat (mkkellogg の GaussianSplats3D の形式) から、gs.rs と同じ 1 つ 16 個の f32 のガウスを作る。
+// 【追加 0.11203】.ksplat (mkkellogg の GaussianSplats3D の形式) から、gs/read.rs と同じ 1 つ 16 個の f32 のガウスを作る。
 // 仕様は GaussianSplats3D の src/loaders/SplatBuffer.js・ksplat/KSplatLoader.js (MIT)。version 0.1 以上。
 //   見出し 4096 バイト: [0] major・[1] minor (u8)、u32[1] 区画の最大数、u32[2] 区画の数、u32[3] 点の最大数、u32[4] 点の数、u16[10] 圧縮の段 (0・1・2)。
 //   区画の見出し 1024 バイト × 区画の最大数: u32[0] 点の数、[1] 点の最大数、[2] 桶の大きさ (点の数)、[3] 桶の数、f32[4] 桶の 1 辺、u16[10] 桶 1 つの
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
             let pos: [f32; 3] = if level == 0 {
                 [f32le(d, o), f32le(d, o + 4), f32le(d, o + 8)]
             } else {
-                // 0.14101: 端数の区画は始まりの順に並ぶので、点ごとに後ろから順に探さず 2 分で探す (区画の多いファイルで速くなる。結果は同じ)
+                // 0.14101: 埋まりきらない桶は始まり (part_start) の順に並ぶので、点ごとに後ろから順に探さず 2 分で探す (区画の多いファイルで速くなる。結果は同じ)
                 let bi = if s.bucket > 0 && li < s.full * s.bucket { li / s.bucket }
                     else { s.full + part_start.partition_point(|&st| st <= li).saturating_sub(1) };
                 let sf = s.block / 2.0 / s.range;

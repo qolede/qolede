@@ -83,6 +83,7 @@ struct Head {
     profile: &'static str, paper: f64, extent: f64, write: (u32, u32),
     gstate: Vec<[bool; 2]>, lstate: Vec<[bool; 2]>,   // (編集できる, 見える): グループ 16・レイヤ 256
     scales: Vec<f64>, gnames: Vec<Vec<u16>>, lnames: Vec<Vec<u16>>, presets: Vec<[f64; 4]>,
+    pen_mm: [f64; 6],   // 【追加】ペン番号 1〜6 の印刷の線の太さ (mm。JWC 仕様書 7.4)。JWK は 0 (無い)
 }
 
 struct Cur<'a> { v: &'a [f64], at: usize }   // 数の並びを先頭から読む読み手
@@ -93,8 +94,9 @@ impl<'a> Cur<'a> {
 /// JWC: jwc.rs の並び (readKernel と readRecords) を読む
 fn jwc_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32) -> Result<(Head, Vec<Rec>), Fail> {
     let mut v: Vec<f64> = Vec::new();
+    let mut pen_mm = [0.0; 6];
     let r = crate::cad::jww::jwc::read_header(u8, pool_max as usize, records_max as usize, text_bytes as usize, &mut v)
-        .and_then(|h| crate::cad::jww::jwc::read_records(u8, &h, text_bytes as usize, &mut v));
+        .and_then(|h| { pen_mm = h.pen_mm; crate::cad::jww::jwc::read_records(u8, &h, text_bytes as usize, &mut v) });
     if let Err((code, msg)) = r { return Err((if code == 1 { "UserError" } else { "FormatError" }, msg)); }
     let mut c = Cur { v: &v, at: 0 };
     let profile = if c.next() != 0.0 { "fixed2389_u16scale_v1" } else { "fixed2421_csv32_v1" };
@@ -145,7 +147,7 @@ fn jwc_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32) -> R
     if !bad.is_empty() && bad.len() as f64 > 8f64.max((recs.len() - bad.len()) as f64 / 100.0) {
         return Err(jwc_unsupported(bad[0].0, "entity.pen_color", &format!("知らない線色の番号 {}", js_num_str(bad[0].1))));
     }
-    let head = Head { profile, paper, extent, write: (wg, wl), gstate, lstate, scales, gnames, lnames, presets: presets.clone() };
+    let head = Head { profile, paper, extent, write: (wg, wl), gstate, lstate, scales, gnames, lnames, presets: presets.clone(), pen_mm };
     Ok((head, recs))
 }
 
@@ -373,7 +375,7 @@ pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_ma
         jwk_records(u8, pool_max, records_max, text_bytes, &mut warns).map(|(info, recs)| {
             let shapes = jwk_normalize(info.scale, &recs);
             let vis = [true, true];
-            let head = Head { profile: "jwk_sym_v1", paper: -1.0, extent: 0.0, write: (0, 0), gstate: vec![vis; 16], lstate: vec![vis; 256], scales: vec![info.scale; 16],
+            let head = Head { pen_mm: [0.0; 6], profile: "jwk_sym_v1", paper: -1.0, extent: 0.0, write: (0, 0), gstate: vec![vis; 16], lstate: vec![vis; 256], scales: vec![info.scale; 16],
                 gnames: vec![Vec::new(); 16], lnames: vec![Vec::new(); 256], presets: Vec::new() };
             jwk = Some(info);
             (head, shapes)
@@ -390,6 +392,7 @@ pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_ma
         Err((c, m)) => { j.k("err").raw("[").str(c).raw(",").str(&m).raw("]"); Vec::new() }
         Ok((h, shapes)) => {
             let mut o = JwcOut::new(&h.lnames, &h.gnames);
+            o.pens(h.pen_mm);
             emit(&mut o, &shapes);
             j.k("profile").str(h.profile).k("paper").num(h.paper);
             match paper_size(h.paper) { Some((w, hh, _)) => { j.k("sheet").raw("[").num(w).raw(",").num(hh).raw("]"); } None => { j.k("sheet").raw("null"); } }

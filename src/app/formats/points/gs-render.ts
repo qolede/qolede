@@ -34,7 +34,7 @@ export interface GsRenderer {   // 描く側の共通の口
 /* canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
 export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array;
 
-// 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
+// 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs/read.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
 //   色の表 (WebGL2 はテクスチャー、WebGPU はバッファー) に書く。0.12011 までは CPU で作っていたので、止まってからしか色を替えられなかった。
 //   SH_SUM は、見る向き x y z と 0 次の色 rgb を用意した後に続ける文 (sh(k) は k 番目の係数。R・G・B の順に並ぶ)。GLSL と WGSL で同じ文を使う
 const shBasis = (deg: number): string[] => [   // 係数ごとに掛ける、向き x y z の式 (次数 deg まで)
@@ -49,12 +49,16 @@ const SH_SUM = (deg: number, v3: string): string => {   // rgb に高次の和�
 };
 
 /* 1 を超える不透明度 (SOG v3、1.5625 まで) の描き方 (splat-transform の utils/opacity.ts と同じ)。中心の「半径の u0 倍」を
-   塗りつぶし、残りに正規分布の裾を引き伸ばす。u0 = √(r0² + q (A − 1)) − r0。r0・q は打ち切りが 2√2 σ の時の値で、
+   塗りつぶし、残りに正規分布の裾を引き伸ばす。u0 = √(r0² + q (A − 1)) − r0。r0・q は打ち切りが 3σ の時の値で、
    描く量が普通の形の A 倍になる。 */
-export const GS_CORE = { r0: 0.5383931, q: 0.6250499 };
-// A = −(中心からの距離)² (−4 で打ち切り)、a = 不透明度 → 画素の濃さ。GLSL と WGSL で同じ式
+export const GS_CORE = { r0: 0.5094617, q: 0.5398773 };
+/* 楕円を打ち切る半径。濃さは exp(−r²) (r = 長軸・短軸を 1 とした距離) = exp(−(√2 r)² / 2) なので、3σ (glTF の KHR_gaussian_splatting の
+   決まり・元の 3DGS と同じ) は r = 3/√2。 */
+const CUT = '2.1213203';
+const CUT2 = '4.5';   // CUT²
+// A = −(中心からの距離)² (−CUT² で打ち切り)、a = 不透明度 → 画素の濃さ。GLSL と WGSL で同じ式
 const CORE_U = `sqrt(${(GS_CORE.r0 * GS_CORE.r0).toFixed(7)} + ${GS_CORE.q} * (min(a, 1.5625) - 1.0)) - ${GS_CORE.r0}`;
-const CORE_R = 'max(0.0, sqrt(-A) - 2.0 * u) / (1.0 - u)';
+const CORE_R = `max(0.0, sqrt(-A) - ${CUT} * u) / (1.0 - u)`;
 
 // ---- WebGL2 ----
 const TEX_W = 4096;
@@ -105,7 +109,7 @@ void main() {
   float tz = -cam.z;
   vec4 clip = uProj * cam;
   vec2 ndc = clip.xy / clip.w;
-  if (tz < uNear || abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+  if (tz < uNear || abs(ndc.x) > 3.0 || abs(ndc.y) > 3.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   mat3 cov = mat3(t1.w, t2.x, t2.y,  t2.x, t2.z, t2.w,  t2.y, t2.w, t3.x);
   mat3 J = mat3(uFocal.x / tz, 0.0, 0.0,  0.0, uFocal.y / tz, 0.0,  uFocal.x * cam.x / (tz * tz), uFocal.y * cam.y / (tz * tz), 0.0);
   mat3 T = J * mat3(uView);
@@ -122,6 +126,8 @@ void main() {
   dv = dl > 1e-9 ? dv / dl : vec2(1.0, 0.0);
   vec2 major = min(sqrt(2.0 * l1), 1024.0) * dv;
   vec2 minor = min(sqrt(2.0 * l2), 1024.0) * vec2(dv.y, -dv.x);
+  // 中心が画面の外でも楕円が画面にかかれば描く (かからないものだけ捨てる)
+  if (any(greaterThan(abs(ndc) - ${CUT} * (abs(major) + abs(minor)) * 2.0 / uViewport, vec2(1.0)))) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   vec3 rgb = t1.xyz;
   if (uUseCol > 0.5) rgb = texelFetch(uCol, ivec2(int(aIdx & 4095u), int(aIdx >> 12u)), 0).rgb;
   vColor = vec4(rgb, t0.w * keep);
@@ -136,7 +142,7 @@ in vec2 vPos;
 out vec4 o;
 void main() {
   float A = -dot(vPos, vPos);
-  if (A < -4.0) discard;
+  if (A < -${CUT2}) discard;
   float a = vColor.a;
   if (a > 1.0) { float u = ${CORE_U}; float r = ${CORE_R}; o = vec4(vColor.rgb, exp(-r * r)); return; }
   o = vec4(vColor.rgb, exp(A) * a);
@@ -155,7 +161,7 @@ function webgl2Renderer(): GsRenderer | null {
   gl.bindVertexArray(vao);
   const cb = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, cb);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, -2, 2, 2, 2]), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1].map(v => v * Number(CUT))), gl.STATIC_DRAW);
   const aCorner = gl.getAttribLocation(prog, 'aCorner');
   gl.enableVertexAttribArray(aCorner);
   gl.vertexAttribPointer(aCorner, 2, gl.FLOAT, false, 0, 0);
@@ -315,7 +321,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   let tz = -cam.z;
   let clip = u.proj * cam;
   let ndc = clip.xy / clip.w;
-  if (tz < u.near || abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return o; }
+  if (tz < u.near || abs(ndc.x) > 3.0 || abs(ndc.y) > 3.0) { return o; }
   let cov = mat3x3f(vec3f(t1.w, t2.x, t2.y), vec3f(t2.x, t2.z, t2.w), vec3f(t2.y, t2.w, t3.x));
   let J = mat3x3f(vec3f(u.focal.x / tz, 0.0, 0.0), vec3f(0.0, u.focal.y / tz, 0.0), vec3f(u.focal.x * cam.x / (tz * tz), u.focal.y * cam.y / (tz * tz), 0.0));
   let W = mat3x3f(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
@@ -332,8 +338,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   dv = select(vec2f(1.0, 0.0), dv / dl, dl > 1e-9);
   let major = min(sqrt(2.0 * l1), 1024.0) * dv;
   let minor = min(sqrt(2.0 * l2), 1024.0) * vec2f(dv.y, -dv.x);
-  var corner = vec2f(-2.0, -2.0);
-  if (vid == 1u) { corner = vec2f(2.0, -2.0); } else if (vid == 2u) { corner = vec2f(-2.0, 2.0); } else if (vid == 3u) { corner = vec2f(2.0, 2.0); }
+  if (any(abs(ndc) - ${CUT} * (abs(major) + abs(minor)) * 2.0 / u.viewport > vec2f(1.0))) { return o; }
+  var corner = vec2f(-${CUT}, -${CUT});
+  if (vid == 1u) { corner = vec2f(${CUT}, -${CUT}); } else if (vid == 2u) { corner = vec2f(-${CUT}, ${CUT}); } else if (vid == 3u) { corner = vec2f(${CUT}, ${CUT}); }
   let off = corner.x * major + corner.y * minor;
   o.pos = vec4f(ndc + off * 2.0 / u.viewport, 0.0, 1.0);
   var rgb = t1.xyz;
@@ -344,7 +351,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let A = -dot(i.p, i.p);
-  if (A < -4.0) { discard; }
+  if (A < -${CUT2}) { discard; }
   let a = i.color.a;
   if (a > 1.0) { let u = ${CORE_U}; let r = ${CORE_R}; return vec4f(i.color.rgb, exp(-r * r)); }
   return vec4f(i.color.rgb, exp(A) * a);

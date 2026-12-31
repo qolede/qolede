@@ -5,6 +5,8 @@
 //   ・17.13.5 表のセルなどの中の、移動先の段落のまとまり (w:moveTo) が出ないので、ほどく
 //   ・17.4.22 hMerge (横の結合) を読まないので、gridSpan にする
 //   ・17.16.4.3 書式の指定 \* の ROMAN・ARABIC を大文字で書くと効かないので、Roman・Arabic にする
+//   ・17.16 結果の字を持たない欄 (MACROBUTTON・GOTOBUTTON・FORMDROPDOWN・SYMBOL) が出ないので、字を足す (docx-fields。0.14481)
+//   ・17.18.59 番号の形式: ライブラリが算用数字で出す形 (イロハ・⑶・丙・寅・* †・1st など) は、こちらで数えて番号の字を渡す (0.14481)
 // どれにも当たらなければ null (呼ぶ側は元のまま渡す)。内蔵の読み取りには直す前のバイト列を渡す
 // =================================================================================================
 import { DOCX_LIB_FIX_BYTES } from '../../common/limits';
@@ -12,6 +14,9 @@ import { ignored } from '../../common/ignore';
 import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from './flat-opc';
 import { openZip, parseXml } from '../common/prelude';
+import { DocxDoc, paraItems } from './docx';
+import { RE_EMPTY_FIELDS, fillEmptyFields } from './docx-fields';
+import '../common/page-flow';   // DocxDoc.paraProps (段落の番号の指定をスタイルからも引く)
 
 const TOGGLES = ['b', 'i', 'caps', 'smallCaps', 'strike', 'vanish'] as const;
 type Toggle = typeof TOGGLES[number];
@@ -137,6 +142,87 @@ function fixFields(doc: Document): number {
   return n;
 }
 
+// ---- 【追加 0.14481】番号の形式 (17.18.59) -------------------------------------------------------
+/* 表示用ライブラリが算用数字で出す形式 */
+const LIB_NO_FMT = new Set(['iroha', 'irohaFullWidth', 'chicago', 'hex', 'ideographEnclosedCircle', 'ordinal', 'decimalEnclosedParen', 'decimalEnclosedFullstop',
+  'ideographTraditional', 'ideographZodiac', 'ideographZodiacTraditional']);
+const RE_NUMFMT = new RegExp('numFmt\\s[^>]*val\\s*=\\s*["\'](?:' + [...LIB_NO_FMT, 'decimalEnclosedCircle'].join('|') + ')["\']');
+
+/* 上の形式を使う番号の定義の段落を、番号の字をそのまま持つ番号 (bullet) に付け替える。ほかの段落の数え方が変わらないように、その定義の段落はすべて付け替える。
+ *  本文 (document.xml) だけを扱う。doc と num を書き換えて、付け替えた数を返す */
+function fixNumbers(doc: Document, num: Document, stylesText: string | null, numText: string): number {
+  const d = Object.create(DocxDoc.prototype) as DocxDoc;
+  d.parseDefs(stylesText, 'styles.xml', numText, 'numbering.xml');
+  const items: { p: Element; absId: string; numId: string; ilvl: number; text: string }[] = [];
+  const need = new Set<string>();
+  for (const p of all(doc)) {
+    if (p.localName !== 'p' || !/wordprocessingml/.test(p.namespaceURI || '')) continue;
+    let fb = p.parentElement;   // 代わりの中身 (mc:Fallback) は同じ段落の写しなので数えない
+    while (fb && fb.localName !== 'Fallback') fb = fb.parentElement;
+    if (fb) continue;
+    const info = d.paraProps(paraItems(p)[0], {} as never).numInfo;
+    if (!info) continue;
+    const L = d.lvlOf(info.numId, info.ilvl), r = d.nextNumber(info.numId, info.ilvl);
+    if (!L || !r) continue;
+    const absId = L.absId || '';
+    items.push({ p, absId, numId: info.numId, ilvl: info.ilvl, text: r.text });
+    if (r.lvl.fmt === 'bullet') continue;
+    // この番号の字が参照する段の形式と、その値
+    for (const m of r.lvl.text.matchAll(/%([1-9])/g)) {
+      const k = Number(m[1]) - 1, fmt = r.lvl.isLgl && k <= info.ilvl ? 'decimal' : (L.n.ov.get(k)?.lvl || L.a.lvls.get(k) || r.lvl).fmt;
+      if (LIB_NO_FMT.has(fmt) || (fmt === 'decimalEnclosedCircle' && (d.counters.get(absId)?.[k] ?? 0) > 20)) need.add(absId);
+    }
+  }
+  if (!need.size) return 0;
+  const root = num.documentElement, ns = root.namespaceURI, pre = root.prefix ? root.prefix + ':' : '';
+  const el = (name: string, attrs: Record<string, string>) => {
+    const e = num.createElementNS(ns, pre + name);
+    for (const [k, v] of Object.entries(attrs)) e.setAttributeNS(ns, pre + k, v);
+    return e;
+  };
+  const abstracts = new Map(kids(root, 'abstractNum').map(a => [attrOf(a, 'abstractNumId')!, a]));
+  const nums = new Map(kids(root, 'num').map(n => [attrOf(n, 'numId')!, n]));
+  const firstNum = kids(root, 'num')[0] ?? null;
+  const made = new Map<string, string>();
+  // 足す番号は、今ある abstractNumId・numId より後ろから
+  let next = [...abstracts.keys(), ...nums.keys()].reduce((m, x) => Math.max(m, Number(x) || 0), 0) + 1, n = 0;
+  for (const it of items) {
+    if (!need.has(it.absId)) continue;
+    const key = it.numId + ':' + it.ilvl + ':' + it.text;
+    let id = made.get(key);
+    if (!id) {
+      const ov = kids(nums.get(it.numId)!, 'lvlOverride').find(o => attrOf(o, 'ilvl') === String(it.ilvl));
+      const src = kid(ov, 'lvl') ?? kids(abstracts.get(d.lvlOf(it.numId, it.ilvl)!.absId || '')!, 'lvl').find(l => attrOf(l, 'ilvl') === String(it.ilvl));
+      if (!src) continue;
+      id = String(next++);
+      const lvl = src.cloneNode(true) as Element;
+      for (const c of kids(lvl)) if (['numFmt', 'lvlText', 'lvlRestart', 'isLgl', 'pStyle'].includes(c.localName)) c.remove();
+      const after = kid(lvl, 'start')?.nextSibling ?? lvl.firstChild;
+      lvl.insertBefore(el('numFmt', { val: 'bullet' }), after);
+      lvl.insertBefore(el('lvlText', { val: it.text }), after);
+      const a = el('abstractNum', { abstractNumId: id });
+      a.appendChild(lvl);
+      root.insertBefore(a, firstNum);
+      const nn = el('num', { numId: id });
+      nn.appendChild(el('abstractNumId', { val: id }));
+      root.appendChild(nn);
+      made.set(key, id);
+    }
+    // 段落の w:pPr に番号を直接書く
+    const wns = it.p.namespaceURI, wp = it.p.prefix ? it.p.prefix + ':' : '';
+    const make = (name: string, v?: string) => { const e = doc.createElementNS(wns, wp + name); if (v !== undefined) e.setAttributeNS(wns, wp + 'val', v); return e; };
+    let pPr = kid(it.p, 'pPr');
+    if (!pPr) { pPr = make('pPr'); it.p.insertBefore(pPr, it.p.firstChild); }
+    kid(pPr, 'numPr')?.remove();
+    const numPr = make('numPr');
+    numPr.append(make('ilvl', String(it.ilvl)), make('numId', id));
+    const before = kids(pPr).find(c => !['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl'].includes(c.localName));
+    pPr.insertBefore(numPr, before ?? null);
+    n++;
+  }
+  return n;
+}
+
 /* ライブラリへ渡す docx (ZIP)。直す所が無い・読めない・大きすぎるときは null (呼ぶ側は元のまま渡す) */
 export async function docxLibFixZip(buf: ArrayBuffer): Promise<Uint8Array | null> {
   try {
@@ -149,17 +235,28 @@ export async function docxLibFixZip(buf: ArrayBuffer): Promise<Uint8Array | null
     const chars = styles ? clashingChars(styles) : new Set<string>();
     const used = chars.size ? new RegExp('rStyle\\s[^>]*val\\s*=\\s*["\'](?:' + [...chars].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')["\']') : null;
     const out = new Map<string, Uint8Array>();
+    const numText = await z.text('word/numbering.xml');
+    const numbering = !!numText && RE_NUMFMT.test(numText);
     for (const name of parts) {
       const text = await z.text(name.toLowerCase());
       if (!text) continue;
       const toggle = !!used && used.test(text), structure = RE_MOVE.test(text) || RE_HMERGE.test(text), field = RE_UPPER.test(text);
-      if (!toggle && !structure && !field) continue;
+      const list = numbering && /^word\/document\.xml$/i.test(name);
+      const empty = RE_EMPTY_FIELDS.test(text);
+      if (!toggle && !structure && !field && !list && !empty) continue;
       const doc = parseXml(text, name);
       if (doc.getElementsByTagName('parsererror').length) continue;   // 途中で壊れた部品は書き直さない (読めた所だけになる)
       let n = 0;
       if (toggle) n += fixToggles(doc, styles!, chars);
       if (structure) n += fixStructure(doc);
       if (field) n += fixFields(doc);
+      if (empty) n += fillEmptyFields(doc, false);
+      if (list) {
+        const num = parseXml(numText!, 'numbering.xml');
+        const m = fixNumbers(doc, num, stylesText || null, numText!);
+        if (m) out.set('word/numbering.xml', new TextEncoder().encode(new XMLSerializer().serializeToString(num)));
+        n += m;
+      }
       if (n) out.set(name, new TextEncoder().encode(new XMLSerializer().serializeToString(doc)));
     }
     if (!out.size) return null;

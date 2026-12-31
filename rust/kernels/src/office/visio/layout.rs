@@ -146,7 +146,7 @@ fn color_of(v: Option<&[u16]>, colors: &[(f64, T)], d: Option<S>) -> Option<S> {
     if s.len() == 4 && s[0] == 0x23 && s[1..].iter().all(|&c| hex_ok(c)) { return Some(upper_ascii(&[0x23, s[1], s[1], s[2], s[2], s[3], s[3]])); }
     if let Some(m) = rgb_fn(s) {
         let mut o = u("#");
-        for x in m { let n = js_min(255.0, js_number(&x)); let h = format!("{:02x}", n as u32); o.extend(upper_ascii(&u(&h))); }
+        for x in m { let n = js_min(255.0, js_number(&x)); let h = format!("{:02x}", n as u32); o.extend(upper_ascii(&u(&h))); }   // x は数字だけなので n は 0〜255 の整数 (toString(16) と同じ)
         return Some(o);
     }
     if is_digits(s) {
@@ -178,7 +178,7 @@ fn rgb_fn(s: &[u16]) -> Option<[S; 3]> {
     if i != s.len() { return None; }
     Some([out[0].clone(), out[1].clone(), out[2].clone()])
 }
-/// Number の 16 進 (toString(16)) は 0〜255 の整数だけ (Math.min(255, +x) の x は数字だけ)
+
 fn dash_of(p: f64, w: f64, o: &mut String) -> bool {   // LinePattern の番号を、線の太さの倍数の長さの並びにする (254 は利用者の模様で、実線で描く)
     if p <= 1.0 || p == 254.0 { return false; }
     let uw = js_max(1.0, w);

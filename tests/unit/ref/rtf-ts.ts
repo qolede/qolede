@@ -50,7 +50,7 @@ interface RtfPict { type: string; picw: number; pich: number; goalW: number; goa
 
 const CHARSET_CP: Record<number, string> = {
   77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 130: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254',
-  163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250'
+  163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250', 255: 'cp437'
 };
 // 【修正 0.769】437・850 は DOS (OEM) の符号。0.766 までは 437 をキリル文字の ibm866 と読み、850 は Windows-1252 で読んで、
 // é や罫線が別の字になった (0.680 のレビューの RTF の OEM 文字コード)。ブラウザーの TextDecoder には無いので表で読む
@@ -416,6 +416,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       // 文書
       case 'ansicpg': ansiCp = cpgLabel(v) || ansiCp; return;
       case 'mac': ansiCp = 'macintosh'; return;
+      case 'pc': ansiCp = 'cp437'; return;
+      case 'pca': ansiCp = 'cp850'; return;
       case 'deff': deff = v; st.fA = st.fE = v; return;
       case 'paperw': docSect.pgW = sect.pgW = v; return;
       case 'paperh': docSect.pgH = sect.pgH = v; return;
@@ -492,6 +494,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       case 'b': editR().b = toggleOn(has, v); return;
       case 'i': editR().i = toggleOn(has, v); return;
       case 'strike': case 'striked': editR().strike = toggleOn(has, v); return;
+      case 'caps': if (toggleOn(has, v)) editR().caps = true; else delete editR().caps; return;
+      case 'scaps': if (toggleOn(has, v)) editR().smallCaps = true; else delete editR().smallCaps; return;
+      case 'shad': if (toggleOn(has, v)) editR().shadow = true; else delete editR().shadow; return;
+      case 'outl': if (toggleOn(has, v)) editR().outline = true; else delete editR().outline; return;
       case 'v': editR().vanish = toggleOn(has, v); return;
       case 'deleted': flush(); st.del = toggleOn(has, v); return;
       case 'ul': case 'uld': case 'uldash': case 'uldashd': case 'uldashdd': case 'ulw': case 'ulth': case 'ulwave': case 'ulhwave':
@@ -550,7 +556,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (st.dest === 'upr') { st.dest = word === 'ud' ? (st.uprBack || 'skip:info') : 'skip'; return true; }
     // 【追加 0.769】本文の \upr (脚注などの ANSI 版と Unicode 版の組) も Unicode 版だけを読む。0.766 までは情報の組の中だけで見て、
     // 本文では両方を脚注にし、後ろの脚注の番号がずれた (0.740 のレビューの RTF 脚注の Unicode 二重表現)
-    if (word === 'upr' && st.dest === 'note') { flush(); st.uprBack = st.dest; st.dest = 'upr'; return true; }
+    if (word === 'upr' && (st.dest === 'body' || st.dest === 'note' || st.dest === 'shptxt')) { flush(); st.uprBack = st.dest; st.dest = 'upr'; return true; }
     if (word === 'pict') {
       pict = { type: '', picw: 0, pich: 0, goalW: 0, goalH: 0, sx: 100, sy: 100, bytes: new Uint8Array(1024), n: 0, hi: -1 };
       pictOwner = stack.length;

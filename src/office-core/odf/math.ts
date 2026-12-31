@@ -22,7 +22,7 @@ import type { DocProps } from '../common/cfb';
 const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 /* 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
-// 【変更 0.11212】MathML を許した要素・属性だけで作り直す所 (mfenced をかっこの mo と mrow に直すことも) は rust/kernels/src/odf_math.rs の odf_math_clean。
+// 【変更 0.11212】MathML を許した要素・属性だけで作り直す所 (mfenced をかっこの mo と mrow に直すことも) は rust/kernels/src/office/odf/math.rs の odf_math_clean。
 //   ここは math 要素を elTree にして渡し、返った木を受けるだけ。0.11211 までの TypeScript は tests/unit/ref/odf-math-ts.ts
 export function cleanMath(root: Element): MNode | null {
   const text = elTree(root).join('');

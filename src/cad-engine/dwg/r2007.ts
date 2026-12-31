@@ -62,7 +62,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  // 【削除 0.11411】decodeRs (RS の並べ替え) と decompressR2007 (R2007 の LZ77 の展開) の確かめと呼び出しは rust/kernels の dwg_r2007.rs に
+  // 【削除 0.11411】decodeRs (RS の並べ替え) と decompressR2007 (R2007 の LZ77 の展開) の確かめと呼び出しは rust/kernels の dwg/r2007.rs に
   //   移した (並べ替えと展開の芯は 0.6341 から cad/dwg/pages.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
   /* 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
   declare r7: { k: KernelsExports; ptr: number; len: number } | null;
@@ -74,7 +74,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
     return this.r7;
   }
-  /* 【追加 0.11411】dwg_r2007.rs の状態 (1〜5) を誤りにする */
+  /* 【追加 0.11411】dwg/r2007.rs の状態 (1〜5) を誤りにする */
   static r7Error(st: number) {
     return new FormatError(['', 'DWG の節の大きさの記録が正しくありません', 'DWG の展開後の大きさの記録が正しくありません', 'DWG のページの表の位置がファイルの範囲の外です',
       'DWG の区画が大きすぎます', 'DWG のページがファイルの範囲の外です'][st] || 'DWG の R2007 の入れ物が読めません (' + st + ')');
@@ -87,7 +87,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // ---- R2007 のファイルの頭 ----
   override readFileHeader() {
     // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
-    // 【変更 0.11361】印の読みは R2004 形式と同じ rust/kernels の dwg_maps.rs (dwg_r2004_head の 2 つ目)
+    // 【変更 0.11361】印の読みは R2004 形式と同じ rust/kernels の dwg/maps.rs (dwg_r2004_head の 2 つ目)
     if (Dwg2007Parser.kernelF64((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); })[1]) throw DwgHelpers.encryptedError();
     // 【変更 0.11411】0x80 から 0x3D8 バイトの RS(3, 239) の並べ替え・圧縮後の長さ (24 バイト目の RL) が正なら 272 バイトへの展開と、
     //   ファイルの頭の値の読みは rust/kernels の cad/dwg/r2007.rs (dwg_r2007_head)。0.11332〜0.11401 は並べ替え・展開を JS から呼び、
@@ -156,7 +156,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  // 【変更 0.11411】ページの大きさ・RS(255,239) の並べ替え・展開は rust/kernels の dwg_r2007.rs (dwg_r2007_sys)
+  // 【変更 0.11411】ページの大きさ・RS(255,239) の並べ替え・展開は rust/kernels の dwg/r2007.rs (dwg_r2007_sys)
   readSystemPage(sComp: number | bigint, sUncomp: number | bigint, repeat: number | bigint, fileOff: number) {
     const R = this.r7k();
     const st = R.k.dwg_r2007_sys(R.ptr, R.len, Number(sComp), Number(sUncomp), Number(repeat), fileOff, DWG_SECTION_BYTES);

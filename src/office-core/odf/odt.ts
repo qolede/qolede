@@ -10,7 +10,7 @@
 //   罫線・塗り・縦の揃え・結合 [横・縦]・行の高さ)、画像 (draw:frame の draw:image)、脚注・文末脚注、
 //   用紙と余白・段数・行送り (マスターページとページのレイアウト)、文書のプロパティ (meta.xml)。
 // 出さないもの: ヘッダー・フッター、注釈 (コメント)、変更履歴、目次の自動の更新 (書かれている文字は出す)、
-//   図形 (draw:custom-shape など。テキストボックスの文字は末尾にまとめる)、グラフ・OLE。
+//   図形 (draw:custom-shape など。テキストボックスの文字は末尾にまとめる)、OLE。
 // 参考にしたもの (コードは写していない): Spuds0588/OpenDocument-Engine-Suite の odt-engine (MIT)、
 //   odf-kit (GitHubNewbie0/odf-kit、Apache-2.0) の読みの部分。
 // 長さの単位: 模型は twip (1/20 pt)。ODF の長さは odfLenPx で px (96 dpi) にしてから 15 倍する。

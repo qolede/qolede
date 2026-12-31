@@ -16,6 +16,7 @@ import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
 import { withDocHyphen } from '../../../office-core/word/hyphen';   // 【追加】
 import { withXlsAxes } from '../../../office-core/excel/axes';
+import { isWord6BoxOnly } from '../../../office-core/word/w6box';
 import { withXlsxAxes } from '../../../office-core/ooxml/xlsx-axes';
 import { pptRepair } from './ppt-wasm';   // 【追加 0.13011】
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
@@ -275,7 +276,8 @@ const OfficeView_ = {
     let note = null;
     // 【追加 0.485】古い形式 (doc・xls・ppt) は、まず表示用ライブラリの旧形式の読みで開く。断られたら (対応する範囲の外、
     // 暗号化など) 内蔵の読み取りに戻る (ppt は内蔵の読み取りが無いので、これまでどおりの案内)
-    const legacy = !sn.zip ? OoxmlLib.legacyKind(fileOf(fileData).name, buf) : null;
+    // 【追加】Word 6.0 / 95 で中身が文字の箱だけの文書は、ライブラリでは白紙になるので内蔵の読み取りで開く
+    const legacy = !sn.zip && !isWord6BoxOnly(buf) ? OoxmlLib.legacyKind(fileOf(fileData).name, buf) : null;
     // 【追加 0.1115】OpenDocument (odt・ods・odp) も表示用ライブラリの読み (@silurus/ooxml-opendocument) で開く。断られたら内蔵の読み取り (簡易表示) に戻る
     const odf = OoxmlLib.odfLibKind(sn.odf) ? sn.odf as string : null;
     const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null) || OoxmlLib.odfLibKind(odf);

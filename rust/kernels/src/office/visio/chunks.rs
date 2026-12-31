@@ -10,7 +10,7 @@ use crate::{bytes, set_result};
 pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) -> u32 { unsafe {
     match inflate(bytes(data, len), limit) { Some(v) => { set_result(v); 0 } None => { set_result(Vec::new()); 1 } }
 }}
-/// 【変更 0.10985】ほどく本体 (vsd_doc.rs も使う)。上限を超えたら None
+/// 【変更 0.10985】ほどく本体 (visio/doc.rs も使う)。上限を超えたら None
 pub(crate) fn inflate(src: &[u8], limit: usize) -> Option<Vec<u8>> {
     // 【変更 0.10985】4096 バイトの窓 (最初は 0) を別に持たず、書いた結果を窓にする。窓の位置 p からの写しは、
     // 書く位置との差 d = (書く位置 − p) mod 4096 (0 なら 4096) だけ前の結果の写しで、それより前 (始まりの前) は 0 (前と同じ結果)
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn vsd_chunks(data: *const u8, len: usize, version: u32, m
     for c in &v { out.extend_from_slice(c); }
     v.len() as u32
 }}
-/// 【変更 0.10985】分ける本体 (vsd_doc.rs も使う)。7 つずつ: 種類、番号、リスト、段、添え物の長さ、中身の頭、中身の終わり
+/// 【変更 0.10985】分ける本体 (visio/doc.rs も使う)。7 つずつ: 種類、番号、リスト、段、添え物の長さ、中身の頭、中身の終わり
 pub(crate) fn chunks(u: &[u8], version: u32, max_chunks: usize) -> Vec<[f64; 7]> {
     let len = u.len();
     let mut out: Vec<[f64; 7]> = Vec::new();

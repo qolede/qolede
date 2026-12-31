@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトの読みを計算の部品 (rust/kernels の dwg_bits.rs・dwg_obj.rs) で行う所。
+// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトの読みを計算の部品 (rust/kernels の dwg/bits.rs・dwg/obj.rs) で行う所。
 // 計画 (作者の決定 2026-12-19): 読みは Rust だけ、TypeScript は読んだ値から物を作るだけ。直しは Rust の 1 か所で済むようにする。
 // パーサー 1 つにつき部品を 1 つ起こし (openKernels)、オブジェクトの区画を 1 度だけ置く。読んだ結果は f64 の並び (dwg_rec_ptr) で受け取る。
 // 部品の状態の値は、0.9811 までの TypeScript と同じ文の FormatError にする。
@@ -42,7 +42,7 @@ const MESSAGES = [
   'DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません',
 ];
 
-/* 【追加 0.10722】HATCH の数の確かめの名前 (dwg_ent.rs の hatch_count の番号) */
+/* 【追加 0.10722】HATCH の数の確かめの名前 (dwg/ent.rs の hatch_count の番号) */
 const HATCH_WHAT = ['境界', '頂点', '辺', '結び目', '制御点', 'フィットポイント', 'グラデーションの色', '模様の線', '破線'];
 export class DwgWasm {   // DWG のビット読みの部品と、置いた中身・受け渡しの置き場
   readonly k: KernelsExports;
@@ -175,7 +175,7 @@ export class DwgWasm {   // DWG のビット読みの部品と、置いた中身
     r.positionSet(R[1]);
     return { R, st };
   }
-  /* 【追加 0.10892】表のオブジェクトを 1 回で読む (dwg_tbl.rs の dwg_tbl): 共通の見出し・種類ごとのデータ・ハンドルの区画のハンドル。
+  /* 【追加 0.10892】表のオブジェクトを 1 回で読む (dwg/tbl.rs の dwg_tbl): 共通の見出し・種類ごとのデータ・ハンドルの区画のハンドル。
    * 本体の読み手の位置は読み終えた所へ動かす。止まっても結果 (読めた所まで) を返し、状態は st で。名前などのバイトは b (RESULT) */
   tbl(kind: number, info: { reader: BodyReader; stringReader: BodyReader | null; handleReader: BodyReader | null; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean; start: number; ds: number }, ver: number): { R: Float64Array; st: number; b: Uint8Array } {
     const r = info.reader, sr = info.stringReader, hr = info.handleReader;

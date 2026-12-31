@@ -160,7 +160,7 @@ function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls
   return u;
 }
 let paintSeq = 0;   // 塗りの定義の id の続き番号 (1 つの画面に図面が並んでも重ならない)
-/* 【追加 0.12324】グラデーション・模様の定義を足し、fill に書く値を返す (形は vsd_layout.rs の paint_of の注釈) */
+/* 【追加 0.12324】グラデーション・模様の定義を足し、fill に書く値を返す (形は visio/layout.rs の paint_of の注釈) */
 function paintDef(svg: SVGSVGElement, paint: string, color: string, opacity: number): string {
   const [head, ...rest] = paint.split('|');
   const [tag, ...v] = head.split(' ');

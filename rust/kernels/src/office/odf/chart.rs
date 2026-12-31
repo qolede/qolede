@@ -29,7 +29,7 @@ fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {   // 要素 e の�
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) if eq(lname(d, *k), name) => Some(*k), _ => None }).collect()
 }
 fn ch1(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { ch(d, e, name).first().copied() }   // 要素 e の子のうち名前 name の最初のもの
-fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {   // 要素 e の子孫すべて
+fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {   // 要素 e の子要素すべて (直下だけ)
     let Some(e) = e else { return Vec::new() };
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) => Some(*k), _ => None }).collect()
 }
@@ -217,7 +217,7 @@ fn text_of(d: &Doc, e: Option<usize>) -> Vec<u16> {   // 要素 e の文字を�
 }
 fn strip_chart(v: &[u16]) -> &[u16] { if v.len() >= 6 && eq(&v[..6], "chart:") { &v[6..] } else { v } }   // 先頭の chart: を除く
 
-struct Ser { name: Vec<u16>, values: Vec<Option<f64>>, xs: Option<Vec<Option<f64>>>, color: Option<String>, kind: Option<Vec<u16>>, marks: Option<bool>, line: Option<bool> }   // 系列 1 つ (名前・値・横の値・色・種類・印と線を出すか)
+struct Ser { name: Vec<u16>, values: Vec<Option<f64>>, xs: Option<Vec<Option<f64>>>, color: Option<String>, kind: Option<Vec<u16>>, marks: Option<bool>, line: Option<bool>, sizes: Option<Vec<Option<f64>>>, axis2: bool }   // 系列 1 つ (名前・値・横の値・色・種類・印と線を出すか・バブルの大きさ・第 2 軸か)
 
 fn col(g: &[Row], c: usize) -> Vec<Cell> { g.iter().skip(1).map(|r| r.get(c).cloned().unwrap_or(Cell::N)).collect() }   // 行の並び g の c 列目 (見出しの行を除く)
 
@@ -262,15 +262,25 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
         let lab = cells_of(&gi, oattr(d, Some(s), "label-cell-address"));
         let label: Cell = match &lab { Some(l) => l.first().cloned().unwrap_or(Cell::N), None => g.first().and_then(|r| r.get(i + 1).cloned()).unwrap_or(Cell::N) };
         let dom = ch1(d, Some(s), "domain");
-        let xs: Option<Vec<Option<f64>>> = dom.map(|dm| cells_of(&gi, oattr(d, Some(dm), "cell-range-address")).unwrap_or_else(|| col(g, 0)).iter().map(as_num).collect());
+        let mut xs: Option<Vec<Option<f64>>> = dom.map(|dm| cells_of(&gi, oattr(d, Some(dm), "cell-range-address")).unwrap_or_else(|| col(g, 0)).iter().map(as_num).collect());
+        let k = oattr(d, Some(s), "class").map(strip_chart).filter(|c| !c.is_empty()).map(|c| c.to_vec());
+        // バブル (11.13): values は泡の面積の比、1 つ目の domain が y、2 つ目が x
+        let mut vals = vals;
+        let mut sizes = None;
+        if eq(k.as_deref().unwrap_or(&kind), "bubble") && dom.is_some() {
+            let x2 = ch(d, Some(s), "domain").get(1).map(|&dm| cells_of(&gi, oattr(d, Some(dm), "cell-range-address")).unwrap_or_else(|| col(g, 0)).iter().map(as_num).collect());
+            let y = xs.take().unwrap_or_default();
+            sizes = Some(std::mem::replace(&mut vals, y));
+            xs = x2;
+        }
+        let axis2 = eq(&kind, "stock") && oattr(d, Some(s), "attached-axis").is_some_and(|v| eq(v, "secondary-y"));   // 出来高つきの株価は、値段が第 2 軸
         points += vals.len() + xs.as_ref().map_or(0, |x| x.len());
         let sp = st(d, &props, Some(s));
         let color = hex6(pget(sp, "fill-color")).or_else(|| hex6(pget(sp, "stroke-color")));
         let nm = match label { Cell::N => { let mut v = u("系列 "); v.extend(u(&(i + 1).to_string())); v } c => cell_str(&c) };
-        let k = oattr(d, Some(s), "class").map(strip_chart).filter(|c| !c.is_empty()).map(|c| c.to_vec());
         let sym = pget(sp, "symbol-type").filter(|v| !v.is_empty());
         let stk = pget(sp, "stroke").filter(|v| !v.is_empty());
-        series.push(Ser { name: nm, values: vals, xs, color, kind: k, marks: sym.map(|v| !eq(v, "none")), line: stk.map(|v| !eq(v, "none")) });
+        series.push(Ser { name: nm, values: vals, xs, color, kind: k, marks: sym.map(|v| !eq(v, "none")), line: stk.map(|v| !eq(v, "none")), sizes, axis2 });
     }
     if series.is_empty() || series.iter().all(|s| s.values.is_empty()) {
         series.clear();
@@ -281,7 +291,7 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
         while c < head.len() && !(series.len() >= CHART_SERIES || points >= CHART_POINTS) {
             points += g.len().saturating_sub(1);
             let nm = match &head[c] { Cell::N => { let mut v = u("系列 "); v.extend(u(&c.to_string())); v } x => cell_str(x) };
-            series.push(Ser { name: nm, values: col(g, c).iter().map(as_num).collect(), xs: None, color: None, kind: None, marks: None, line: None });
+            series.push(Ser { name: nm, values: col(g, c).iter().map(as_num).collect(), xs: None, color: None, kind: None, marks: None, line: None, sizes: None, axis2: false });
             c += 1;
         }
         if categories.is_empty() { categories = col(g, 0).iter().map(cell_str).collect(); }
@@ -330,6 +340,8 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
         o.push_str(",\"kind\":"); match &s.kind { Some(k) => json_str(&mut o, k), None => o.push_str("null") }
         if let Some(m) = s.marks { o.push_str(",\"marks\":"); o.push_str(yes(m)); }
         if let Some(l) = s.line { o.push_str(",\"line\":"); o.push_str(yes(l)); }
+        if let Some(z) = &s.sizes { o.push_str(",\"sizes\":"); push_nums(&mut o, z); }
+        if s.axis2 { o.push_str(",\"axis2\":true"); }
         if i == 0 && use_pc {
             o.push_str(",\"pointColors\":[");
             for (j, c) in point_colors.iter().enumerate() { if j > 0 { o.push(','); } match c { Some(c) => json_str(&mut o, &u(c)), None => o.push_str("null") } }
@@ -341,6 +353,13 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
     let px = |a: Option<&[u16]>| -> f64 { match a { Some(a) => crate::office::odf::ods::len_px(Some(&String::from_utf16_lossy(a))).filter(|v| *v != 0.0).unwrap_or(0.0), None => 0.0 } };
     o.push_str(",\"w\":"); json_num_push(&mut o, px(oattr(d, Some(chart), "width")));
     o.push_str(",\"h\":"); json_num_push(&mut o, px(oattr(d, Some(chart), "height")));
+    // 株価 (11.20〜11.22、20.30): 始値と終値の箱と、上がった日・下がった日の箱の色
+    if eq(&kind, "stock") {
+        tv("candle", is(pget(pp, "japanese-candle-stick"), "true"), &mut o);
+        for (key, el) in [("upColor", "stock-gain-marker"), ("downColor", "stock-loss-marker")] {
+            if let Some(c) = hex6(pget(st(d, &props, ch1(d, plot, el)), "fill-color")) { o.push_str(",\""); o.push_str(key); o.push_str("\":"); json_str(&mut o, &u(&c)); }
+        }
+    }
     if series_all > series.len() { o.push_str(",\"seriesAll\":"); o.push_str(&series_all.to_string()); }
     o.push('}');
     set_result(o.into_bytes());

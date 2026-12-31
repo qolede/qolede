@@ -7,9 +7,9 @@
 // 値は、グラフの部品が持つ「控えの表」(table:table table:name="local-table") から読む (LibreOffice は埋め込みのグラフにも
 // 元の表の値の控えを書く。元のシートの範囲を見に行かないので、ods の数式を再計算しないのと同じく、保存された値を描く)。
 // 描くもの: 棒 (縦・横、並べる・積み上げ・100% 積み上げ)、折れ線 (点の印)、面、円 (ドーナツも)、散布図 (点と線)、
-//   題名・副題・凡例・軸の題名・目盛りと補助線・項目名、系列の色 (書いてあればその色、無ければ LibreOffice の既定の色)。
-// 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
-//   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
+//   レーダー (線・塗り)、株価 (高値と安値の線、始値と終値の印か箱)、バブル、ガント (開始から終了の棒)、
+//   題名・副題・凡例・軸の題名・目盛りと補助線・項目名、系列の色 (書いてあればその色、無ければ LibreOffice の既定の色)、データラベル、第 2 軸。
+// 描かないもの: 3D の見た目 (平らに描く)、等高線 (折れ線で近く描く)、近似曲線、誤差範囲、軸の対数目盛り。
 // =================================================================================================
 import { ignored } from '../../common/ignore';
 import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11254】
@@ -26,6 +26,7 @@ export interface ChartSeries {   // グラフの系列 1 つ
   /* 【追加 0.3486】データラベル (値・割合・項目名・系列名)。無ければ出さない */
   labels?: { val?: boolean; pct?: boolean; cat?: boolean; ser?: boolean } | null;
   axis2?: boolean;   // 【追加 0.3486】第 2 軸 (右の値の軸) の系列
+  sizes?: (number | null)[];   // バブルの大きさ (面積の比)
 }
 export interface OdfChart {   // グラフ 1 つ
   kind: string;                 // bar・line・area・circle・ring・scatter (chart: を外したもの)
@@ -34,6 +35,7 @@ export interface OdfChart {   // グラフ 1 つ
   legend: string | null;        // start・end・top・bottom ・ null (出さない)
   categories: string[]; series: ChartSeries[];
   w: number; h: number;         // 元の大きさ (px)。無ければ 0
+  candle?: boolean; upColor?: string; downColor?: string;   // 株価: 始値と終値を箱にするか・箱の色
   seriesAll?: number;           // 【追加 0.900】系列を上限で切ったときの、元の系列の数 (切っていなければ無い)
   yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
   xMin?: number; xMax?: number; // 【追加 0.13721】散布図の横軸の最小・最大の指定
@@ -45,7 +47,7 @@ export interface OdfChart {   // グラフ 1 つ
 }
 
 // ---- 読む ---------------------------------------------------------------------------------------
-/* 【変更 0.11321】読みは rust/kernels/src/odf_chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
+/* 【変更 0.11321】読みは rust/kernels/src/office/odf/chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
  *  返った JSON を受けるだけ。0.11213 までの TypeScript は tests/unit/ref/odf-chart-11254-ts.ts。
  *  office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
 export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
@@ -62,7 +64,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
-/* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
+/* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/office/common/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
  *  数の並び: [w, h, c.w, c.h, 横・積み上げ・割合・線・印, seriesAll, yMin, yMax, 凡例の符号, 空のセルの符号, 項目の数, 系列の数, 円の点の色の数,
  *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
  *  系列ごとに (名前・色・種類)・円の点の色…。null は NaN・空の文字、真偽の 3 値は 0 (無い)・1 (真)・2 (偽) */
@@ -85,9 +87,15 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
   for (const p of pcs) strs.push(p || '');
   const xFix = c.xMin !== undefined || c.xMax !== undefined;
   const flags = (c.yRev ? 1 : 0) | (c.xRev ? 2 : 0) | (c.catRev ? 4 : 0) | (c.y2Rev ? 8 : 0) | (c.xFar ? 16 : 0) | (c.yFar ? 32 : 0) | (c.xAtMax ? 64 : 0) | (c.xAtMin ? 128 : 0) | (c.xEnd ? 256 : 0) | (c.yEnd ? 512 : 0);
-  if (flags || xFix || c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
-  if (flags || xFix) nums.push(c.xMin ?? NaN, c.xMax ?? NaN);   // 【追加 0.13721】その後ろに横軸
-  if (flags) nums.push(flags);   // 【追加 0.13811】その後ろに軸の反転の印
+  const extra = c.candle !== undefined || c.series.some(s => s.sizes);   // 株価・バブルだけの指定
+  if (extra || flags || xFix || c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
+  if (extra || flags || xFix) nums.push(c.xMin ?? NaN, c.xMax ?? NaN);   // 【追加 0.13721】その後ろに横軸
+  if (extra || flags) nums.push(flags);   // 【追加 0.13811】その後ろに軸の反転の印
+  if (extra) {
+    nums.push(c.candle ? 1 : 0);
+    strs.push(c.upColor || '', c.downColor || '');
+    for (const s of c.series) { nums.push(s.sizes?.length ?? 0); for (const v of s.sizes || []) nums.push(v ?? NaN); }
+  }
   return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
 /* グラフを SVG の文字列にする。w・h は描く大きさ (px) */

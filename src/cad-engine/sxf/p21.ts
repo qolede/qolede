@@ -163,7 +163,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
 // =================================================================================================
 /*
  * SXF の P21 の AP202 の形 (STEP のインスタンスのまま置いた図形) を読む。
- * 【変更 0.10972】切り分け (rust/kernels の sxf_text の mode 3)・並べ直し・表 (sxf_ap202.rs) に続けて、色・線種・記号・文字の値、表記要素 (STYLED_ITEM) から
+ * 【変更 0.10972】切り分け (rust/kernels の sxf_text の mode 3)・並べ直し・表 (sxf/ap202.rs) に続けて、色・線種・記号・文字の値、表記要素 (STYLED_ITEM) から
  *   図形を作る所 (resolveAp202Geometry・compositePoints)、レイヤの割り当て、部分図の写像 (MAPPED_ITEM)、表題、図面確認の材料も部品
  *   (rust/kernels/src/cad/sxf/ap202/doc.rs) で作る (処理全般の WASM 化の 4 回目の洗い出しの 1 の第 2 段)。ここは部品の結果を物にして、図面の後始末をするだけ。
  *   0.10971 までの TypeScript (表の値・_ap202Entities・_ap202Mapped・readTitle・_ap202Check と、部品が読みきれないときの道 parseAp202Instances・

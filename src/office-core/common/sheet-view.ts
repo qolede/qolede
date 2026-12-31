@@ -988,17 +988,17 @@ export class SheetView {
   async _placeDrawings() {
     const sh = this.sh;
     if (!sh.drawings.length) return;
-    const colX = (c0: number, off: number) => {   // 列と列の中のずれを、横の位置に
+    const colX = (c0: number, off: number, frac?: number) => {   // 列と列の中のずれを、横の位置に
       const c = c0 + 1;
       const base = c <= this.maxC + 1 ? this.colLeft[c] : this.colLeft[this.maxC + 1] + (c - this.maxC - 1) * 64;
       const w = this.colPx(c);
-      return base + Math.min(off / EMU_PER_PX, w || 0);
+      return base + (frac !== undefined ? frac * (w || 0) : Math.min(off / EMU_PER_PX, w || 0));
     };
-    const rowY = (r0: number, off: number) => {   // 行と行の中のずれを、縦の位置に
+    const rowY = (r0: number, off: number, frac?: number) => {   // 行と行の中のずれを、縦の位置に
       const r = r0 + 1;
       const base = r <= this.maxR + 1 ? this.rowTop[r] : this.rowTop[this.maxR + 1] + (r - this.maxR - 1) * 20;
       const hh = this.rowPx(r);
-      return base + Math.min(off / EMU_PER_PX, hh || 0);
+      return base + (frac !== undefined ? frac * (hh || 0) : Math.min(off / EMU_PER_PX, hh || 0));
     };
     const df: Partial<XlWorkbook['defaultFont']> = this.wb.defaultFont || {};
     for (const d of sh.drawings) {
@@ -1012,8 +1012,8 @@ export class SheetView {
       if (d.kind === 'absoluteAnchor' && d.pos && d.ext) {
         box = { x: this.rhW + d.pos.x / EMU_PER_PX, y: this.hdrH + d.pos.y / EMU_PER_PX, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       } else if (d.from) {
-        const x1 = colX(d.from.c, d.from.cOff), y1 = rowY(d.from.r, d.from.rOff);
-        if (d.kind === 'twoCellAnchor' && d.to) box = { x: x1, y: y1, w: colX(d.to.c, d.to.cOff) - x1, h: rowY(d.to.r, d.to.rOff) - y1 };
+        const x1 = colX(d.from.c, d.from.cOff, d.from.cFrac), y1 = rowY(d.from.r, d.from.rOff, d.from.rFrac);
+        if (d.kind === 'twoCellAnchor' && d.to) box = { x: x1, y: y1, w: colX(d.to.c, d.to.cOff, d.to.cFrac) - x1, h: rowY(d.to.r, d.to.rOff, d.to.rFrac) - y1 };
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
       if (d.diag && box) {   // 1-2-3 の直線 (幅か高さが 0 の横線・縦線もある)
