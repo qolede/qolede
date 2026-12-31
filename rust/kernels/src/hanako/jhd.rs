@@ -101,6 +101,14 @@ fn rows_end(b: &B, n: i64) -> i64 {
     }
     last
 }
+/// 書体の表 (1 つ 170 バイトで [u16 番号][LOGFONT (名前は +28 から 32 字)]…) の先頭から take 個。(記録の中の番号, fonts の番号)
+fn face_table(tail: &[u8], take: usize, fonts: &mut Vec<String>) -> Vec<(i64, usize)> {
+    tail.chunks(FACE).take(take).map_while(|r| {
+        let k = r.get(..2)?;
+        let u: Vec<u16> = r.get(30..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
+        Some((u16::from_be_bytes([k[0], k[1]]) as i64, font_no(String::from_utf16_lossy(&u), fonts)))
+    }).collect()
+}
 /// 行の表の無い短い文字の枠 (まとめた図形の中に多い)。+0x24 が 0x02 の横書き 1 行で、+0x48 に 0D・字 (n − 1 個)・0D・0D、字の大きさは +0x37 (0 なら枠の高さ)。
 /// 字の色は +0x3e からの 00 青 緑 赤。字は枠の左から右まで、枠の下の端にそろえる
 fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
@@ -118,7 +126,11 @@ fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     let mut o = String::new();
     let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[[", b.be16(0x26)? % 360);
     json_str(&mut o, &text);
-    let _ = write!(o, ",{size},{c},{}]]]]}}", font_no(String::new(), fonts));
+    // 書体: 字の後ろ (+0x4C + 2n) の表の 2 つから、番号が +0x28 の物 (無ければ 1 つめ)
+    let table = face_table(d.get((0x4C + 2 * n) as usize..).unwrap_or(&[]), 2, fonts);
+    let main = b.be16(0x28).unwrap_or(0);
+    let face = table.iter().find(|t| t.0 == main).or(table.first()).map_or_else(|| font_no(String::new(), fonts), |t| t.1);
+    let _ = write!(o, ",{size},{c},{face}]]]]}}");
     Some(o)
 }
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None
@@ -235,12 +247,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     if !any { return None; }
     // 書体: 文字の後ろの表。【変更 0.12171】1 つ 170 バイトで [u16 番号][LOGFONT (名前は +28 から 32 字)]…。0.12151 までは 1 つめの書体だけを枠の全部に使っていた
     let tail = &d[(p + 2 * n + 4) as usize..];
-    let mut table: Vec<(i64, usize)> = Vec::new();   // (記録の中の番号, fonts の番号)
-    for r in tail.chunks(FACE).take(FACES) {
-        let Some(k) = r.get(..2) else { break };
-        let u: Vec<u16> = r.get(30..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
-        table.push((u16::from_be_bytes([k[0], k[1]]) as i64, font_no(String::from_utf16_lossy(&u), fonts)));
-    }
+    let table = face_table(tail, FACES, fonts);
     // 番号の合う書体。無ければ表の 1 つめ
     let mut face = |k: i64| match table.iter().find(|t| t.0 == k).or(table.first()) { Some(t) => t.1, None => font_no(String::new(), fonts) };
     let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);

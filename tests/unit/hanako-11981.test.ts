@@ -208,7 +208,7 @@ describe('花子の図面', () => {
     expect('l' in t && t.l[0][4]).toEqual([['甲乙丙', 148, 0, 0]]);
   });
   test('行の表の無い短い枠 (+0x48 に字)。まとめた図形の中も。空白だけ・+0x24 が違う枠は出さない', () => {
-    const short = (s: string, kind = 2): Item => {
+    const short = (s: string, kind = 2, fonts: [number, string][] = []): Item => {
       const b: number[] = new Array(0x48).fill(0);
       [1, 0, 0x16, 0x60].forEach((v, i) => { b[i] = v; });
       b32(O, O, O + 600, O + 100).forEach((v, i) => { b[8 + i] = v; });
@@ -216,6 +216,8 @@ describe('花子の図面', () => {
       b16(90).forEach((v, i) => { b[0x37 + i] = v; });
       b.push(...chars(s).flatMap(u => b16(u)));
       [0, 0x33, 0x66, 0x99].forEach((v, i) => { if (s === '色') b[0x3e + i] = v; });
+      for (const [no, name] of fonts) b.push(...face(no, name));
+      b[0x29] = 3;
       b32(b.length).forEach((v, i) => { b[4 + i] = v; });
       return { type: 22, bytes: b };
     };
@@ -224,6 +226,9 @@ describe('花子の図面', () => {
     expect(textsOf(read([[group([{ ...short('丙'), type: 11 }])]]))).toEqual(['丙']);
     expect(read([[short('色')]]).pages[0][0]).toMatchObject({ l: [[0, 0, 600, 100, [['色', 90, '#996633', 0]]]] });
     expect(textsOf(read([[short('  '), short('甲', 0x61)]]))).toEqual([]);
+    // 書体: 字の後ろの表の 2 つのうち、番号が +0x28 の物
+    const f = read([[short('甲', 2, [[1, '仮ゴシック'], [3, '仮明朝']])]]), fb = f.pages[0][0];
+    expect(typeof fb !== 'string' && 't' in fb && f.fonts[fb.l[0]![4][0]![3]]).toBe('仮明朝');
   });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
