@@ -95,11 +95,13 @@ export async function readLcc(file: Blob, deps: LccDeps): Promise<LccResult> {
       stop(deps);
       const rb: Uint8Array[] = [], sb: Uint8Array[] = [];
       let n = 0;
-      for (; i < todo.length && n < BATCH; i++) {
-        const u = todo[i];
-        rb.push(await bytes(data.slice(u.off, u.off + u.n * 32)));
-        if (sh) sb.push(await bytes(sh.slice(u.off * 2, u.off * 2 + u.n * 64)));
-        n += u.n;
+      while (i < todo.length && n < BATCH) {
+        const off = todo[i].off;
+        let len = 0;
+        // ファイルの中で続いている分は 1 回で読む
+        for (; i < todo.length && n < BATCH && todo[i].off === off + len; i++) { len += todo[i].n * 32; n += todo[i].n; }
+        rb.push(await bytes(data.slice(off, off + len)));
+        if (sh) sb.push(await bytes(sh.slice(off * 2, off * 2 + len * 2)));
       }
       build(rb, 32, sh ? sb : null, 64, n, range(sc, shc), done);
       done += n;

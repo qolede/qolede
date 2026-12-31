@@ -10,6 +10,7 @@ import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, re
 import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './ooxml/flat-opc';
 import { odfLibFormat, odfLibNumFmtZip } from './odf/lib-numfmt';   // 【追加 0.3491】
 import { odfLibHiddenZip } from './odf/lib-hidden';
+import { odfFontClasses } from './odf/lib-fonts';
 import { docxLibFixZip } from './ooxml/docx-lib-fix';   // 【追加 0.14181】
 import { odfDecryptZip, odfEncryptionOf } from './odf/crypt';
 import { brokenZipNote, cutZipNote, lostSlideNote, repairBrokenZip, repairCutZip, repairSlideRefs } from './common/cut-zip';   // 【追加 0.8441】後ろが欠けた ZIP   // 【追加 0.7551】合言葉つきの OpenDocument
@@ -46,7 +47,8 @@ import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wt4|wj4|123)$/i;   // 【追加 0.11921】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
-import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
+import { openVsd, openVsdx, openVsx } from './visio/index';
+import { isVisioXml } from './visio/vsx';   // 【追加 0.3502】Visio
 import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追加 0.3504】MS Project
 // 【追加 0.12081】本文の XML の段落の重さ (DOCX_LIB_PARA_FREE を超えた字の数の 2 乗の合計)。表示用ライブラリは 1 つの段落が長いと
 //   行の組み直しに急に時間がかかる (6,000 字で約 3 秒、1.4 万字で約 15 秒、4 万字で約 3 分)。その間は画面が止まり、待つのを打ち切ることも
@@ -113,6 +115,8 @@ function looksScrambled(b: Uint8Array): boolean {
   for (const c of count) if (c) h -= c / n * Math.log2(c / n);
   return h > 7.9;
 }
+// Visio の図形集の拡張子か (下書きのページがあっても図形の一覧を出す)
+const isStencilName = (name: string) => /\.(vss|vssx|vssm)$/i.test(name);
 /* 【追加 0.7551】合言葉つきの OpenDocument を、合言葉なしで開こうとしたときの知らせ */
 export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
@@ -167,7 +171,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       const main = (off ? off.target : '').toLowerCase();
       // 【追加 0.3502】Visio の図面 (.vsdx・.vsdm・.vssx・.vstx など)。本体の関係は document (visio/document.xml)
       const vis = [...rr.values()].find(r => /^visio\//i.test(r.target));
-      if (vis || z.has('visio/document.xml')) return openVsdx(z, 'vsdx', props, urls, destroy);
+      if (vis || z.has('visio/document.xml')) return openVsdx(z, 'vsdx', props, urls, destroy, isStencilName(file.name));
       if (/^xl\//.test(main) || (!main && z.has('xl/workbook.xml'))) {
         if (/\.bin$/.test(main)) throw new OfficeError('Excel バイナリ ブック (.xlsb) には対応していません。');
         const wb = await readXlsx(z, { urls });
@@ -251,7 +255,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       const has = (n: string) => cfb.has(n);
       if (has('   114') || oldProjectVersion(has)) return openMpp(cfb, props, destroy);   // 【変更 0.9825】器を渡す
       if (isHanako(cfb)) return openHanako(cfb, props, urls, destroy);   // 【追加 0.11981】花子の図面 (.jhd)
-      if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy);
+      if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy, isStencilName(file.name));
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
       // 【変更 0.460】根に /DocumentText が無く、シート (/ObjectSheets/DocSheet/DOCS_nnnn) にだけ本文がある文書も一太郎として開く
@@ -415,6 +419,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     }
     // 【追加 0.3504】MS Project の XML (MSPDI)
     if (isMspdi(head8x)) return openMspdi(decodeXmlBytes(new Uint8Array(buf)), {}, destroy);
+    // Visio の XML の図形集 (.vsx)。図面の .vdx などは読まないので、拡張子でも見分ける
+    if (/\.vsx$/i.test(file.name) && isVisioXml(head8x)) return openVsx(decodeXmlBytes(new Uint8Array(buf)), urls, destroy);
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {
@@ -616,4 +622,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, isLotus, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibHiddenZip, docxLibFixZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote, repairSlideRefs, lostSlideNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, isLotus, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibHiddenZip, odfFontClasses, docxLibFixZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote, repairSlideRefs, lostSlideNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

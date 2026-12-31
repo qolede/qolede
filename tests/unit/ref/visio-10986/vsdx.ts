@@ -159,7 +159,9 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
       const px = await z.xml(part.target);
       const prels = await readRels(z, part.target);
       const shapes = await readShapes(px?.documentElement || null, { z, rels: prels, count, notes });
-      const vm: VMaster = { id, name: ooxmlAttr(m, 'NameU') || ooxmlAttr(m, 'Name') || '', shapes, byId: new Map() };
+      // 図形集の一覧の仕様に合わせて、名前は Name (無ければ NameU)、Hidden='1' は隠す印
+      const vm: VMaster = { id, name: ooxmlAttr(m, 'Name') || ooxmlAttr(m, 'NameU') || '', shapes, byId: new Map() };
+      if (ooxmlAttr(m, 'Hidden') === '1') vm.hidden = true;
       indexShapes(shapes, vm.byId);
       doc.masters.set(id, vm);
     }

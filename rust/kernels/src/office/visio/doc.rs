@@ -159,7 +159,7 @@ fn row<'a>(s: &'a mut Sec, key: &str, t: &str) -> &'a mut Row { s.rows.entry(u(k
 struct Ptr { typ: u32, offset: u32, length: u32, format: u16 }   // 流れの置き場 (種類・位置・長さ・形)
 #[derive(Clone)]
 struct Chunk { typ: u32, id: u32, level: f64, trailer: u32, a: usize, b: usize }   // チャンク 1 つ (種類・番号・深さ・後ろの余り・中身の範囲)
-struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Option<Vec<Chunk>>, blob: Option<usize>, children: Vec<Stream> }   // 流れ 1 つ (置き場・展開した中身・チャンク・子の流れ)
+struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Option<Vec<Chunk>>, blob: Option<usize>, children: Vec<Stream>, order: Vec<u32> }   // 流れ 1 つ (置き場・展開した中身・チャンク・子の流れ)
 impl Stream { fn blob(&self) -> Option<&[u8]> { self.blob.map(|a| &self.data[a..]) } }
 
 struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }   // 流れの木をたどる状態 (読んだ所・数・上限)
@@ -179,7 +179,7 @@ impl Tree<'_> {
         self.total += data.len() as u64;
         if self.total as f64 > self.lim_bytes { return Err(E::Fatal("ほどいた大きさが上限を超えました")); }
         let shift = if comp { 4 } else { 0 };
-        let mut s = Stream { ptr, idx, data, shift, chunks: None, blob: None, children: Vec::new() };
+        let mut s = Stream { ptr, idx, data, shift, chunks: None, blob: None, children: Vec::new(), order: Vec::new() };
         let hi = ptr.format >> 4;
         if self.version < 6 {
             if hi == 4 || hi == 5 || hi == 0 {
@@ -187,6 +187,7 @@ impl Tree<'_> {
                 if hi == 5 && ptr.typ != 0x16 && depth < 32 && !self.visited.contains(&ptr.offset) {
                     self.visited.insert(ptr.offset);
                     s.children = self.children5(&s, depth)?;
+                    if ptr.typ == 0x1d { s.order = order5(&s); }
                 }
                 if hi == 5 && shape_t(ptr.typ).is_some() { shape_stream5(&mut s, self.lim_chunks); }
             } else if hi == 0xd || hi == 0xc || hi == 8 {
@@ -197,7 +198,9 @@ impl Tree<'_> {
             if hi == 5 && ptr.typ != 0x16 && depth < 32 && !self.visited.contains(&ptr.offset) {
                 self.visited.insert(ptr.offset);
                 s.children = self.children(&s, depth)?;
+                if ptr.typ == 0x1d { s.order = Self::order_of(&s); }
             }
+            if hi == 5 && matches!(ptr.typ, 0x47 | 0x48 | 0x4e) { shape_stream6(&mut s, self.lim_chunks); }
         } else if hi == 0xd || hi == 0xc || hi == 8 {
             s.chunks = Some(crate::office::visio::chunks::chunks(&s.data, self.version as u32, self.lim_chunks).into_iter()
                 .map(|v| Chunk { typ: v[0] as u32, id: v[1] as u32, level: v[3], trailer: v[4] as u32, a: v[5] as usize, b: v[6] as usize }).collect());
@@ -221,6 +224,22 @@ impl Tree<'_> {
         let first = |t: u32| t == 0x16 || t == 0x18 || t == 0x32;
         for &(i, p) in ptrs.iter().filter(|x| first(x.1.typ)).chain(ptrs.iter().filter(|x| !first(x.1.typ))) { out.push(self.open(p, i, depth + 1)?); }
         Ok(out)
+    }
+    /// 指しの一覧の「順の並び」(番号の列)。版 6 以降の図形集のマスターの並び順に使う
+    fn order_of(s: &Stream) -> Vec<u32> {
+        let mut rr = R::new(&s.data, s.shift as i64);
+        let mut order = Vec::new();
+        let _ = (|| -> Result<(), E> {
+            let off = rr.u32()?;
+            rr.pos = off as i64 + s.shift as i64 - 4;
+            let list_size = rr.u32()?;
+            let n = rr.i32()?;
+            rr.skip(4)?;
+            rr.skip((n.max(0) as i64).saturating_mul(18).min(rr.left()))?;
+            if list_size > 1 { let mut i = 0u32; while i < list_size && rr.left() >= 4 { order.push(rr.u32()?); i += 1; } }
+            Ok(())
+        })();
+        order
     }
     fn children(&mut self, s: &Stream, depth: u32) -> Result<Vec<Stream>, E> {   // 子のポインタを開く。途中で短くなっても、そこまでに開けたものを返す
         let mut out = Vec::new();
@@ -291,6 +310,19 @@ fn split_list(data: &[u8], typ: u32, a: usize, b: usize, level: f64, max: usize,
     }
 }
 
+/// 版 5 以前の図形集の並び順。指しの一覧 (位置 0x1E の個数と 16 バイトずつ) の直後に u16 の番号が、マスターの数だけ並ぶ
+fn order5(s: &Stream) -> Vec<u32> {
+    let mut r = R::new(&s.data, s.shift as i64 + 0x1e);
+    let mut out = Vec::new();
+    let _ = (|| -> Result<(), E> {
+        let n = r.u16()? as i16;
+        r.skip(n.max(0) as i64 * 16)?;
+        for _ in 0..s.children.iter().filter(|c| c.ptr.typ == 0x1e).count() { out.push(r.u16()? as u32); }
+        Ok(())
+    })();
+    out
+}
+
 /// 版 5 以前の、指しの流れに置かれた図形 (ひとかたまりが図形の記録、下の指しが 0x68 や画像) を、記録の並びに組み直す
 fn shape_stream5(s: &mut Stream, max: usize) {
     let Some(head) = s.blob() else { return };
@@ -309,6 +341,68 @@ fn shape_stream5(s: &mut Stream, max: usize) {
     s.shift = 0;
     s.blob = None;
     s.chunks = Some(chunks);
+}
+
+/// 版 6 以降の、指しの流れに置かれた図形 (流れが図形の記録、下の指しが記録 1 件ずつや一覧) を、記録の並びに組み直す
+fn shape_stream6(s: &mut Stream, max: usize) {
+    fn add(c: &Stream, level: f64, max: usize, data: &mut Vec<u8>, out: &mut Vec<Chunk>) {
+        if out.len() >= max { return; }
+        let a = data.len();
+        // 指しの一覧 (下に流れを持つ) は中身を持たない記録にする
+        if c.children.is_empty() && let Some(b) = c.blob() { data.extend_from_slice(b); }
+        out.push(Chunk { typ: c.ptr.typ, id: c.idx as u32, level, trailer: 0, a, b: data.len() });
+        for k in &c.children { add(k, level + 1.0, max, data, out); }
+    }
+    let Some(head) = s.blob() else { return };
+    let mut data = head.to_vec();
+    let mut chunks = vec![Chunk { typ: s.ptr.typ, id: s.idx as u32, level: 1.0, trailer: 0, a: 0, b: data.len() }];
+    for c in &s.children { add(c, 2.0, max, &mut data, &mut chunks); }
+    s.data = data;
+    s.shift = 0;
+    s.blob = None;
+    s.chunks = Some(chunks);
+}
+
+/// マスターのアイコン (型 0x23) を SVG の絵にする。16 色と透明の面を持ち、詰めてある。読めなければ None
+fn icon_svg(b: &[u8]) -> Option<String> {
+    const PAL: [&str; 16] = ["000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "f00", "0f0", "ff0", "00f", "f0f", "0ff", "fff"];
+    let mut r = R::new(b, 2);
+    let (w, h) = (r.u16().ok()? as usize, r.u16().ok()? as usize);
+    r.skip(2).ok()?;
+    let n = r.u32().ok()? as usize;
+    r.skip(2).ok()?;
+    if !matches!(w, 32 | 64) || !matches!(h, 32 | 64) { return None; }
+    let (mask_row, color_row) = (w.div_ceil(32) * 4, (w * 4).div_ceil(32) * 4);
+    let size = (mask_row + color_row) * h;
+    let src = r.bytes(n.min(r.left().max(0) as usize) as i64).ok()?;
+    let mut d = Vec::with_capacity(size);
+    let mut i = 0;
+    while i < src.len() && d.len() < size {
+        let t = src[i]; i += 1;
+        if t & 0x80 != 0 { let v = *src.get(i)?; i += 1; d.resize(d.len() + (t & 0x7f) as usize, v); }
+        else { d.extend_from_slice(src.get(i..i + t as usize)?); i += t as usize; }
+    }
+    if d.len() < size { return None; }
+    let mut o = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" shape-rendering=\"crispEdges\">");
+    let mut any = false;
+    for y in 0..h {
+        let row = h - 1 - y;   // 下の行が先
+        let pix = |x: usize| -> Option<u8> {
+            if d[row * mask_row + x / 8] >> (7 - x % 8) & 1 != 0 { return None; }
+            let v = d[mask_row * h + row * color_row + x / 2];
+            Some(if x % 2 == 0 { v >> 4 } else { v & 15 })
+        };
+        let mut x = 0;
+        while x < w {
+            let c = pix(x);
+            let mut e = x + 1;
+            while e < w && pix(e) == c { e += 1; }
+            if let Some(c) = c { any = true; o.push_str(&format!("<path fill=\"#{}\" d=\"M{x} {y}h{}v1h-{}z\"/>", PAL[c as usize], e - x, e - x)); }
+            x = e;
+        }
+    }
+    o.push_str("</svg>");
+    any.then_some(o)
 }
 
 // ---- チャンクの木 ----
@@ -342,7 +436,7 @@ struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・�
     geom_own: bool, raw: Option<Vec<FieldRaw>>, fields: Option<Vec<S>>,
 }
 struct Style { id: u32, ls: Option<u32>, fs: Option<u32>, ts: Option<u32>, cells: Cells, sections: OMap<Sec> }   // スタイル 1 つ (元になる線・塗り・文字のスタイルと、セル)
-struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)> }   // マスター 1 つ (名前・図形・ID → 図形)
+struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)>, hidden: bool, icon: Option<(usize, usize)> }   // マスター 1 つ (名前・図形・ID → 図形・アイコンの絵の置き場)
 struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize>, unit: u8 }   // ページ 1 枚 (名前・背景か・背景のページ・セル・図形・図面の単位)
 struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8>, charsets: HashMap<S, u8> }   // 文書を組み立てる作業の状態 (版・色と書体の表・上限・図形・貼った物の中身)
 
@@ -1386,10 +1480,14 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     let mut masters: Vec<Master> = Vec::new();
     let mut master_at: HashMap<usize, usize> = HashMap::new();
     if let Some(stencils) = find(0x1d) {
-        let mnames = name_index(stencils, &names);
+        let mnames = if version < 6 { page_names5(find(0x32), stencils) } else { name_index(stencils, &names) };
+        let mut list: Vec<&Stream> = stencils.children.iter().filter(|s| s.ptr.typ == 0x1e).collect();
+        // 並び順。版 5 以前は番号の列のとおりに並べ直す。版 6 以降は開いた順がすでに順の並びで、並びに無いもの (名前の無い写し) は一覧に出さない
+        let at: HashMap<usize, usize> = stencils.order.iter().enumerate().map(|(i, &n)| (n as usize, i)).collect();
+        let listed = list.iter().any(|s| at.contains_key(&s.idx));
+        if version < 6 { list.sort_by_key(|s| at.get(&s.idx).copied().unwrap_or(usize::MAX)); }
         let mut k = 0usize;
-        for sp in &stencils.children {
-            if sp.ptr.typ != 0x1e { continue; }
+        for sp in list {
             k += 1;
             if k as f64 > l[5] { notes.push(u(&format!("マスターが多いため、{} 個までを読みました。", js_num_str(l[5])))); break; }
             let mut forests: Vec<Forest> = Vec::new();
@@ -1408,7 +1506,8 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
             let mut by_id: Vec<(f64, usize)> = Vec::new();
             let mut seen: std::collections::HashSet<u64> = Default::default();   // 【変更 0.14101】同じ番号は初めの 1 つ (並びを毎回見ない)
             for s in all { let id = ctx.shapes[s].id; if seen.insert(id.to_bits()) { by_id.push((id, s)); } }
-            let vm = Master { id: sp.idx, name: mnames.get(&(sp.idx as u32)).cloned().unwrap_or_default(), shapes, by_id };
+            let icon = sp.children.iter().find(|c| c.ptr.typ == 0x23).and_then(|c| c.blob()).and_then(icon_svg).map(|svg| { let at = ctx.foreign.len(); ctx.foreign.extend_from_slice(svg.as_bytes()); (at, svg.len()) });
+            let vm = Master { icon, id: sp.idx, name: mnames.get(&(sp.idx as u32)).cloned().unwrap_or_default(), shapes, by_id, hidden: version >= 6 && listed && !at.contains_key(&sp.idx) };
             match master_at.get(&vm.id) { Some(&i) => masters[i] = vm, None => { master_at.insert(vm.id, masters.len()); masters.push(vm); } }
         }
     }
@@ -1511,7 +1610,9 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
         if i > 0 { o.push(','); }
         o.push('['); jnum(&mut o, m.id as f64); o.push(','); js(&mut o, &m.name); o.push(','); jlist(&mut o, &m.shapes); o.push_str(",[");
         for (j, (id, s)) in m.by_id.iter().enumerate() { if j > 0 { o.push(','); } o.push('['); jnum(&mut o, *id); o.push(','); jnum(&mut o, *s as f64); o.push(']'); }
-        o.push_str("]]");
+        o.push_str("],"); o.push(if m.hidden { '1' } else { '0' });
+        if let Some((a, n)) = m.icon { o.push_str(",["); jnum(&mut o, a as f64); o.push(','); jnum(&mut o, n as f64); o.push(']'); }
+        o.push(']');
     }
     o.push_str("],\"pages\":[");
     for (i, p) in pages.iter().enumerate() {

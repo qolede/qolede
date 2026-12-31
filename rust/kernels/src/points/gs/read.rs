@@ -525,7 +525,11 @@ pub(crate) fn transform(a: &[[f32; 3]; 3], t: [f32; 3]) {
     let lut = sh_lut();
     for ch in g.sh.chunks_exact_mut(kk) {
         let old: [f32; 15] = std::array::from_fn(|j| if j < kk { lut[ch[j] as usize] } else { 0.0 });
-        for (j, b) in ch.iter_mut().enumerate() { *b = quant_sh((0..kk).map(|k| rot[j][k] * old[k]).sum()); }
+        // 回しても次数は混ざらないので、同じ次数の中だけを掛ける
+        for (j, b) in ch.iter_mut().enumerate() {
+            let (lo, hi) = if j < 3 { (0, 3) } else if j < 8 { (3, 8) } else { (8, 15) };
+            *b = quant_sh((lo..hi.min(kk)).map(|k| rot[j][k] * old[k]).sum());
+        }
     }
 }
 

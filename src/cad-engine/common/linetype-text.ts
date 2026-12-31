@@ -104,7 +104,7 @@ function pathOf(e: CadEntity): Point2D[] | null {
 export function lineTexts(e: CadEntity, lt: LineTypeTexts, k: number, budget: { left: number }): CadText[] {
   const path = pathOf(e), out: CadText[] = [];
   const period = lt.period * k;
-  if (!path || !(period > 0)) return out;
+  if (!path || !(period > 0) || budget.left <= 0) return out;
   const p0 = e.properties();
   const props = EntityProperties.of(p0.handle, p0.layerName, p0.color, 'CONTINUOUS', p0.lineWeightMm);
   if (p0.alpha !== undefined) props.alpha = p0.alpha;

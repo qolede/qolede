@@ -9,6 +9,7 @@ import { readVsdx } from '../../src/office-core/visio/vsdx';
 import { layoutPage } from '../../src/office-core/visio/model';
 import type { DrawPath, DrawText } from '../../src/office-core/visio/model';
 import { summaryThumbnail } from '../../src/office-core/visio/index';
+import { openOfficeFile } from '../../src/office-core/office-open';
 import { buildZip } from '../fixtures/zip-make.mjs';
 
 // happy-dom の XML の読みは、getElementsByTagNameNS('*', 名前) が 0 件を返し、単引用符の XML 宣言で壊れる (ブラウザでは起きない)。
@@ -171,5 +172,19 @@ describe.skipIf(!files.length)('見本の図面', () => {
       try { r = await readVsdx(await openZip(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)); } catch (e) { if (/pages\.xml/.test(String(e))) continue; throw new Error(f + ': ' + e); }
       for (const p of r.doc.pages) expect(() => layoutPage(r.doc, p, { maxItems: 100000 }), f).not.toThrow();
     }
+  });
+});
+
+describe('図形集の拡張子', () => {
+  test('.vssx は下書きのページに図形があっても一覧にする。.vsdx はページを出す', async () => {
+    const shape = "<Shape ID='1'>" + cell('PinX', 1) + cell('PinY', 1) + cell('Width', 1) + cell('Height', 1) + rect + '</Shape>';
+    const buf = vsdx(shape, shape);
+    const first = async (name: string) => {
+      const d = await openOfficeFile(new File([buf], name)), host = document.createElement('div');
+      await (d as { render(h: HTMLElement): Promise<unknown> }).render(host);
+      return host.querySelector('.ofd-page')?.getAttribute('aria-label');
+    };
+    expect(await first('a.vssx')).toContain('図形の一覧');
+    expect(await first('a.vsdx')).toContain('一枚目');
   });
 });

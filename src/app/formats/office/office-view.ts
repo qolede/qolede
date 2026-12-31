@@ -261,6 +261,8 @@ const OfficeView_ = {
         const nf = await OfficeCore.odfLibNumFmtZip(buf);
         if (nf) { flatOdf ??= buf; buf = nf.buffer as ArrayBuffer; }
       }
+      // 【追加】ODF の書体の種類の指定を、書体の種類を決める所 (common/lib-patches の FONT_NAME_CLASS) へ渡す。ODF でなければ消す
+      (self as any).QdOdfFontClass = sn.zip && OoxmlLib.odfLibKind(sn.odf) ? await OfficeCore.odfFontClasses(buf) : null;
       // 【追加】隠した文字・層などライブラリが描いてしまうものは、渡す前に除く (office-core/odf-lib-hidden)
       if (sn.zip && OoxmlLib.odfLibKind(sn.odf)) {
         const nl = await OfficeCore.odfLibHiddenZip(buf, sn.odf as 'odt' | 'ods' | 'odp');

@@ -348,14 +348,15 @@ export const PPTX_EA_FONT = {
 };
 
 // 【追加】書体の種類 (明朝系・等幅) の情報がファイルに無い時は、0.91.2 と同じく書体の名前から決める。0.92.0 は情報が
-// 無ければ全部ゴシック系にするので、端末に無い明朝系の書体 (ODF はいつも) がゴシック系で出た。ファイルの情報があればそちらを使う
+// 無ければ全部ゴシック系にするので、端末に無い明朝系の書体 (ODF はいつも) がゴシック系で出た。ファイルの情報があればそちらを使う。
+// ODF の書体の種類の指定 (office-core/odf/lib-fonts が作る QdOdfFontClass) は、名前より先に使う
 export const FONT_NAME_CLASS = {
   id: 'ooxml-font-name-class', lib: OOXML, part: 'font-plan--jbu5Ru_.js',
   find: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})',
   replace: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})??qdNameClass(e)',
   find2: 'b(S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(r,e)}))',   // 縦書きなどのもう 1 つの所
   replace2: 'b(S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(r,e)})??qdNameClass(e))',
-  helpers: `function qdNameClass(e){const t=String(e||"").toLowerCase();return/mono|courier|consolas|等幅|gothic_m/.test(t)?"mono":/roman|times|cambria|caladea|georgia|garamond|century(?!\\s*gothic)|palatino|antiqua|didot|bodoni|playfair|source serif|noto serif|min\\s*cho|明朝|song|sung|simsun|batang|gungsuh|ming\\s*liu|fang\\s*song|kai\\s*ti|kaiti|simkai|simfang|stsong|stkaiti|stfangsong|stzhongsong|新細明|細明|宋体|楷体|楷體|仿宋|標楷/.test(t)?"serif":null}
+  helpers: `function qdNameClass(e){const t=String(e||"").toLowerCase(),c=globalThis.QdOdfFontClass?.get(t.split(",")[0].trim().replace(/^['"]+|['"]+$/g,"").trim());if(c)return c;return/mono|courier|consolas|等幅|gothic_m/.test(t)?"mono":/roman|times|cambria|caladea|georgia|garamond|century(?!\\s*gothic)|palatino|antiqua|didot|bodoni|playfair|source serif|noto serif|min\\s*cho|明朝|song|sung|simsun|batang|gungsuh|ming\\s*liu|fang\\s*song|kai\\s*ti|kaiti|simkai|simfang|stsong|stkaiti|stfangsong|stzhongsong|新細明|細明|宋体|楷体|楷體|仿宋|標楷/.test(t)?"serif":null}
 `,
   expected: 1,
   onMismatch: '実行時に例外 (書体の並びを作る部品を読まない)。埋め込みは試験が先に確かめる',

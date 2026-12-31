@@ -102,7 +102,10 @@ export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderS
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 /* 【追加 0.3483】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
 /* 【追加 0.14491】画面の組版での漢字 1 字の送り (px)。canvas で測る値は画素に丸められないので、要素を置いて測る。測れない所では 0 */
+const advances = new Map<string, number>();   // 書体の指定 → 漢字 1 字の幅 (字の区切りごとに画面を測り直さない)
 function advancePx(font: string): number {
+  const seen = advances.get(font);
+  if (seen !== undefined) return seen;
   const s = document.createElement('span');
   s.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre';
   s.style.font = font;
@@ -110,6 +113,7 @@ function advancePx(font: string): number {
   document.body.appendChild(s);
   const w = s.getBoundingClientRect().width / 20;
   s.remove();
+  if (w > 0) advances.set(font, w);
   return w;
 }
 function textWidthPx(txt: string, font: string): number | null {

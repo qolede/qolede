@@ -126,14 +126,30 @@ fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     let (w, h) = (x1 - x0, y1 - y0);
     let size = b.be16(0x37).filter(|&v| v > 0).unwrap_or(h);
     let c = d.get(0x3F..0x42).filter(|c| **c != [0, 0, 0]).map_or("0".to_string(), |c| format!("\"#{:02x}{:02x}{:02x}\"", c[2], c[1], c[0]));
+    // 書体: 字の後ろ (+0x4C + 2n) の表の 2 つから。全角の字は番号が +0x28 の物、半角の字は +0x2C の物 (無ければ全角と同じ)。表の太さが 700 以上なら太字
+    let tail = d.get((0x4C + 2 * n) as usize..).unwrap_or(&[]);
+    let table = face_table(tail, 2, fonts);
+    let bold: Vec<bool> = tail.chunks(FACE).take(2).map(|r| r.get(18..22).is_some_and(|w| u32::from_be_bytes([w[0], w[1], w[2], w[3]]) >= 700)).collect();
+    let full = table.iter().position(|t| Some(t.0) == b.be16(0x28)).or((!table.is_empty()).then_some(0));
+    let half = table.iter().position(|t| Some(t.0) == b.be16(0x2C)).or(full);
     let mut o = String::new();
-    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[[", b.be16(0x26)? % 360);
-    json_str(&mut o, &text);
-    // 書体: 字の後ろ (+0x4C + 2n) の表の 2 つから、番号が +0x28 の物 (無ければ 1 つめ)
-    let table = face_table(d.get((0x4C + 2 * n) as usize..).unwrap_or(&[]), 2, fonts);
-    let main = b.be16(0x28).unwrap_or(0);
-    let face = table.iter().find(|t| t.0 == main).or(table.first()).map_or_else(|| font_no(String::new(), fonts), |t| t.1);
-    let _ = write!(o, ",{size},{c},{face}]]]]}}");
+    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[", b.be16(0x26)? % 360);
+    // 半角と全角で書体か太さが違うときだけ、続きを分ける
+    let style = |e: Option<usize>| e.map_or_else(|| (None, false), |i| (Some(table[i].1), bold[i]));
+    let (of_full, of_half) = (style(full), style(half));
+    let mut runs: Vec<(String, (Option<usize>, bool))> = Vec::new();
+    for c in text.chars() {
+        let st = if matches!(c, ' '..='~' | '\u{ff61}'..='\u{ff9f}') { of_half } else { of_full };
+        match runs.last_mut() { Some(r) if r.1 == st => r.0.push(c), _ => runs.push((c.to_string(), st)) }
+    }
+    for (i, (t, (face, heavy))) in runs.iter().enumerate() {
+        if i > 0 { o.push(','); }
+        o.push('[');
+        json_str(&mut o, t);
+        let face = face.unwrap_or_else(|| font_no(String::new(), fonts));
+        let _ = write!(o, ",{size},{c},{face}{}]", if *heavy { ",{\"b\":1}" } else { "" });
+    }
+    o.push_str("]]]}");
     Some(o)
 }
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None
