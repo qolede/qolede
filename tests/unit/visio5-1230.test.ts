@@ -14,6 +14,8 @@ function list(items: [number, number[]][]) {
   return [...data, ...table, ...u16(items.length), ...u16(data.length)];
 }
 
+const field = (unit: number, v: number) => [0, 0, 0, unit, ...num(v).slice(1), 0, 0, 0, 0, 2, 2, 0x62, ...u16(1)];
+
 function file() {
   const out: number[] = new Array(0x40).fill(0);
   out[0x1a] = 5;
@@ -25,9 +27,24 @@ function file() {
     ...rec(0x48, 1, 1, [0, 0, ...u16(0xFFFF), 0, 0, ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF)]),
     ...rec(0x9b, 0, 2, [...num(2), ...num(3), ...num(4), ...num(1), ...num(2), ...num(0.5), ...num(0), 0, 0]),
     ...rec(0x6c, 0, 2, list([[0x8a, [...num(0), ...num(0)]], [0x8b, [...num(4), ...num(1)]]])),
+    // 差し込みの項目 2 つ (単位の番号 49 と 73)
+    ...rec(0x0e, 0, 2, [0, 0, 0, 0, 0, 0, 0, 0, 0x1e, 0, 0, 0, 0x20, 0x1e, 0, 0, 0, 0]),
+    ...rec(0x66, 0, 2, list([[0xa1, field(49, 1 / 6)], [0xa1, field(73, 1.5)]])),
+    // レイヤ 1 つ (非表示)
+    ...rec(0x46, 0, 1, []),
+    ...rec(0x6f, 0, 2, list([[0xa8, [0, 0, 0, 0, 255, 0, 0, 1]]])),
   ]);
-  const pages = add(pointers(0x0a, [ptr(0x15, 0xd1, page)]));
-  const root = add(pointers(0x82, [ptr(0x27, 0x50, pages)]));
+  const index = add([...u16(1), ...u16(1), ...u16(0)]);   // 名前の番号 1 を、ページの番号 0 に
+  const pages = add(pointers(0x0a, [ptr(0x15, 0xd1, page), ptr(0xc9, 0x40, index)]));
+  const names = add(list([[0x33, [0, 0, 65, 0]], [0x33, [0, 0, 80, 49, 0]]]));
+  // ステンシルの、指しの流れに置かれた図形 (ひとかたまりが図形の記録、下の指しが 0x68)
+  const sheet = add(list([[0x9b, [...num(1), ...num(1), ...num(6), ...num(1), ...num(0), ...num(0), ...num(0), 0, 0]]]));
+  // 図形の記録は 30 バイトまでで、0x1E の位置から指しの個数
+  const shapeBody = [0, 0, ...u16(0), 0, 0, ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF), ...u16(0xFFFF), ...new Array(14).fill(0)];
+  const shape = add([...shapeBody, ...u16(1), ...ptr(0x68, 0x40, sheet)]);
+  const stencil = add(pointers(0x36, [ptr(0x48, 0x50, shape)]));
+  const stencils = add(pointers(0x1e, [ptr(0x1e, 0x50, stencil)]));
+  const root = add(pointers(0x82, [ptr(0x27, 0x50, pages), ptr(0x32, 0x40, names), ptr(0x1d, 0x50, stencils)]));
   out.splice(0x24, 16, ...ptr(0x14, 0x50, root));
   return new Uint8Array(out);
 }
@@ -41,6 +58,16 @@ describe('Visio 5 の図面', () => {
     expect(s.cells.get('Width')).toBe('4');
     const rows = [...s.sections.get('Geometry:0')!.rows.values()];
     expect(rows.map(x => [x.t, x.cells.get('X'), x.cells.get('Y')])).toEqual([['MoveTo', '0', '0'], ['LineTo', '4', '1']]);
+  });
+  test('ページ名・レイヤ・単位の番号 49 と 73', () => {
+    const r = readVsd(file()), p = r.doc.pages[0];
+    expect(p.name).toBe('P1');
+    expect(p.sections.get('Layer:')!.rows.get('0')!.cells.get('Visible')).toBe('0');
+    expect(p.shapes[0].fields).toEqual(['1p0', '1 1/2 in']);
+  });
+  test('指しの流れに置かれた図形', () => {
+    const m = [...readVsd(file()).doc.masters.values()][0];
+    expect(m.shapes[0].cells.get('Width')).toBe('6');
   });
   test('途中で切れた中身でも落ちない', () => {
     const b = file();

@@ -7,7 +7,7 @@
 import { htmlEl } from '../../common/text/html';
 import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../common/prelude';
-import type { PDoc, PTask } from './model';
+import type { PDoc, PResource, PTask } from './model';
 import { dayOff } from './extra';
 import type { PCalendar, PException } from './extra';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
@@ -211,6 +211,38 @@ function calendarTables(cals: PCalendar[], project: number | undefined) {
   });
 }
 
+const round = (n: number) => (Math.round(n * 100) / 100).toLocaleString('ja-JP');
+/* 費用の字 (通貨の記号はファイルの値。無ければ数だけ) */
+const moneyText = (doc: PDoc) => (v: number) => {
+  const d = Math.max(0, Math.min(4, doc.currency?.digits ?? 2));
+  return (v < 0 ? '-' : '') + (doc.currency?.symbol ?? '') + Math.abs(v).toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+type Field<T> = [string, (x: T) => string];
+/* 値のある列だけの表 */
+function sparse<T>(rows: T[], head: Field<T>[], fields: Field<T>[]) {
+  const used = fields.filter(([, f]) => rows.some(r => f(r) !== ''));
+  if (!used.length) return null;
+  const all = [...head, ...used];
+  return { head: all.map(([h]) => h), rows: rows.map(r => all.map(([, f]) => f(r))) };
+}
+function amountFields<T extends PResource | PTask>(doc: PDoc): Field<T>[] {
+  const m = moneyText(doc), h = (v?: number) => (v ? round(v) + ' 時間' : ''), c = (v?: number) => (v ? m(v) : '');
+  return [['作業時間', x => h(x.work)], ['実績作業時間', x => h(x.actualWork)], ['基準作業時間', x => h(x.baselineWork)], ['費用', x => c(x.cost)], ['実績費用', x => c(x.actualCost)], ['基準費用', x => c(x.baselineCost)]];
+}
+/* 作業の実績と費用の表 (値のある作業だけ) */
+function progressTable(doc: PDoc) {
+  const m = moneyText(doc);
+  const fields: Field<PTask>[] = [
+    ['達成率', t => (t.pct ? t.pct + '%' : '')], ['作業時間達成率', t => (t.pctWork ? t.pctWork + '%' : '')],
+    ['実績開始日', t => ymd(t.actualStart ?? null)], ['実績終了日', t => ymd(t.actualFinish ?? null)],
+    ['基準期間', t => (t.baselineDuration ? round(t.baselineDuration) + ' 日' : '')],
+    ...amountFields<PTask>(doc), ['固定費用', t => (t.fixedCost ? m(t.fixedCost) : '')],
+  ];
+  // 達成率は、ほかの値があるときに添える (それだけならガントの横棒で分かる)
+  const rows = doc.tasks.filter(t => fields.slice(1).some(([, f]) => f(t) !== ''));
+  return rows.length ? sparse(rows, [['ID', t => String(t.id)], ['作業名', t => t.name]], fields) : null;
+}
+
 /* 計画を描く (ガントチャートのページ、リソースがあればその表) */
 export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
@@ -259,8 +291,11 @@ export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[
     out.push({ el: pg });
   };
   if (doc.resources.length && !(stale && stale())) {
-    tablePage('リソース', [{ head: ['ID', 'リソース名', '略称', '最大単位'], rows: doc.resources.map(r => [String(r.id), r.name, r.initials, r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%']) }]);
+    const head: Field<PResource>[] = [['ID', r => String(r.id)], ['リソース名', r => r.name], ['略称', r => r.initials], ['最大単位', r => (r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%')]];
+    tablePage('リソース', [sparse(doc.resources, head, amountFields<PResource>(doc)) ?? { head: head.map(([h]) => h), rows: doc.resources.map(r => head.map(([, f]) => f(r))) }]);
   }
+  const progress = progressTable(doc);
+  if (progress && !(stale && stale())) tablePage('実績と費用', [progress]);
   const memos = [
     ...doc.tasks.filter(t => t.notes).map(t => [String(t.id), t.name, t.notes!]),
     ...doc.resources.filter(r => r.notes).map(r => [String(r.id), 'リソース: ' + r.name, r.notes!]),

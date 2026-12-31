@@ -16,6 +16,17 @@ export interface PCalendar {
   weeks: { name: string; from: Date; to: Date; week: Week }[];
 }
 
+/* 作業時間 (時間) と費用。0 は持たない */
+export interface Amounts { work?: number; actualWork?: number; baselineWork?: number; cost?: number; actualCost?: number; baselineCost?: number; }
+/* ファイルの内部の値 (作業時間は 1/1000 分、費用は 1/100) を、時間・金額に。小さい端数と無い値は持たない */
+export const hours = (v: number) => (Math.abs(v) >= 1000 ? v / 60000 : undefined);
+export const money = (v: number) => (Math.abs(v) >= 0.1 ? v / 100 : undefined);
+export function toAmounts(v: number[]): Amounts {
+  const out: Amounts = {};
+  (['work', 'actualWork', 'baselineWork', 'cost', 'actualCost', 'baselineCost'] as const).forEach((k, i) => { const x = (i < 3 ? hours : money)(v[i]); if (x !== undefined) out[k] = x; });
+  return out;
+}
+
 const DAY = 86400000, EPOCH = Date.UTC(1983, 11, 31);
 
 /* .mpp のカレンダーの中身。ver は 14・12・9 */
