@@ -14,12 +14,13 @@ const text = (b: Uint8Array | null) => new TextDecoder().decode(b!);
 
 test('道と塗りを SVG にする。線の太さ 0 は引かない', () => {
   const s = text(jsdPress(press(
-    rec(0x82, [...n4(0, 0x10), 255, 0, 0, 0, 0, 0, 255, 0, 3, 0]),
+    // 濃淡: 始点 (0,0)、終点 (0,1000)、区切り 2 組 (0% 赤、100% 青)
+    rec(0x82, [...n4(128, 0x10), 255, 0, 0, 0, 0, 0, 255, 0, ...n4(3), ...new Array(24).fill(0), ...n4(0, 0, 0, 1000), ...new Array(40).fill(0), ...n4(2, 0), 255, 0, 0, 0, ...n4(100), 0, 0, 255, 0]),
     rec(0x70, [...n4(0, 0x11), 0, 0, 0, 0, ...n4(0)]),
     rec(0x4c, []), rec(0xd0, n4(0, 0)), rec(0xd7, n4(3, 24, 1, 2, 3, 4, 5, 6)), rec(0xd1, n4(0)), rec(0x4d, []),
     rec(0x65, n4(0x10)), rec(0x65, n4(0x11)))));
   expect(s).toContain('<path d="M0 0C1 2 3 4 5 6Z" fill="url(#g0)" fill-rule="evenodd"/></svg>');
-  expect(s).toContain('stop-color="#ff0000"');
+  expect(s).toContain('gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1000"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/>');
   expect(s).toContain('viewBox="0 0 2000 1000"');
 });
 

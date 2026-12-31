@@ -244,13 +244,25 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
     if !rec.is_empty() { rock.push(("コア採取率 (%)".into(), rec, true)); }
     let rq = bands(d, c, "RQD", &|e| Some(txt(d, Some(e), "RQD_RQD")));
     if !rq.is_empty() { rock.push(("RQD (%)".into(), rq, true)); }
-    for (tag0, label) in [("岩級区分", "岩級"), ("硬軟区分", "硬軟"), ("風化の程度区分", "風化"), ("割れ目の状態区分", "割れ目"), ("変質区分", "変質"), ("コア形状区分", "コア形状")] {
-        let none = kids(d, c, Some(tag0)).is_empty();
-        let tag = if none && tag0 == "風化の程度区分" { "風化区分" } else if none && tag0 == "割れ目の状態区分" { "割れ目区分" } else { tag0 };
+    // 欄の要素名は、BED0400・0500 の名前を先に、無ければ前の版の名前を読む
+    for (names, label) in [(["岩級区分", ""], "岩級"), (["硬軟区分", ""], "硬軟"), (["風化の程度区分", "風化区分"], "風化"), (["割れ目の状態区分", "割れ目区分"], "割れ目"),
+        (["熱水変質の程度区分", "変質区分"], "変質"), (["ボーリングコアの形状区分", "コア形状区分"], "コア形状")] {
+        let tag = if names[1].is_empty() || !kids(d, c, Some(names[0])).is_empty() { names[0] } else { names[1] };
         let map = code_map(d, core, tag);
         let bs = bands(d, c, tag, &|e| { let v = txt(d, Some(e), &format!("{tag}_{tag}")); if v.is_empty() { None } else { Some(map.iter().find(|x| x.0 == v).map(|x| x.1.clone()).unwrap_or(v)) } });
         if !bs.is_empty() { rock.push((label.into(), bs, false)); }
     }
+    // 破砕度 (BED0400・0500)。下端だけの欄と違い、上端と下端の深度を持つ
+    let map = code_map(d, core, "破砕度");
+    let mut crush: Vec<Band> = Vec::new();
+    for e in kids(d, c, Some("破砕度")) {
+        let (top, bottom) = (num(&txt(d, Some(e), "破砕度_上端深度")), num(&txt(d, Some(e), "破砕度_下端深度")));
+        let v = txt(d, Some(e), "破砕度_破砕度");
+        if let (Some(top), Some(bottom)) = (top, bottom) && !v.is_empty() && in_depth(top) && in_depth(bottom) {
+            crush.push(Band { top, bottom, text: map.iter().find(|x| x.0 == v).map(|x| x.1.clone()).unwrap_or(v) });
+        }
+    }
+    if !crush.is_empty() { rock.push(("破砕度".into(), crush, false)); }
     let mut last = 0.0f64;
     for v in layers.iter().map(|l| l.bottom).chain(spt.iter().map(|s| s.depth + 0.45)) { if v > last { last = v; } }
     let tl = num(&total_len).unwrap_or(0.0);

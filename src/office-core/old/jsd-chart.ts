@@ -77,10 +77,13 @@ export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChar
   const kind = ({ 0: 'bar', 1: 'bar', 2: 'line', 3: 'line', 4: 'area', 5: 'line', 6: 'bar', 7: 'circle', 10: 'scatter', 13: 'bar', 14: 'line' } as Record<number, string>)[type];
   const data = jsdSeries(jsdRanges(cel));
   if (!kind || !data.series.length) return null;
-  // 散布図は、始めの数の並びを横軸の値にする
-  const xs = kind === 'scatter' && data.series.length > 1 ? data.series.shift()!.values : null;
-  const long = Math.max(...data.series.map(s => s.values.length));
-  const series: ChartSeries[] = data.series.map((s, i) => ({ name: s.name, values: s.values, xs, color: colors.get(i) ?? COLORS[i] ?? null, kind: null }));
+  // 【変更 0.14491】散布図は、数の並び 2 つで 1 本の系列 (横軸の値、縦軸の値。名前は縦軸の側)。並びが奇数の時は、始めの並びを共通の横軸にする
+  let list: { name: string; values: (number | null)[]; xs: (number | null)[] | null }[] = data.series.map(s => ({ ...s, xs: null }));
+  if (kind === 'scatter' && list.length > 1) list = list.length % 2
+    ? list.slice(1).map(s => ({ ...s, xs: list[0]!.values }))
+    : Array.from({ length: list.length / 2 }, (_, i) => ({ ...list[2 * i + 1]!, xs: list[2 * i]!.values }));
+  const long = Math.max(...list.map(s => s.values.length));
+  const series: ChartSeries[] = list.map((s, i) => ({ name: s.name, values: s.values, xs: s.xs, color: colors.get(i) ?? COLORS[i] ?? null, kind: null }));
   const band = type === 1;   // 帯グラフは横向きの 100% 積み上げ
   return { kind, horizontal: band, stacked: band || arrange === 4, percent: band, lines: true, symbols: kind === 'line' || kind === 'scatter',
     title: '', subtitle: '', xTitle: '', yTitle: '', legend: series.some(s => s.name) || kind === 'circle' ? 'top' : null,
