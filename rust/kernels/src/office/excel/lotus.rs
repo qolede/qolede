@@ -433,6 +433,7 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
                     // 上の線と左の線。端の外の番号の線は、内側のセルの下・右に引く
                     for (color, kind, side, other) in [(d[0], d[1] & 15, 2, 3), (d[2], d[3] & 15, 0, 1)] {
                         if kind == 0 || kind == 15 { continue; }
+                        let kind = if kind == 5 { 6 } else { kind };   // .123 の 5 は破線 (後の段の 5 は点線なので、破線の番号にする。.wk4 の 0x0FE6 の 5 は点線のまま)
                         let (mut key, mut at) = ((sh, r, c), side);
                         if side == 2 && r as i64 > u.0 { if r == 0 { continue; } key.1 = r - 1; at = other; }
                         if side == 0 && c as i64 > u.1 { if c == 0 { continue; } key.2 = c - 1; at = other; }
