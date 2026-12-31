@@ -39,7 +39,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [ooxml.md](ooxml.md) | Office Open XML (.docx・.xlsx・.pptx) と Office の XML 文書で仕様だけでは足りない所 | 有り |
 | [odf.md](odf.md) | OpenDocument (.odt・.ods・.odp・.odg など) で仕様だけでは足りない所 | 有り |
 | [ms-project.md](ms-project.md) | MS Project の計画 (.mpp・.mpt) | 無し (XML は有り) |
-| [visio.md](visio.md) | Visio の図面 (.vsd・.vss・.vst・.vsdx・.vsdm) | XML の形式は有り、バイナリは無し |
+| [visio.md](visio.md) | Visio の図面 (.vsd・.vss・.vst・.vsdx・.vsdm・.vsx) | XML の形式は有り、バイナリは無し |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
 | [tex-dvi.md](tex-dvi.md) | TeX の DVI・LaTeX の文書 (.dvi・.tex) | 有り (DVI。日本語の拡張は pTeX の資料) |
 | [dm.md](dm.md) | 数値地形図データ (DM・拡張 DM、.dm・.dmi) | 有り |
