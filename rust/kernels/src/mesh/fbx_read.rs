@@ -26,7 +26,7 @@ const DEFAULT_GREY: [f64; 3] = [0.72, 0.72, 0.72];
 
 /// 節の値 (JS の number・bigint・string・boolean・配列の参照・数の並び・Uint8Array)
 #[derive(Clone)]
-enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
+enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, big_end: bool, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
 struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }   // 節 1 つ (名前・値・子の節の番号)
 enum Er { Mesh(&'static str, Vec<u16>), Range }
 fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }   // メッシュ読み取りのエラー (符号 code と文 m) を作る
@@ -178,12 +178,14 @@ fn sniff(head: &[u8], total: usize) -> bool {   // FBX かを見分ける。バ�
 pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) -> u32 { unsafe { sniff(crate::bytes(head, len), total) as u32 }}
 
 // ------------------------------------------------------------------ 2 進の読み
-struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }   // バイナリの FBX の読み手 (32 ビットと 64 ビットの見出しの違いを hdr に持つ)
+/// N バイトの数の並びを、リトルエンディアンの順にする (be なら逆順)
+fn le<const N: usize>(q: &[u8], be: bool) -> [u8; N] { let mut a: [u8; N] = q.try_into().unwrap(); if be { a.reverse(); } a }
+struct Bin<'a> { b: &'a [u8], be: bool, big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }   // バイナリの FBX の読み手 (32 ビットと 64 ビットの見出しの違いを hdr に持つ)
 impl Bin<'_> {
     fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).is_none_or(|e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
-    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
+    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(le(&self.b[p..p + 4], self.be))) }   // 位置 p の 32 ビット整数
     fn rd(&self, o: usize) -> f64 {   // 節の記録の長さ・個数などの値を読む (big なら 64 ビット、そうでなければ 32 ビット)
-        if self.big { u64::from_le_bytes(self.b[o..o + 8].try_into().unwrap()) as f64 } else { u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64 }
+        if self.big { u64::from_le_bytes(le(&self.b[o..o + 8], self.be)) as f64 } else { u32::from_le_bytes(le(&self.b[o..o + 4], self.be)) as f64 }
     }
     fn node(&mut self, o: usize, lim: usize, depth: u32) -> Result<(Option<u32>, usize), Er> {   // バイナリ FBX の節 (end・数・長さ・名前・性質・子) を位置 o から読み、(節の番号, 次の位置) を返す。範囲を越える・深さが DEPTH_MAX を超えるなら例外、終端の印なら None
         if depth > DEPTH_MAX { return Err(er("corrupt", "節の入れ子が深すぎます")); }
@@ -204,14 +206,14 @@ impl Bin<'_> {
             let t = if p < len { b[p] } else { 0 };
             p = p.saturating_add(1);
             match t {
-                b'Y' => { self.need(p, 2)?; props.push(PV::Num(i16::from_le_bytes([b[p], b[p + 1]]) as f64)); p += 2; }
+                b'Y' => { self.need(p, 2)?; props.push(PV::Num(i16::from_le_bytes(le(&b[p..p + 2], self.be)) as f64)); p += 2; }
                 b'C' => { props.push(PV::Bool(p >= len || b[p] != 0)); p += 1; }
-                b'I' => { self.need(p, 4)?; props.push(PV::Num(i32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as f64)); p += 4; }
-                b'F' => { self.need(p, 4)?; props.push(PV::Num(f32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as f64)); p += 4; }
-                b'D' => { self.need(p, 8)?; props.push(PV::Num(f64::from_le_bytes(b[p..p + 8].try_into().unwrap()))); p += 8; }
+                b'I' => { self.need(p, 4)?; props.push(PV::Num(i32::from_le_bytes(le(&b[p..p + 4], self.be)) as f64)); p += 4; }
+                b'F' => { self.need(p, 4)?; props.push(PV::Num(f32::from_le_bytes(le(&b[p..p + 4], self.be)) as f64)); p += 4; }
+                b'D' => { self.need(p, 8)?; props.push(PV::Num(f64::from_le_bytes(le(&b[p..p + 8], self.be)))); p += 8; }
                 b'L' => {
                     self.need(p, 8)?;
-                    let v = i64::from_le_bytes(b[p..p + 8].try_into().unwrap());
+                    let v = i64::from_le_bytes(le(&b[p..p + 8], self.be));
                     props.push(if (-9007199254740991..=9007199254740991).contains(&v) { PV::Num(v as f64) } else { PV::Big(v.to_string()) });
                     p += 8;
                 }
@@ -223,7 +225,7 @@ impl Bin<'_> {
                         return Err(Er::Mesh("corrupt", m));
                     }
                     let (s, e) = (p.min(len), p.saturating_add(cl as usize).min(len));
-                    props.push(PV::Arr { ty: t, count, enc, off: s, len: e - s });
+                    props.push(PV::Arr { ty: t, big_end: self.be, count, enc, off: s, len: e - s });
                     p = p.saturating_add(cl as usize);
                 }
                 b'S' | b'R' => {
@@ -372,7 +374,7 @@ struct Count { mesh_models: f64, hidden: f64, non_mesh: f64, polys: f64, ngons: 
 #[derive(Clone, Copy)]
 struct Placed { m: Mat4, plain: Mat4, pass: [f64; 3], given: [f64; 3] }   // 節の置き方: ワールド行列・親から来た分だけで自分の尺度を含めない行列・子に渡す尺度・自分が受けた尺度の出どころ
 struct St {   // 開いている FBX の作業の状態
-    data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
+    data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, blender: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
     objs: Vec<Obj>, obj_ix: FxMap<Vec<u16>, usize>,
     parents: FxMap<Vec<u16>, Vec<Vec<u16>>>, children: FxMap<Vec<u16>, Vec<(Vec<u16>, Option<Vec<u16>>)>>,
     templates: FxMap<Vec<u16>, Props>, root_m: Mat4, models: Vec<usize>,
@@ -632,7 +634,7 @@ impl St {
             let nums: Vec<f64> = props.iter().filter_map(|p| if let PV::Num(x) = p { Some(*x) } else { None }).collect();
             return Ok(if nums.is_empty() { None } else { Some(nums) });
         };
-        let (ty, count, enc, off, len) = match v { PV::List(a) => return Ok(Some(a.clone())), PV::Arr { ty, count, enc, off, len } => (*ty, *count, *enc, *off, *len), _ => unreachable!() };
+        let (ty, be, count, enc, off, len) = match v { PV::List(a) => return Ok(Some(a.clone())), PV::Arr { ty, big_end, count, enc, off, len } => (*ty, *big_end, *count, *enc, *off, *len), _ => unreachable!() };
         let size = match ty { b'f' | b'i' => 4usize, b'd' | b'l' => 8, _ => 1 };
         if count as f64 * size as f64 > ARRAY_BYTES { return Err(er("corrupt", &format!("配列が大きすぎます ({} 個)", ja_int(count as u64)))); }
         let src = &self.data()[off..off + len];
@@ -646,11 +648,11 @@ impl St {
         for k in 0..cnt {
             let q = &raw[k * size..k * size + size];
             out.push(match ty {
-                b'i' => i32::from_le_bytes(q.try_into().unwrap()) as f64,
+                b'i' => i32::from_le_bytes(le(q, be)) as f64,
                 b'b' => q[0] as f64,
-                b'd' => f64::from_le_bytes(q.try_into().unwrap()),
-                b'f' => f32::from_le_bytes(q.try_into().unwrap()) as f64,
-                _ => i64::from_le_bytes(q.try_into().unwrap()) as f64,
+                b'd' => f64::from_le_bytes(le(q, be)),
+                b'f' => f32::from_le_bytes(le(q, be)) as f64,
+                _ => i64::from_le_bytes(le(q, be)) as f64,
             });
         }
         Ok(Some(out))
@@ -789,10 +791,60 @@ impl St {
         self.bucket_cache.insert(key, r.clone());
         r
     }
-    fn add_geometry(&mut self, g: u32, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {   // 形 g の頂点・多角形の並び・法線・UV・材質の割り当てを読んで描く物に足し、(三角形の数, 点の数) を返す
+    /// 形 id につながる子のうち、種類 cls・細かい種類 sub の物 (番号と節)。つながりの順
+    fn linked(&self, id: &[u16], cls: &str, sub: &str) -> Vec<(Vec<u16>, u32)> {
+        self.children.get(id).map_or(Vec::new(), |ch| ch.iter().filter_map(|(c, _)| self.obj(c).filter(|o| eqs(&o.cls, cls) && eqs(&o.sub, sub)).map(|o| (c.clone(), o.node))).collect())
+    }
+    /// 形の変化 (ブレンドシェイプ) の重みが残っていれば、頂点 v にずれを足す。形 ← BlendShape ← BlendShapeChannel ← Shape。
+    /// 頂点 = 元の頂点 + DeformPercent/100 × ずれ。1 つのチャンネルに形が複数 (中間の形) の時は、FullWeights/100 を各形の目標の重みにして、間を直線でつなぐ
+    fn blend_shapes(&self, gid: &[u16], v: &mut [f64]) -> Result<(), Er> {
+        for (bs, _) in self.linked(gid, "Deformer", "BlendShape") {
+            for (ch, cn) in self.linked(&bs, "Deformer", "BlendShapeChannel") {
+                let p = self.props(Some(cn), None);
+                let node_value = self.kid(Some(cn), "DeformPercent").and_then(|k| self.nodes[k as usize].props.first()).map_or(0.0, |x| num_of(x, self.data()));
+                let w = self.num(&p, "DeformPercent", node_value) / 100.0;
+                if w == 0.0 || !w.is_finite() { continue; }
+                let shapes = self.linked(&ch, "Geometry", "Shape");
+                let Some(last) = shapes.last().map(|x| x.1) else { continue };
+                // (目標の重み, 形の節)。重み 0 は「ずれ無し」
+                let mut keys: Vec<(f64, Option<u32>)> = vec![(0.0, None)];
+                if shapes.len() > 1 {
+                    let full = self.num_arr(self.kid(Some(cn), "FullWeights"))?.unwrap_or_default();
+                    for (i, (_, n)) in shapes.iter().enumerate() {
+                        if let Some(t) = full.get(i).map(|t| t / 100.0) && t.is_finite() && keys.iter().all(|k| k.0 != t) { keys.push((t, Some(*n))); }
+                    }
+                }
+                let mix: Vec<(Option<u32>, f64)> = if keys.len() < 2 { vec![(Some(last), w)] } else {
+                    keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    // w を挟む 2 つ (端より外は、端の区間を延ばす)
+                    let hi = keys.iter().position(|k| k.0 >= w).unwrap_or(keys.len() - 1).max(1);
+                    let (a, b) = (keys[hi - 1], keys[hi]);
+                    let t = (w - a.0) / (b.0 - a.0);
+                    vec![(a.1, 1.0 - t), (b.1, t)]
+                };
+                // Blender の書き出しは、形が 1 個の時の FullWeights が頂点ごとの重み (%)
+                let per_vertex = if shapes.len() == 1 && self.blender { self.num_arr(self.kid(Some(cn), "FullWeights"))? } else { None };
+                for (node, f) in mix {
+                    let Some(node) = node.filter(|_| f != 0.0) else { continue };
+                    let ix = self.num_arr(self.kid(Some(node), "Indexes"))?;
+                    let d = self.num_arr(self.kid(Some(node), "Vertices"))?;
+                    let (Some(ix), Some(d)) = (ix, d) else { continue };
+                    let per_vertex = per_vertex.as_ref().filter(|w| w.len() == ix.len());
+                    for (k, (&i, d)) in ix.iter().zip(d.chunks_exact(3)).enumerate() {
+                        let f = f * per_vertex.map_or(1.0, |w| if w[k].is_finite() { w[k] / 100.0 } else { 0.0 });
+                        if i < 0.0 || i.fract() != 0.0 || i >= (v.len() / 3) as f64 { continue; }
+                        for (x, &dx) in v[i as usize * 3..][..3].iter_mut().zip(d) { if dx.is_finite() { *x += f * dx; } }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    fn add_geometry(&mut self, g: u32, gid: Option<&[u16]>, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {   // 形 g の頂点・多角形の並び・法線・UV・材質の割り当てを読んで描く物に足し、(三角形の数, 点の数) を返す
         let v = self.num_arr(self.kid(Some(g), "Vertices"))?;
         let pvi = self.num_arr(self.kid(Some(g), "PolygonVertexIndex"))?;
-        let (Some(v), Some(pvi)) = (v, pvi) else { return Ok((0.0, 0.0)) };
+        let (Some(mut v), Some(pvi)) = (v, pvi) else { return Ok((0.0, 0.0)) };
+        if let Some(id) = gid { self.blend_shapes(id, &mut v)?; }
         let ref_ix = |r: &Option<Vec<u16>>| r.as_ref().is_some_and(|r| eqs(r, "IndexToDirect") || eqs(r, "Index"));
         let ln = self.kid(Some(g), "LayerElementNormal");
         let (mut nr, mut ni, mut n_map) = (None, None, Vec::new());
@@ -860,10 +912,11 @@ impl St {
         let (mid, mnode) = (self.objs[oi].id.clone(), self.objs[oi].node);
         let ch = self.children.get(&mid).cloned().unwrap_or_default();
         let (mut geo, mut geo_name): (Option<u32>, Option<Vec<u16>>) = (None, None);
+        let mut geo_id: Option<Vec<u16>> = None;
         for (cid, _) in &ch {
             let Some(o) = self.obj(cid) else { continue };
             if !eqs(&o.cls, "Geometry") { continue; }
-            if eqs(&o.sub, "Mesh") || self.kid(Some(o.node), "Vertices").is_some() { geo = Some(o.node); geo_name = Some(o.name.clone()); break; }
+            if eqs(&o.sub, "Mesh") || self.kid(Some(o.node), "Vertices").is_some() { geo = Some(o.node); geo_id = Some(cid.clone()); geo_name = Some(o.name.clone()); break; }
             let k = if eqs(&o.sub, "Shape") { 1 } else if eqs(&o.sub, "Line") { 2 } else if has_ci(&o.sub, "nurbs") { 3 } else { 0 };
             match k { 1 => self.c.shapes += 1.0, 2 => self.c.lines += 1.0, 3 => self.c.nurbs += 1.0, _ => {} }
         }
@@ -892,7 +945,7 @@ impl St {
         ops.0.push(']');
         unsafe { crate::OUT_F64 = m.to_vec(); }
         self.c.mesh_models += 1.0;
-        match self.add_geometry(geo, &mats, &mut ops) {
+        match self.add_geometry(geo, geo_id.as_deref(), &mats, &mut ops) {
             Ok((p, n)) => { self.c.polys += p; self.c.ngons += n; }
             Err(e) => {
                 let msg = match e { Er::Mesh(_, m) => m, Er::Range => xml::u(RANGE_MSG) };
@@ -941,12 +994,13 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     let mut warns: Vec<Vec<u16>> = Vec::new();
     let version;
     if binary {
-        version = u32::from_le_bytes(data[23..27].try_into().unwrap()) as f64;
+        let be = data[22] != 0;   // 0 でなければ、数は全部ビッグエンディアン
+        version = u32::from_le_bytes(le(&data[23..27], be)) as f64;
         let big = version >= 7500.0;
         let hdr = if big { 25 } else { 13 };
         let mut top = Vec::new();
         {
-            let mut b = Bin { b: data, big, hdr, nodes: &mut nodes, guard: 0, warns: Vec::new() };
+            let mut b = Bin { b: data, be, big, hdr, nodes: &mut nodes, guard: 0, warns: Vec::new() };
             let mut o = 27usize;
             while o + hdr <= data.len() {
                 match b.node(o, data.len(), 0) {
@@ -990,6 +1044,11 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
         && *e != 0.0 { return err_json("m", "encrypted", &xml::u("FBX のファイルが暗号化されています"), true); }
     if version < 3000.0 && version != 0.0 { return err_json("m", "unsupported-version", &xml::u(&format!("FBX の版 {} は読めません", js_num_str(version))), true); }
     s.legacy = version < 7000.0;
+    {
+        let hdr = s.kid(Some(0), "FBXHeaderExtension");
+        let creator = s.str_(hdr, "Creator").or_else(|| s.str_(Some(0), "Creator")).unwrap_or_default();
+        s.blender = has_ci(&creator, "blender");
+    }
     let old = version >= 3000.0 && version < 6000.0;   // Objects・Connections の無い作り (版 6000 より前)
     if old { warns.push(xml::u(&format!("FBX {} (2006 年より前の作り) は、形と色だけを描いています (質感と動きは描きません)", js_to_fixed(version / 1000.0, 1)))); }
     else if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
@@ -1066,7 +1125,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
 
 impl St {
     fn empty(nodes: Vec<Node>) -> St {   // 何も読まない空の作業状態を作る
-        St { data: (std::ptr::null(), 0), nodes, binary: false, legacy: false, version: 0.0, unit: 1.0, up_axis: 1.0, up_sign: 1.0,
+        St { data: (std::ptr::null(), 0), nodes, binary: false, legacy: false, blender: false, version: 0.0, unit: 1.0, up_axis: 1.0, up_sign: 1.0,
              objs: Vec::new(), obj_ix: FxMap::default(), parents: FxMap::default(), children: FxMap::default(), templates: FxMap::default(),
              root_m: ident(), models: Vec::new(), world_cache: FxMap::default(), model_props: FxMap::default(), bucket_cache: FxMap::default(),
              tex_cache: FxMap::default(), texs: Vec::new(), by_name: None, c: Count::default() }
