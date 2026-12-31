@@ -679,7 +679,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // ほかの行の指定は使わない)。表のセルと枠の中は確かめていないので、文書の最初の指定の間隔のまま
     const perLine = !p.inCell && !boxPt && !boxTable;
     const ownTabs = perLine ? (p.tabs || []).map(v => v / 100) : [];
-    const stepCols = perLine ? 8 : tabCols;
+    const stepCols = perLine ? 8 : p.inCell && !(fmTabMm > 0) ? 4 : tabCols;   // 【変更 0.14451】表の欄の中で 0x2A の指定が無いタブは半角 4 字ごと (PDF と照合)
     const stopMm = tabPitch && fmTabMm > 0 && !perLine ? fmTabMm / tabCols : (tabPitch || 0) / 2;
     // 【追加 0.14391】タブ指定のある行は、タブの幅を「指定の位置 − 実際に描く位置」にする。字下げは桁に丸めず mm のまま使い、
     // 中黒 U+00B7 は描く幅の 1 桁に数える (全角の 2 桁に数えると、タブが約 1.6 mm 手前で止まった。一太郎の PDF と比べた)
