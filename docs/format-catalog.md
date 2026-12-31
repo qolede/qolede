@@ -214,6 +214,8 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 | sog | SOG（Spatially Ordered Gaussians） | PlayCanvas が公開した 3D Gaussian Splatting の圧縮形式。位置・回転・大きさ・色を無劣化の WebP 画像に並べ、メタ情報（meta.json）と一緒に ZIP に収めたもの。 | 公開されている形式（PlayCanvas の SOG 仕様） | https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/sog/ |
 | spz | SPZ（Niantic の 3D Gaussian Splatting） | Niantic が公開した 3D Gaussian Splatting の圧縮形式。位置（24 ビットの固定小数）・不透明度・色・大きさ・回転を並べ、全体を gzip で固めたもの。version 2・3 を開く。 | 公開されている形式（Niantic の spz のソース） | https://github.com/nianticlabs/spz |
 | ksplat | KSPLAT（GaussianSplats3D の 3D Gaussian Splatting） | GaussianSplats3D（mkkellogg）の圧縮形式。点を区画・桶に分け、中心を桶の中心からの差の 16 ビット、大きさと回転を半精度浮動小数で並べたもの。version 0.1 以上を開く。 | 公開されている形式（GaussianSplats3D のソース） | https://github.com/mkkellogg/GaussianSplats3D |
+| lcc | LCC（XGRIDS の 3D Gaussian Splatting） | XGRIDS（LixelKernity）の段階つきの形式。目録の .lcc と、同じフォルダの index.bin・data.bin・shcoef.bin・environment.bin を読む。 | 公開されている形式（XGRIDS の LCC Whitepaper） | https://github.com/xgrids/LCCWhitepaper |
+| lcc2 | LCC2（XGRIDS の 3D Gaussian Splatting） | LCC の後の版。目録の .lcc2 が、SOG か SPZ の塊を木の形で参照する。 | 公開されている形式（splat-transform の読み取りを参考） | https://github.com/playcanvas/splat-transform |
 
 ## 6. 地図・測量
 
@@ -363,7 +365,7 @@ Qolédé での扱い: 本文を読む順 (spine) の章ごとに表示し、下
 
 Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・txt の点の並びも、表示の「点群」で見られる。
 
-並び: las, laz, ply, pcd, ptx, e57, xyz, splat, sog, spz, ksplat, pts
+並び: las, laz, ply, pcd, ptx, e57, xyz, splat, sog, spz, ksplat, lcc, lcc2, pts
 
 ### text（テキスト・データ）
 
