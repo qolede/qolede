@@ -165,7 +165,7 @@ describe('JWW と同じ描き方の図面にする', () => {
     expect(ln._props.layerName).toBe('0-1 WALL');
     expect(ln._props.lineTypeName).toBe('JWW_DOT1');
     expect(doc._lineTypes.JWW_DOT1).toEqual([1.25, -1.25]);
-    expect(ln._props.lineWeightMm).toBe(0.25);
+    expect(ln._props.lineWeightMm).toBeCloseTo(25.4 / 180, 9);   // 見出しの 20〜25 欄目が 1〜6 なので既定の段階 (ペン 3 は 1 ドット、180 dpi)
     expect(doc._jww.paper).toBe('A3');
     expect(doc.header().variable('$JWCPROFILE')).toBe('fixed2421_csv32_v1');
   });

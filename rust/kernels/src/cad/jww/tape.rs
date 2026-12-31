@@ -1182,14 +1182,16 @@ pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) { unsafe {
 // 【追加 0.9942】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形を JWW と同じ図形の並び (OP_*)・属性の表・レイヤの名前にする道具。
 //   0.9941 までの jwc.ts の toDocument (props・enkoOutline・文字の組み方) を写した。色・線幅・線種の名前は JWW の既定の表
 // =================================================================================================
-pub(crate) struct JwcOut { d: Doc<'static>, gl: Vec<(u32, u32)> }   // DOS 版の図形を JWW と同じ並びで受け取る所 (gl は図形ごとのグループとレイヤ)
+pub(crate) struct JwcOut { d: Doc<'static>, gl: Vec<(u32, u32)>, pen_mm: [f64; 6] }   // DOS 版の図形を JWW と同じ並びで受け取る所 (gl は図形ごとのグループとレイヤ)
 impl JwcOut {
     /// layer_names はレイヤ名 256 個 (16 × グループ + レイヤ)、group_names はグループ名 16 個 (前後の空白は layerKeys が除く)
     pub(crate) fn new(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Self {
         let mut d = new_doc(&[], false);
         d.layer_keys = layer_keys(layer_names, group_names);
-        JwcOut { d, gl: Vec::new() }
+        JwcOut { d, gl: Vec::new(), pen_mm: [0.0; 6] }
     }
+    /// 【追加】JWC のペン番号 1〜6 の印刷の線の太さ (mm。0 は使わない)
+    pub(crate) fn pens(&mut self, mm: [f64; 6]) { self.pen_mm = mm; }
     /// jwc.ts の props (見出しの無い JWW と同じ色・線幅。線種は with_type のときだけ)
     pub(crate) fn prop(&mut self, g: u32, l: u32, color: u32, style: u32, with_type: bool) -> u32 {
         let layer = self.d.layer_key(g, l);
@@ -1197,7 +1199,8 @@ impl JwcOut {
         self.gl[layer as usize] = (g, l);
         let print = PRINT_COLORS.get(color as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
         let lt = if with_type { self.d.line_type_name(style) } else { String::new() };
-        let lw = PEN_MM.get(color as usize).copied().unwrap_or(0.18);
+        let mut lw = PEN_MM.get(color as usize).copied().unwrap_or(0.18);
+        if let Some(&w) = (color as usize).checked_sub(1).and_then(|n| self.pen_mm.get(n)) && w > 0.0 { lw = w; }
         let screen = jwc_screen(color).filter(|s| *s != print);
         let key = (layer, print.clone(), lt.clone(), lw.to_bits(), screen.clone(), style, color, false);
         if let Some(&i) = self.d.prop_at.get(&key) { return i; }

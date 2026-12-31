@@ -92,6 +92,24 @@ fn linear(v: u32) -> u32 { (v >> 16) * 16 + (v & 0xFFFF) }
 pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
     lines_at: usize, arcs_at: usize, texts_at: usize, pool_at: usize, pool_len: usize, points_at: usize, names_at: usize, ref_base: u32,
+    pub(crate) pen_mm: [f64; 6],   // 【追加】ペン番号 1〜6 の印刷の線の太さ (mm。print_widths)
+}
+
+/// 【追加】DOS 版の印刷の線の太さ (JWC 仕様書 7.4): 見出し 2 行目の 20〜25 欄目 (ペン番号 1〜6 の段階 0〜3) と 32 欄目 (細線)。
+/// 欄の数が 30 未満の時と、6 欄のどれかが 0〜3 でない時は、6 欄とも既定の段階 (1〜3 = 0、4 = 1、5 = 2、6 = 3)。
+/// Windows 版の書き出しは 1,2,3,4,5,6 を書き、これは段階ではない。1 ドットは 180 dpi の 25.4/180 mm
+fn print_widths(fields: &[Field]) -> [f64; 6] {
+    let int = |i: usize| fields.get(i).and_then(|f| f.text.trim().parse::<u32>().ok());
+    let fine = int(31) == Some(1);
+    let usable = fields.len() >= 30 && (19..25).all(|i| int(i).is_some_and(|s| s <= 3));
+    let mut out = [0.0; 6];
+    for (n, w) in out.iter_mut().enumerate() {
+        let default = [0, 0, 0, 1, 2, 3][n];
+        let step = if usable { int(19 + n).unwrap_or(default) } else { default };
+        let dots = if fine { [1, 2, 3, 4] } else { [1, 3, 5, 7] }[step as usize];
+        *w = dots as f64 * 25.4 / 180.0;
+    }
+    out
 }
 
 fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<()> {   // レイヤの状態 (編集できる・見える・2 ビット目) を 3 つ足す。index は 0〜15 がグループ、16 から先が 16 × グループ + レイヤ
@@ -140,6 +158,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     let paper = field_int(&fields[11], "header.paper")?;
     if !(0.0..=14.0).contains(&paper) { return Err(unsupported(fields[11].at, "header.paper", "知らない用紙のコード")); }
     let extent = if fields.len() > 30 { field_num(&fields[30], "header.coordinate_extent")? } else { 518.0 };
+    let pen_mm = print_widths(&fields);
     let write = field_int(&fields[10], "header.write_selection")?;
     if write > 255.0 { return Err(unsupported(fields[10].at, "header.write_selection", "書込みレイヤの値が大きすぎる")); }
     let write = write as u32;
@@ -206,7 +225,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
         let y = b.f32(1204 + i * 4, "header.temporary_points.y")?;
         out.extend_from_slice(&[i as f64, x, y, (packed >> 4) as f64, (packed & 15) as f64]);
     }
-    Ok(Header { u16_scales, header_size, counts: c, paper, extent, write, lines_at, arcs_at, texts_at, pool_at, pool_len, points_at, names_at, ref_base })
+    Ok(Header { u16_scales, header_size, counts: c, paper, extent, write, lines_at, arcs_at, texts_at, pool_at, pool_len, points_at, names_at, ref_base, pen_mm })
 }
 
 fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }   // 角度を 0 以上 360 未満にする
