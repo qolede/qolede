@@ -111,6 +111,56 @@ export function word6Codepage(lid: number, charsets: number[]): number {
   return 1252;
 }
 
+/* MACROBUTTON・GOTOBUTTON の欄の、表示の文字より前 (欄の始まり・命令の名前・マクロ名や飛び先) */
+const DOC_BUTTON = /^\x13 *(?:MACROBUTTON|GOTOBUTTON) +[^ \x13-\x15\r]+ +/i;
+/* 脚注などの素の文字で、入れ子の無いボタンの欄を表示の文字だけにする */
+export function docButtonText(s: string): string {
+  return s.replace(/\x13 *(?:MACROBUTTON|GOTOBUTTON) +[^ \x13-\x15\r]+ +([^\x13-\x15\r]*)\x15/gi, '$1');
+}
+
+/* フォームの欄の値 (Data の流れの at にある NilPICFAndBinData の中の FFData)。チェック欄は □・☒、選択欄は選んでいる項目。読めなければ null */
+export function docFormValue(data: Uint8Array, at: number): string | null {
+  if (at < 0 || at + 6 > data.length) return null;
+  const dv = new DataView(data.buffer, data.byteOffset + at, data.length - at);
+  try {
+    let p = dv.getUint16(4, true);
+    if (dv.getUint32(p, true) !== 0xFFFFFFFF) return null;
+    const bits = dv.getUint16(p + 4, true), type = bits & 3, res = (bits >> 2) & 31;
+    p += 10;
+    const str = () => {   // 長さ付きの UTF-16 の文字 (後ろに 0 が 1 つ)
+      const n = dv.getUint16(p, true);
+      let t = '';
+      for (let i = 0; i < n; i++) t += String.fromCharCode(dv.getUint16(p + 2 + i * 2, true));
+      p += 4 + n * 2;
+      return t;
+    };
+    str();
+    if (type !== 1 && type !== 2) return null;
+    const def = dv.getUint16(p, true);
+    p += 2;
+    const value = res === 25 ? def : res;
+    if (type === 1) return value ? '☒' : '☐';
+    for (let i = 0; i < 5; i++) str();   // 書式・ヘルプ・状態の文・開始と終了のマクロ
+    if (dv.getUint16(p, true) !== 0xFFFF) return null;
+    const count = dv.getUint16(p + 2, true), extra = dv.getUint16(p + 4, true);
+    p += 6;
+    for (let i = 0; i < count; i++) {
+      const n = dv.getUint16(p, true);
+      p += 2;
+      if (i === value) {
+        let t = '';
+        for (let k = 0; k < n; k++) t += String.fromCharCode(dv.getUint16(p + k * 2, true));
+        return t;
+      }
+      p += n * 2 + extra;
+    }
+    return null;
+  } catch (e) {
+    if (e instanceof RangeError) return null;
+    throw e;
+  }
+}
+
 // Word 97-2003 (と 6.0・95) の文書を読む: FIB → 文字の位置の表 → 段落・文字の書式 → 表・節・脚注・図を段落の並び (DocModel) にする
 // 【追加 0.9826】本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/office/word/text.rs で読む。
 // 表の外を読もうとしたら、0.9825 までの DataView と同じく RangeError
@@ -419,6 +469,8 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const fldInstr: string[] = [], fldR: (DocChp | null)[] = [];   // 【追加 0.3525】欄の命令の文字と、その書式
   let eqDepth = 0;   // 【追加 0.3525】EQ の欄の結果の中 (出さない)
   let instrDepth = 0;   // 【追加 0.900】fldStack の中の 'instr' の数 (R7)
+  const fldAt: number[] = [], fldPic: (number | null)[] = [];   // 欄の始まりの位置と、命令の中の 0x01 (フォームの欄の値) の置き場
+  let btnTo = 0;   // MACROBUTTON・GOTOBUTTON の表示の文字が始まる位置 (それより前は出さない)
   let fnNo = 0;
   // 【追加 0.3534】I7: コメント (注釈)。本文の参照の印 (0x05) の位置は PlcfandRef (FIB の 4 番目の組。位置の後ろに ATRDPre10 30 バイトずつ:
   // 頭文字 (長さ 2 + 9 字) と作者の番号)、本文は脚注・ヘッダーの後ろの注釈の文字 (ccpAtn) を PlcfandTxt (5 番目) で分ける。作者の名前は
@@ -438,7 +490,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
       let text = '';
       if (!Number.isNaN(a)) {
         text = allText.slice(base + a, Math.min(allText.length, base + b)).replace(/^\x05/, '');
-        text = text.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/).map(x => x.trim()).filter(Boolean).join('\n');
+        text = docButtonText(text).replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/).map(x => x.trim()).filter(Boolean).join('\n');
       }
       comments.push({ author, initials: ini, text });
       cmtAt.set(cp, comments.length);
@@ -482,7 +534,8 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
         // ふつうの文字の続き (0x20 以上で、記号・Symbol などの書体・私用領域でないもの) はまとめて足す
         if (instrDepth > 0) { if (fldStack.length === 1) fldInstr[0] += allText.slice(toks[t + 1], toks[t + 2]); continue; }
         if (eqDepth > 0 || R.vanish || R.del) continue;
-        const s = allText.slice(toks[t + 1], toks[t + 2]);
+        const s = allText.slice(Math.max(toks[t + 1], btnTo), toks[t + 2]);
+        if (!s) continue;
         if (lastKey === key) items[items.length - 1].text += s;
         else { items.push({ text: s, R }); lastKey = key; }
         continue;
@@ -493,11 +546,23 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
       // 0x13 0x14 の組を並べた文書で、組の数 × 後ろの文字の数の時間がかかった (460 KB で 46 秒。0.877 のレビュー R7)
       // 【変更 0.3525】一番外の欄の命令の文字を集め、EQ (数式。ルビ・囲い文字) なら命令から文字を作って出す (結果の部分は出さない)。
       // 0.3524 までは命令を読み飛ばしたので、ルビを振った語・囲い文字が消えていた
-      if (ch === 0x13) { fldStack.push('instr'); fldInstr.push(''); fldR.push(R); instrDepth++; continue; }
+      // MACROBUTTON・GOTOBUTTON は結果を持たず、命令の中の表示の文字 (入れ子の欄の結果も) が画面の文字 ([MS-DOC]・ECMA-376 17.16.5)
+      if (ch === 0x13) {
+        const m = instrDepth === 0 && eqDepth === 0 ? DOC_BUTTON.exec(allText.slice(cp, cp + 200)) : null;
+        fldStack.push(m ? 'button' : 'instr'); fldInstr.push(''); fldR.push(R);
+        fldAt.push(cp); fldPic.push(null);
+        if (m) btnTo = cp + m[0].length; else instrDepth++;
+        continue;
+      }
       if (ch === 0x14 || ch === 0x15) {
         const top = fldStack.length - 1;
         const wasInstr = top >= 0 && fldStack[top] === 'instr';
-        if (wasInstr && top === 0) {
+        // フォームのチェック欄・選択欄は結果の文字を持たず、値は Data の流れにある ([MS-DOC] 2.9.78 FFData)
+        const at = wasInstr && instrDepth === 1 && eqDepth === 0 && !w6 ? fldPic[top] : null;
+        const form = at === null || at === undefined || !data || fldR[top]?.vanish || fldR[top]?.del ? null : docFormValue(data, at);
+        if (form !== null) { items.push({ text: form, R: fldR[top] || R }); lastKey = null; }
+        if (form !== null) { fldStack[top] = ch === 0x14 ? 'eq' : 'result'; if (ch === 0x14) eqDepth++; }
+        else if (wasInstr && top === 0) {
           // 【追加 0.3531】PAGE の欄はページ番号を描くときに入れる (保存した時の結果の文字は出さない)
           const eq = docField(fldInstr[top], fldR[top] || R, dk.k);   // 【変更 0.9837】PAGE の見分けも Rust
           if (eq) { items.push(...eq); lastKey = null; }
@@ -505,14 +570,17 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
           if (eq) eqDepth++;
         } else if (wasInstr) fldStack[top] = 'result';
         if (wasInstr) instrDepth--;
-        if (ch === 0x15) { if (fldStack.pop() === 'eq') eqDepth--; fldInstr.pop(); fldR.pop(); }
+        if (ch === 0x14 && top >= 0 && fldStack[top] === 'button') { fldStack[top] = 'eq'; eqDepth++; }   // 結果があっても表示の文字と重ねない
+        if (ch === 0x15) { if (fldStack.pop() === 'eq') eqDepth--; fldInstr.pop(); fldR.pop(); fldAt.pop(); fldPic.pop(); }
         continue;
       }
       if (instrDepth > 0) {
+        const top = fldStack.length - 1;
+        if (ch === 0x01 && R.spec && R.pic !== null && /^ *FORM(CHECKBOX|DROPDOWN)\b/i.test(allText.slice(fldAt[top]! + 1, fldAt[top]! + 40))) fldPic[top] = R.pic;
         if (fldStack.length === 1 && ch >= 0x20) fldInstr[0] += allText[cp];
         continue;
       }
-      if (eqDepth > 0) continue;
+      if (eqDepth > 0 || cp < btnTo) continue;
       // 【変更 0.3527】変更履歴で削除した文字も出さない (訂正後の本文。docx の w:del・RTF の \deleted と同じ)。0.3526 までは
       // 削除した文字と書き足した文字を続けて出した (「When」を「While」に直した所が「Whenile」)
       // 【変更 0.8513】コメントの参照の印は隠し文字でも出す (Word 6.0 / 95 は「コメント参照」のスタイルが隠し文字。LibreOffice も出す)
@@ -586,7 +654,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   if (rowCells.length) blocks.push({ row: true, cells: rowCells, tap: null });
 
   // 脚注・テキストボックスの文字 (書式なし)
-  const plain = (s: string) => s.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/);
+  const plain = (s: string) => docButtonText(s).replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/);
   const notes: string[] = [];
   // 【修正 0.506】脚注の表が表の流れの外を指していても、本文は開く (脚注だけを諦める。読めた所までは doc_plcs が返す)
   for (let i = 0; i + 1 < noteAB.length; i += 2) {
@@ -610,7 +678,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
         if (k + 1 >= n) return null;
         const a = base + cps[k], b = Math.min(end, base + cps[k + 1]);
         if (!(b > a)) return null;
-        fldStack.length = 0; fldInstr.length = 0; fldR.length = 0; instrDepth = 0; eqDepth = 0;
+        fldStack.length = 0; fldInstr.length = 0; fldR.length = 0; fldAt.length = 0; fldPic.length = 0; instrDepth = 0; eqDepth = 0; btnTo = 0;
         const paras: DocPara[] = [];
         let s0 = a;
         for (let cp = a; cp < b; cp++) {

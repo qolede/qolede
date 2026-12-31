@@ -104,7 +104,7 @@ fn clip_run(pts: &[(f64, f64)], b: [f64; 4]) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
-struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }   // 系列 1 つ (値・横の値・印と線と積み上げの指定・第 2 軸か・値の札・名前・色・種類)
+struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String, sizes: Vec<f64> }   // 系列 1 つ (値・横の値・印と線と積み上げの指定・第 2 軸か・値の札・名前・色・種類)
 impl Ser {
     fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }   // i 番目の値 (無い・NaN は None)
 }
@@ -125,6 +125,45 @@ fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -
     if lb & 1 != 0 && let Some(v) = v { out.push(fmt_num(v, false)); }
     if lb & 2 != 0 && let Some(p) = pct && p.is_finite() { out.push(format!("{}%", js_num_str(jround(p)))); }
     out.join(", ")
+}
+
+/// レーダー (19.15.1): 12 時から反時計回りに項目を並べ、値を半径にする。filled なら囲んだ中を塗る
+#[allow(clippy::too_many_arguments)]
+fn radar(s: &mut Svg, sers: &[Ser], cats: &[String], area: [f64; 4], filled: bool, stacked: bool, symbols: bool, color_of: &dyn Fn(usize, &Ser) -> String) {
+    let [left, right, top, bottom] = area;
+    let n = sers.iter().fold(cats.len(), |a, x| a.max(x.vals.len()));
+    if n == 0 { return; }
+    let mut acc = vec![0.0f64; n];
+    let rings: Vec<Vec<Option<f64>>> = sers.iter().map(|x| (0..n).map(|i| x.v(i).map(|v| if stacked { acc[i] += v; acc[i] } else { v })).collect()).collect();
+    let (mut lo, mut hi) = (0.0f64, f64::NEG_INFINITY);
+    for r in &rings { for v in r.iter().flatten() { lo = jmin(lo, *v); hi = jmax(hi, *v); } }
+    let sc = nice_scale(lo, hi);
+    let (cx, cy) = ((left + right) / 2.0, (top + bottom) / 2.0);
+    let label_w = jmin((right - left) * 0.2, max_of(cats.iter().map(|x| u16len(x))) * 11.0);
+    let r = jmax(10.0, jmin((right - left) / 2.0 - jmax(0.0, label_w), (bottom - top) / 2.0 - 16.0));
+    let at = |i: usize, rr: f64| -> (f64, f64) { let a = -std::f64::consts::FRAC_PI_2 - std::f64::consts::TAU * i as f64 / n as f64; (cx + rr * a.cos(), cy + rr * a.sin()) };
+    let rad = |v: f64| -> f64 { if sc.hi > sc.lo { jmax(0.0, jmin(1.0, (v - sc.lo) / (sc.hi - sc.lo))) * r } else { 0.0 } };
+    let poly = |pts: &[(f64, f64)]| -> String { pts.iter().map(|p| format!("{},{}", f(p.0), f(p.1))).collect::<Vec<_>>().join(" ") };
+    let grid = |s: &mut Svg, pts: &[(f64, f64)]| s.parts.push_str(&format!("<polygon points=\"{}\" fill=\"none\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", poly(pts)));
+    for &t in &sc.ticks { let pts: Vec<(f64, f64)> = (0..n).map(|i| at(i, rad(t))).collect(); grid(s, &pts); }
+    for i in 0..n {
+        let p = at(i, r);
+        s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(cx), f(cy), f(p.0), f(p.1)));
+    }
+    for (k, (x, ring)) in sers.iter().zip(&rings).enumerate() {
+        let col = color_of(k, x);
+        let pts: Vec<(f64, f64)> = ring.iter().enumerate().filter_map(|(i, v)| v.map(|v| at(i, rad(v)))).collect();
+        if pts.is_empty() { continue; }
+        let fill = if filled { format!("fill=\"{col}\" fill-opacity=\"0.7\"") } else { "fill=\"none\"".to_string() };
+        s.parts.push_str(&format!("<polygon points=\"{}\" {} stroke=\"{}\" stroke-width=\"2\"/>", poly(&pts), fill, col));
+        if !filled && symbols && x.marks != 2 { for p in &pts { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(p.0 - 3.0), f(p.1 - 3.0), col)); } }
+    }
+    for &t in &sc.ticks { s.text(cx + 4.0, cy - rad(t) + 3.5, &fmt_num(t, false), 10, "start", ""); }
+    for (i, name) in cats.iter().enumerate().take(n) {
+        let p = at(i, r + 10.0);
+        let anchor = if (p.0 - cx).abs() < 1.0 { "middle" } else if p.0 > cx { "start" } else { "end" };
+        s.text(p.0, p.1 + 4.0, name, 10, anchor, "");
+    }
 }
 
 /// nums・strs はファイル先頭の説明どおり。結果の SVG (UTF-8) は RESULT に置く
@@ -159,7 +198,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         let xs = if has_xs { let v = g[at..at + nx].to_vec(); at += nx; Some(v) } else { None };
         let (name, color, mut kind) = (next(), next(), next());
         if kind.is_empty() { kind = ckind.clone(); }
-        sers.push(Ser { vals, xs, marks, line, stack, axis2, labels, name, color, kind });
+        sers.push(Ser { vals, xs, marks, line, stack, axis2, labels, name, color, kind, sizes: Vec::new() });
     }
     let tail = at;
     // 【追加 0.13811】軸の反転の印 (数の並びの末尾の 5 番目): 1 値の軸・2 散布図の横軸・4 項目の軸
@@ -170,6 +209,18 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let (y2_rev, x_far, y_far) = (flags & 8 != 0, flags & 16 != 0, flags & 32 != 0);
     let (x_end, y_end) = (flags & 256 != 0, flags & 512 != 0);
     let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
+    // 株価・バブルだけの指定 (反転の印の後ろ): 箱の有無、上がった日・下がった日の色、系列ごとのバブルの大きさ
+    let (mut candle, mut up, mut down) = (false, String::new(), String::new());
+    if let Some(&c) = g.get(tail + 5) {
+        candle = c != 0.0;
+        up = next(); down = next();
+        let mut at = tail + 6;
+        for x in &mut sers {
+            let k = g.get(at).copied().unwrap_or(0.0) as usize;
+            x.sizes = g.get(at + 1..at + 1 + k).map(|v| v.to_vec()).unwrap_or_default();
+            at += 1 + k;
+        }
+    }
 
     let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
     let mut h = jmax(60.0, if truthy(h0) { h0 } else if truthy(ch) { ch } else { 320.0 });
@@ -266,6 +317,10 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             }
         return wrap(&s.parts);
     }
+    if ckind == "radar" || ckind == "filled-radar" {
+        radar(&mut s, &sers, &cats, [left, right, top, bottom], ckind == "filled-radar", stacked, symbols, &color_of);
+        return wrap(&s.parts);
+    }
     // 軸のある形
     let scatter = ckind == "scatter" || ckind == "bubble";
     let n_f = if scatter { 0.0 } else { sers.iter().fold(cats.len() as f64, |a, x| jmax(a, x.vals.len() as f64)) };
@@ -317,6 +372,11 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         y2 = Some(s);
     }
     if !vmin.is_finite() && let Some(y) = &y2 { vmin = y.lo; vmax = y.hi; }
+    let bubble_max = max_of(sers.iter().flat_map(|x| x.sizes.iter().copied()).filter(|v| v.is_finite()));
+    let bubbles = scatter && bubble_max > 0.0;
+    // 泡が枠の端で切れないように、値の幅の 2 割を両側に足す (0 より上の値は 0 を超えて下げない)
+    let widen = |a: f64, b: f64| -> (f64, f64) { let m = if b > a { (b - a) * 0.2 } else { 1.0 }; (if a >= 0.0 { jmax(0.0, a - m) } else { a - m }, b + m) };
+    if bubbles && vmin.is_finite() { (vmin, vmax) = widen(vmin, vmax); }
     let fix_lo = if y_min.is_finite() { Some(y_min) } else { None };
     let fix_hi = if y_max.is_finite() { Some(y_max) } else { None };
     let mut ys = nice_scale(fix_lo.unwrap_or(vmin), fix_hi.unwrap_or(vmax));
@@ -343,6 +403,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                 if !xv.is_nan() { xmin = jmin(xmin, xv); xmax = jmax(xmax, xv); }
             }
         }
+        if bubbles && xmin.is_finite() { (xmin, xmax) = widen(xmin, xmax); }
         // 【追加 0.13721】横軸の最小・最大の指定 (数の並びの末尾の、第 2 軸の 2 つの後ろ)
         let fix = |i: usize| g.get(tail + i).copied().filter(|v| v.is_finite());
         let (lo, hi) = (fix(2), fix(3));
@@ -429,6 +490,17 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         }
         for (si, x) in sers.iter().enumerate() {
             let col = color_of(si, x);
+            if bubbles {
+                // 面積が大きさに比例する円 (いちばん大きい泡の直径は枠の短い辺の 4 分の 1)
+                for i in (0..x.vals.len()).step_by(stepu) {
+                    let xv = match &x.xs { Some(v) => v.get(i).copied().unwrap_or(f64::NAN), None => (i + 1) as f64 };
+                    let size = x.sizes.get(i).copied().unwrap_or(f64::NAN);
+                    let Some(v) = x.v(i) else { continue; };
+                    if xv.is_nan() || size.is_nan() || size <= 0.0 || !in_box((sx(xv), vy(v)), area_box) { continue; }
+                    s.parts.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\"/>", f(sx(xv)), f(vy(v)), f(jmin(ww, hh) / 8.0 * (size / bubble_max).sqrt()), col));
+                }
+                continue;
+            }
             let mut pts: Vec<(f64, f64)> = Vec::new();
             for i in 0..x.vals.len() {
                 if i % stepu != 0 { continue; }
@@ -500,10 +572,51 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             }
         }
     }
+    // 株価 (19.15.1): 系列は 始値・安値・高値・終値 (3 つなら 安値・高値・終値)。ガント: 開始・終了の 2 系列で 1 本の棒
+    let parts: Vec<usize> = (0..sers.len()).filter(|&i| sers[i].kind == ckind).collect();
+    let stock = ckind == "stock" && parts.len() >= 3;
+    let gantt = ckind == "gantt" && parts.len() >= 2;
+    if stock || gantt {
+        for i in (0..n).step_by(stepu) {
+            let c = cpos(i);
+            let half = slot * 0.3;
+            let line = |out: &mut String, a: f64, b: f64, c0: f64, c1: f64| {   // 値の向き a→b、項目の向き c0→c1 の線
+                let (x1, y1, x2, y2) = if horizontal { (a, c0, b, c1) } else { (c0, a, c1, b) };
+                out.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#000000\" stroke-width=\"1.2\"/>", f(x1), f(y1), f(x2), f(y2)));
+            };
+            let bar = |out: &mut String, a: f64, b: f64, fill: &str| {
+                let (x, y, w, h) = if horizontal { (jmin(a, b), c - half, (b - a).abs(), half * 2.0) } else { (c - half, jmin(a, b), half * 2.0, (b - a).abs()) };
+                out.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\" stroke=\"#000000\" stroke-width=\"0.8\"/>", f(x), f(y), f(w), f(h), fill));
+            };
+            let at = |k: usize| -> Option<f64> { let x = &sers[parts[k]]; x.v(i).map(|v| inside(vy_of(x, v))) };
+            if gantt {
+                if let (Some(a), Some(b), Some(va), Some(vb)) = (at(0), at(1), sers[parts[0]].v(i), sers[parts[1]].v(i)) {
+                    let k = if vb >= va { parts[0] } else { parts[1] };
+                    bar(&mut s.parts, a, b, &color_of(k, &sers[k]));
+                }
+                continue;
+            }
+            let o = if parts.len() >= 4 { 1 } else { 0 };   // 始値があるか
+            let (lo, hi, close) = (at(o), at(o + 1), at(o + 2));
+            let open = if o == 1 { at(0) } else { None };
+            if let (Some(l), Some(h)) = (lo, hi) { line(&mut s.parts, l, h, c, c); }
+            match (open, close) {
+                (Some(a), Some(b)) if candle => {
+                    let rise = sers[parts[o + 2]].v(i) >= sers[parts[0]].v(i);
+                    let fill = if rise { if up.is_empty() { "#FFFFFF" } else { up.as_str() } } else if down.is_empty() { "#000000" } else { down.as_str() };
+                    bar(&mut s.parts, a, b, fill);
+                }
+                _ => {   // 始値は左の印、終値は右の印
+                    if let Some(a) = open { line(&mut s.parts, a, a, c - half, c); }
+                    if let Some(b) = close { line(&mut s.parts, b, b, c, c + half); }
+                }
+            }
+        }
+    }
     let mut acc = vec![0.0f64; n];
     for (si, x) in sers.iter().enumerate() {
         let k = x.kind.clone();
-        if k == "bar" { continue; }
+        if k == "bar" || (stock && k == "stock") || (gantt && k == "gantt") { continue; }
         let col = color_of(si, x);
         let mut pts: Vec<(f64, f64)> = Vec::new();
         let prev = acc.clone();
