@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -128,6 +128,12 @@ describe('実行時の書き換え', () => {
     expect(f('Arial', '한글')).toBe('Arial');
     expect(f('Arial', '中文', 'zh-CN')).toBe('Arial');
     expect(() => applyPptxEaFont('const a = 1;', PPTX_EA_FONT.part)).toThrow(/0 か所/);
+  });
+  // 【追加】
+  test('行番号・列の記号の書体を直す所は、対象の部品に 1 か所だけある', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(XLSX_HEADER_FONT.find)).map(([n]) => n)).toEqual([XLSX_HEADER_FONT.part]);
+    expect(applyXlsxHeaderFont(parts[XLSX_HEADER_FONT.part], XLSX_HEADER_FONT.part)).toContain(XLSX_HEADER_FONT.replace);
+    expect(() => applyXlsxHeaderFont('const a = 1;', XLSX_HEADER_FONT.part)).toThrow(/0 か所/);
   });
   // 【追加 0.14241】
   test('取り消し線の高さを直す所は、対象の部品に 1 か所ずつある', () => {
