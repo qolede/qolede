@@ -63,4 +63,7 @@ test('グラフ: 見出しの列と系列を分け、種類と色を読む', () 
     ...range('D1', str('時')), ...range('D2:D3', num(3), num(4)), ...range('E1', str('乙')), ...range('E2:E3', num(30), num(40))]);
   const xy = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10)]))!;
   expect(xy.series).toMatchObject([{ name: '甲', xs: [1, 2], values: [10, 20] }, { name: '乙', xs: [3, 4], values: [30, 40] }]);
+  // 線は線の色 (0x2004) と線の形 (0x1005) を使い、塗りの色は使わない。点の印は付けない
+  const styled = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10), 0x30, 0x46, ...w(0), 0x05, 0x20, 0, 0, 255, 0, 0x04, 0x20, 255, 0, 0, 0, 0x05, 0x10, ...w(3)]))!;
+  expect(styled.series[0]).toMatchObject({ color: '#FF0000', dash: 3, marks: false });
 });
