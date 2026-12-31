@@ -88,6 +88,15 @@ fn text(b: &[u8], ja: bool) -> String {
     flush!();
     out
 }
+/// 図形の文字。中の改行は 01 0D 01 0A (0x01 の組に入った CR と LF)。セルの文字の読み (text) は変えない
+fn shape_text(b: &[u8]) -> String {
+    let (mut out, mut from, mut i) = (String::new(), 0, 0);
+    while i + 4 <= b.len() {
+        if b[i..i + 4] == [1, 13, 1, 10] { out.push_str(&text(&b[from..i], true)); out.push('\n'); i += 4; from = i; } else { i += 1; }
+    }
+    out.push_str(&text(&b[from..], true));
+    out
+}
 /// 組の印を除いた 0x80 以上のバイトが Shift_JIS として読めるか (Some(読めるか)。0x80 以上が無ければ None)
 fn looks_sjis(b: &[u8]) -> Option<bool> {
     let mut v = Vec::new();
@@ -899,7 +908,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| text(&b[a..a + l], true))).sep().num(sh.ends as f64).raw("]");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&b[a..a + l]))).sep().num(sh.ends as f64).raw("]");
         }
         j.raw("]").k("lines").raw("[");
         for l in &s.lines { j.sep().raw("["); for &v in l { j.sep().num(v); } j.raw("]"); }
