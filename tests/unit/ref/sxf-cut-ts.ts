@@ -453,8 +453,8 @@ export const SfcReader = {
     while (true) {
       const commentStart = dataSection.indexOf('/*SXF', pos);
       if (commentStart < 0) break;
-      const lineEnd = dataSection.indexOf('\n', commentStart);
-      if (lineEnd < 0) break;
+      // 【変更 0.14471】本体と同じ: 本文は囲みの始めのすぐ後から (1 行に書いたフィーチャも読む)
+      const lineEnd = commentStart + 5 + (dataSection.startsWith('3.1', commentStart + 5) ? 3 : dataSection.startsWith('3', commentStart + 5) ? 1 : 0);
       // 【重大な性能バグ修正 0.103】以前はコメント1件ごとに 'SXF*/' 'SXF3*/'
       // 'SXF3.1*/' の3つを dataSection 全体に対して indexOf していた。
       // ファイル中に 'SXF3*/' や 'SXF3.1*/' が1つも出てこない場合、その2回は
@@ -484,7 +484,7 @@ export const SfcReader = {
         scanFrom = ci + 2;
       }
       if (commentEnd < 0) break;
-      const commentBody = dataSection.substring(lineEnd + 1, commentEnd).trim();
+      const commentBody = dataSection.substring(lineEnd, commentEnd).trim();
       // 【重要修正】mathacadはPattern.DOTALLでこの正規表現をコンパイルしている。
       // sフラグが無いと「.」が改行に一致せず、パラメータが複数行に渡る図形
       // (点数の多いポリライン・ハッチ境界・スプライン等)が無言で欠落していた。

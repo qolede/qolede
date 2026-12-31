@@ -652,7 +652,9 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
     const SUFFIXES: [&[u8]; 3] = [b"SXF3.1*/", b"SXF3*/", b"SXF*/"];
     loop {
         let Some(cs) = find_str(s, pos, b"/*SXF") else { return false; };
-        let Some(le) = find(s, cs, b'\n') else { return false; };
+        // 【変更 0.14471】本文は囲みの始め (/*SXF・/*SXF3・/*SXF3.1) のすぐ後から。SFC 編の書き方は改行を求めないので、
+        //   1 行に書いたフィーチャも読む (0.14461 までは次の行からで、そのフィーチャと後ろの 1 個を落とした)
+        let le = cs + 5 + if starts(s, cs + 5, b"3.1") { 3 } else if starts(s, cs + 5, b"3") { 1 } else { 0 };
         let mut ce: Option<usize> = None;
         let mut scan = le;
         while let Some(ci) = find2(s, scan, b'*', b'/') {
@@ -667,7 +669,7 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
             scan = ci + 2;
         }
         let Some(ce) = ce else { return false; };
-        let (ba, bb) = trim(s, le + 1, ce);
+        let (ba, bb) = trim(s, le, ce);
         match feature_match(s, ba, bb) {
             Some((d, nm, pr)) => {
                 let id = digits_id(s, d.0, d.1);
