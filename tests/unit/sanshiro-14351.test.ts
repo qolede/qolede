@@ -49,7 +49,7 @@ test('グラフ: 見出しの列と系列を分け、種類と色を読む', () 
   const num = (v: number) => [...w(0x3000), ...new Uint8Array(new Float64Array([v]).buffer)];
   const range = (at: string, ...vals: number[][]) => [...w(0x4003, at.length * 2 + 2), ...u(at), 0, 0, ...w(0x1004, vals.length), ...vals.flat(), ...w(2)];
   const cel = new Uint8Array([2, 2, 2, 0, ...range('C2:C3', str('東'), str('西')), ...range('D1', str('売上')), ...range('D2:D3', num(120), num(80))]);
-  const form = new Uint8Array([2, 2, 1, 1, ...new Array(20).fill(0), ...w(0x1035, 2), ...w(0x1033, 3), 0x30, 0x46, ...w(0), 0x04, 0x20, 255, 0, 0, 0]);
+  const form = new Uint8Array([2, 2, 1, 1, ...new Array(20).fill(0), ...w(0x1035, 2), ...w(0x1033, 3), 0x30, 0x46, 0x10, ...w(0), 0x04, 0x20, 255, 0, 0, 0]);
   const c = jsdChartModel(cel, form)!;
   expect(c.kind).toBe('line');
   expect(c.categories).toEqual(['東', '西']);
@@ -63,4 +63,7 @@ test('グラフ: 見出しの列と系列を分け、種類と色を読む', () 
     ...range('D1', str('時')), ...range('D2:D3', num(3), num(4)), ...range('E1', str('乙')), ...range('E2:E3', num(30), num(40))]);
   const xy = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10)]))!;
   expect(xy.series).toMatchObject([{ name: '甲', xs: [1, 2], values: [10, 20] }, { name: '乙', xs: [3, 4], values: [30, 40] }]);
+  // 線は線の色 (0x2004) と線の形 (0x1005) を使い、塗りの色は使わない。点の印は付けない
+  const styled = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10), 0x30, 0x46, 0x10, ...w(0), 0x05, 0x20, 0, 0, 255, 0, 0x04, 0x20, 255, 0, 0, 0, 0x05, 0x10, ...w(3)]))!;
+  expect(styled.series[0]).toMatchObject({ color: '#FF0000', dash: 3, marks: false });
 });

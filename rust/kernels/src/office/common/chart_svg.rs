@@ -104,6 +104,8 @@ fn clip_run(pts: &[(f64, f64)], b: [f64; 4]) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
+/// 【追加 0.14551】線の指定 3 = 点線、5 = 一点鎖線 (ほかは実線)
+fn dash_of(line: u8) -> &'static str { match line { 3 => " stroke-dasharray=\"2 3\"", 5 => " stroke-dasharray=\"8 3 2 3\"", _ => "" } }
 struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String, sizes: Vec<f64> }   // 系列 1 つ (値・横の値・印と線と積み上げの指定・第 2 軸か・値の札・名前・色・種類)
 impl Ser {
     fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }   // i 番目の値 (無い・NaN は None)
@@ -511,8 +513,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                 pts.push((bx, by));
                 if x.marks != 2 && in_box((bx, by), area_box) { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(bx - 3.0), f(by - 3.0), col)); }
             }
-            let show = if x.line == 0 { lines } else { x.line == 1 };
-            if show { for r in clip_run(&pts, area_box) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", r.iter().map(|p| format!("{},{}", f(p.0), f(p.1))).collect::<Vec<_>>().join(" "), col)); } }
+            let show = if x.line == 0 { lines } else { x.line != 2 };
+            if show { for r in clip_run(&pts, area_box) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"{}/>", r.iter().map(|p| format!("{},{}", f(p.0), f(p.1))).collect::<Vec<_>>().join(" "), col, dash_of(x.line))); } }
         }
         return wrap(&s.parts);
     }
@@ -657,8 +659,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             };
             s.parts.push_str(&format!("<polygon points=\"{} {}\" fill=\"{}\" fill-opacity=\"0.85\"/>", pl(&pts), pl(&back), col));
         } else {
-            let show_line = if x.line == 0 { lines } else { x.line == 1 };
-            if show_line { for r in runs.iter().flat_map(|r| clip_run(r, area_box)) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pl(&r), col)); } }
+            let show_line = if x.line == 0 { lines } else { x.line != 2 };
+            if show_line { for r in runs.iter().flat_map(|r| clip_run(r, area_box)) { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"{}/>", pl(&r), col, dash_of(x.line))); } }
             let marks = if x.marks == 0 { symbols || !show_line } else { x.marks == 1 };
             if marks { for p in pts.iter().filter(|&&p| in_box(p, area_box)) { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(p.0 - 3.0), f(p.1 - 3.0), col)); } }
         }
