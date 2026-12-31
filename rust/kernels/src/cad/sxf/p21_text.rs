@@ -15,20 +15,28 @@ pub(crate) fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白
 pub(crate) fn strip_quotes16(s: &[u16]) -> &[u16] { let t = trim16(s); if t.len() >= 2 && t[0] == 39 && t[t.len() - 1] == 39 { &t[1..t.len() - 1] } else { t } }
 pub(crate) fn starts16(s: &[u16], i: usize, p: &[u8]) -> bool { i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()].iter().zip(p).all(|(a, b)| *a == *b as u16) }   // s の位置 i から ASCII の p で始まるか
 pub(crate) fn index16(s: &[u16], from: usize, p: &[u8]) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }   // 位置 from 以降で p が最初に現れる位置
+/// \P?\ で選ばれた文字の表 (ISO 8859-page。1 は Latin-1) の code (0x80〜0xFF) の文字
+fn iso8859(page: u16, code: u16) -> u16 {
+    use encoding_rs as e;
+    let enc = match page { 2 => e::ISO_8859_2, 3 => e::ISO_8859_3, 4 => e::ISO_8859_4, 5 => e::ISO_8859_5, 6 => e::ISO_8859_6, 7 => e::ISO_8859_7, 8 => e::ISO_8859_8,
+        9 => e::WINDOWS_1254, _ => return code };   // 8859-9 の 0xA0〜0xFF は Windows-1254 と同じ
+    enc.decode_without_bom_handling(&[code as u8]).0.encode_utf16().next().unwrap_or(code)
+}
 fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }   // 16 進の数。違う字があれば None
 /// STEP の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す。
 /// 【変更 0.1152】iso は P21 (ISO 10303-21 の 7.3.3) の文字だけの符号も戻す: \\ は \ 1 字、\S\c は c の文字の番号 + 128、\PA\〜\PI\ は文字の表の切り替え
-///   (ISO 8859-1 として読み、印は消す)。【変更 0.2321】bs は SFC (仕様書 SFC 編 1-1(3)) の \\ だけを \ に戻す
+///   (\\PA\\ = ISO 8859-1、\\PB\\ = 8859-2 … \\PI\\ = 8859-9。文字列の中で後ろの \\S\\ に効き、印は消す)。【変更 0.2321】bs は SFC (仕様書 SFC 編 1-1(3)) の \\ だけを \ に戻す
 pub(crate) fn decode16(s0: &[u16], iso: bool, bs: bool) -> U16s {
     if s0.is_empty() || (!s0.contains(&92) && !s0.windows(2).any(|w| w == [39, 39])) { return s0.to_vec(); }
     let mut s = s0;
     let mut sb: U16s = Vec::with_capacity(s.len());
     let mut i = 0;
+    let mut page = 1u16;   // \S\ の文字の表 (ISO 8859 の番号)
     while i < s.len() {
         if i == 0 && starts16(s, 0, b"\\'") && s.len() >= 4 && s[s.len() - 2] == 92 && s[s.len() - 1] == 39 { s = &s[2..s.len() - 2]; continue; }
         if (iso || bs) && starts16(s, i, b"\\\\") { sb.push(92); i += 2; continue; }
-        if iso && starts16(s, i, b"\\S\\") && i + 3 < s.len() { sb.push((s[i + 3] & 0x7f) + 0x80); i += 4; continue; }
-        if iso && i + 4 <= s.len() && s[i] == 92 && s[i + 1] == 80 && (65..=73).contains(&s[i + 2]) && s[i + 3] == 92 { i += 4; continue; }
+        if iso && starts16(s, i, b"\\S\\") && i + 3 < s.len() { sb.push(iso8859(page, (s[i + 3] & 0x7f) + 0x80)); i += 4; continue; }
+        if iso && i + 4 <= s.len() && s[i] == 92 && s[i + 1] == 80 && (65..=73).contains(&s[i + 2]) && s[i + 3] == 92 { page = s[i + 2] - 64; i += 4; continue; }
         let wide = if starts16(s, i, b"\\X2\\") { 4 } else if starts16(s, i, b"\\X4\\") { 8 } else { 0 };   // 1 文字の 16 進の桁数
         if wide > 0 {
             let Some(end) = index16(s, i + 4, b"\\X0\\") else { sb.extend_from_slice(&s[i..]); break };
