@@ -1048,14 +1048,21 @@ function unplacedParts(rows: DczRows, recs: DczRec[], defs: Def[], defsEnd: numb
     pos += c;
   }
   const used = new Set<number>();
-  for (const x of recs) {
-    if (x.t === 0x10 && x.n >= 7) { const i = U32(x.r + 2, 4) - 1; const d = defs[byNo ? (byNo[i] ?? -1) : i]; if (d) used.add(d.row!); }
-    else if (x.t === 0x22 && !x.hidden && x.n === 9) { const row = list[U32(x.r + 2, 4) - 1]; if (row !== undefined) used.add(row); }
+  // 記録の一覧は最初の図形の記録から始まり、その前の 0x22・0x10 は入らないので、行を全部見る
+  for (let r = 0; r < nRows - 2; r++) {
+    const t = U32(r, 0) & 0xff, n = U32(r, 4);
+    if ((t !== 0x10 && t !== 0x22) || U32(r, 0) < 0x80000000) continue;
+    const i = U32(r + 2, 4) - 1;
+    if (t === 0x10 && n >= 7 && n < 64) { const d = defs[byNo ? (byNo[i] ?? -1) : i]; if (d) used.add(d.row!); }
+    else if (t === 0x22 && (U32(r, 0) & 0x40000000) !== 0 && n === 9) { const row = list[i]; if (row !== undefined) used.add(row); }
   }
   list.forEach((row, k) => {
     const [from, to] = spans[k]!;
     if (used.has(row) || !defs.some(d => d.row === row) || views.some(v => v.head === from)) return;
-    for (const x of recs) if (x.r >= from && x.r < to && !x.sub && x.t !== 0x98 && x.t !== 0x21 && x.t !== 0x22) x.part = true;
+    for (const x of recs) if (x.r >= from && x.r < to) {
+      if (!x.sub && x.t !== 0x98 && x.t !== 0x21 && x.t !== 0x22) x.part = true;
+      if (x.t === 0x20 || x.t === 0x21 || x.t === 0x90 || x.t === 0x94) x.hidden = true;
+    }
   });
 }
 
