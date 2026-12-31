@@ -13,6 +13,8 @@ const BYTES = 64;
 export const MAX_DASH = 34;
 /* 模様の表の 1 行の数 ([数, 最大の値, 値…])。【変更 0.14061】上限から作る (別々に書くと、行の幅がずれて WebGPU だけ模様が崩れた) */
 export const DASH_ROW = MAX_DASH + 2;
+/* 【追加】この画素数より小さい塗りは、FS で画素を覆う割合を求める (cad-gl の VS の上の説明) */
+export const SMALL_FILL = 5;
 
 // 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
 //   let lw = line.x;  … 線の太さ (renderEntity と同じ式。CSS 画素)
@@ -34,6 +36,8 @@ struct VOut {
   @location(6) @interpolate(flat) lts: f32,
   @location(7) @interpolate(flat) fill: f32,
   @location(8) @interpolate(flat) seg: f32,
+  @location(9) @interpolate(flat) qa: vec4f,
+  @location(10) @interpolate(flat) qb: vec4f,
 };
 fn dev(p: vec2f) -> vec2f {
   let s = vec2f(p.x * u.view.x + u.view.y, -p.y * u.view.x + u.view.z);
@@ -51,6 +55,13 @@ fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y
     o.fill = 1.0;
     var p = p01.xy;
     if (vid == 1u) { p = p01.zw; } else if (vid == 2u || vid == 4u) { p = p23.xy; } else if (vid == 5u) { p = p23.zw; }
+    let q0 = dev(p01.xy); let q1 = dev(p01.zw); let q2 = dev(p23.xy); let q3 = dev(p23.zw);
+    let lo = min(min(q0, q1), min(q2, q3)); let hi = max(max(q0, q1), max(q2, q3));
+    if (max(hi.x - lo.x, hi.y - lo.y) < ${SMALL_FILL}.0) {
+      o.qa = vec4f(q0, q1); o.qb = vec4f(q2, q3); o.fill = 2.0;
+      o.pos = clipp(vec2f(select(lo.x - 0.5, hi.x + 0.5, vid == 1u || vid == 2u || vid == 4u), select(lo.y - 0.5, hi.y + 0.5, vid == 2u || vid == 4u || vid == 5u)));
+      return o;
+    }
     o.pos = clipp(dev(p));
     return o;
   }
@@ -85,9 +96,25 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, f: f32, screen: bool) -> f3
   let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * f * k;
   return select(max(0.3, v), v, screen || (mx > 0.0 && mx < 1.0));
 }
+fn edgeFn(a: vec2f, b: vec2f, p: vec2f) -> f32 { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
+fn inTri(a: vec2f, b: vec2f, c: vec2f, p: vec2f) -> bool {
+  let s = edgeFn(a, b, c);
+  return s != 0.0 && edgeFn(a, b, p) * sign(s) >= -0.02 && edgeFn(b, c, p) * sign(s) >= -0.02 && edgeFn(c, a, p) * sign(s) >= -0.02;
+}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   var cover = 1.0;
-  if (i.fill < 0.5) {
+  if (i.fill > 1.5) {
+    var n = 0.0;
+    if (inTri(i.qa.xy, i.qa.zw, i.qb.xy, i.pos.xy) || inTri(i.qa.xy, i.qb.xy, i.qb.zw, i.pos.xy)) { n = 4.0; }
+    for (var k = 0; k < 4 && n < 4.0; k++) {
+      var d = vec2f(-0.375, -0.125);
+      if (k == 1) { d = vec2f(0.125, -0.375); } else if (k == 2) { d = vec2f(0.375, 0.125); } else if (k == 3) { d = vec2f(-0.125, 0.375); }
+      let p = i.pos.xy + d;
+      if (inTri(i.qa.xy, i.qa.zw, i.qb.xy, p) || inTri(i.qa.xy, i.qb.xy, i.qb.zw, p)) { n += 1.0; }
+    }
+    if (n == 0.0) { discard; }
+    cover = n / 4.0;
+  } else if (i.fill < 0.5) {
     let hw = i.edge.y;
     let dist = abs(i.edge.x);
     cover = select(clamp(hw + 0.5 - dist, 0.0, 1.0), clamp(1.0 - dist, 0.0, 1.0) * (hw * 2.0), hw < 0.5);

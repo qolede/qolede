@@ -12,7 +12,7 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-wasm';
 import type { Cache, CadDrawScene } from './cad-draw-wasm';
 import { DrawEngine } from '../../base/view-prefs';
-import { DASH_ROW, MAX_DASH, webgpuBackend, webgpuFail } from './cad-gpu';
+import { DASH_ROW, MAX_DASH, SMALL_FILL, webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
@@ -37,6 +37,9 @@ const MAX_INST = 1 << 20;
 //   float lw = aLine.x;  … 線の太さ (renderEntity と同じ式。CSS 画素)
 //   float e0 = 1.0;  … 端の 1 画素を余分に覆い、FS で切る (つなぎ目の頭は線分の中だけ、終わりは丸く、切りっぱなしの端は滑らかに)
 //   float e1 = (ext >= 2.0 ? hw : 0.0) + 1.0;  … つなぎ目の終わりは丸く塗る分だけ伸ばす (曲がりの外の隙間を埋める)
+// 【追加】小さい塗り (画面で縦横とも SMALL_FILL 画素未満) は、4 点を囲む四角を出し、FS で画素の中心が塗りに入れば全部 (今までの塗りと同じ。並んだ塗りの境目が薄くならない)、
+//   入らなければ画素の中の 4 点 (斜めに並べる) が塗りに入る割合で覆う。
+//   そのまま三角で塗ると画素の中心を含む所だけになり、弁の印のような小さい塗りが欠けたり消えたりする。線と大きい塗りは変えない
 const VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aHead;
@@ -61,6 +64,9 @@ flat out float vPat;
 flat out float vLts;
 flat out float vFill;
 flat out float vLen;
+flat out vec4 vQa;
+flat out vec4 vQb;
+out vec2 vPos;
 vec2 dev(vec2 p) {
   vec2 s = vec2(p.x * uView.x + uView.y, -p.y * uView.x + uView.z);
   return (uDev * vec3(s, 1.0)).xy;
@@ -70,12 +76,21 @@ void main() {
   float t = aHead.x;
   float vis = texelFetch(uVis, ivec2(int(aHead.y), 0), 0).r;
   vPat = aHead.w; vLts = aLine.z; vLen = 0.0;
+  vQa = vec4(0.0); vQb = vec4(0.0); vPos = vec2(0.0);
   if (vis < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   int vid = gl_VertexID;
   if (t >= 1.5) {
     vColor = t >= 2.5 ? uBg : texelFetch(uCol, ivec2(int(aHead.z), 0), 0);
     vFill = 1.0; vEdge = vec2(0.0, 1.0); vAlong = 0.0;
     vec2 p = vid == 0 || vid == 3 ? aP01.xy : (vid == 1 ? aP01.zw : (vid == 2 || vid == 4 ? aP23.xy : aP23.zw));
+    vec2 q0 = dev(aP01.xy), q1 = dev(aP01.zw), q2 = dev(aP23.xy), q3 = dev(aP23.zw);
+    vec2 lo = min(min(q0, q1), min(q2, q3)), hi = max(max(q0, q1), max(q2, q3));
+    if (max(hi.x - lo.x, hi.y - lo.y) < ${SMALL_FILL}.0) {
+      vPos = vec2(vid == 1 || vid == 2 || vid == 4 ? hi.x + 0.5 : lo.x - 0.5, vid == 2 || vid == 4 || vid == 5 ? hi.y + 0.5 : lo.y - 0.5);
+      vQa = vec4(q0, q1); vQb = vec4(q2, q3); vFill = 2.0;
+      gl_Position = clip(vPos);
+      return;
+    }
     gl_Position = clip(dev(p));
     return;
   }
@@ -126,12 +141,28 @@ flat in float vPat;
 flat in float vLts;
 flat in float vFill;
 flat in float vLen;
+flat in vec4 vQa;
+flat in vec4 vQb;
+in vec2 vPos;
 uniform sampler2D uDash;
 uniform vec2 uLw2;
 out vec4 o;
+float edge(vec2 a, vec2 b, vec2 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
+bool inTri(vec2 a, vec2 b, vec2 c, vec2 p) {
+  float s = edge(a, b, c);
+  return s != 0.0 && edge(a, b, p) * sign(s) >= -0.02 && edge(b, c, p) * sign(s) >= -0.02 && edge(c, a, p) * sign(s) >= -0.02;
+}
 void main() {
   float cover = 1.0;
-  if (vFill < 0.5) {
+  if (vFill > 1.5) {
+    float n = inTri(vQa.xy, vQa.zw, vQb.xy, vPos) || inTri(vQa.xy, vQb.xy, vQb.zw, vPos) ? 4.0 : 0.0;
+    for (int i = 0; i < 4 && n < 4.0; i++) {
+      vec2 p = vPos + (i == 0 ? vec2(-0.375, -0.125) : i == 1 ? vec2(0.125, -0.375) : i == 2 ? vec2(0.375, 0.125) : vec2(-0.125, 0.375));
+      if (inTri(vQa.xy, vQa.zw, vQb.xy, p) || inTri(vQa.xy, vQb.xy, vQb.zw, p)) n += 1.0;
+    }
+    cover = n / 4.0;
+    if (n == 0.0) discard;
+  } else if (vFill < 0.5) {
     float hw = vEdge.y;
     float dist = abs(vEdge.x);
     cover = hw < 0.5 ? clamp(0.5 + 0.5 - dist, 0.0, 1.0) * (hw * 2.0) : clamp(hw + 0.5 - dist, 0.0, 1.0);
