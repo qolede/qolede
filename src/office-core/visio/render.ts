@@ -9,7 +9,7 @@ import { EMF_RECORDS_RTF } from '../../common/limits';
 import { IMG_MIME, svgEl } from '../common/prelude';
 import type { OfficeUrls } from '../common/prelude';
 import { Jtd } from '../jtd/entry';
-import type { DrawItem, DrawPage, DrawPara, DrawPath, DrawRun, DrawText } from './model';
+import type { DrawImage, DrawItem, DrawPage, DrawPara, DrawPath, DrawRun, DrawText } from './model';
 import { arrowShape } from './arrows';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
@@ -159,6 +159,24 @@ function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls
   urls.push(u);
   return u;
 }
+// 同じ絵 (マスターの絵は置いた数だけ出る) は URL を 1 つにする。別々の URL だと、同じ中身でもブラウザーが 1 枚ずつ読み直す
+type ImageUrls = Map<Uint8Array, Map<string, string | null>>;
+function imageUrl(it: DrawImage, urls: OfficeUrls, made: ImageUrls): string | null {
+  let sizes = made.get(it.bytes);
+  if (!sizes) made.set(it.bytes, sizes = new Map());
+  const key = it.imgKind === 'wmf' ? it.imgKind + ' ' + it.w + ' ' + it.h : it.imgKind;   // wmf だけは変換に大きさを使う
+  let url = sizes.get(key);
+  if (url === undefined) {
+    url = null;
+    if (IMG_MIME[it.imgKind] && !urls.closed) {
+      url = URL.createObjectURL(new Blob([it.bytes as Uint8Array<ArrayBuffer>], { type: IMG_MIME[it.imgKind] }));
+      urls.push(url);
+    } else if (it.imgKind === 'emf' || it.imgKind === 'wmf') url = metafileUrl(it.bytes, it.imgKind, it.w, it.h, urls);
+    sizes.set(key, url);
+  }
+  return url;
+}
+
 let paintSeq = 0;   // 塗りの定義の id の続き番号 (1 つの画面に図面が並んでも重ならない)
 /* 【追加 0.12324】グラデーション・模様の定義を足し、fill に書く値を返す (形は visio/layout.rs の paint_of の注釈) */
 function paintDef(svg: SVGSVGElement, paint: string, color: string, opacity: number): string {
@@ -227,14 +245,14 @@ export function strokeBox(d: string, pad: number): { x: number; y: number; width
   return Object.values(box).every(Number.isFinite) ? box : null;
 }
 // 描く部品 1 つ (path・画像・文字) を SVG に足す
-function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
+function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls, made: ImageUrls) {
   if (it.kind === 'group') {
     // 中の物は自分の座標のまま描き、まとまりごと移して縮める (塗り・型の定義も中の座標)
     const g = svgEl('g', { transform: 'matrix(' + it.m.map(x => x.toFixed(5)).join(' ') + ')' }) as SVGElement as SVGSVGElement;
-    for (const x of it.items) drawItem(g, x, urls);
+    for (const x of it.items) drawItem(g, x, urls, made);
     // 絵にできない画像の点線の枠が大きく、ほかに画像が無ければ、代わりの絵 (図形集のアイコン) にする
     const fb = it.fallback;
-    if (fb && !g.querySelector('image') && [...g.querySelectorAll('.ofd-noimg')].some(c => Number(c.getAttribute('width')) * Number(c.getAttribute('height')) >= fb.area)) drawItem(svg, fb.item, urls);
+    if (fb && !g.querySelector('image') && [...g.querySelectorAll('.ofd-noimg')].some(c => Number(c.getAttribute('width')) * Number(c.getAttribute('height')) >= fb.area)) drawItem(svg, fb.item, urls, made);
     else svg.appendChild(g);
     return;
   }
@@ -266,11 +284,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
     return;
   }
   if (it.kind === 'text') { drawText(svg, it); return; }
-  let url: string | null = null;
-  if (IMG_MIME[it.imgKind] && !urls.closed) {
-    url = URL.createObjectURL(new Blob([it.bytes as Uint8Array<ArrayBuffer>], { type: IMG_MIME[it.imgKind] }));
-    urls.push(url);
-  } else if (it.imgKind === 'emf' || it.imgKind === 'wmf') url = metafileUrl(it.bytes, it.imgKind, it.w, it.h, urls);
+  const url = imageUrl(it, urls, made);
   const m = it.m;
   const tf = 'matrix(' + m.map(x => x.toFixed(5)).join(' ') + ')';
   if (url) svg.appendChild(svgEl('image', { href: url, x: 0, y: 0, width: it.w.toFixed(2), height: it.h.toFixed(2), preserveAspectRatio: 'none', transform: tf }));
@@ -280,6 +294,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
 /* ページを描いて host に足す。返り値はページの要素 (文書の表示と同じ形) */
 export async function renderVisio(pages: (() => DrawPage)[], names: string[], host: HTMLElement, urls: OfficeUrls, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
+  const made: ImageUrls = new Map();
   for (const n of notes) host.appendChild(htmlEl('div', 'oc-note', n));
   for (let i = 0; i < pages.length; i++) {
     if (stale && stale()) break;
@@ -297,7 +312,7 @@ export async function renderVisio(pages: (() => DrawPage)[], names: string[], ho
     pg.setAttribute('aria-label', 'ページ ' + (i + 1) + ' ' + dp.name);
     const svg = svgEl('svg', { width: w.toFixed(0), height: h.toFixed(0), viewBox: '0 0 ' + w.toFixed(2) + ' ' + h.toFixed(2) });
     svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
-    for (const it of dp.items) drawItem(svg, it, urls);
+    for (const it of dp.items) drawItem(svg, it, urls, made);
     pg.appendChild(svg);
     if (dp.cut) pg.appendChild(htmlEl('div', 'oc-note', '図形が多いため、このページは途中までを描いています。'));
     host.appendChild(pg);
