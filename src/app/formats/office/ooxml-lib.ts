@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
-import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyEmfTextExtent, applyFontNameClass, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyTimeFormat, applyXlsSmooth, applyXlsxHeaderFont, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyEmfTextExtent, applyFontNameClass, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyPptxSmallCaps, applyTimeFormat, applyXlsSmooth, applyXlsxHeaderFont, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { registerMsFaces } from './ms-faces';
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
@@ -139,6 +139,7 @@ export const OoxmlLib = {
       src = applyDateFormat(src, name);   // 【追加 0.13231】1900/1/0 と英語の月名
       src = applyEmfTextExtent(src, name);   // 【追加】SETMAPMODE の無い EMF の図が空白になる
       src = applyPptxEaFont(src, name);   // 【追加 0.14361】書体の指定が無い日本語の字は MS ゴシック・MS 明朝
+      src = applyPptxSmallCaps(src, name);   // 【追加 0.18401】cap="small" を小型英大文字にする
       src = applyXlsxHeaderFont(src, name);   // 【追加】行番号・列の記号が斜体になることがある
       src = applyFontNameClass(src, name);   // 【追加】無い明朝系の書体がゴシック系になる
       src = applyXlsxStrike(src, name);   // 【追加 0.14241】下揃えのセルの取り消し線の高さ
