@@ -101,14 +101,14 @@ if (NAME === 'sevenz') {
   const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-sevenz-note.html'), `    <!-- =================================================================================================
-     【追加 0.1193】7z 書庫 (.7z) の展開部品。フォルダの中の 7z の目次を出すとき (src/common/sevenz.ts) に初めて展開する。起動時には読まない。
+     【追加 0.1193】7z 書庫 (.7z) の展開部品。フォルダの中の 7z の目次を出すとき (src/common/archive/sevenz.ts) に初めて展開する。起動時には読まない。
      作り方は npm run wasm -- --only sevenz、使用許諾の文は node tools/jxl-licenses.mjs sevenz (このファイルもそれが書く)。
 
      ・zesven ${zv.version} (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
        WebAssembly にしたもの (sevenz.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。
-     ・【追加 0.12102】ZIP の BZip2・LZMA・XZ・PPMd・Zstandard の項目も、この部品で展開する (rust/sevenz/src/zipm.rs。src/common/sevenz.ts)。
+     ・【追加 0.12102】ZIP の BZip2・LZMA・XZ・PPMd・Zstandard の項目も、この部品で展開する (rust/sevenz/src/zipm.rs。src/common/archive/sevenz.ts)。
        Zstandard は ruzstd (MIT、https://github.com/KillingSpark/zstd-rs)、ほかは 7z と同じ展開器。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -256,7 +256,7 @@ if (NAME === 'laszip') {
   const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-laszip-note.html'), `    <!-- =================================================================================================
-     【追加 0.10011】LAZ (LASzip で圧縮した LAS) の点群を展開する部品。LAZ・COPC を開くとき (src/common/laszip.ts、src/app/formats/points/point-read.ts) に
+     【追加 0.10011】LAZ (LASzip で圧縮した LAS) の点群を展開する部品。LAZ・COPC を開くとき (src/common/archive/laszip.ts、src/app/formats/points/point-read.ts) に
      初めて展開する。起動時には読まない。作り方は npm run wasm -- --only laszip、使用許諾の文は node tools/jxl-licenses.mjs laszip (このファイルもそれが書く)。
      0.10010 までは laz-perf 0.0.7 (Apache-2.0、C++ を Emscripten で WASM にしたもの)。
 

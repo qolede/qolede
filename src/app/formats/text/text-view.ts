@@ -710,7 +710,7 @@ const TextView_ = {
     if (text.length <= 256 * 1024 && !TextView.hasLongLine(text)) { el.textContent = text; return; }
     const frag = document.createDocumentFragment();
     const lh = TextView.size * 1.5;
-    // 【変更 0.14411】次の改行の位置を覚える。0.14411 までは塊ごとに探し直し、改行の無い大きなファイルで長さの 2 乗の時間がかかった
+    // 【変更 0.14411】次の改行の位置を覚える。0.14401 までは塊ごとに探し直し、改行の無い大きなファイルで長さの 2 乗の時間がかかった
     let from = 0, next = text.indexOf('\n');
     for (let start = 0; start < text.length;) {
       let end = start, n = 0;

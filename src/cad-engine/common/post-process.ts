@@ -272,7 +272,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (pts) v.clip = pts;
     }
   }
-  // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする。【変更 0.11051】計算は rust/kernels の cad_geom.rs
+  // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする。【変更 0.11051】計算は rust/kernels の cad/common/geom.rs
   static bulgePoints = bulgePoints;
   // ブロックの挿入 1 つを展開する: ブロックの中の図形を挿入点・倍率・回転で動かし、入れ子の挿入は深さと循環を見張りながら展開する
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
@@ -368,7 +368,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else if (e instanceof CadCircle || e instanceof CadArc) {
           // 【変更 0.706】縦横の尺度が違うときは楕円 (円弧は楕円弧) にする。0.701 までは X の尺度だけを半径に掛け、(2, 1) で入れた半径 5 の円が
           // 20 × 20 になった (0.680 のレビューの DXF ブロックの異なる尺度)。
-          // 【修正 0.185・0.209・v0.89】鏡像の円弧は、円周上の点を写した先の角度から始め、掃引と回る向きを逆にする (式は cad_geom.rs の cad_place)
+          // 【修正 0.185・0.209・v0.89】鏡像の円弧は、円周上の点を写した先の角度から始め、掃引と回る向きを逆にする (式は cad/common/geom.rs の cad_place)
           const arc = e instanceof CadArc;
           const F = arc ? place(2, PL, [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0]) : place(1, PL, [e.centerPt.x, e.centerPt.y, e.r]);
           if (F[0]) result.push(new CadEllipse(pt2(F, 1), pt2(F, 3), F[5], F[6], F[7], resolveByBlock(e._props)));
