@@ -13,6 +13,7 @@ import { layoutPage } from './model';
 import type { DrawPage, VDoc } from './model';
 import { readVsdx } from './vsdx';
 import { readVsd } from './vsd';
+import { readVsx } from './vsx';
 import { renderVisio } from './render';
 import { stencilMasters, stencilPages } from './stencil';
 
@@ -39,6 +40,13 @@ function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], 
   if (doc.pages.some(p => !p.background && p.shapes.length) || !stencilMasters(doc).length) return null;
   const s = stencilPages(doc, { maxItems: VISIO_ITEMS });
   return visioDoc(format, info, { pages: s.pages.length, masters: doc.masters.size, thumbOnly: false }, s.names, s.pages, notes, urls, destroy);
+}
+/* Visio 2003〜2010 の XML の図形集 (.vsx) */
+export function openVsx(text: string, urls: OfficeUrls, destroy: () => void) {
+  const { doc, notes } = readVsx(text);
+  const d = stencilDoc('vsx', {}, doc, notes, urls, destroy);
+  if (!d) throw new OfficeError('この図形集には、出せる図形の見本がありません。');
+  return d;
 }
 /* 縮小画像の大きさを見て、ページの大きさを合わせる (EMF の枠・PNG の大きさ) */
 function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {

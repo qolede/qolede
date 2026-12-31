@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // Visio の図形集の一覧の試験。中身は架空の最小の物。
+import { openOfficeFile } from '../../src/office-core/office-open';
 import { describe, expect, test } from 'vitest';
 import type { VDoc, VMaster, VShape } from '../../src/office-core/visio/model';
 import { renderVisio } from '../../src/office-core/visio/render';
@@ -42,5 +43,24 @@ describe('Visio の図形集の一覧', () => {
     expect(host.querySelectorAll('g[transform^="matrix"]').length).toBe(26);
     for (const t of ['見本0', '図形 2', '見本25']) expect(host.textContent).toContain(t);
     expect(host.textContent).not.toContain('図形 27');
+  });
+});
+
+describe('Visio の XML の図形集 (.vsx)', () => {
+  const ico = Buffer.from([0, 0, 1, 0, 1, 0, 32, 32, 16, 0]).toString('base64');
+  const xml = `<?xml version="1.0"?><VisioDocument xmlns="http://schemas.microsoft.com/visio/2003/core"><Masters>
+    <Master ID="0" NameU="Box" Name="箱"><Icon>\n ${ico}\n </Icon></Master>
+    <Master ID="1" NameU="Only"/><Master ID="2" Name="隠す" Hidden="1"/></Masters></VisioDocument>`;
+  test('名前とアイコンの一覧にする。隠すマスターは出さない', async () => {
+    const d = await openOfficeFile(new File([xml], 'a.vsx'));
+    const host = document.createElement('div');
+    await (d as { render(h: HTMLElement): Promise<unknown> }).render(host);
+    expect(host.textContent).toContain('箱');
+    expect(host.textContent).toContain('Only');
+    expect(host.textContent).not.toContain('隠す');
+    expect(host.querySelectorAll('image').length).toBe(1);
+  });
+  test('図面の .vdx は読まない', async () => {
+    await expect(openOfficeFile(new File([xml], 'a.vdx'))).rejects.toThrow();
   });
 });

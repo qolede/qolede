@@ -320,7 +320,7 @@ export function sniffImage(u8: Uint8Array | null | undefined) {
   if (!u8 || u8.length < 8) return null;
   return IMG_KINDS[withKernels((k, put) => { const d = put(u8.subarray(0, 512)); return k.sniff_image(d.ptr, d.len); })];
 }
-export const IMG_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
+export const IMG_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon' };
 
 // 文書 1 つ分の画像の控え。同じ部品は 1 回だけ Blob URL にする。
 export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {

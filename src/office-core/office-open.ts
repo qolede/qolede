@@ -46,7 +46,8 @@ import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wt4|wj4|123)$/i;   // 【追加 0.11921】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
-import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
+import { openVsd, openVsdx, openVsx } from './visio/index';
+import { isVisioXml } from './visio/vsx';   // 【追加 0.3502】Visio
 import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追加 0.3504】MS Project
 // 【追加 0.12081】本文の XML の段落の重さ (DOCX_LIB_PARA_FREE を超えた字の数の 2 乗の合計)。表示用ライブラリは 1 つの段落が長いと
 //   行の組み直しに急に時間がかかる (6,000 字で約 3 秒、1.4 万字で約 15 秒、4 万字で約 3 分)。その間は画面が止まり、待つのを打ち切ることも
@@ -415,6 +416,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     }
     // 【追加 0.3504】MS Project の XML (MSPDI)
     if (isMspdi(head8x)) return openMspdi(decodeXmlBytes(new Uint8Array(buf)), {}, destroy);
+    // Visio の XML の図形集 (.vsx)。図面の .vdx などは読まないので、拡張子でも見分ける
+    if (/\.vsx$/i.test(file.name) && isVisioXml(head8x)) return openVsx(decodeXmlBytes(new Uint8Array(buf)), urls, destroy);
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {

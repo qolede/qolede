@@ -56,7 +56,7 @@ function masterItems(doc: VDoc, m: VMaster, i: number, left: number, top: number
   } else if (m.icon) {
     // 図形を描けないマスターは、ファイルに入っているアイコン (32 または 64 点) を大きくして出す
     const size = 32 * MAX_UP;
-    items.push({ kind: 'image', bytes: m.icon, imgKind: 'svg', m: [1, 0, 0, 1, left + (CELL_W - size) / 2, top + PIC_TOP + (PIC_H - size) / 2], w: size, h: size });
+    items.push({ kind: 'image', bytes: m.icon, imgKind: m.icon[0] === 0 ? 'ico' : 'svg', m: [1, 0, 0, 1, left + (CELL_W - size) / 2, top + PIC_TOP + (PIC_H - size) / 2], w: size, h: size });
   }
   return { items, cut: d.cut };
 }
