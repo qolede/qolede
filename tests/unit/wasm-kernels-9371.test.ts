@@ -171,7 +171,7 @@ function styleBytes(): number[] {
     if (rnd(3)) out.push(0, ...be32(pick([1, 2, 5, 40, 0, 1000000, rnd(300)])));
     else {
       out.push(0xfe);
-      for (let j = rnd(4); j > 0; j--) { const l = pick([1, 2, 4, 5, 0]); const id = pick([2, 3, 4, 5, 12, 13, 15, 16, 19, 20]), v = Array.from({ length: l }, () => rnd(256)); if (id === 20 && l) v[l - 1]! &= ~8;   // 【追加 0.18041】反転の字のビットは前の TypeScript に無いので立てない
+      for (let j = rnd(4); j > 0; j--) { const l = pick([1, 2, 4, 5, 0]); const id = pick([2, 3, 4, 5, 12, 13, 15, 16, 19, 20]), v = Array.from({ length: l }, () => rnd(256)); if (id === 20 && l) v[l - 1]! &= ~0x88;   // 【追加 0.18041】【変更 0.18071】反転・囲み線の字のビットは前の TypeScript に無いので立てない
         out.push(id, l, ...v); }
       if (rnd(8)) out.push(0xff, 0); else out.push(0xff);
     }

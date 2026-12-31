@@ -892,6 +892,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (csMm < 0 && !r.fit && tabPitch) { const d = [...r.text].length * csMm; xMm += d; col += Math.round(d / (tabPitch / 2)); }   /* 【追加 0.12631】字間のぶん、後ろのタブの桁を進める (一太郎はタブの位置を動かさない) */
       if (r.sq) { const q = htmlEl('span', r.sq > 0 ? 'jtd-sq' : 'jtd-sq jtd-sqo'); q.style.setProperty('--jtd-sq', Math.abs(r.sq).toFixed(3) + 'em'); q.appendChild(node); node = q; }   // 【追加 0.12421】行に入れるために詰めた約物
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
+      // 【追加 0.18071】囲み線の字の続きは 1 つの四角で囲む
+      if (st.boxed) {
+        const cls = 'jtd-box jtd-box-' + (st.boxed === 1 || st.boxed === 7 ? 1 : st.boxed === 3 ? 3 : 2), last = dest.lastChild;
+        if (last instanceof HTMLElement && last.className === cls) { last.appendChild(node); continue; }
+        const box = htmlEl('span', cls); box.appendChild(node); node = box;
+      }
       dest.appendChild(node);
     }
     // 【変更 0.13651】下線のための箱 (.jtd-ultail) は流れの外なので、ほかに字が無い行は行の高さと基準線が無くなる。空の行と同じ幅の無い字を先に置く
