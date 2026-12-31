@@ -67,7 +67,7 @@ export function radarXml(xml: string): string | null {
   table.setAttributeNS(TABLE, 'table:name', 'local-table');
   table.appendChild(row(['', ...model.series.map(s => s.name)]));
   for (const i of order) table.appendChild(row([model.categories[i] ?? '', ...model.series.map(s => s.values[i] ?? null)]));
-  for (const t of odfDescendants(chart, 'table')) t.parentNode?.removeChild(t);
+  for (const t of odfDescendants(chart, 'table')) t.remove();
   chart.appendChild(table);
 
   const range = (c: number) => `local-table.$${col(c)}$2:.$${col(c)}$${n + 1}`;
@@ -82,7 +82,7 @@ export function radarXml(xml: string): string | null {
     for (const p of points) {
       const rep = Math.min(n, Math.max(1, Number(odfAttr(p, 'repeated')) || 1));
       for (let i = 0; i < rep && each.length < n; i++) { const q = p.cloneNode(false) as Element; for (const a of Array.from(q.attributes)) if (a.localName.endsWith('repeated')) q.removeAttributeNode(a); each.push(q); }
-      s.removeChild(p);
+      p.remove();
     }
     while (each.length < n) each.push(el(CHART, 'chart:data-point'));
     for (const i of order) s.appendChild(each[i]!);

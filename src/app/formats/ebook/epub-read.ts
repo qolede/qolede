@@ -243,7 +243,7 @@ export class EpubBook {   // 開いた EPUB 1 冊 (書庫の中身と、OPF・�
         const doc = EpubBook.parseContent(src);
         const body = elementsNamed(doc, 'body')[0];
         if (!body) continue;
-        for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) if (x.parentNode) x.parentNode.removeChild(x);
+        for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) x.remove();
         for (const x of elementsNamed(body, 'p').concat(elementsNamed(body, 'br'), elementsNamed(body, 'div'), elementsNamed(body, 'li'))) x.appendChild(doc.createTextNode('\n'));
         raw = body.textContent || '';
       }
