@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_STRIKE, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -108,6 +108,12 @@ describe('実行時の書き換え', () => {
     expect(Object.entries(parts).filter(([, s]) => s.includes(BUILTIN_NUMFMT.find)).map(([n]) => n)).toEqual([BUILTIN_NUMFMT.part]);
     expect(applyBuiltinNumFmt(parts[BUILTIN_NUMFMT.part], BUILTIN_NUMFMT.part)).toContain('36:"[$-411]ge.m.d"}[t]');
     expect(() => applyBuiltinNumFmt('const a = 1;', BUILTIN_NUMFMT.part)).toThrow(/0 か所/);
+  });
+  // 【追加】
+  test('MM_TEXT の EMF では窓・表示域の大きさの記録を読み飛ばす所は、対象の部品に 1 か所だけある', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(EMF_TEXT_EXT.find)).map(([n]) => n)).toEqual([EMF_TEXT_EXT.part]);
+    expect(applyEmfTextExtent(parts[EMF_TEXT_EXT.part], EMF_TEXT_EXT.part)).toContain(EMF_TEXT_EXT.replace);
+    expect(() => applyEmfTextExtent('const a = 1;', EMF_TEXT_EXT.part)).toThrow(/0 か所/);
   });
   // 【追加 0.14361】
   test('東アジアの書体の指定が無い日本語の字は MS ゴシック・MS 明朝にする', () => {
