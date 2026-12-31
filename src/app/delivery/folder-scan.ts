@@ -785,7 +785,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           let relativePath = nodeId.replace(/^root\//, '').toLowerCase();
           let fMeta = folderOrderMap[relativePath];
           // 【変更 0.1042】道筋で見つからなければ、道筋の後ろが合うもののうち長いもの (0.1041 まではフォルダの名前だけで引いた。#14)
-          if (!fMeta) fMeta = folderOrderMap[Object.keys(folderOrderMap).filter(k => relativePath.endsWith('/' + k)).sort((a, b) => b.length - a.length)[0] || ''];
+          // 【変更 0.14411】道筋の後ろを長い順に引く (結果は同じ。フォルダーごとに全部の名前を並べ直さない)
+          if (!fMeta) {
+            let tail = '';
+            for (let at = relativePath.indexOf('/'); at >= 0; at = relativePath.indexOf('/', at + 1)) {
+              const k = relativePath.slice(at + 1);
+              if (Object.hasOwn(folderOrderMap, k)) { tail = k; break; }
+            }
+            fMeta = folderOrderMap[tail];
+          }
           let cOrder = fMeta ? fMeta.order : folderOrderCounter++;
           let jpName = fMeta?.jpName ? fMeta.jpName : "";
           let displayText = `<span>${part}</span>`;
