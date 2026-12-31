@@ -4,26 +4,15 @@
 // 図面の .vdx・テンプレートの .vtx はここでは扱わない。
 // =================================================================================================
 import { VISIO_MASTERS } from '../../common/limits';
-import { ignored } from '../../common/ignore';
 import { OfficeError, parseXml } from '../common/prelude';
 import type { VDoc, VShape } from './model';
-import { readDocumentPart, readShapes } from './vsdx';
+import { iconBytes, readDocumentPart, readShapes } from './vsdx';
 import type { OfficeZip } from '../common/prelude';
 
 /* 根の要素が VisioDocument の XML か (先頭の数 KB の文字で見る) */
 export const isVisioXml = (head: string) => /<(?:[\w.-]+:)?VisioDocument[\s>/]/.test(head);
 
 const kids = (e: Element, name: string) => [...e.children].filter(c => c.localName === name);
-
-/* base64 の .ico。読めなければ null */
-function iconBytes(e: Element | undefined): Uint8Array | null {
-  const s = (e?.textContent ?? '').replace(/\s+/g, '');
-  if (!s) return null;
-  try {
-    const b = Uint8Array.from(atob(s), c => c.charCodeAt(0));
-    return b.length > 6 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0 ? b : null;
-  } catch (x) { ignored('アイコンが読めなければ名前だけを出す', x); return null; }
-}
 
 // 描くのに使わない部品
 const SKIP = new Set(['Tabs', 'Prop', 'User', 'Control', 'Scratch', 'Connection', 'Act', 'Actions', 'Field', 'Event', 'Help', 'SmartTagDef', 'Protection', 'Data1', 'Data2', 'Data3', 'Icon']);
