@@ -347,6 +347,33 @@ export const PPTX_EA_FONT = {
   onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加】書体の種類 (明朝系・等幅) の情報がファイルに無い時は、0.91.2 と同じく書体の名前から決める。0.92.0 は情報が
+// 無ければ全部ゴシック系にするので、端末に無い明朝系の書体 (ODF はいつも) がゴシック系で出た。ファイルの情報があればそちらを使う
+export const FONT_NAME_CLASS = {
+  id: 'ooxml-font-name-class', lib: OOXML, part: 'font-plan--jbu5Ru_.js',
+  find: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})',
+  replace: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})??qdNameClass(e)',
+  find2: 'b(S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(r,e)}))',   // 縦書きなどのもう 1 つの所
+  replace2: 'b(S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(r,e)})??qdNameClass(e))',
+  helpers: `function qdNameClass(e){const t=String(e||"").toLowerCase();return/mono|courier|consolas|等幅|gothic_m/.test(t)?"mono":/roman|times|cambria|caladea|georgia|garamond|century(?!\\s*gothic)|palatino|antiqua|didot|bodoni|playfair|source serif|noto serif|min\\s*cho|明朝|song|sung|simsun|batang|gungsuh|ming\\s*liu|fang\\s*song|kai\\s*ti|kaiti|simkai|simfang|stsong|stkaiti|stfangsong|stzhongsong|新細明|細明|宋体|楷体|楷體|仿宋|標楷/.test(t)?"serif":null}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (書体の並びを作る部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
+// 同じ直しの Excel の所 (ODS・XLSX)
+export const FONT_NAME_CLASS_XLSX = { ...FONT_NAME_CLASS,
+  id: 'ooxml-font-name-class-xlsx', part: 'renderer-DTMCjw7z.js',
+  find: 'c=o?m(i?.family):null', replace: 'c=o?m(i?.family)??qdNameClass(o):null', find2: undefined, replace2: undefined,
+};
+// 同じ直しの PowerPoint の所 (ODP・PPTX)
+export const FONT_NAME_CLASS_PPTX = { ...FONT_NAME_CLASS,
+  id: 'ooxml-font-name-class-pptx', part: 'slide-pull-client-TjPe82Ai.js',
+  find: 'function Wi(e){return u(f(e?{pitchFamily:Bn(e.pitchFamily),panose:e.panose}:void 0))}',
+  replace: 'function Wi(e,n){return u(f(e?{pitchFamily:Bn(e.pitchFamily),panose:e.panose}:void 0)??qdNameClass(n))}',
+  find2: 'let l=Wi(a),u=_(r)', replace2: 'let l=Wi(a,e),u=_(r)',
+};
+
 // 【追加】EMF の窓・表示域の大きさ (EMR_SETWINDOWEXTEX など) は、写像の方式が MM_ISOTROPIC・MM_ANISOTROPIC のときだけ
 // 効く (Windows GDI の SetWindowExtEx の説明)。ライブラリは既定の MM_TEXT でも使うので、SETMAPMODE の無い EMF の図が
 // 1/1000 などの大きさになり、空白に見える
@@ -372,6 +399,7 @@ export const RUNTIME_PATCHES = [
   XLSX_HEADER_FONT,
   EMF_TEXT_EXT,
   PPTX_EA_FONT,
+  FONT_NAME_CLASS, FONT_NAME_CLASS_XLSX, FONT_NAME_CLASS_PPTX,
   PPT_SCRIPT,
   XLS_SMOOTH,
   LINK_GUARD,
@@ -612,6 +640,24 @@ export function applyXlsxStrike(src, name) {
   }
   return src;
 }
+/**
+ * 【追加】書体の種類の情報が無い時に名前から決める (FONT_NAME_CLASS)。
+ * @param {string} src 部品の中身 @param {string} name 部品の名前
+ */
+export function applyFontNameClass(src, name) {
+  for (const p of [FONT_NAME_CLASS, FONT_NAME_CLASS_XLSX, FONT_NAME_CLASS_PPTX]) {
+    if (name !== p.part) continue;
+    for (const [from, to] of [[p.find, p.replace], [p.find2, p.replace2]]) {
+      if (from === undefined) continue;
+      const n = src.split(from).length - 1;
+      if (n !== p.expected) throw new Error('書体の種類を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
+      src = src.replace(from, () => String(to));
+    }
+    return p.helpers + src;
+  }
+  return src;
+}
+
 /**
  * 【追加 0.14361】東アジアの書体の指定が無い日本語の字の書体を 0.91.2 と同じにする。対象の部品 (PPTX_EA_FONT.part) で 1 か所でないときは例外にする
  * @param {string} src
