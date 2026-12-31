@@ -468,11 +468,15 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
 }}
 
 // ---- GML ----------------------------------------------------------------------------------------
-const GEOMS: [&str; 11] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon"];
+const GEOMS: [&str; 13] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon", "CompositeCurve", "OrientableCurve"];
+const XLINK: &str = "http://www.w3.org/1999/xlink";
+const REF_DEPTH: u32 = 8;   // 参照をたどる深さの上限 (互いに指し合う壊れた文書で止まる)
 struct Gml<'a, 'b> {   // GML の図形を読む作業 (座標系・座標の順・知らせに出す数)
     x: &'b X<'a>, zone: f64, swap: bool,
     zones: Vec<f64>, need: bool, tokyo: bool, outside: usize, saw_plane: bool, uneven: usize,
     unknown: Vec<Vec<u16>>, memo: Vec<(Vec<u16>, bool)>,
+    ids: std::collections::HashMap<Vec<u16>, usize>,   // gml:id → 要素 (xlink:href の行き先)
+    budget: usize,   // 参照をたどれる残りの回数 (同じ物を何重にも指す壊れた文書で終わらなくならないように)
 }
 impl Gml<'_, '_> {
     fn srs_of(&self, e: Option<usize>) -> Vec<u16> {   // 要素 e かその祖先の srsName (無ければ空)
@@ -576,36 +580,66 @@ impl Gml<'_, '_> {
             else { ["4326", "6668", "4612", "6697", "JGD20", "fguid"].iter().any(|w| ci_has(&srs, w)) };
         out.into_iter().map(|a| if lat_first { [a[1], a[0]] } else { a }).collect()
     }
+    fn href(&self, e: usize) -> Option<usize> {   // 要素 e の xlink:href="#id" が指す要素
+        let v = self.x.d.attr_ns(e, &u(XLINK), &u("href")).or_else(|| self.x.attr(e, "xlink:href"))?;
+        if v.first() != Some(&0x23) { return None; }
+        let id = &v[1..];
+        // 国土数値情報の行政区域 (2020 年ごろ) は、gml:id が cv0_0 の曲線を #_cv0_0 で指す。そのままの名前が無いときだけ、頭の _ を外して探す
+        self.ids.get(id).or_else(|| id.strip_prefix(&[0x5F]).and_then(|rest| self.ids.get(rest))).copied()
+    }
+    fn member(&self, m: usize) -> Option<usize> { self.href(m).or_else(|| self.x.children(m).first().copied()) }   // curveMember などの中身 (参照先か、中の要素)
+    fn join(line: &mut Vec<P>, ps: Vec<P>) { for q in ps { if line.last().is_none_or(|last| last[0] != q[0] || last[1] != q[1]) { line.push(q); } } }   // 続きの点をつなぐ (継ぎ目の同じ点は 1 つ)
+    fn line_of(&mut self, c: usize, depth: u32) -> Vec<P> {   // 曲線・輪の要素の点の並び (LineString・Curve・CompositeCurve・Ring・OrientableCurve)
+        let x = self.x;
+        if depth > REF_DEPTH || self.budget == 0 { return Vec::new(); }
+        self.budget -= 1;
+        let mut line: Vec<P> = Vec::new();
+        if x.is(c, "Curve") {
+            let segs = x.by_local(Some(c), "segments").first().copied();
+            let parts: Vec<Vec<P>> = match segs { Some(s) => x.children(s).into_iter().map(|sg| self.pts(sg, None)).collect(), None => vec![self.pts(c, None)] };
+            for ps in parts { Self::join(&mut line, ps); }
+        } else if x.is(c, "Ring") || x.is(c, "CompositeCurve") {
+            for m in x.children(c) {
+                if !x.is(m, "curveMember") { continue; }
+                if let Some(t) = self.member(m) { let ps = self.line_of(t, depth + 1); Self::join(&mut line, ps); }
+            }
+        } else if x.is(c, "OrientableCurve") {
+            if let Some(t) = x.children(c).into_iter().find(|&m| x.is(m, "baseCurve")).and_then(|m| self.member(m)) { line = self.line_of(t, depth + 1); }
+            if x.attr(c, "orientation").is_some_and(|v| eq(v, "-")) { line.reverse(); }
+        } else { return self.pts(c, None); }
+        line
+    }
     fn rings_of(&mut self, pg: usize) -> Vec<Vec<P>> {   // ポリゴン pg の輪 (外側と内側) を集める
         let x = self.x;
-        let ext_r: Vec<usize> = x.by_local(Some(pg), "exterior").into_iter().flat_map(|e| x.by_local(Some(e), "LinearRing")).collect();
-        let ext: Vec<Vec<P>> = ext_r.into_iter().map(|r| self.pts(r, None)).collect();
-        let int_r: Vec<usize> = x.by_local(Some(pg), "interior").into_iter().flat_map(|e| x.by_local(Some(e), "LinearRing")).collect();
-        let int: Vec<Vec<P>> = int_r.into_iter().map(|r| self.pts(r, None)).collect();
+        let ring_els = |side: &str| -> Vec<usize> { x.by_local(Some(pg), side).into_iter().flat_map(|e| { let mut v = x.by_local(Some(e), "LinearRing"); v.extend(x.by_local(Some(e), "Ring")); v }).collect() };
+        let (ext_r, int_r) = (ring_els("exterior"), ring_els("interior"));
+        let ext: Vec<Vec<P>> = ext_r.into_iter().map(|r| self.line_of(r, 0)).collect();
+        let int: Vec<Vec<P>> = int_r.into_iter().map(|r| self.line_of(r, 0)).collect();
         let any: Vec<Vec<P>> = if !ext.is_empty() { ext.into_iter().chain(int).collect() } else { x.by_local(Some(pg), "LinearRing").into_iter().map(|r| self.pts(r, None)).collect() };
         if !any.is_empty() { any } else { vec![self.pts(pg, None)] }
     }
-    fn geom(&mut self, g: usize) -> Option<G> {   // GML の図形の要素 g を G にする (Point・LineString・Curve・Polygon・Multi… など)
+    fn geom(&mut self, g: usize, depth: u32) -> Option<G> {   // GML の図形の要素 g を G にする (Point・LineString・Curve・Polygon・Multi… など)
         let x = self.x;
         let l = x.local(g).to_vec();
         if eq(&l, "Point") { return self.pts(g, None).first().map(|p| G::Pt(*p)); }
         if eq(&l, "LineString") || eq(&l, "LinearRing") { return Some(G::Line(self.pts(g, None))); }
-        if eq(&l, "Curve") {
-            let segs = x.by_local(Some(g), "segments").first().copied();
-            let parts: Vec<Vec<P>> = match segs { Some(s) => x.children(s).into_iter().map(|sg| self.pts(sg, None)).collect(), None => vec![self.pts(g, None)] };
-            let mut line: Vec<P> = Vec::new();
-            for ps in parts { for q in ps { if line.last().is_none_or(|last| last[0] != q[0] || last[1] != q[1]) { line.push(q); } } }
-            return Some(G::Line(line));
-        }
+        if eq(&l, "Curve") || eq(&l, "CompositeCurve") || eq(&l, "OrientableCurve") { return Some(G::Line(self.line_of(g, depth))); }
         if eq(&l, "Polygon") || eq(&l, "Surface") {
             let patches: Vec<usize> = if eq(&l, "Surface") { x.desc(g).iter().copied().filter(|&e| ["PolygonPatch", "Polygon", "Triangle", "Rectangle"].iter().any(|n| x.is(e, n))).collect() } else { Vec::new() };
             if patches.len() > 1 { return Some(G::MPoly(patches.into_iter().map(|p| self.rings_of(p)).collect())); }
             return Some(G::Poly(self.rings_of(patches.first().copied().unwrap_or(g))));
         }
-        // Multi…: 中の図形 (Polygon・Surface の中のものを除く)
-        let in_poly = |c: usize| { let mut p = x.parent(c); while let Some(z) = p { if z == g { break; } if x.is(z, "Polygon") || x.is(z, "Surface") { return true; } p = x.parent(z); } false };
-        let inner: Vec<usize> = x.desc(g).iter().copied().filter(|&c| ["Point", "LineString", "Curve", "Polygon", "Surface"].iter().any(|n| x.is(c, n)) && !in_poly(c)).collect();
-        Some(G::Coll(inner.into_iter().filter_map(|c| self.geom(c)).collect()))
+        // Multi…: 中の図形と、xlink:href で指す図形 (ほかの図形の中のものは除く)
+        let nested = |c: usize| { let mut p = x.parent(c); while let Some(z) = p { if z == g { break; } if ["Polygon", "Surface", "CompositeCurve", "OrientableCurve"].iter().any(|n| x.is(z, n)) { return true; } p = x.parent(z); } false };
+        let is_part = |c: usize| ["Point", "LineString", "Curve", "Polygon", "Surface", "CompositeCurve", "OrientableCurve"].iter().any(|n| x.is(c, n));
+        let inner: Vec<usize> = x.desc(g).iter().copied().filter_map(|c| {
+            if nested(c) { return None; }
+            if is_part(c) { return Some(c); }
+            if ["curveMember", "surfaceMember", "pointMember"].iter().any(|n| x.is(c, n)) { return self.href(c).filter(|&t| is_part(t)); }
+            None
+        }).collect();
+        if depth > REF_DEPTH { return None; }
+        Some(G::Coll(inner.into_iter().filter_map(|c| self.geom(c, depth + 1)).collect()))
     }
 }
 #[unsafe(no_mangle)]
@@ -614,12 +648,37 @@ pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) 
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
     let x = X::new(&d);
-    let mut gm = Gml { x: &x, zone, swap: swap != 0, zones: Vec::new(), need: false, tokyo: false, outside: 0, saw_plane: false, uneven: 0, unknown: Vec::new(), memo: Vec::new() };
+    let mut gm = Gml { x: &x, zone, swap: swap != 0, zones: Vec::new(), need: false, tokyo: false, outside: 0, saw_plane: false, uneven: 0, unknown: Vec::new(), memo: Vec::new(), ids: Default::default(), budget: x.all().len() * 4 + 1000 };
+    for &e in x.all() {
+        if let Some(id) = d.attr_ns(e, &u(GML32), &u("id")).filter(|v| !v.is_empty()).or_else(|| x.attr_nz(e, "gml:id")) { gm.ids.entry(id.to_vec()).or_insert(e); }
+    }
     let is_geom = |e: usize| GEOMS.iter().any(|n| x.is(e, n));
-    let tops: Vec<usize> = x.all().iter().copied().filter(|&e| is_geom(e) && { let mut p = x.parent(e); let mut ok = true; while let Some(z) = p { if is_geom(z) { ok = false; break; } p = x.parent(z); } ok }).collect();
+    let in_geom = |e: usize| { let mut p = x.parent(e); while let Some(z) = p { if is_geom(z) { return true; } p = x.parent(z); } false };
+    // xlink:href で指される図形: 図形の中から指すもの (面の境界の曲線など) は単独では出さない。地物の項目が指すもの (国土数値情報の ksj:position など) は、その地物の属性を付けて出す
+    let mut part = std::collections::HashSet::new();
+    let mut owners: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+    for &e in x.all() {
+        let Some(t) = gm.href(e).filter(|&t| is_geom(t)) else { continue };
+        if in_geom(e) || is_geom(e) {
+            if ["curveMember", "surfaceMember", "pointMember", "baseCurve"].iter().any(|n| x.is(e, n)) { part.insert(t); }
+        } else { owners.entry(t).or_default().push(e); }
+    }
+    let shown: Vec<(usize, Vec<usize>)> = x.all().iter().copied().filter(|&e| is_geom(e)).filter_map(|e| {
+        let refs = owners.remove(&e).unwrap_or_default();
+        let alone = !in_geom(e) && !part.contains(&e);
+        let inline = !in_geom(e) && x.parent(e).and_then(|p| x.parent(p)).is_some_and(|o| Some(o) != d.root);
+        let mut props: Vec<usize> = if (alone && refs.is_empty()) || inline { x.parent(e).into_iter().collect() } else { Vec::new() };
+        let bare = props.is_empty() && alone && refs.is_empty();   // 親の無い図形 (文書の一番外)
+        props.extend(refs);
+        if props.is_empty() && !bare { None } else { Some((e, props)) }
+    }).collect();
     let mut w = W { o: String::from("{\"features\":["), nan: false };
-    for (i, g) in tops.into_iter().enumerate() {
-        let prop = x.parent(g);
+    let mut n_out = 0usize;
+    for (g, mut refs) in shown {
+        let geo = gm.geom(g, 0);
+        if refs.is_empty() { refs.push(usize::MAX); }
+        for r in refs {
+        let prop = (r != usize::MAX).then_some(r);
         let owner = prop.and_then(|p| x.parent(p));
         let mut props: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
         if let Some(o) = owner.filter(|&o| Some(o) != d.root) {
@@ -632,9 +691,10 @@ pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) 
             let id = d.attr_ns(o, &u(GML32), &u("id")).filter(|v| !v.is_empty()).or_else(|| x.attr_nz(o, "gml:id"));
             if let Some(id) = id { props.push((u("gml:id"), id.to_vec())); }
         }
-        let geo = gm.geom(g);
-        if i > 0 { w.raw(","); }
+        if n_out > 0 { w.raw(","); }
+        n_out += 1;
         w.raw("{\"type\":\"Feature\",\"properties\":"); w.props(&props); w.raw(",\"geometry\":"); w.geom(geo.as_ref()); w.raw("}");
+        }
     }
     w.raw("],");
     let mut notes: Vec<String> = Vec::new();
