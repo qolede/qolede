@@ -17,6 +17,7 @@ import { OoxmlLib } from './ooxml-lib';
 import { withDocHyphen } from '../../../office-core/word/hyphen';   // 【追加】
 import { withXlsAxes } from '../../../office-core/excel/axes';
 import { isWord6BoxOnly } from '../../../office-core/word/w6box';
+import { withoutXlsDrawings } from '../../../office-core/excel/nodraw';
 import { withXlsxAxes } from '../../../office-core/ooxml/xlsx-axes';
 import { pptRepair } from './ppt-wasm';   // 【追加 0.13011】
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
@@ -34,7 +35,7 @@ import { promptPassword } from '../../shell/password-prompt';   // 【追加 0.7
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
   format: string; kind: string; info: any; sheets: { name: string; state: string; kind: string }[] | null; pages: number;
-  lib?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
+  lib?: boolean; noDrawings?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
   visio?: { pages: number; masters: number; thumbOnly: boolean } | null;   // 【追加 0.3502】Visio の図面
   project?: { tasks: number; resources: number; start: Date | null; finish: Date | null } | null;   // 【追加 0.3504】MS Project
   spare?: string | null;   // 【追加 0.8511】.ppt を予備の読み取りで開いたときの部品の名前 (【変更 0.10758】自前の Qolédé (rust/ppt) だけ。0.10757 までは @file-viewer/ppt・@web-ppt/core も)
@@ -538,7 +539,8 @@ const OfficeView_ = {
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : legacy === 'doc' ? withDocHyphen(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
+    if (legacy === 'xls') await OfficeView.loadXls(v, buf, stale);
+    else if (legacy !== 'ppt') await v.load(legacy === 'doc' ? withDocHyphen(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
     else {
       try { await v.load(await pptRepair(buf)); }   // 【変更 0.13011】.ppt は手直ししてから
       catch (e) {
@@ -565,6 +567,25 @@ const OfficeView_ = {
     if (cache && kind === 'pptx' && v.slideCount) cache.pages = v.slideCount;
     if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
+  },
+  // 【追加】.xls をライブラリに渡す。図形の記録で断られたら、まずグラフシートの図形、次に全部の図形を除いた写しを渡し直す。
+  // どれも開かなければ、元の断りを返す (呼んだ側が内蔵の読み取りにする)
+  async loadXls(v: any, buf: ArrayBuffer, stale: () => boolean) {
+    try { await v.load(withXlsAxes(buf.slice(0))); return; }
+    catch (e) {
+      for (const all of [false, true]) {
+        if (stale() || errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig' || OfficeView.isLibLimit(e)) break;
+        const copy = withoutXlsDrawings(buf, all);
+        if (!copy) continue;
+        try {
+          await v.load(withXlsAxes(copy));
+          const c = OfficeView.file && OfficeView.infoCache.get(OfficeView.file);
+          if (c) c.noDrawings = true;
+          return;
+        } catch (x) { ignored('図形を除いても開けなければ、次の写しか内蔵の読み取りへ', x); }
+      }
+      throw e;
+    }
   },
   // 【追加 0.179】テキスト表示の「表」の形 (CSV / TSV) を、シートと同じ描き方で出す
   async showTable(doc: any, stale: () => boolean) {
