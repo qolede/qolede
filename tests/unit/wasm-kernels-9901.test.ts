@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww/reader';
-import { CadInsert, CadText, ParseWarn } from '../../src/cad-engine/common/model';
+import { CadInsert, CadPolyline, CadText, ParseWarn } from '../../src/cad-engine/common/model';
 import * as Ref from './ref/jww-9851-ts';
 import { ascii, base, count, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
@@ -58,8 +58,8 @@ function fingerprint(doc: object, old = false): string {
   h.update(JSON.stringify(rest, rep));
   return h.digest('hex');
 }
-// 【追加】部分図の文字の［文字も倍率］と大きさを変えない旗 (0.9851 には無い。jww-block-text.test.ts) は、比べる時は使わない
-for (const [proto, key] of [[CadText.prototype, 'jwwKeepSize'], [CadInsert.prototype, 'jwwTextMirror']] as const) Object.defineProperty(proto, key, { get: () => undefined, set: () => {}, configurable: true });
+// 【追加】部分図の文字の［文字も倍率］と大きさを変えない旗、画像の枠の置き直し (0.9851 には無い。jww-block-text.test.ts・jww-block-image.test.ts) は、比べる時は使わない
+for (const [proto, key] of [[CadText.prototype, 'jwwKeepSize'], [CadInsert.prototype, 'jwwTextMirror'], [CadPolyline.prototype, 'jwwImage']] as const) Object.defineProperty(proto, key, { get: () => undefined, set: () => {}, configurable: true });
 let utf8Docs = 0;
 // 【追加 0.10022】部品が文字の高さの直しの倍率を返した図面の数 (偏りを見る)
 const scaleTexts0 = JwwReader.scaleTexts;

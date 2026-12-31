@@ -274,6 +274,23 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする。【変更 0.11051】計算は rust/kernels の cad_geom.rs
   static bulgePoints = bulgePoints;
+  /*
+   * 【追加】JWW の部分図の中の画像の枠を置き直す (仕様書 8A.1)。幅と高さに X と Y の倍率の大きいほう (符号ごと比べる。負なら 1) を掛け、裏返さない。
+   * 文字と同じに、X の倍率が負なら基準線の始点と終点を入れ替える (基準点は鏡像にした枠の左下)。out は線と同じに写した 4 隅で、書き換える
+   */
+  static placeJwwImage(e: CadPolyline, out: InstanceType<typeof CadPolyline.Vertex>[], insert: CadInsert) {
+    const [c0, c1, , c3] = e.verticesArr.map((v: { point: Point2D }) => v.point) as [Point2D, Point2D, Point2D, Point2D];
+    const swap = insert.xScale() < 0;
+    const a = out[swap ? 3 : 0]!.point, b = out[swap ? 0 : 3]!.point;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(len > 0)) return;
+    let k = Math.max(insert.xScale(), insert.yScale());
+    if (!(k > 0)) k = 1;
+    const w = Math.hypot(c3.x - c0.x, c3.y - c0.y) * k, h = Math.hypot(c1.x - c0.x, c1.y - c0.y) * k;
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    const at = (u: number, v: number) => new CadPolyline.Vertex(new Point2D(a.x + u * ux - v * uy, a.y + u * uy + v * ux), 0);
+    out.splice(0, 4, at(0, 0), at(0, h), at(w, h), at(w, 0));
+  }
   // ブロックの挿入 1 つを展開する: ブロックの中の図形を挿入点・倍率・回転で動かし、入れ子の挿入は深さと循環を見張りながら展開する
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
@@ -383,7 +400,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const F = place(3, PL, d), out: InstanceType<typeof CadPolyline.Vertex>[] = [];
           const split = !!F[0];   // 点に分けた
           for (let i = 1; i + 2 < F.length; i += 3) out.push(new CadPolyline.Vertex(pt2(F, i), split ? 0 : vs[(i - 1) / 3].bulge ? F[i + 2] : vs[(i - 1) / 3].bulge));
+          if (e.jwwImage && DocumentPostProcessor._textUnmirrored && out.length === 4) DocumentPostProcessor.placeJwwImage(e, out, insert);
           const pl = new CadPolyline(out, e.closedFlag, resolveByBlock(e._props));
+          if (e.jwwImage) pl.jwwImage = true;
           if (e.segDash && !split) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す印も写す (点に分けたふくらみの道は写さない)
           result.push(pl);
         } else if (e instanceof CadText) {
