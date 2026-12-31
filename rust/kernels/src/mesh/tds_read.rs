@@ -22,6 +22,17 @@ static mut CUR: usize = 0;
 fn u16le(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }   // 位置 o の 16 ビット整数 (リトルエンディアン)
 fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット整数 (リトルエンディアン)
 fn f32le(b: &[u8], o: usize) -> f32 { f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット浮動小数 (リトルエンディアン)
+/// 行列 (軸 1・2・3 と原点) の行列式が負の物 (鏡に映した物) は、頂点を物の 1 番目の軸の向きで裏返す:
+/// v' = o + A・diag(-1, 1, 1)・A⁻¹・(v - o) = v - 2・軸1・((軸2 × 軸3)・(v - o)) / det。行列式が 0 や数でない値があれば何もしない
+fn mirror(m: &[f64; 12], v: &mut [f32]) {
+    let n = [m[4] * m[8] - m[5] * m[7], m[5] * m[6] - m[3] * m[8], m[3] * m[7] - m[4] * m[6]];   // 軸2 × 軸3
+    let det = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
+    if !(det < 0.0) || !m.iter().all(|x| x.is_finite()) { return; }
+    for p in v.as_chunks_mut::<3>().0 {
+        let t = 2.0 * (0..3).map(|k| n[k] * (p[k] as f64 - m[9 + k])).sum::<f64>() / det;
+        for k in 0..3 { p[k] = (p[k] as f64 - m[k] * t) as f32; }
+    }
+}
 fn ns(v: f64) -> String { if v == 0.0 && v.is_sign_negative() { "-0".into() } else { js_num_str(v) } }   // 数を文字列にする (-0 は "-0")
 fn put(o: &mut String, v: f64) { xml::json_str(o, &xml::u(&ns(v))); }   // 数を文字列にして JSON の文字列として足す
 fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }   // 文字列 t を JSON の文字列として足す
@@ -147,6 +158,8 @@ impl Rd<'_> {
             }
             o = e;
         }
+        // 行列 (0x4160) の塊は頂点の後ろにあるので、読み終えてから裏返す
+        if let (Some(m), Some(v)) = (obj.matrix, obj.verts.as_mut()) { mirror(&m, v); }
     }
     fn editor(&mut self, mut o: usize, lim: usize, end: usize) {   // 3DS の編集用の塊 (材質・オブジェクトの並び) を読む。親の範囲を越える塊があれば知らせて残りを読まない
         while o + 6 <= lim {
