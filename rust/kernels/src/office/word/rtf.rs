@@ -36,7 +36,7 @@ fn win(n: u32) -> u8 { if n == 1252 { W1252 } else { 10 + (n - 1250) as u8 } }  
 fn charset_cp(v: f64) -> Option<u8> {   // \fcharset の値から符号表の番号を返す (未知は None)
     Some(match v as i64 {
         77 => 1, 128 => 2, 129 | 130 => 3, 134 => 4, 136 => 5, 161 => win(1253), 162 => win(1254), 163 => win(1258), 177 => win(1255),
-        178 => win(1256), 186 => win(1257), 204 => win(1251), 222 => 8, 238 => win(1250), _ => return None,
+        178 => win(1256), 186 => win(1257), 204 => win(1251), 222 => 8, 238 => win(1250), 255 => 6, _ => return None,
     })
 }
 fn cpg_label(v: f64) -> Option<u8> {   // \cpg の値 (符号ページ) から符号表の番号を返す (未知は None)
@@ -78,8 +78,8 @@ struct Pap { istd: f64, jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>,
     line: Option<f64>, mult: Option<bool>, pbb: Option<bool>, in_table: Option<bool> }
 
 #[derive(Clone)]
-struct Chp { b: bool, i: bool, u: f64, strike: bool, sz: f64, color: Option<u32>, hl: Option<u32>, va: f64, vanish: bool, fa: Option<i32>, fe: Option<i32>, shared: bool }
-fn base_r() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0.0, vanish: false, fa: None, fe: None, shared: false } }   // 文字の書式の既定値 (Chp)
+struct Chp { b: bool, i: bool, u: f64, strike: bool, sz: f64, color: Option<u32>, hl: Option<u32>, va: f64, vanish: bool, caps: bool, scaps: bool, shadow: bool, outline: bool, fa: Option<i32>, fe: Option<i32>, shared: bool }
+fn base_r() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0.0, vanish: false, caps: false, scaps: false, shadow: false, outline: false, fa: None, fe: None, shared: false } }   // 文字の書式の既定値 (Chp)
 
 #[derive(Clone, Copy)]
 struct St { dest: Dest, r: usize, fa: f64, fe: f64, fmode: u8, uc: f64, p: Pap, in_table: bool, shp: Option<usize>, del: bool, upr_back: Option<Dest> }   // { } ごとに積む状態 (行き先・文字と段落の書式・表の中か・図形など)
@@ -181,6 +181,7 @@ impl Rd<'_> {
         s.push_str(",\"va\":"); num(&mut s, r.va); s.push_str(",\"vanish\":"); s.push_str(bool_s(r.vanish));
         s.push_str(",\"fA\":"); match r.fa { Some(e) => num(&mut s, e as f64), None => s.push_str("null") }
         s.push_str(",\"fE\":"); match r.fe { Some(e) => num(&mut s, e as f64), None => s.push_str("null") }
+        for (k, v) in [("caps", r.caps), ("smallCaps", r.scaps), ("shadow", r.shadow), ("outline", r.outline)] { if v { s.push_str(",\""); s.push_str(k); s.push_str("\":true"); } }
         s.push_str(",\"spec\":false,\"pic\":null,\"istdC\":0}");
         s
     }
@@ -506,6 +507,8 @@ impl Rd<'_> {
             // 文書
             "ansicpg" => if let Some(c) = cpg_label(v) { self.ansi = c; },
             "mac" => self.ansi = 1,
+            "pc" => self.ansi = 6,    // IBM PC の符号ページ 437
+            "pca" => self.ansi = 7,   // IBM PC の符号ページ 850
             "deff" => { self.deff = v; self.st.fa = v; self.st.fe = v; }
             "paperw" => { self.doc_sect.pg_w = v; self.sect.pg_w = v; }
             "paperh" => { self.doc_sect.pg_h = v; self.sect.pg_h = v; }
@@ -585,6 +588,11 @@ impl Rd<'_> {
             "i" => self.edit_r().i = on,
             "strike" | "striked" => self.edit_r().strike = on,
             "v" => self.edit_r().vanish = on,
+            // 大文字・小型英大文字・影付き・中抜き (RTF 1.9.1 の文字の書式)
+            "caps" => self.edit_r().caps = on,
+            "scaps" => self.edit_r().scaps = on,
+            "shad" => self.edit_r().shadow = on,
+            "outl" => self.edit_r().outline = on,
             "deleted" => { self.flush(); self.st.del = on; }
             "ul" | "uld" | "uldash" | "uldashd" | "uldashdd" | "ulw" | "ulth" | "ulwave" | "ulhwave" | "ulthd" | "ulthdash" | "ulldash" | "ululdbwave" =>
                 self.edit_r().u = if on { 1.0 } else { 0.0 },
@@ -656,8 +664,8 @@ impl Rd<'_> {
             return true;
         }
         if self.st.dest == Dest::Upr { self.st.dest = if word == "ud" { self.st.upr_back.unwrap_or(Dest::SkipInfo) } else { Dest::Skip }; return true; }
-        // 本文の \upr (脚注などの ANSI 版と Unicode 版の組) も Unicode 版だけを読む
-        if word == "upr" && self.st.dest == Dest::Note { self.flush(); self.st.upr_back = Some(self.st.dest); self.st.dest = Dest::Upr; return true; }
+        // 本文・脚注・図形の文字の \upr (ANSI 版と Unicode 版の組) も Unicode 版だけを読む
+        if word == "upr" && matches!(self.st.dest, Dest::Body | Dest::Note | Dest::Shptxt) { self.flush(); self.st.upr_back = Some(self.st.dest); self.st.dest = Dest::Upr; return true; }
         if word == "pict" {
             self.pict = Some(Pict { ty: 0, picw: 0.0, pich: 0.0, goal_w: 0.0, goal_h: 0.0, sx: 100.0, sy: 100.0, crop: [f64::NAN; 4], bytes: Vec::new(), hi: -1 });
             self.pict_owner = self.stack.len() as isize;
