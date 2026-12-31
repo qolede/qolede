@@ -10,6 +10,7 @@
 // 手順の並び (OUT_F64) の形は dgn-v7.ts の DgnReplay (run) に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
 use crate::bytes;
 use crate::codec::inflate::{run as inflate, E as IE};
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -154,7 +155,7 @@ struct Rec { off: usize, s: usize, e: usize, level: u32, typ: u32, deleted: bool
 struct Xf { ox: f64, oy: f64, a: f64, b: f64, c: f64, d: f64 }   // 平面の変換 (原点と 2×2 の行列)
 struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 }   // 楕円弧 (中心・2 つの軸のベクトル・始まりの角・回る角)
 
-struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape }   // DGN V7 を読む作業の状態 (ファイル・3 次元か・1 点のバイト数・尺度と原点・記録・出力)
+struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape, targets: HashMap<u32, Option<Vec<Xy>>> }   // DGN V7 を読む作業の状態 (ファイル・3 次元か・1 点のバイト数・尺度と原点・記録・出力・寸法の点が結び付く図形の番号 → 頂点。None は同じ番号で座標が違う)
 impl<'a> V7<'a> {
     fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }   // 記録 r のバイト列 (b[s..e]) を返す
     fn scan(&mut self) {   // ファイルを記録の連なりとして先頭から区切り、recs に集める
@@ -362,8 +363,8 @@ impl<'a> V7<'a> {
         Ok(())
     }
     /**
-     * 型 33 の寸法 (2D。種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D・ほかの種類・ほかの図形に結び付いた点
-     * (点の旗の下の 1 ビット。座標ではない) のある寸法・範囲の足りない記録は false。値はふつうのリトルエンディアン
+     * 型 33 の寸法 (2D。種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D・ほかの種類・結び付いた点 (点の旗の下の 1 ビット)
+     * の座標が出せない寸法・範囲の足りない記録は false。値はふつうのリトルエンディアン
      */
     fn dimension(&mut self, r: &Rec) -> R<bool> {
         let b = self.rb(r);
@@ -376,8 +377,10 @@ impl<'a> V7<'a> {
         let (mut pts, mut values) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for k in 0..n {
             let q = 136 + 20 * k;
-            if b[q + 18] & 1 != 0 { return Ok(false); }
-            pts.push(self.master(int(q), int(q + 4), None));
+            if b[q + 18] & 1 != 0 {
+                let Some(p) = self.attached(&b[q..q + 20]) else { return Ok(false); };
+                pts.push(p);
+            } else { pts.push(self.master(int(q), int(q + 4), None)); }
             values.push(int(q + 12) * self.scale);
         }
         let size = |k: usize| (int(72 + 4 * k) * self.scale).max(0.0);
@@ -463,6 +466,52 @@ impl<'a> V7<'a> {
         if !(len > 0.0) || !(l > 0.0) { return; }
         let ux = dx / l; let uy = dy / l; let bx = tip.0 - ux * len; let by = tip.1 - uy * len; let hw = wid / 2.0;
         self.t.n(HATCH); self.t.pts(&[tip, (bx - uy * hw, by + ux * hw), (bx + uy * hw, by - ux * hw)]); self.t.p4(p);
+    }
+    /** 寸法が結び付く図形 (線・折れ線・面) を、属性 0x7D2F の番号で引けるようにする。消した図形と共有セルの定義の中は使わない */
+    fn collect_targets(&mut self, recs: &[Rec], end_index: &HashMap<usize, usize>) {
+        let mut i = 1;
+        while i < recs.len() {
+            let r = recs[i];
+            if !r.deleted && r.typ == SC_DEF { i = *end_index.get(&i).unwrap_or(&i) + 1; continue; }
+            i += 1;
+            if r.deleted || !matches!(r.typ, LINE_T | LINE_STRING | SHAPE) { continue; }
+            let b = self.rb(&r);
+            if b.len() < 38 { continue; }
+            let mut id = None;
+            Self::each_linkage(b, &mut |typ, raw| {
+                if typ != 0x7D2F || raw.len() != 8 { return false; }
+                id = Some(u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]));
+                true
+            });
+            let Some(id) = id else { continue; };
+            let v = if r.typ == LINE_T {
+                if b.len() < 52 { continue; }
+                [36, 44].map(|o| self.master(i32mid(b, o), i32mid(b, o + 4), None)).to_vec()
+            } else {
+                let Ok(v) = self.verts(&r, None) else { continue; };
+                v
+            };
+            match self.targets.entry(id) {
+                Entry::Vacant(e) => { e.insert(Some(v)); }
+                Entry::Occupied(mut e) => if e.get().as_ref() != Some(&v) { e.insert(None); }
+            }
+        }
+    }
+    /** 結び付いた点 (20 バイト: +0 図形の番号、+4 場所、+8 区間、+11 結び方) の座標。分からなければ None */
+    fn attached(&self, q: &[u8]) -> Option<Xy> {
+        let u = |o: usize| u32::from_le_bytes([q[o], q[o + 1], q[o + 2], q[o + 3]]);
+        let (place, seg) = (u(4), u16::from_le_bytes([q[8], q[9]]) as usize);
+        let v = self.targets.get(&u(0))?.as_ref()?;
+        let along = |k: usize, t: f64| -> Option<Xy> {
+            let (a, c) = (*v.get(k)?, *v.get(k + 1)?);
+            Some((a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t))
+        };
+        match q[11] {
+            1 if place == 0x0001_0000 => along(0, 0.5),
+            1 => v.get(place as usize).copied(),
+            6 if place <= 0x8000_0000 => along(seg, place as f64 / 2147483648.0),
+            _ => None,
+        }
     }
     fn fill_complex_shape(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<()> {   // 型 14 (複合の形) の塗りの手順 (H7B…H7END) を作る。続く部品 (線・形・曲線・円弧) を点の並びにして集め、塗らない印があれば何も出さない
         let h = recs[i];
@@ -605,6 +654,7 @@ impl<'a> V7<'a> {
         let mut dims = 0.0;
         let recs = std::mem::take(&mut self.recs);
         self.recs = recs.clone();
+        if !self.three && recs.iter().any(|r| !r.deleted && r.typ == DIMENSION) { self.collect_targets(&recs, &end_index); }
         let mut i = 1;
         while i < recs.len() {
             let r = recs[i];
@@ -681,7 +731,7 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 { unsafe {   // V7 の DGN (記録の連なり) を読む入口。結果の手順は OUT_F64 と RESULT に出す
     let b = bytes(data, len);
-    let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() } };
+    let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() }, targets: HashMap::new() };
     let st = r.run(0.0);
     crate::OUT_F64 = std::mem::take(&mut r.t.t);
     crate::set_result(std::mem::take(&mut r.t.pool));
