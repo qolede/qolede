@@ -101,12 +101,13 @@ fn rows_end(b: &B, n: i64) -> i64 {
     }
     last
 }
-/// 書体の表 (1 つ 170 バイトで [u16 番号][LOGFONT (名前は +28 から 32 字)]…) の先頭から take 個。(記録の中の番号, fonts の番号)
-fn face_table(tail: &[u8], take: usize, fonts: &mut Vec<String>) -> Vec<(i64, usize)> {
+/// 書体の表 (1 つ 170 バイトで [u16 番号][LOGFONT (名前は +28 から 32 字)]…) の先頭から take 個。(記録の中の番号, fonts の番号, 太字 (太さ +18 が 700 以上))
+fn face_table(tail: &[u8], take: usize, fonts: &mut Vec<String>) -> Vec<(i64, usize, bool)> {
     tail.chunks(FACE).take(take).map_while(|r| {
         let k = r.get(..2)?;
         let u: Vec<u16> = r.get(30..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
-        Some((u16::from_be_bytes([k[0], k[1]]) as i64, font_no(String::from_utf16_lossy(&u), fonts)))
+        let heavy = r.get(18..22).is_some_and(|w| u32::from_be_bytes([w[0], w[1], w[2], w[3]]) >= 700);
+        Some((u16::from_be_bytes([k[0], k[1]]) as i64, font_no(String::from_utf16_lossy(&u), fonts), heavy))
     }).collect()
 }
 /// 行の表の無い短い文字の枠 (まとめた図形の中に多い)。+0x24 が 0x02 の横書き 1 行で、+0x48 に 0D・字 (n − 1 個)・0D・0D、字の大きさは +0x37 (0 なら枠の高さ)。
@@ -129,13 +130,12 @@ fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     // 書体: 字の後ろ (+0x4C + 2n) の表の 2 つから。全角の字は番号が +0x28 の物、半角の字は +0x2C の物 (無ければ全角と同じ)。表の太さが 700 以上なら太字
     let tail = d.get((0x4C + 2 * n) as usize..).unwrap_or(&[]);
     let table = face_table(tail, 2, fonts);
-    let bold: Vec<bool> = tail.chunks(FACE).take(2).map(|r| r.get(18..22).is_some_and(|w| u32::from_be_bytes([w[0], w[1], w[2], w[3]]) >= 700)).collect();
     let full = table.iter().position(|t| Some(t.0) == b.be16(0x28)).or((!table.is_empty()).then_some(0));
     let half = table.iter().position(|t| Some(t.0) == b.be16(0x2C)).or(full);
     let mut o = String::new();
     let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[", b.be16(0x26)? % 360);
     // 半角と全角で書体か太さが違うときだけ、続きを分ける
-    let style = |e: Option<usize>| e.map_or_else(|| (None, false), |i| (Some(table[i].1), bold[i]));
+    let style = |e: Option<usize>| e.map_or_else(|| (None, false), |i| (Some(table[i].1), table[i].2));
     let (of_full, of_half) = (style(full), style(half));
     let mut runs: Vec<(String, (Option<usize>, bool))> = Vec::new();
     for c in text.chars() {
@@ -233,9 +233,14 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     // 字の番号 → 見た目。続きの終わり (字数の和) を先に足しておき、二分探索する (字ごとに頭から数え直すと、長い枠で遅い)
     let ends: Vec<i64> = looks.iter().scan(0, |s, l| { *s += l.0; Some(*s) }).collect();
     let turns: Vec<i64> = faces.iter().map(|f| f.0).collect();
-    let main = b.be16(0x28).unwrap_or(0);   // 番号が負の続きは、枠の和文の書体
+    let main = b.be16(0x28).unwrap_or(0);   // 番号が負の続きは、枠の和文の書体。ただし -3 の半角の英数字は +0x2C の半角の書体
+    let half = b.be16(0x2C).unwrap_or(main);
     let look = |i: i64| -> Look {
-        let f = faces.get(run_at(&turns, i)).map_or(main, |f| if f.1 < 0 { main } else { f.1 });
+        let f = faces.get(run_at(&turns, i)).map_or(main, |f| match f.1 {
+            -3 if matches!(unit(i), 0x20..=0x7E) => half,
+            v if v < 0 => main,
+            v => v,
+        });
         looks.get(run_at(&ends, i)).map_or(Look { face: f, ..Look::default() }, |l| Look { size: l.1, color: l.2, face: f, deco: l.3.clone() })
     };
     let mut lines: Vec<Line> = Vec::new();
@@ -268,7 +273,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let tail = &d[(p + 2 * n + 4) as usize..];
     let table = face_table(tail, FACES, fonts);
     // 番号の合う書体。無ければ表の 1 つめ
-    let mut face = |k: i64| match table.iter().find(|t| t.0 == k).or(table.first()) { Some(t) => t.1, None => font_no(String::new(), fonts) };
+    let mut face = |k: i64| match table.iter().find(|t| t.0 == k).or(table.first()) { Some(t) => (t.1, t.2), None => (font_no(String::new(), fonts), false) };
     let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);
     let mut o = String::new();
     let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{},\"h\":{},\"r\":{},\"v\":{},\"l\":[", x1 - x0, y1 - y0, b.be16(0x26)? % 360, vertical as u8);
@@ -280,7 +285,11 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
             o.push('[');
             json_str(&mut o, t);
             let c = look.color;
-            let _ = write!(o, ",{},{},{}{}{}]", look.size, if c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) }, face(look.face), if look.deco.is_empty() { "" } else { "," }, look.deco);
+            let (no, heavy) = face(look.face);
+            // 書体の太さが 700 以上なら太字 (見た目の表に太字があれば、そちら)
+            let mut deco = look.deco.clone();
+            if heavy && !deco.contains("\"b\":") { deco = if deco.is_empty() { "{\"b\":1}".to_string() } else { format!("{},\"b\":1}}", &deco[..deco.len() - 1]) }; }
+            let _ = write!(o, ",{},{},{no}{}{deco}]", look.size, if c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) }, if deco.is_empty() { "" } else { "," });
         }
         o.push_str(if l.mid { "],1]" } else { "]]" });
     }
