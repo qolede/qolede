@@ -11,7 +11,7 @@ Microsoft Visio の図面 (.vsd・.vss・.vst、.vsdx・.vsdm・.vssx・.vstx) �
 | 形 | 中身 | 読み方 |
 |---|---|---|
 | ZIP (.vsdx など、Visio 2013 以降) | `visio/document.xml` を持つ OPC | 2 章 |
-| XML 1 個の図形集 (.vsx、2003〜2010) | 根が `VisioDocument` の XML | 7.1 節 (一覧だけ) |
+| XML 1 個の図形集 (.vsx、2003〜2010) | 根が `VisioDocument` の XML | 7.1 節 (図形の一覧) |
 | XML 1 個の図面・テンプレート (.vdx・.vtx) | 同上 | Qolédé は開けません (.vsdx か .vsd で保存し直すよう案内) |
 | OLE (CFB) の流れ `VisioDocument` | 先頭から 0x1A の 1 バイトが版。11 = 2003〜2010、6 = 2000・2002、5 以前 = Visio 5 以前 | 3〜5 章 |
 
@@ -379,7 +379,7 @@ Qolédé の読み取りの上限は `src/common/limits.ts` の `VISIO_…` (ペ
 |---|---|---|
 | .vsd の形 (.vss) | 0x1d の子の 0x1e がマスター 1 件。名前は 0x32 の名前の一覧を 0xC9 で対応付ける。並びは版 6・11 が指しの「順の並び」(並びに無いものは出さない)、版 5 以前は指しの後ろの u16 の番号 (ほぼ確か) | マスターの図形。版 6・11 は指しの流れ (0x47・0x48・0x4E、書式の上位 5) の図形もある。描けないとき (画像が絵にできず点線の枠が大半になるときを含む) は型 0x23 のアイコン |
 | .vssx・.vssm | `masters.xml` の順。`Name` (無ければ `NameU`)。`Hidden='1'` は出さない (公開の仕様) | マスターの図形 |
-| .vsx | `Masters/Master` の順。属性は .vssx と同じ | 子の `Icon` (base64 の .ico)。図形は読まない (推測) |
+| .vsx | `Masters/Master` の順。属性は .vssx と同じ | 子の `Shapes` の図形。2003 の XML はセルを要素で書く (`XForm/PinX`、`Geom/LineTo` など) ので、.vsdx の `Cell`・`Section` の形に直して読む。描けないときは子の `Icon` (base64 の .ico) |
 
 型 0x23 のアイコンの形は 3.5 節です。
 
@@ -395,7 +395,7 @@ Qolédé の読み取りの上限は `src/common/limits.ts` の `VISIO_…` (ペ
 
 実装していないこと:
 
-- XML 1 個の図面とテンプレート (.vdx・.vtx)。.vsx の図形そのものを描くことと、.vssx のマスターの `Icon`。
+- XML 1 個の図面とテンプレート (.vdx・.vtx)。.vssx のマスターの `Icon`。
 - テーマの文字の書体 (`QuickStyleFontMatrix` の書体。色は使う) とテーマの影。
 - 利用者の線の模様 (254) は実線で描きます。太い線と細い線の組の非対称な二重線。
 - .vsd の文字の書式のうち、太字・斜体・下線以外の飾り (大文字化、上付き、字幅、取り消し線など)。
