@@ -383,7 +383,9 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) { unsaf
 fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     let (r0, h, wf, fit_w, fit_sp, unmir) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
     let mut rot = r0 + atan2(pl.sin, pl.cos) * 180.0 / PI;
-    let flip = unmir && pl.tsx * pl.tsy < 0.0;
+    // 【追加】JWW の部分図の文字 (仕様書 8A.1)。1 = ［文字も倍率］: 倍率の符号ごと移す (鏡の印は呼ぶ側)。2 = 位置だけを移し、大きさを変えない
+    let mode = d.get(13).map_or(0, |&m| m as u32);
+    let flip = mode == 1 || (unmir && pl.tsx * pl.tsy < 0.0);
     if flip {
         let t = r0 * PI / 180.0;
         let (ct, st) = (cos(t), sin(t));
@@ -392,10 +394,13 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     let aff = if pl.non_uni { Some(text_affine(r0, pl.la, pl.lb, pl.lc, pl.ld)) } else { None };
     if let Some(a) = aff && !flip && pl.la * pl.ld - pl.lb * pl.lc > 0.0 { rot = a[0]; }
     o.push(rot);
-    o.push(match aff { Some(a) => h * a[1], None => h * pl.tsy.abs() });
+    // 大きさを変えない文字 (mode 2) は、高さ・幅係数・幅・字間をそのままにする
+    let keep = mode == 2;
+    let aff = if keep { None } else { aff };
+    o.push(match aff { Some(a) => h * a[1], None if keep => h, None => h * pl.tsy.abs() });
     o.push(if aff.is_some() { 1.0 } else { 0.0 });
     o.push(match aff { Some(a) => wf * a[2], None => wf });
-    let xk = match aff { Some(a) => a[3], None => pl.tsx.abs() };
+    let xk = match aff { Some(a) => a[3], None if keep => 1.0, None => pl.tsx.abs() };
     let set_w = fit_w.is_finite() && fit_w > 0.0;
     o.push(if set_w { 1.0 } else { 0.0 }); o.push(fit_w * xk);
     let set_sp = fit_sp.is_finite() && fit_sp != 0.0;
@@ -403,7 +408,7 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     // 【追加 0.12901】Jw_cad は負の倍率の部分図の文字を、鏡像にした文字の枠の位置に読める向きで描く。
     //   X の倍率が負なら移した終点から移した始点へ向け、枠が基線の反対側に来る時は基線を字の高さだけずらす (横書きだけ)
     let (vertical, len) = (d[10] != 0.0, d[11]);
-    if unmir && !vertical && (pl.tsx < 0.0 || pl.tsy < 0.0) {
+    if mode == 0 && unmir && !vertical && (pl.tsx < 0.0 || pl.tsy < 0.0) {
         let at = |x: f64, y: f64| { let mut v = Vec::with_capacity(2); pl.tp(x, y, &mut v); (v[0], v[1]) };
         let t = r0 * PI / 180.0;
         let (ct, st) = (cos(t), sin(t));
@@ -412,7 +417,7 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
         let s = at(d[6], d[7]);
         let e = at(d[6] + ct * w, d[7] + st * w);
         let top = at(d[6] - st * h, d[7] + ct * h);
-        let (from, to) = if pl.tsx < 0.0 { (e, s) } else { (s, e) };
+        let (from, to) = if pl.tsx < 0.0 { (e, s) } else { (s, e) };   // 向きが −90°〜90°の外になっても入れ替えない (仕様書 版 18 の 8A.1 の 3)
         let dir = atan2(to.1 - from.1, to.0 - from.0);
         let up = (top.0 - s.0, top.1 - s.1);
         let (mut x, mut y) = from;
