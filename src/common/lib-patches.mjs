@@ -358,7 +358,18 @@ export const EMF_TEXT_EXT = {
   onMismatch: '実行時に例外 (EMF を描く部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加】表計算の行番号・列の記号の書体。0.92.0 は「Noto Sans」を先に指定する (0.91.2 は Calibri・Arial)。「Noto Sans」の
+// 斜体だけが入っている PC では斜体になるので、0.91.2 と同じく Calibri・Arial を先にする
+export const XLSX_HEADER_FONT = {
+  id: 'ooxml-xlsx-header-font', lib: OOXML, part: 'renderer-DTMCjw7z.js',
+  find: '11*x))}px ${zs(e,vs)}',
+  replace: '11*x))}px Calibri, Arial, ${zs(e,vs)}',
+  expected: 1,
+  onMismatch: '実行時に例外 (表を描く部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 export const RUNTIME_PATCHES = [
+  XLSX_HEADER_FONT,
   EMF_TEXT_EXT,
   PPTX_EA_FONT,
   PPT_SCRIPT,
@@ -698,4 +709,16 @@ export function applyEmfTextExtent(src, name) {
   const n = src.split(EMF_TEXT_EXT.find).length - 1;
   if (n !== EMF_TEXT_EXT.expected) throw new Error('EMF の記録を読む所が ' + n + ' か所あります (部品 ' + name + ')。');
   return src.replace(EMF_TEXT_EXT.find, () => EMF_TEXT_EXT.replace);
+}
+
+/**
+ * 【追加】行番号・列の記号の書体。対象の部品 (XLSX_HEADER_FONT.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} name 部品の名前
+ */
+export function applyXlsxHeaderFont(src, name) {
+  if (name !== XLSX_HEADER_FONT.part) return src;
+  const n = src.split(XLSX_HEADER_FONT.find).length - 1;
+  if (n !== XLSX_HEADER_FONT.expected) throw new Error('行番号の書体を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return src.replace(XLSX_HEADER_FONT.find, () => XLSX_HEADER_FONT.replace);
 }
