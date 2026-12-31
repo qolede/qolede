@@ -3,6 +3,7 @@
 //
 // 表示用ライブラリ (@silurus/ooxml-opendocument 0.91.2) は次を見ないので、渡す前の XML で直す。
 //   ・全部: 隠した文字 (text:hidden-text)・隠した段落 (text:hidden-paragraph) で text:is-hidden が true のもの
+//   ・全部: 埋め込まれたスクリプトの中身 (text:script)
 //   ・ods・odp: 文字の書式が text:display="none" の区切り (text:span)
 //   ・ods: セルの中の箇条書き (text:list。中の段落が出ないので、段落をセルの直下に移す)
 //   ・odt: 畳んだ・絞り込みで隠れた表の行 (table:visibility)
@@ -23,7 +24,7 @@ const all = (d: Document) => Array.from(d.getElementsByTagName('*'));
 
 /* 文字の中に直す所がありそうか (XML を読む前の下見) */
 function probe(kind: OdfLibKind, content: string, styles: string): boolean {
-  if (/:hidden-(?:text|paragraph)[\s/>]/.test(content)) return true;
+  if (/:hidden-(?:text|paragraph)[\s/>]|<text:script[\s/>]/.test(content)) return true;
   if (kind !== 'odt' && /:display\s*=\s*["']none["']/.test(content + styles)) return true;
   if (kind === 'ods' && /<(?:[\w.-]+:)?list[\s>]/.test(content)) return true;
   if (kind === 'odt' && /:visibility\s*=\s*["'](?:collapse|filter)["']/.test(content)) return true;
@@ -52,6 +53,7 @@ function fix(kind: OdfLibKind, doc: Document, layers: Set<string>, texts: Set<st
   for (const e of all(doc)) {
     const name = e.localName;
     if (kind === 'odp') { const layer = attr(e, 'drawing', 'layer'); if (layer && layers.has(layer)) { drop(e); continue; } }
+    if (name === 'script' && e.namespaceURI === URN + 'text:1.0') { drop(e); continue; }
     if ((name === 'hidden-text' || name === 'hidden-paragraph') && attr(e, 'text', 'is-hidden') === 'true') {
       let p: Element | null = name === 'hidden-paragraph' ? e : null;
       while (p && p.localName !== 'p' && p.localName !== 'h') p = p.parentElement;
