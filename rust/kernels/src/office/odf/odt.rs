@@ -418,7 +418,7 @@ struct Ctx<'a> {   // 本文を読む作業の状態
 /// 段落を読む間の空白の状態
 pub(crate) struct Ws { skip: bool, pub(crate) trail: bool }   // skip: 次の空白を捨てる (段落の頭か、直前が空白)。trail: 直前が本文の空白 (末なら除く)
 impl Ws {
-    pub(crate) fn new() -> Ws { Ws { skip: true, trail: false } }
+    pub(crate) fn new() -> Ws { Ws { skip: true, trail: false } }   // 段落の始まりの空白の状態
     /// 本文の文字 t の空白をまとめて out に足す
     pub(crate) fn text(&mut self, t: &[u16], out: &mut S) {
         for &c in t {

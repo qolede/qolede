@@ -15,7 +15,7 @@ export function segments(ents: CadEntity[]): ThumbSeg[] {
   for (let i = 0; i < f.length; i += 4) out.push([f[i], f[i + 1], f[i + 2], f[i + 3]]);
   return out;
 }
-/* segments の中身。線分を 4 つずつの数の並びにする (【変更 0.11944】計算は rust/kernels の cad_flat.rs の cad_segs。ここは図形の数を拾うだけ) */
+/* segments の中身。線分を 4 つずつの数の並びにする (【変更 0.11944】計算は rust/kernels の common/flat.rs の cad_segs。ここは図形の数を拾うだけ) */
 function segFlat(ents: CadEntity[]): Float64Array {
   const b = new FlatBuf();
   for (const e of ents) {
@@ -36,7 +36,7 @@ function segFlat(ents: CadEntity[]): Float64Array {
   return flatF64(b, (k, p, n) => k.cad_segs(p, n));
 }
 
-// 【変更 0.6941】画素を数える・描く・太らせる・重なりを数える所は rust/kernels (dcz_doc.rs の thumb_mask・thumb_rasterize・thumb_dilate・
+// 【変更 0.6941】画素を数える・描く・太らせる・重なりを数える所は rust/kernels (dcz/doc.rs の thumb_mask・thumb_rasterize・thumb_dilate・
 //   dcz_paper_score。0.6940 までの TypeScript をそのまま写した。tests/unit/ref/dcz-paper-ts.ts)。図形を線分にする所 (segments) は JS
 /* 縮小画像の RGBA をバイトの並びにする (部品に渡す) */
 function rgbaBytes(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {

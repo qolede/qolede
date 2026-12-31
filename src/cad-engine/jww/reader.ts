@@ -5,7 +5,7 @@ import type { SxfRaster } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { sxfFeatOut } from '../sxf/sfc';   // 【変更 0.10973】点の矢印・点マーカーの形は部品 (0.10972 までは SxfAnnot)
 import { Jww25dBuilder, type Jww25dLabel } from './solid25d';   // 【追加 0.4303】2.5D の立体の線
-import { kernelsF64, withKernels, takeF64, takeResult } from '../../common/wasm/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
+import { kernelsF64, withKernels, takeF64, takeResult } from '../../common/wasm/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww/tape.rs)
 /* 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -38,7 +38,7 @@ interface JwwJson {   // 部品の返す形 (err は読めなかったとき)
   pw?: number; ph?: number; pn?: string;   // 【追加 0.11258】用紙の大きさと名前 (A0〜A4・2A〜5A。無い版は無い)
   jws?: number; version?: number; paper?: number; memo?: string; scales?: number[]; hidden?: string[]; dispOnly?: string[];
   images?: Array<[number, number, number, number]>;
-  marks?: Array<[string, number, number, number, number]>;   // 【追加 0.10022】保存時の表示・範囲記憶・マークジャンプの範囲 (jww_image.rs の view_marks)
+  marks?: Array<[string, number, number, number, number]>;   // 【追加 0.10022】保存時の表示・範囲記憶・マークジャンプの範囲 (jww/image.rs の view_marks)
   keys: string[]; lg: Array<[number, number]>;
   props: JwwPropRow[];
 }
@@ -68,11 +68,11 @@ export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Arr
   const ctx: JwwCtx = { j: { keys, props } as JwwJson, ops, str, jwc: true, images: [], rasters: [] };
   const out: CadEntity[] = [];
   JwwReader.buildList(ctx, 0, out, null);
-  return { entities: out, rasters: ctx.rasters! };   // 【変更 0.10021】画像を置く文字の枠も (部品の jww_image.rs が決めた)
+  return { entities: out, rasters: ctx.rasters! };   // 【変更 0.10021】画像を置く文字の枠も (部品の jww/image.rs が決めた)
 }
 /* 図形の並びの種類 (cad/jww/tape.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
-/* 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
+/* 【追加 0.9941】文字の代入の欄 (jww/text.rs の SET_*) ごとの値の数 */
 const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0, 15: 0, 16: 1 };
 /* 図形を作るときに使う、部品の結果と見出しの色 */
 interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean; images?: JwwImage[]; rasters?: SxfRaster[] }   // jwc: DOS 版。【追加 0.10021】images: 同梱画像、rasters: 画像の枠 (OP.IMAGE が番号の所に入れる)
@@ -92,7 +92,7 @@ interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) =>
 export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
-  // 【変更 0.9901】読みは部品 (jww.rs の jww_read)。CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直すのも部品 (0.1032 から)。
+  // 【変更 0.9901】読みは部品 (jww/tape.rs の jww_read)。CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直すのも部品 (0.1032 から)。
   //   先頭が JwsData. なら Jw_cad の図形登録のファイル (JWS、0.1035 から)
   static async parse(buffer: ArrayBuffer, _providedFileName: string | null = null) {
     const { j, ops, str } = jwwCall(buffer);
@@ -151,7 +151,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.4303】2.5D の高さ・奥行の文字から立体の線を作る (用紙に並べる前の位置で)
     let d25 = null;
     try { d25 = Jww25dBuilder.build(JwwReader.directFirst(entities), body.d25, layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
-    const paper = j.pn ? { w: j.pw!, h: j.ph!, name: j.pn } : null;   // 【変更 0.11258】用紙の表は部品 (jww_image.rs の paper_size・paper_name)
+    const paper = j.pn ? { w: j.pw!, h: j.ph!, name: j.pn } : null;   // 【変更 0.11258】用紙の表は部品 (jww/image.rs の paper_size・paper_name)
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
     let paperLayouts: PaperLayout[] = [];
@@ -198,7 +198,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const screenGray = hdr.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
     if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };
     // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプのうち、既定 (倍率 1・中心 0,0 = 用紙の全体) でないもの。用紙 1 枚の図面だけ
-    if (j.marks && paperLayouts.length <= 1 && j.marks.length) doc._jww.marks = j.marks.map(([label, x0, y0, x1, y1]) => ({ label, box: [x0, y0, x1, y1] as [number, number, number, number] }));   // 【変更 0.10022】範囲は部品 (view_marks)   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
+    if (j.marks && paperLayouts.length <= 1 && j.marks.length) doc._jww.marks = j.marks.map(([label, x0, y0, x1, y1]) => ({ label, box: [x0, y0, x1, y1] as [number, number, number, number] }));   // 【変更 0.10022】範囲は部品 (view_marks)
     if (overlaps.count) doc._jww.overlaps = overlaps;
     if (d25) doc._jww.d25 = d25;   // 【追加 0.4303】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
@@ -290,7 +290,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return { entities, blocks, rasters, layers, d25 };
   }
   // -------------------------------------------------------------------------------------------------
-  /* 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
   /*
    * 【追加 0.14351】描く順が 1・2 の図面の 3 段の分け方 (JWW の仕様書 4B)。head は先に描く画像とソリッド (1 は画像 → ソリッド、2 はソリッド → 画像)、
    * rest はその他 (並びの順)。点マーク (jwwMark) はその他。画像どうしはレイヤの小さい順、ソリッドどうしはソリッドの順 (0 レイヤ順、
@@ -314,6 +313,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   /* 【追加 0.14351】じかに置いた図形、次にブロックから展開した図形の順。レイヤの一覧・2.5D・重なった文字の数え方は、この順のまま変えない */
   static directFirst(list: CadEntity[]) { return list.filter(e => !e._props.jwwInBlock).concat(list.filter(e => e._props.jwwInBlock)); }
+  /* 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
   static props(ctx: JwwCtx, n: number) {
     const q = ctx.j.props[n];
     const p = EntityProperties.of(ctx.j.keys[q[0]], CadColor.fromHex(q[1], CadColor.RGB), q[2], q[3]);
@@ -383,7 +383,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         out.push(Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true }));
         i = k;
       } else if (op === OP.IMAGE) {
-        // 【追加 0.10021】画像を置く文字 (jww_image.rs): 画像の範囲の枠 (左下・左上・右上・右下。描く側は第 2 点を画像の左上、第 3 点を右上、第 1 点を左下とする)。
+        // 【追加 0.10021】画像を置く文字 (jww/image.rs): 画像の範囲の枠 (左下・左上・右上・右下。描く側は第 2 点を画像の左上、第 3 点を右上、第 1 点を左下とする)。
         //   枠は SXF のラスタと同じに青くし、画像を描けたら枠の代わりに画像を描く
         const p = JwwReader.props(ctx, o[i + 1]);
         if ((o[i + 2] & 1) && d25) d25.push({ layer: p.layerName, x: o[i + 3], y: o[i + 4], text: ctx.str(o[i + 5], o[i + 6]) });
@@ -425,7 +425,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 違うレイヤの同じ位置は数えない (レイヤを切り替えて見せる図面がある。ezjww の見本 Test5.jww はレイヤごとに違う文字を同じ位置に置く)
    */
   static overlappingTexts(entities: CadEntity[], hidden: Set<string>): { count: number; samples: string[][] } {
-    // 【変更 0.10022】組を数えるのは部品 (jww_image.rs の jww_overlaps)。ここは隠さないレイヤの文字のレイヤ名・文字・位置・角度を渡すだけ
+    // 【変更 0.10022】組を数えるのは部品 (jww/image.rs の jww_overlaps)。ここは隠さないレイヤの文字のレイヤ名・文字・位置・角度を渡すだけ
     const parts: string[] = [];
     const prm: number[] = [];
     let at = 0;
@@ -456,14 +456,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 0.9851 までの parseCDataMoji の読んだ後の所
    */
   static buildText(ctx: JwwCtx, o: Float64Array, k: number, d25: Jww25dLabel[] | null) {
-    // 【変更 0.9941】形は部品 (jww.rs の moji・jww_text.rs) が決め、CadText に代入する欄を前の TypeScript と同じ順で並べて返す
+    // 【変更 0.9941】形は部品 (jww/tape.rs の moji・jww/text.rs) が決め、CadText に代入する欄を前の TypeScript と同じ順で並べて返す
     //   (裏返し・斜体・太字・均等割付・特殊文字の字の並び・字の幅と字間・縦字の積み方)
     const p = JwwReader.props(ctx, o[k]);
     const sx = o[k + 1], sy = o[k + 2];
     const text = ctx.str(o[k + 8], o[k + 9]);
     const t = Object.assign(new CadText(new Point2D(sx, sy), o[k + 3], text, o[k + 4], 1.0, ctx.str(o[k + 6], o[k + 7]), 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
-    if (o[k + 5] & 2) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)。【変更 0.10021】見分けは部品 (jww_image.rs の has_embed)
+    if (o[k + 5] & 2) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)。【変更 0.10021】見分けは部品 (jww/image.rs の has_embed)
     if ((o[k + 5] & 1) && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
     if (o[k + 5] & 4) t.jwwKeepSize = true;   // 【追加】部分図の中で大きさを変えない文字
     JwwReader.applySets(t, o, k + 11, ctx.str);
@@ -477,7 +477,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (let n = o[k]; n > 0; n--) i += 1 + (TEXT_SET_LEN[o[i]] ?? 0);
     return i;
   }
-  /* 【追加 0.9941】部品が返した代入の欄 (jww_text.rs の SET_*) を順に CadText に入れる。k は数の位置 */
+  /* 【追加 0.9941】部品が返した代入の欄 (jww/text.rs の SET_*) を順に CadText に入れる。k は数の位置 */
   static applySets(t: CadText, o: Float64Array, k: number, str: (p: number, n: number) => string) {
     let i = k + 1;
     for (let n = o[k]; n > 0; n--) {
@@ -574,7 +574,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number, hidden?: Set<string>) {
-    // 【変更 0.9943】並べ方 (1 枚に収まるか・縦横の仕切り線・決まった升目・はみ出した図形の振り分け) は部品 (jww_pages.rs) が決める。
+    // 【変更 0.9943】並べ方 (1 枚に収まるか・縦横の仕切り線・決まった升目・はみ出した図形の振り分け) は部品 (jww/pages.rs) が決める。
     //   図形の範囲 (bounds) と線の端だけを渡し、用紙の枠と図形の番号を受け取る。0.9942 までの TypeScript は tests/unit/ref/jww-9851-ts.ts
     const bb = JwwReader.boxes(entities);
     const n = entities.length;

@@ -2,7 +2,7 @@
 // 【追加 0.1342】DynaCAD の図面 (.dcz) を読む (DczReader)。参考表示。
 //   形式は公開されていない。作者の手元の見本 (DynaCAD7・9・12・16・21) を読んで確かめた作り:
 //     先頭     「DynaCAD<版> Ver.x.xx」CR LF 0x1A、00 01 00 00 00、図面の題名 (Shift_JIS、NUL まで)
-//     続き     縮小画像 (8 ビットの DIB)、文書の設定、ペンの色 (16 色)、塗りの色、線種、線幅、文字・寸法のスタイル (そのまま)
+//     続き     縮小画像 (8 ビットの DIB)、文書の設定、ペンの色 (【変更 0.1676】描くのは 256 色の表)、塗りの色、線種、線幅、文字・寸法のスタイル (そのまま)
 //     本体     0xFF の並び (32 バイト以上) の後。0 を省いた形: 印のバイト 4 つの後に 8 バイトの語を 4 つ。印のビット i が 1 なら
 //              語の i バイト目をファイルから読み、0 ならそのバイトは 0。戻した中身を 32 バイトの行に区切り、各行は 1 つ前の行との
 //              XOR (最初の行の相手は 0 の行)。本体の最初の行はレイヤの行 (00000000 03000000) なので、
@@ -21,7 +21,7 @@
 //              0x8c 楕円 (3 行目 = 中心、4 行目 = 長軸の半分、5 行目 = 傾き θ (短軸 = 長軸 × sin θ) と長軸の向き。0.1371)、
 //              0x8d 楕円弧 (0x8c と同じ 3〜5 行目に、6 行目 = 始まりの角度と開きの角度 (度、楕円の媒介変数の角度)、7・8 行目 = 両端の点。0.2401)、
 //              0x89 傾いた長方形 (3〜6 行目 = 四隅 (3 行目の 4 バイト目の u32 = 4)、7 行目 = 中心、8 行目 = 幅と高さ、9 行目 = 角度。0.2401)、
-//              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
+//              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x96 貼り付けた物、0x97 画像の枠、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
 //              5・6 行目 = 回転と倍率の行列)。部品の番号は、図面の後ろの部品の表 (縮尺の文字「1:1」で終わる 7 行) の順。
 //     まとまり 【追加 0.1677】まとまり (グループ) の表 (「u32 0、件数 + 1、合計」と「種類、始まり、行数」の行) の後に中身。中身は
 //              0x20・0x21・0x90 (寸法を分解した線・文字)・0x94 (ハッチングの境界と模様の線分) が 3 行目で指すものだけ描く。
@@ -244,7 +244,7 @@ export const DczReader = {
     const u8 = new Uint8Array(buffer);
     if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
     const head = DczReader.header(u8);
-    // 【変更 0.6941】バイトと行をなめる所 (候補・本体を戻す・壊れの直し・表・画像探し) は rust/kernels (dcz_doc.rs) で行う。
+    // 【変更 0.6941】バイトと行をなめる所 (候補・本体を戻す・壊れの直し・表・画像探し) は rust/kernels (dcz/doc.rs) で行う。
     //   図面ごとに部品を起こし (openKernels)、ファイルを 1 度写して、戻した本体もその部品のメモリーに置いたまま表を読み、
     //   最後に JS が本体を写さずに読んで図形にする (DczBody。0.6940 までは本体を JS に戻して全部 TypeScript で読んだ。結果は同じ)
     const K = new DczBody(u8);
@@ -287,7 +287,7 @@ export const DczReader = {
     const fix = repairResult(k, k.dcz_repair(DCZ_SANE_COORD));
     if (fix.fixes) ParseWarn.skip('図形の本体', new Error('壊れた所を ' + fix.fixes + ' か所見つけ、その後ろを読み直した (' + fix.rows.map(r => r + ' 行目').join('・') + '。読めなかった ' + fix.dropped + ' 行は描かない)'));
     // 【変更 0.6941】レイヤの区分の表・まとまりの表・部品の表の候補・記録の並びは rust/kernels の dcz_tables。ここから後は部品を呼ばない (本体を写さずに読むため)
-    // 【変更 0.10941】レイヤ・部品の表・版 7 の部分図・部品の中身・辿れるまとまり・画像の名前は rust/kernels の dcz_layout (dcz_layout.rs) が決める
+    // 【変更 0.10941】レイヤ・部品の表・版 7 の部分図・部品の中身・辿れるまとまり・画像の名前は rust/kernels の dcz_layout (dcz/layout.rs) が決める
     //   (0.10871 までの readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames をそのまま写した)
     // 【変更 0.10942】記録を図形にする所 (0.10941 までの dczEmitter と記録の繰り返し) は rust/kernels の dcz_emit (dcz_emit.rs)。
     //   ここは返った手順のとおりに物を作るだけ (dczBuild)
@@ -389,7 +389,7 @@ export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; r
 }
 
 // -------------------------------------------------------------------------------------------------
-// 【追加 0.6941】rust/kernels (dcz_doc.rs) との受け渡し
+// 【追加 0.6941】rust/kernels (dcz/doc.rs) との受け渡し
 // -------------------------------------------------------------------------------------------------
 /* 部品を借りて、u8 を受け皿に置いて f を呼ぶ (DczReader の 1 つずつの関数を図面の読み取りの外から呼ぶとき) */
 function onBytes<T>(u8: Uint8Array, f: (k: KernelsExports, ptr: number, len: number) => T): T {
@@ -573,7 +573,7 @@ class DczBody {
 interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean; viaInsert?: boolean }   // 【追加 0.6733】viaInsert = 印の無い、配置される部品の中のまとまりへの参照 (0x20)   // 【追加 0.4501】sub = 版 7 の部分図の中身 (dczMarkSubViews)
 /* まとまり (グループ) の表: 表の行 q、中身の並びの頭 base、中身の行の合計 tot、まとまりごとの始まり */
 interface DczGroups { q: number; base: number; tot: number; starts: number[] }
-/* 【追加 0.10942】dcz_emit の数えの種類 (dcz_emit.rs の C と同じ順) */
+/* 【追加 0.10942】dcz_emit の数えの種類 (dcz/emit.rs の C と同じ順) */
 const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
 /* 楕円 (中心、長軸の端への向き、短軸の比) を 96 角形にする (面の輪) */

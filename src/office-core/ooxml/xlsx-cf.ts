@@ -1,4 +1,4 @@
-// 【追加 0.14011】Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18) の判定。読みは rust/kernels/src/xlsx_cf.rs。
+// 【追加 0.14011】Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18) の判定。読みは rust/kernels/src/office/ooxml/xlsx_cf.rs。
 // 式は比較・四則・文字の連結とよく使う関数だけを計算し、読めない式の条件は当てない (間違った色を付けないため)。
 import type { XlBorderSide, XlCell, XlSheet } from './xlsx';
 

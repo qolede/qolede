@@ -360,7 +360,6 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
 }
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
-// シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
 /* 【追加 0.13541】貼り付けた物の番号。EmbedItems/EmbeddingInfo の k 番目 (1 から) の項目が Embedding k。
    返すのは「シートの番号:物の番号」から k への対応 (シートの番号は WorkSheetN を番号の順に並べて 0 から) */
 function jsdEmbeds(cfb: Cfb): Map<string, number> {
@@ -411,6 +410,7 @@ function jsdBackup(cfb: Cfb, urls: OfficeUrls, pics: Map<number, OfficeMediaRef>
   pics.set(k, d.pic);
   return true;
 }
+// シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
 function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number, blank: number, cfb: Cfb, urls: OfficeUrls, embeds: Map<string, number>, index: number, pics: Map<number, OfficeMediaRef>): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
   for (const [r, c, , , runs] of s.cells) if (runs) {

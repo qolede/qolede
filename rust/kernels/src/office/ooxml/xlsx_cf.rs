@@ -6,16 +6,16 @@ use crate::office::ooxml::package::{all, kid, kids, oa, onum, root_ok, slice, xl
 use crate::set_result;
 use crate::base::xml::{eq, json_num, json_str, parse, u, Doc};
 
-fn attr_str(s: &mut String, d: &Doc, e: usize, name: &str, key: &str) {
+fn attr_str(s: &mut String, d: &Doc, e: usize, name: &str, key: &str) {   // 属性 name があれば ,"key":値 を足す
     if let Some(v) = oa(d, Some(e), name) { s.push_str(",\""); s.push_str(key); s.push_str("\":"); json_str(s, v); }
 }
-fn flag(d: &Doc, e: usize, name: &str, def: bool) -> bool { xsd(oa(d, Some(e), name), def) }
-fn xsd(v: Option<&[u16]>, def: bool) -> bool {
+fn flag(d: &Doc, e: usize, name: &str, def: bool) -> bool { xsd(oa(d, Some(e), name), def) }   // 真偽の属性 name を読む (無ければ def)
+fn xsd(v: Option<&[u16]>, def: bool) -> bool {   // XML Schema の真偽 (1・true・0・false。ほかは def)
     match v { Some(v) if eq(v, "1") || eq(v, "true") => true, Some(v) if eq(v, "0") || eq(v, "false") => false, _ => def }
 }
-struct Ctx<'a> { th: Theme, ix: Option<Vec<Option<S>>>, sd: Option<&'a Doc> }
-fn color_of(d: &Doc, el: Option<usize>, c: &Ctx) -> Option<S> { xl_color(d, el, Some(&c.th), c.ix.as_ref()).filter(|x| !x.is_empty()) }
-fn color_key(s: &mut String, key: &str, v: Option<S>) {
+struct Ctx<'a> { th: Theme, ix: Option<Vec<Option<S>>>, sd: Option<&'a Doc> }   // 色を引くのに使うもの (テーマ・番号の色の表・スタイルの文書)
+fn color_of(d: &Doc, el: Option<usize>, c: &Ctx) -> Option<S> { xl_color(d, el, Some(&c.th), c.ix.as_ref()).filter(|x| !x.is_empty()) }   // 要素 el の色の指定を引く (空なら None)
+fn color_key(s: &mut String, key: &str, v: Option<S>) {   // 色があれば ,"key":色 を足す
     if let Some(v) = v { s.push_str(",\""); s.push_str(key); s.push_str("\":"); json_str(s, &v); }
 }
 /// dxf 1 つ (指定のある性質だけ)

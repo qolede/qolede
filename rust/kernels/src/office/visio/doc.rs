@@ -345,7 +345,7 @@ fn shape_stream5(s: &mut Stream, max: usize) {
 
 /// 版 6 以降の、指しの流れに置かれた図形 (流れが図形の記録、下の指しが記録 1 件ずつや一覧) を、記録の並びに組み直す
 fn shape_stream6(s: &mut Stream, max: usize) {
-    fn add(c: &Stream, level: f64, max: usize, data: &mut Vec<u8>, out: &mut Vec<Chunk>) {
+    fn add(c: &Stream, level: f64, max: usize, data: &mut Vec<u8>, out: &mut Vec<Chunk>) {   // 流れ c とその下の流れを、記録の並びに足す
         if out.len() >= max { return; }
         let a = data.len();
         // 指しの一覧 (下に流れを持つ) は中身を持たない記録にする

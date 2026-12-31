@@ -240,8 +240,8 @@ fn skip_bad_color(b: &B, at: usize, ok: bool, out: &mut Vec<f64>) -> R<bool> {
     if v < 90 { out.extend_from_slice(&[5.0, at as f64, v as f64]); }
     Ok(true)
 }
-fn pen(v: u8) -> u8 { if (1..=6).contains(&v) { v } else { 9 } }
-fn style_ok(s: u8) -> bool { (s & 0x0F) <= 9 || s == 10 || (11..=15).contains(&s) }
+fn pen(v: u8) -> u8 { if (1..=6).contains(&v) { v } else { 9 } }   // ペン番号 1〜6 以外は 9 にする
+fn style_ok(s: u8) -> bool { (s & 0x0F) <= 9 || s == 10 || (11..=15).contains(&s) }   // 読める線種の番号か
 /// at から n 個の単精度の座標が、どれも有限で大きすぎない
 fn coords_ok(u8: &[u8], at: usize, n: usize) -> bool {
     (0..n).all(|i| u8.get(at + 4 * i..at + 4 * i + 4).is_some_and(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]).abs() < 1.0e7))

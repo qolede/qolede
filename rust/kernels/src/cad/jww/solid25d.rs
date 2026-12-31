@@ -1,4 +1,4 @@
-//! 【追加 0.10991】Jw_cad の 2.5D (高さ・奥行の文字) から立体の線を作る所 (src/cad-engine/jww-25d.ts の Jww25dBuilder.build・jww25dValues・
+//! 【追加 0.10991】Jw_cad の 2.5D (高さ・奥行の文字) から立体の線を作る所 (src/cad-engine/jww/solid25d.ts の Jww25dBuilder.build・jww25dValues・
 //! curvePoints から移した。0.10990 の TypeScript は tests/unit/ref/jww25d-10991/jww-25d.ts)。
 //!
 //! 入力は JS が図形を詰めた数の並び (図形 1 つに 13 個: 種類 0 線・1 円・2 円弧・3 楕円・4 点, レイヤの番号, 線色, R, G, B, 形の値 7 個) と、

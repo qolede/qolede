@@ -48,9 +48,9 @@ fn antialiased(head: &str) -> bool {
     }
     aa
 }
-pub(crate) fn set_antialiased(v: bool) { st().aa = v; }
+pub(crate) fn set_antialiased(v: bool) { st().aa = v; }   // アンチエイリアスの指定を置く
 #[unsafe(no_mangle)]
-pub extern "C" fn gs_antialiased() -> u32 { u32::from(st().aa) }
+pub extern "C" fn gs_antialiased() -> u32 { u32::from(st().aa) }   // アンチエイリアスの指定があるか (JS が引く)
 
 fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     match t {
@@ -347,7 +347,7 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize { sort_by(|p| p[0]
 /// 目 (x y z) から遠い順に並べる (glTF の KHR_gaussian_splatting の sortingMethod "cameraDistance")
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_sort_eye(x: f32, y: f32, z: f32) -> usize { sort_by(|p| ((p[0] - x).powi(2) + (p[1] - y).powi(2) + (p[2] - z).powi(2)).sqrt()) }
-fn sort_by(key_of: impl Fn([f32; 3]) -> f32) -> usize {
+fn sort_by(key_of: impl Fn([f32; 3]) -> f32) -> usize {   // key_of が点の位置に返す値で、残っている点の番号を並べる (gs_sort・gs_sort_eye の共通)
     let g = st();
     let o = &g.out;
     let total = o.len() / 16;
@@ -506,7 +506,7 @@ pub unsafe extern "C" fn gs_transform(m: *const f32) { unsafe {
     let v = std::slice::from_raw_parts(m, 12);
     transform(&[[v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8]]], [v[9], v[10], v[11]]);
 }}
-pub(crate) fn transform(a: &[[f32; 3]; 3], t: [f32; 3]) {
+pub(crate) fn transform(a: &[[f32; 3]; 3], t: [f32; 3]) {   // 読んだ点を行列 a と移動 t で置き直す (位置・広がり・高次の係数)
     if *a == [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] && t == [0.0; 3] { return; }
     let g = st();
     let mul = |p: [f32; 3]| -> [f32; 3] { std::array::from_fn(|r| a[r][0] * p[0] + a[r][1] * p[1] + a[r][2] * p[2]) };

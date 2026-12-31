@@ -1,4 +1,4 @@
-//! 【追加 0.10781】Word (docx) の書式の要素 (段落の w:pPr・文字の w:rPr・罫線・網掛け w:shd) の読み (src/office-core/docx.ts の readPPr・readRPr・
+//! 【追加 0.10781】Word (docx) の書式の要素 (段落の w:pPr・文字の w:rPr・罫線・網掛け w:shd) の読み (src/office-core/ooxml/docx.ts の readPPr・readRPr・
 //! readBorder・shdFill・ilvlOf から移した。0.10672 までの TypeScript は tests/unit/ref/docx-props-ts.ts)。
 //!
 //! 受け継いだ書式に重ねる所は JS (docx.ts の applyProps) が、ここが返す「重ね方の並び」(ops) をその順に当てるだけにした
@@ -33,7 +33,7 @@ fn unit_pt(v: &[u16]) -> Option<f64> {
 }
 /// twip の値 (単位付きも)
 fn tw(v: Option<&[u16]>) -> Option<f64> { v.and_then(unit_pt).map(|p| p * 20.0).or_else(|| onum(v)) }
-fn tw_or(v: Option<&[u16]>, d: f64) -> f64 { tw(v).unwrap_or(d) }
+fn tw_or(v: Option<&[u16]>, d: f64) -> f64 { tw(v).unwrap_or(d) }   // 長さの値を twip で読む (読めなければ d)
 /// 半ポイントの値 (単位付きも)
 fn hps(v: Option<&[u16]>) -> Option<f64> { v.and_then(unit_pt).map(|p| p * 2.0).or_else(|| onum(v)) }
 /// onOff (要素はある)
@@ -77,7 +77,7 @@ fn choice(d: &Doc, el: usize) -> Option<usize> {
         .any(|p| p == "am3d" || p == "aink" || p.strip_prefix("cx").is_some_and(|n| n.chars().all(|x| x.is_ascii_digit()))));
     if cannot && kid(d, Some(el), "Fallback").is_some() { None } else { Some(c) }
 }
-pub(crate) fn border_json(s: &mut String, d: &Doc, e: usize) {
+pub(crate) fn border_json(s: &mut String, d: &Doc, e: usize) {   // 罫線の要素を JSON にする
     let v = attr(d, e, "val");
     match truthy(v) {
         None => s.push_str("{\"none\":true}"),
@@ -749,7 +749,7 @@ fn vml_len(v: Option<&[u16]>) -> Option<f64> {
     let unit = if i + 1 < v.len() && ok(v[i]) && ok(v[i + 1]) { unit.iter().collect::<String>() } else { String::new() };
     Some(match unit.as_str() { "pt" => n * 96.0 / 72.0, "in" => n * 96.0, "cm" => n * 96.0 / 2.54, "mm" => n * 96.0 / 25.4, "pc" => n * 12.0 * 96.0 / 72.0, "em" => n * 16.0, _ => n })
 }
-/// JS の (v || 0) (NaN・0・-0 は 0)
+// 下の 2 つは JS の (v || 1) と (v || 0) (NaN・0・-0・無しを 1・0 にする)
 /// JS の (v || 1)
 fn or1(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 1.0 } }
 fn or0(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 0.0 } }   // NaN や 0 や無しを 0 にそろえる
@@ -986,7 +986,7 @@ fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
 }
 
 /// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
-/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.10831】8 = ランの中身 w:r、【追加 0.10832】9 = 図の置き方 wp:inline・wp:anchor
+/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.10831】8 = ランの中身 w:r、【追加 0.10832】9 = 図の置き方 wp:inline・wp:anchor、10 = VML、11〜13 は下、14・15 = 本文の並び
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 { unsafe {
     let (d, tops) = tree_doc(slice(tp, tn));
@@ -1175,8 +1175,8 @@ pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usiz
 // ---- 【追加 0.10783】スタイル (styles.xml) と番号の定義 (numbering.xml) の読み (docx.ts の parseStyles・chain・parseNumbering・readLvl・
 //      ilvlOf から移した。0.10782 までの TypeScript は tests/unit/ref/docx-defs-ts.ts) ----
 fn ops_or_null(s: &mut String, d: &Doc, e: Option<usize>, p: bool) { match e { None => s.push_str("null"), Some(e) => if p { ppr_ops(s, d, e) } else { rpr_ops(s, d, e) } } }
-/// 子の中の、局所名の合う子の番号 (ooxmlChildren(el, name) の何番目か)
-/// 【追加 0.10784】表のスタイルの tblPr・tcPr (無ければ null)
+/// 【追加 0.10784】表のスタイルの tblPr・tcPr を書く。kind は prop_json の 4 = w:tblPr、5 = w:tcPr
+/// (要素が無ければ null)
 fn tbl_or_null(s: &mut String, d: &Doc, e: Option<usize>, kind: u32) { match e { None => s.push_str("null"), Some(e) => prop_json(s, d, e, kind) } }
 fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }   // 親 el の子のうち名前 name のものの中で、k が何番目か
 fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの水準 (開始・書式・文・字下げなど) を JSON にする
@@ -1193,8 +1193,8 @@ fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの�
     s.push_str(",\"rPr\":"); ops_or_null(s, d, c("rPr"), false);
     s.push('}');
 }
-/// styles・numbering の文字 (無ければ has_s・has_n が 0) を読む。numbering が根から壊れていれば -2。結果は JSON
-/// {"dd": docDefaults があるか, "defR", "defP": 重ね方の並びか null, "styles": [[styleId, type, basedOn, name, 番号 (style の子の何番目か), pPr, rPr,
+/// styles・numbering の文字 (無ければ has_s・has_n が 0) を読む。styles が根から壊れていれば -3、numbering なら -2。結果は JSON
+/// {"dd": docDefaults があるか, "defR", "defP": 重ね方の並びか null, "styles": [[styleId, type, basedOn, name, 番号 (style の子の何番目か), pPr, rPr, tblPr, tcPr,
 ///   [[tblStylePr の type, 何番目か, pPr, rPr]…]]…] (styleId の無いものも入れない), "chains": {styleId: [styles の番号…] (継承の元から)}, "defPara", "defTable",
 ///   "abs": [[abstractNumId, numStyleLink, [[階層, 段]…]]…], "nums": [[numId, abstractNumId, [[階層, startOverride, 段か null]…]]…]}
 #[unsafe(no_mangle)]

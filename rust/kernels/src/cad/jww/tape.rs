@@ -1,4 +1,4 @@
-// 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (src/cad-engine/jww.ts の JwwReader・JwwBinaryReader の読み)。
+// 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (src/cad-engine/jww/reader.ts の JwwReader・JwwBinaryReader の読み)。
 // 作者の依頼「1から6まで、実装してください」の 1 (2026-12-19)。方針「読み・計算は Rust の 1 か所、TS は物を作るだけ」による。
 // 0.6961〜0.9940 はバイトをなめる所だけ (読んだ値の「テープ」) を Rust で読み、どこを何として読むかと値の意味は TypeScript も持っていた。
 // ここは見出し (色の表・線色の線幅・線種の形・レイヤ名・描く順など)・レイヤの状態・図形の一覧の始まりと件数・MFC のクラスの印・
@@ -31,9 +31,9 @@ const MSG_CUT: &str = "ファイルが途中で切れている (読めた所ま�
 // 図形の並びの種類 (cad-engine/jww/reader.ts の JwwReader.build が読む)
 pub(crate) const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
 // 【変更 0.9902】文字は形を決めた値: 属性, sx, sy, 高さ, 角度, ex, ey, 幅 (絶対値), 字間, 始点から終点までの長さ, 裏返し (2 左右・4 上下),
-//   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 2.5D の文字 (0・1), 書体 (位置, 長さ), 文字 (位置, 長さ),
+//   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 印 (1 = 2.5D の文字、2 = 埋め込みの文字、4 = 部分図で大きさを変えない文字), 書体 (位置, 長さ), 文字 (位置, 長さ),
 //   寸法の文字 (1 なら空の文字は足さない)
-pub(crate) const OP_TEXT: f64 = 2.0;   // 【変更 0.9941】属性, sx, sy, 高さ, 角度, 2.5D の文字, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww_text.rs)
+pub(crate) const OP_TEXT: f64 = 2.0;   // 【変更 0.9941】属性, sx, sy, 高さ, 角度, 印 (2.5D などの足した値), 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww/text.rs)
 pub(crate) const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
 pub(crate) const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号, ［文字も倍率］(0・1)
 pub(crate) const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
@@ -46,7 +46,7 @@ pub(crate) const OP_ELLIPSE: f64 = 11.0; // 属性, cx, cy, 長軸 x, y, 扁平�
 pub(crate) const OP_MARK: f64 = 12.0;    // 属性, x, y, 点コード, cos, sin, 角度 (度), 表示倍率, 実点の半径 (矢印 1〜11 は cos・sin、点マーカー −1〜−7 は角度)
 pub(crate) const OP_D25: f64 = 14.0;     // 属性, x, y, 文字 (位置, 長さ): 図形にしない 2.5D の文字 (除いた設定の文字)
 pub(crate) const OP_HATCH: f64 = 13.0;   // 属性, 輪の数, (点の数, x, y …) … (円のソリッドの塗り)
-// 【追加 0.10021】画像の枠 (jww_image.rs): 属性, 2.5D の文字, sx, sy, 文字 (位置, 長さ), 4 隅 (x, y) × 4, ラスタの番号, ファイルの場所 (位置, 長さ),
+// 【追加 0.10021】画像の枠 (jww/image.rs): 属性, 2.5D の文字, sx, sy, 文字 (位置, 長さ), 4 隅 (x, y) × 4, ラスタの番号, ファイルの場所 (位置, 長さ),
 //   ファイルの名前 (位置, 長さ。位置 -1 は無し), 同梱 (0・1), 同梱画像の番号 (-1 は無し), .gz (0・1), トリミング (左, 下, 幅, 縦横比。NaN は無し)
 pub(crate) const OP_IMAGE: f64 = 15.0;
 
@@ -186,14 +186,14 @@ impl<'a> Rd<'a> {
 // ---- 見出し (JwwReader.readHeader) ----
 #[derive(Clone, Copy)]
 struct Pat { pattern: u32, unit: i32, screen_pitch: i32, printer_pitch: i32 }
-/// patternMm: 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
+/// 【追加 0.14351】SXF の定義済みの線種 31〜46 の表の元。
 /// 【追加 0.14351】SXF の定義済みの線種 31〜46 (模様、1 単位のビット数、プリンタのピッチ)。仕様書 5.6
 const SXF_PATTERNS: [(u32, i32, i32); 16] = [
     (0xFFFF_FFFF, 32, 10), (0xFE3F_FE3F, 16, 15), (0xF00F_F00F, 16, 24), (0xFFFB_BFFF, 32, 15), (0xFFEE_EFFF, 32, 17), (0xFFBB_BBFF, 32, 19),
     (0x1010_1010, 8, 7), (0xFFFD_BFFF, 32, 19), (0xFFF6_DFFF, 32, 24), (0xFFE0_83FF, 32, 9), (0xFC7F_F11F, 32, 17), (0xFF84_21FF, 32, 11),
     (0xF8FF_888F, 32, 19), (0xFE10_843F, 32, 13), (0xF9FF_249F, 32, 20), (0xFFFF_FFFF, 32, 10),
 ];
-fn pattern_mm(x: &Pat) -> Vec<f64> { if x.printer_pitch > 0 { pattern_runs(x, x.printer_pitch as f64 / 32.0) } else { Vec::new() } }
+fn pattern_mm(x: &Pat) -> Vec<f64> { if x.printer_pitch > 0 { pattern_runs(x, x.printer_pitch as f64 / 32.0) } else { Vec::new() } }   // 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
 /// 線種のビットの形を線と空き (空きは負) にする。bit は 1 ビットの長さ
 fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
     let unit = x.unit;
@@ -656,7 +656,7 @@ impl<'a> Doc<'a> {
         }
         if by_flag { sets.push(SET_UPRIGHT); n += 1; }
         if fit.is_none() && dist > 0.0 && !reread { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
-        // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
+        // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww/image.rs の has_embed)
         let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::cad::jww::image::has_embed(&text) { 2.0 } else { 0.0 }
             + if flag & 0x80C0 != 0 { 4.0 } else { 0.0 };   // 【追加】部分図の中で大きさを変えない文字 (仕様書 8A.1)
         self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
@@ -1024,7 +1024,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }
         meta.raw("}");
         meta.raw("}");
-        // 【変更 0.10022】保存時の表示などは並びの頭に置かず、用紙の範囲にして JSON の marks で返す (jww_image.rs の view_marks)
+        // 【変更 0.10022】保存時の表示などは並びの頭に置かず、用紙の範囲にして JSON の marks で返す (jww/image.rs の view_marks)
         let views: Option<Vec<(f64, f64, f64)>> = hdr.views.as_ref().map(|v| v.iter().map(|&(s, x, y, _)| (s, x, y)).collect());
         let hdr_end = hdr.end;
         d.hdr = Some(hdr);

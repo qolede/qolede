@@ -48,7 +48,7 @@ struct Face { name: String, bold: bool, italic: bool }
 #[derive(Clone, Copy)]
 struct Deco { align: u8, flags: u8, fill: u32, span: u8, space: [u16; 3] }
 const NO_FILL: u32 = u32::MAX;
-/// ブックの共通の部分。fmts: 表示形式、decos: セルの飾り、faces: 書体、looks: 字の見た目 (大きさ 0.01 mm、書体の番号、文字の色。0 は標準)
+/// ブックの共通の部分。fmts: 表示形式、decos: セルの飾り、faces: 書体、looks: 字の見た目 (大きさ 0.01 mm、書体の番号、文字の色。0 は標準)、sheets: シート (番号、名前)
 #[derive(Default)]
 struct Book { fmts: HashMap<u32, String>, decos: HashMap<u32, Deco>, faces: HashMap<u32, Face>, looks: HashMap<u32, (usize, usize, u32, (u8, u8))>, sheets: Vec<(usize, String)> }
 
@@ -116,7 +116,7 @@ fn code(f: &str) -> String {
 /// 【追加 0.18001】[V;3] は万・億・兆の書き方で、上の桁が無い単位は出さない。units は値に桁のある単位の数 (万から順)。それより上の単位の字を外す
 const UNITS: [(f64, &str); 5] = [(1e4, "\"万\""), (1e8, "\"億\""), (1e12, "\"兆\""), (1e16, "\"京\""), (1e20, "\"垓\"")];
 const V3: &str = "[V;3]";
-fn units_of(code: &str, units: usize) -> String {
+fn units_of(code: &str, units: usize) -> String {   // 表示形式の文字から、[V;3] と、使わない大きな単位 (units 個目より後) の字を除く
     UNITS[units.min(UNITS.len())..].iter().fold(code.replace(V3, ""), |s, u| s.replace(u.1, ""))
 }
 
