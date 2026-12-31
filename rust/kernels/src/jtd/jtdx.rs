@@ -272,7 +272,8 @@ fn row_lines(x0: u32, rules: &[Rule], kinds: Option<&Vec<(Kind, KindC)>>) -> Opt
             if bits & 4 != 0 { out.middle.push((x1, x2, km, cm.clone())); }
         };
         if own != 0 && r.a > 0 { push(own, c, c + r.a as i64 + 1, k.mid, k.below, &kc.mid, &kc.below); }
-        if to_next != 0 { push(to_next, c, next, k.next_mid, k.next_below, &kc.next_mid, &kc.next_below); }
+        // 【変更 0.18171】長さ a がある項目の 2 つ目の横罫は、a の分の後ろ (c + a + 1) から引く (項目の位置から引くと、空くはずの字の所にも線が出る)
+        if to_next != 0 { push(to_next, if r.a > 0 { c + r.a as i64 + 1 } else { c }, next, k.next_mid, k.next_below, &kc.next_mid, &kc.next_below); }
         else if own != 0 && r.a == 0 { push(own, c, next, k.mid, k.below, &kc.mid, &kc.below); }
         c = next;
     }
