@@ -8,7 +8,7 @@
 // =================================================================================================
 export const RE_EMPTY_FIELDS = /MACROBUTTON|GOTOBUTTON|FORMDROPDOWN|FORMCHECKBOX|SYMBOL/i;
 
-interface Field { ff: Element | null; instr: { text: string; run: Element }[]; sep: boolean; result: boolean; }
+interface Field { ff: Element | null; instr: { text: string; run: Element }[]; sep: boolean; sepSeq: number; }
 
 const kid = (e: Element | null | undefined, name: string) => (e ? Array.from(e.children).find(c => c.localName === name) : undefined);
 const attr = (e: Element | undefined, name: string) => e ? Array.from(e.attributes).find(a => a.localName === name)?.value : undefined;
@@ -59,16 +59,19 @@ function makeRun(like: Element, c: { text: string; sym?: string }): Element {
 export function fillEmptyFields(doc: Document, checkbox: boolean): number {
   let n = 0;
   const stack: Field[] = [];
+  // 入れ子の欄を 1 つずつ見直さない (閉じない欄が大量に並ぶ壊れた入力で 2 乗の時間にしない): 中身の番号と、区切りの無い欄の数で持つ
+  let seq = 0, unsep = 0;
   for (const e of Array.from(doc.getElementsByTagName('*'))) {
     const name = e.localName;
     if (name === 'fldChar') {
       const type = attr(e, 'fldCharType'), run = e.parentElement;
-      if (type === 'begin') stack.push({ ff: kid(e, 'ffData') ?? null, instr: [], sep: false, result: false });
-      else if (type === 'separate') { const top = stack[stack.length - 1]; if (top) top.sep = true; }
+      if (type === 'begin') { stack.push({ ff: kid(e, 'ffData') ?? null, instr: [], sep: false, sepSeq: 0 }); unsep++; }
+      else if (type === 'separate') { const top = stack[stack.length - 1]; if (top && !top.sep) { top.sep = true; top.sepSeq = seq; unsep--; } }
       else if (type === 'end') {
         const f = stack.pop();
         // 外の欄の命令の中にある欄は、そのまま
-        if (!f || f.result || !run?.parentElement || stack.some(o => !o.sep)) continue;
+        if (f && !f.sep) unsep--;
+        if (!f || (f.sep && seq > f.sepSeq) || !run?.parentElement || unsep) continue;
         const instr = f.instr.map(i => i.text).join('');
         const c = shown(instr, f.ff, checkbox);
         if (!c) continue;
@@ -82,14 +85,14 @@ export function fillEmptyFields(doc: Document, checkbox: boolean): number {
           run.parentElement.insertBefore(s, run);
         }
         run.parentElement.insertBefore(makeRun(like, c), run);
-        for (const o of stack) o.result = true;
+        seq++;
         n++;
       }
     } else if (name === 'instrText') {
       const top = stack[stack.length - 1];
       if (top && !top.sep && e.parentElement) top.instr.push({ text: e.textContent || '', run: e.parentElement });
     } else if (name === 't' || name === 'sym' || name === 'drawing' || name === 'pict') {
-      for (const o of stack) if (o.sep) o.result = true;
+      seq++;
     } else if (name === 'fldSimple' && !e.getElementsByTagName('*').length) {
       const c = shown(attr(e, 'instr') ?? '', null, checkbox);
       if (c) { e.appendChild(makeRun(e, c)); n++; }
