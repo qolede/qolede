@@ -1,4 +1,4 @@
-//! 【追加 0.10993】合言葉つきの OpenDocument の META-INF/manifest.xml の読み (src/office-core/odf-crypt.ts の parseOdfManifest と
+//! 【追加 0.10993】合言葉つきの OpenDocument の META-INF/manifest.xml の読み (src/office-core/odf/crypt.ts の parseOdfManifest と
 //! stripEncryption から移した。0.10992 の TypeScript は tests/unit/ref/odf-10993/odf-crypt.ts)。暗号を解く所 (WebCrypto) は JS のまま。
 //!
 //! XML は xml.rs で読む (DOMParser を使わない)。base64 は JS の atob と同じ決まり (空白を除き、4 の倍数なら終わりの = を 2 つまで落とす)。

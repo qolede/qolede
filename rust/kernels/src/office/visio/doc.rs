@@ -147,7 +147,7 @@ impl<V> OMap<V> {
 }
 type Cells = OMap<S>;   // セルの名前 → 値
 struct Row { t: S, cells: Cells }   // 節の行 1 つ (型とセル)
-struct Sec { n: S, ix: S, cells: Cells, rows: OMap<Row> }
+struct Sec { n: S, ix: S, cells: Cells, rows: OMap<Row> }   // 節 1 つ (名前・番号・セル・行)
 fn sec<'a>(secs: &'a mut OMap<Sec>, n: &str, ix: &str) -> &'a mut Sec {   // 節の表から「名前:番号」の節を取り出す (無ければ作る)
     let k = u(&format!("{n}:{ix}"));
     secs.entry(k, || Sec { n: u(n), ix: u(ix), cells: OMap::new(), rows: OMap::new() })
@@ -162,7 +162,7 @@ struct Chunk { typ: u32, id: u32, level: f64, trailer: u32, a: usize, b: usize }
 struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Option<Vec<Chunk>>, blob: Option<usize>, children: Vec<Stream> }   // 流れ 1 つ (置き場・展開した中身・チャンク・子の流れ)
 impl Stream { fn blob(&self) -> Option<&[u8]> { self.blob.map(|a| &self.data[a..]) } }
 
-struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }
+struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }   // 流れの木をたどる状態 (読んだ所・数・上限)
 fn read_ptr(r: &mut R) -> Result<Ptr, E> { let typ = r.u32()?; r.skip(4)?; let offset = r.u32()?; let length = r.u32()?; let format = r.u16()?; Ok(Ptr { typ, offset, length, format }) }   // ストリームのポインタ (型・位置・長さ・形式) を読む
 impl Tree<'_> {
     fn open(&mut self, ptr: Ptr, idx: usize, depth: u32) -> Result<Stream, E> {   // ポインタ ptr の流れを 1 つ開く (圧縮なら展開し、総量・個数の上限を超えたら致命的な例外)。形式の上位 4 ビットで、子の目次を持つ・チャンクの列を持つ・ただの塊に分ける
@@ -631,7 +631,7 @@ fn shape_data(d: &[u8]) -> Option<S> {   // 形のデータの塊 (0x80 = 折れ
     })();
     res.unwrap_or(None)
 }
-struct Head { parent: u32, master_page: u32, master_shape: u32, fill: u32, line: u32, text: u32 }
+struct Head { parent: u32, master_page: u32, master_shape: u32, fill: u32, line: u32, text: u32 }   // 形のチャンクの頭の番号
 fn shape_head(d: &[u8]) -> Head {   // 形のチャンクの頭から、親・マスターのページ・形・塗り・線・文字の番号を読む
     let mut o = Head { parent: 0, master_page: NONE, master_shape: NONE, fill: NONE, line: NONE, text: NONE };
     let mut r = R::new(d, 0);

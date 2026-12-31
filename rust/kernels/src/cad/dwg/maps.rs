@@ -46,7 +46,7 @@ pub unsafe extern "C" fn dwg_sec_map(ptr: *const u8, n: usize) { unsafe {
 }}
 /// 区画の表の 1 区画 (大きさ・展開後の最大・圧縮・暗号・名前 (UTF-16)・(番号, 圧縮後の大きさ, 始まり) × ページ)
 pub(crate) struct Sec { pub size: f64, pub max_dec: f64, pub comp: f64, pub enc: f64, pub name: Vec<u16>, pub pages: Vec<[f64; 3]> }
-/// 【変更 0.11461】区画の表の読みの中身 (dwg_r2004.rs も使う)。状態は dwg_sec_map と同じ
+/// 【変更 0.11461】区画の表の読みの中身 (dwg/r2004.rs も使う)。状態は dwg_sec_map と同じ
 pub(crate) fn sec_map(u: &[u8]) -> (i32, Vec<Sec>) {
     let mut out = Vec::new();
     if u.len() < 4 { return (2, out); }
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn dwg_assemble_len(p: *const f64, n: usize, size: f64, ma
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 2) };
     assemble_len(a, size, max)
 }}
-/// 【変更 0.11411】置き方の見分けの中身 (a = (始まり, 長さ) × ページ。dwg_r2007.rs も使う)
+/// 【変更 0.11411】置き方の見分けの中身 (a = (始まり, 長さ) × ページ。dwg/r2007.rs も使う)
 pub(crate) fn assemble_len(a: &[f64], size: f64, max: f64) -> f64 {
     let n = a.len() / 2;
     let (mut ok, mut end, mut prev, mut tot) = (n > 0, 0.0f64, 0.0f64, 0.0f64);
@@ -110,7 +110,7 @@ pub unsafe extern "C" fn dwg_r2007_fh(ptr: *const u8, n: usize) { unsafe {
     o.clear();
     match r2007_fh_vals(u) { Some(v) => { o.push(0.0); o.extend_from_slice(&v); } None => o.push(1.0) }
 }}
-/// 【変更 0.11411】ファイルの頭の値 (dwg_r2007.rs も使う)
+/// 【変更 0.11411】ファイルの頭の値 (dwg/r2007.rs も使う)
 pub(crate) fn r2007_fh_vals(u: &[u8]) -> Option<Vec<f64>> { [56usize, 80, 88, 24, 192, 176, 200, 216].iter().map(|&p| i64_at(u, p)).collect() }
 
 /// 【追加 0.11332】R2007 のページの表 (大きさ RLL・番号 RLL の組)。位置は 0x480 から大きさを足していく。大きさが 0 以下、または位置がファイルの

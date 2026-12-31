@@ -6,7 +6,7 @@
 //   vsd_doc・vsd_doc_bytes) に移した。チャンクの中の値の位置は libvisio (MPL-2.0) の VSDParser・VSD6Parser を手がかりにした (コードは写していない)。
 //   0.10984 までの TypeScript は tests/unit/ref/visio-10985/ (vsd.ts・vsd-stream.ts)。ここは部品の結果 (JSON) から模型の物を作るだけ。
 // ・.vsdx と違い、図形が自分の形の一覧を持てばマスターの形は使わない (libvisio と同じ。geomOwn)。
-// ・版 5 以前 (Visio 5) も読む (【変更】並びの違いは vsd_doc.rs。版 1〜4 は見本が無く、読めなければ縮小画像)。
+// ・版 5 以前 (Visio 5) も読む (【変更】並びの違いは visio/doc.rs。版 1〜4 は見本が無く、読めなければ縮小画像)。
 // =================================================================================================
 import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './model';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES, VISIO_VSD_BYTES, VISIO_VSD_CHUNKS, VISIO_VSD_POINTS, VISIO_VSD_STREAMS } from '../../common/limits';

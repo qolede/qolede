@@ -53,7 +53,7 @@ export class Dwg2000Parser extends BaseDwgParser {
   readBlockHeader(h: bigint) {
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
     if (info.type !== 49) return null;
-    // 【変更 0.10921】読み (見出し・名前・旗・基点・ハンドルの区画の最初と最後の図形) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2011)
+    // 【変更 0.10921】読み (見出し・名前・旗・基点・ハンドルの区画の最初と最後の図形) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2011)
     const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2011, info, this.ver);
     if (!Number.isNaN(R[2])) info.ds = R[2];
     if (st) throw DwgWasm.error(st);
@@ -69,7 +69,7 @@ export class Dwg2000Parser extends BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1671】BLOCK_CONTROL を開いてハンドル部の頭を読む所は、R2004 以降と同じ BaseDwgParser._openBlockControl を使う (0.1670 までは同じ 7 行の写し)
   readControlEntries() {
-    const c = this._openBlockControl();   // 【変更 0.10904】読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 2008)
+    const c = this._openBlockControl();   // 【変更 0.10904】読みは rust/kernels の dwg/tbl.rs (dwg_tbl の 2008)
     const hdrs: bigint[] = [];
     for (let i = 0; i < c.nEnt; i++) hdrs.push(c.next());
     const msH = c.next();

@@ -60,7 +60,7 @@ export interface DrawPath {   // 描く道 1 つ
   arrows: { x: number; y: number; ang: number; size: number; shape: number }[];   // shape は Visio の矢印の番号
   cap: number;        // 線の端 (0 丸・1 端で切る・2 延長)
   compound: number;   // 二重線などの種類 (0 は 1 本)
-  /* 【追加 0.12324】1 色でない塗り (グラデーション・模様)。形は vsd_layout.rs の paint_of の注釈 */
+  /* 【追加 0.12324】1 色でない塗り (グラデーション・模様)。形は visio/layout.rs の paint_of の注釈 */
   paint: string | null;
 }
 export interface DrawText {   // 描く文字 1 つ

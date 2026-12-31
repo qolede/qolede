@@ -6,7 +6,7 @@
 type DwgPoint3 = [number, number, number];   // 点 [x, y, z]
 // 【変更 0.10896】CMC の読み (readDwgCmc) は rust/kernels (図形は dwg_ent.rs の cmc_rec、表は dwg_tbl.rs の cmc) に移した
 
-// 【変更 0.10821】埋め込まれた複数行の文字 (readDwgEmbeddedMtext) と後ろの欄 (skipDwgEmbeddedMtextTail) の読みは rust/kernels の dwg_ent.rs
+// 【変更 0.10821】埋め込まれた複数行の文字 (readDwgEmbeddedMtext) と後ろの欄 (skipDwgEmbeddedMtextTail) の読みは rust/kernels の dwg/ent.rs
 // (embedded_mtext・att_tail) に移した
 
 /* MULTILEADER の読み取りの結果 (描くのに使う分だけ) */

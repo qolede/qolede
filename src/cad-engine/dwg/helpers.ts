@@ -107,7 +107,7 @@ export class DwgHelpers {
     return withKernels(k => k.viewport_is_sheet(m.x, m.y, vp.modelHeight(), p.x, p.y, vp.paperWidth(), vp.paperHeight(), ratio));
   }
   // -------------------------------------------------------------------------------------------------
-  // 【削除 0.11361】generateMagicSequence (R2004 形式の隠した頭の乱数の並び。dwg_maps.rs の dwg_r2004_head)
+  // 【削除 0.11361】generateMagicSequence (R2004 形式の隠した頭の乱数の並び。dwg/maps.rs の dwg_r2004_head)
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
   // 【変更 0.10051】決め方は rust/kernels (dxf_enc.rs の dxf_charset。DXF の文字コードの決め方と同じ 1 か所)。0.10041 まではここに表があった
@@ -132,8 +132,8 @@ export class DwgHelpers {
     return m[cp] || 'windows-1252';
   }
   // -------------------------------------------------------------------------------------------------
-  // 【削除 0.11281】extractString (区画の表の名前。dwg_maps.rs で読む)
-  // 【削除 0.11331】objectSize (0.9851 から rust/kernels の dwg_bits.rs の object_size だけを使う)・stringStreamRange (クラスの表は dwg_tbl.rs の str_range)
+  // 【削除 0.11281】extractString (区画の表の名前。dwg/maps.rs で読む)
+  // 【削除 0.11331】objectSize (0.9851 から rust/kernels の dwg/bits.rs の object_size だけを使う)・stringStreamRange (クラスの表は dwg/tbl.rs の str_range)
   // -------------------------------------------------------------------------------------------------
   static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
     for (let i = 0; i <= data.length - sentinel.length; i++) {
@@ -237,7 +237,7 @@ export class DwgHelpers {
   // 0.579 までは押し出しを読み捨てていて、鏡に映した円・円弧・折れ線・ブロックが反対側に描かれた。斜めの押し出しは今までどおり無視する
   // 【追加 0.953】法線が下向き (0, 0, -1) のだ円弧のパラメーター。だ円の中心と長軸は WCS だが、パラメーターは法線のまわりを反時計回りに
   // 進むので、上から見ると時計回りになる。始まりと終わりを入れ替えて符号を返す (0.952 のレビュー G-9)
-  // 【変更 0.11481】計算は rust/kernels の cad_geom.rs (ellipse_params)。押し出しの向き (OCS) の計算 (ocsMatrix・ocsApply・applyOcs・flipOcs・
+  // 【変更 0.11481】計算は rust/kernels の common/geom.rs (ellipse_params)。押し出しの向き (OCS) の計算 (ocsMatrix・ocsApply・applyOcs・flipOcs・
   //   0.11441 までの flipText・hatchPatLinear) も cad/common/geom.rs の cad_ocs で、ここは図形の値を渡して答えを図形に戻すだけ。
   //   0.11441 までの写しは tests/unit/ref/ocs-ts.ts
   static ellipseParams(sp: number, ep: number, nz: number): [number, number] { return ellipseParams(sp, ep, nz); }
@@ -338,8 +338,6 @@ export class DwgHelpers {
     return e;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
-  // 【変更 0.11511】辺の選びは rust/kernels の cad_geom.rs (cad_mesh の 0)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
   /* 【追加 0.13901】$SPLFRAME が 1 の図面で出すスプラインの制御の枠 (当てはめたポリラインの枠の頂点・HELIX の制御点)。実線で描く */
   static frameLine(pts: Point2D[], closed: boolean, props: EntityProperties): CadPolyline {
     props.lineTypeName = 'CONTINUOUS';
@@ -356,6 +354,8 @@ export class DwgHelpers {
       list.splice(i + 1, 0, new CadPolyline(e.vertices(), true, EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm)));
     }
   }
+  // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
+  // 【変更 0.11511】辺の選びは rust/kernels の cad_geom.rs (cad_mesh の 0)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
   static faceEdges(p: number[][], inv: number, props: EntityProperties) {
     return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
   }
@@ -378,7 +378,7 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】外部の画像 (IMAGE) は図面の中に本体が無いので、枠とファイル名を描く
-  // 【変更 0.11511】枠・名札の位置と大きさは cad_geom.rs (cad_mesh の 2)。F はその答え (imageEntities から渡す)
+  // 【変更 0.11511】枠・名札の位置と大きさは common/geom.rs (cad_mesh の 2)。F はその答え (imageEntities から渡す)
   static imageOutline(ins: number[], u: number[], v: number[], size: number[], name: string, props: EntityProperties, F?: Float64Array): CadEntity[] {
     F ??= cadMesh(2, [ins[0], ins[1], u[0], u[1], v[0], v[1], size[0], size[1], 0, -1]);
     const P = (i: number) => new Point2D(F[i], F[i + 1]), V = CadPolyline.Vertex;   // 並びの i からの点
@@ -397,7 +397,7 @@ export class DwgHelpers {
    *  四角の切り抜きは画像のその部分を枠に描く (JWW のトリミングと同じ crop)。四角でない切り抜き・画像を隠す印 (show = false) は枠だけ。
    *  ファイルは図面と同じフォルダー (ZIP の中も) から名前で探す。相対の道 (.\img\a.jpg) は図面のフォルダーからの下のフォルダーも見る (dir)。
    *  0.4161 までは枠とファイル名だけだった
-   *  【変更 0.11511】切り抜きの四角・枠の点・crop の計算は cad_geom.rs (cad_mesh の 2)。ファイル名の扱いはここ */
+   *  【変更 0.11511】切り抜きの四角・枠の点・crop の計算は common/geom.rs (cad_mesh の 2)。ファイル名の扱いはここ */
   static imageEntities(ins: number[], u: number[], v: number[], size: number[], name: string, clipPx: number[][] | null, show: boolean, props: EntityProperties, rasters: SxfRaster[] | null, inverted = false): CadEntity[] {
     // 反転した切り抜き (DXF の 290 = 1) は輪の外を見せる。画像は全体を置き、輪の内側を抜く (hole は画像の大きさに対する割合、y は下向き)
     let hole: number[][] | null = null;

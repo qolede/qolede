@@ -10,7 +10,7 @@ import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from '../common/model';
 import type { CadEntity, SxfRaster } from '../common/model';
 import { kernelsF64 } from '../../common/wasm/kernels';   // 【追加 0.9921】
-import { DwgWasm, DwgPos } from './wasm';   // 【変更 0.11001】DwgPos (読み手の位置) も。【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
+import { DwgWasm, DwgPos } from './wasm';   // 【変更 0.11001】DwgPos (読み手の位置) も。【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg/obj.rs)
 import { buildDwgHatch, buildDwgMPolygon, mpolygonParts } from './hatch';
 import type { MPolygonTail } from './hatch';
 import { DwgHelpers } from './helpers';
@@ -134,7 +134,7 @@ export class BaseDwgParser {
   // 【追加 0.1561】版ごとの読み手が持つもの。0.1560 までは宣言が無く、(this as any) で呼んでいた
   /* ファイルの頭と区画を読み、objectMap などを埋める (Dwg2000Parser・Dwg2004Parser・Dwg2007Parser・Dwg2010Parser) */
   readFileHeader(): void { throw new Error((this.parserName || 'BaseDwgParser') + ' は readFileHeader を持っていません'); }
-  // 【削除 0.9851】createObjReader (R13〜R2000・R2004)・createObjCtx (R2007・R2010)。版ごとの開き方は計算の部品 (dwg_obj.rs の obj_open) が読む
+  // 【削除 0.9851】createObjReader (R13〜R2000・R2004)・createObjCtx (R2007・R2010)。版ごとの開き方は計算の部品 (dwg/obj.rs の obj_open) が読む
   /* 【追加 0.9851】オブジェクトの読みの部品 (パーサー 1 つに 1 つ、オブジェクトの区画を置いたもの) */
   _dwgK: DwgWasm | null = null;
   _kern(): DwgWasm {   // オブジェクトの区画を読む部品 (区画が替われば作り直す)
@@ -220,7 +220,7 @@ export class BaseDwgParser {
   }
   // 【追加 0.580】表のオブジェクトの共通の見出し (0.579 までは同じ処理が 6 か所にあった)。
   // R13・R14 は自己ハンドルの後に大きさ (RL) があり、R2004 より前は外部辞書の有無のビットが無い (いつも持つ)
-  // 【変更 0.10891】読みは rust/kernels の dwg_obj.rs (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)
+  // 【変更 0.10891】読みは rust/kernels の dwg/obj.rs (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)
   _objHead(info: DwgObjInfo) {
     const r = info.reader;
     const { R, st } = this._kernOf(r).tblHead(r, this.ver, (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0));
@@ -240,7 +240,7 @@ export class BaseDwgParser {
       if (h && this.objectMap.has(h) && this.ver >= 18) {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if ((this.classNames?.get(info.type)) === 'DBCOLOR') {
-          // 【変更 0.10897】読み (見出し・番号・値) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2001)
+          // 【変更 0.10897】読み (見出し・番号・値) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2001)
           const { R, st } = this._kernOf(info.reader).tbl(2001, info, this.ver);
           if (st) throw DwgWasm.error(st);
           const v = R[8];
@@ -252,7 +252,7 @@ export class BaseDwgParser {
     return rgb;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【削除 0.10962】readNameString。使われなくなっていた (名前の読みは計算の部品の dwg_tbl.rs)
+  // 【削除 0.10962】readNameString。使われなくなっていた (名前の読みは計算の部品の dwg/tbl.rs)
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】ハンドルからレイヤー名を解決する(mathacad Dwg2004/2007/2010Parser の
   // resolveLayerName() 相当)。以前はこのロジックが無く、全エンティティのレイヤー名が
@@ -273,7 +273,7 @@ export class BaseDwgParser {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       const { reader: r, type } = info;
       if (type === 51) { // LAYERオブジェクトである場合のみ
-        // 【変更 0.10897】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 0)
+        // 【変更 0.10897】読み (見出しと名前) は rust/kernels の dwg/tbl.rs (dwg_tbl の 0)
         const { R, st, b } = this._kernOf(r).tbl(0, info, this.ver);
         if (st) throw DwgWasm.error(st);
         const name = DwgWasm.text(R, 5, b, r);
@@ -301,7 +301,7 @@ export class BaseDwgParser {
     const ctrl = this.layerCtrl;
     if (ctrl && this.objectMap.has(ctrl)) {
       try {
-        // 【変更 0.10904】読み (見出し・件数・ハンドルの区画) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2008)。画層を読む前にハンドルを写しておく
+        // 【変更 0.10904】読み (見出し・件数・ハンドルの区画) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2008)。画層を読む前にハンドルを写しておく
         const c = this._openControl(ctrl);
         // 【安全策】壊れたファイルでは numEntries が巨大値になりうるので上限を設ける
         const n = Math.max(0, Math.min(c.nEnt, DWG_LAYER_ENTRIES));
@@ -338,9 +338,9 @@ export class BaseDwgParser {
   // R2007 以降は文字列だけが別ストリームにあるので、本体側は文字列を
   // 読まずに進み、最後に文字列ストリームから 5 個目 (= シート名) を取る。
   //
-  // 用紙幅・高さ・回転もこの並びの途中で取れるが、今は使っていない
-  // (現状は外接矩形からの推測値 inferPaperSize を使っており、実測値へ
-  //  差し替えると描画結果が変わるため、別の版で扱う)。
+  // 用紙幅・高さ・回転などもこの並びの途中で取って返す。
+  // 用紙の幅・高さ (paperW・paperH) は DwgHelpers.finishDocument が使う
+  // (0.135 から)。
   parseLayoutInfos(psBlockKeyByHandle: Map<bigint, string>) {
     const res = new Map<string, DwgLayoutInfo>();
     if (!psBlockKeyByHandle || psBlockKeyByHandle.size === 0) return res;
@@ -442,7 +442,7 @@ export class BaseDwgParser {
   _readBlockHeader(h: bigint, model: boolean): { rawBName: string; basePt: number[]; oHdrs: bigint[] } | null {
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
     if (!model && info.type !== 49) return null;
-    // 【変更 0.10906】読み (見出し・名前・旗・図形の数・基点・外部参照のパス・ハンドルの区画の図形のハンドル) は rust/kernels の dwg_tbl.rs
+    // 【変更 0.10906】読み (見出し・名前・旗・図形の数・基点・外部参照のパス・ハンドルの区画の図形のハンドル) は rust/kernels の dwg/tbl.rs
     // (dwg_tbl の 2009、モデル空間は 2010)。並びは 0.10905 までと同じ:
     // 名前は R2004 まで本体の T、R2007 からは文字列の流れの TU (R2007 以降のモデル空間は名前を読まない)。
     // 【修正 0.1087】所有の数 (BL) は、外部参照でも上書きの外部参照でもないブロックだけが持つ (ezdwg 0.22 の CHANGELOG の失敗の型)。
@@ -547,7 +547,7 @@ export class BaseDwgParser {
   // ビットフィールド flag0 の並び(ODA 仕様):
   //   bit0 = 凍結 / bit1 = 非表示 / bit2 = 新しいビューポートで凍結 / bit3 = ロック
   //   bit4=plotflag / bit5-9=線幅インデックス
-  // 【変更 0.10892】読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 51)。ここは名前・線種の解決と画層を作るだけ
+  // 【変更 0.10892】読みは rust/kernels の dwg/tbl.rs (dwg_tbl の 51)。ここは名前・線種の解決と画層を作るだけ
   parseLayerObject(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return null;
     try {
@@ -665,7 +665,7 @@ export class BaseDwgParser {
         const oi = this.getObjectReaderAndType(off);
         if (oi.type !== 79 && !(oi.type >= 500 && this.classNames?.get(oi.type) === 'XRECORD')) continue;
         this._objHead(oi);
-        // 【変更 0.10961】読みは rust/kernels の dwg_tbl.rs の dwg_xrec。まず 1 つ目だけを読み、印 (DWGPROPS COOKIE) のときだけ全部を読む
+        // 【変更 0.10961】読みは rust/kernels の dwg/tbl.rs の dwg_xrec。まず 1 つ目だけを読み、印 (DWGPROPS COOKIE) のときだけ全部を読む
         // (ほかの XRECORD は 1 つ目で見切る)。途中で止まったときは、読めた所までを使う
         const r = oi.reader, K = this._kernOf(r);
         const take = (max: number) => {   // 拡張レコードの値を max 個まで取り出す
@@ -723,7 +723,7 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       if (info.type === 53) {
-        // 【変更 0.10894】読み (見出し・名前・縦書き・幅係数・斜体の角度・書体のファイル名) は rust/kernels の dwg_tbl.rs (dwg_tbl の 53)
+        // 【変更 0.10894】読み (見出し・名前・縦書き・幅係数・斜体の角度・書体のファイル名) は rust/kernels の dwg/tbl.rs (dwg_tbl の 53)
         const r = info.reader, { R, st, b } = this._kernOf(r).tbl(53, info, this.ver);
         if (st) throw DwgWasm.error(st);
         const name = DwgWasm.text(R, 5, b, r);
@@ -767,7 +767,7 @@ export class BaseDwgParser {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       const { reader: r, type } = info;
       if (type === 49) { // BLOCK_HEADERオブジェクトである場合のみ
-        // 【変更 0.10896】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 49)
+        // 【変更 0.10896】読み (見出しと名前) は rust/kernels の dwg/tbl.rs (dwg_tbl の 49)
         const { R, st, b } = this._kernOf(r).tbl(49, info, this.ver);
         if (st) throw DwgWasm.error(st);
         result = DwgWasm.text(R, 5, b, r);
@@ -1011,7 +1011,7 @@ export class BaseDwgParser {
     } catch { return 0n; }
   }
   // -------------------------------------------------------------------------------------------------
-  /* 【追加 0.10951】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg_tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
+  /* 【追加 0.10951】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg/tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
    *  読めなかった所の next は、その所で止まった知らせを投げる (0.10921 までの hr.readHandle と同じ) */
   _hseq(hr: DwgPos, n: number, selfH: bigint): { next(): bigint } {
     const { F, got, st } = this._kernOf(hr).hseq(hr, n);
@@ -1292,7 +1292,7 @@ export class BaseDwgParser {
         this._commonHandles(o);
         o.r.positionSet(pos);
       }
-      // 【変更 0.9922】頂点の読みは dwg_ent.rs (vertex)。負の開始幅は終了幅と同じ (【変更 0.953】幅を控える G-10) のも部品が読む
+      // 【変更 0.9922】頂点の読みは dwg/ent.rs (vertex)。負の開始幅は終了幅と同じ (【変更 0.953】幅を控える G-10) のも部品が読む
       if (o.type < 10 || o.type > 14) return null;
       const R = this._kernOf(o.r).body(o.type, o.r, this.ver);
       if (o.type === 14) {
@@ -1306,7 +1306,6 @@ export class BaseDwgParser {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】IMAGEDEF (画像の定義) からファイル名を読む
   // 【追加 0.973】図形が配置の空間 (モデル・レイアウト) にあるか。種類 1・2 はレイアウト・モデル、0 は所有者のブロック (*Paper_Space はレイアウト)
   _isLayoutOwned(o: DwgEntityHead) {
     if (o.mode !== 0) return true;
@@ -1323,7 +1322,7 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 69) {
-        // 【変更 0.10895】読み (見出し・名前・DIMSCALE・DIMASZ・DIMTXT・DIMGAP・ハンドルの区画の DIMLDRBLK) は rust/kernels の dwg_tbl.rs (dwg_tbl の 69)
+        // 【変更 0.10895】読み (見出し・名前・DIMSCALE・DIMASZ・DIMTXT・DIMGAP・ハンドルの区画の DIMLDRBLK) は rust/kernels の dwg/tbl.rs (dwg_tbl の 69)
         const { R, st } = this._kernOf(info.reader).tbl(69, info, this.ver);
         if (st) throw DwgWasm.error(st);
         const d = { scale: R[8], txt: R[9], gap: R[10], asz: R[11], ...(R[19] > 0 && R[19] < 256 ? { clrd: R[19] } : {}) };   // 【変更 0.13901】DIMCLRD は色番号のときだけ
@@ -1343,10 +1342,9 @@ export class BaseDwgParser {
     this._dimStyleCache.set(h, out);
     return out;
   }
-  // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
   /* 【追加 0.4161】多重線スタイル (MLINESTYLE、型 73)。ODA の仕様書・LibreDWG の dwg.spec の並び: 名前 T・説明 T・印 BS・塗りの色 CMC・
    *  始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種 (R2018 からハンドル部、それより前は線種の番号 BS)。
-   *  印は DXF の並び (【変更 0.11113】入れ替えは dwg_tbl.rs)。同じハンドルは 1 度だけ読む */
+   *  印は DXF の並び (【変更 0.11113】入れ替えは dwg/tbl.rs)。同じハンドルは 1 度だけ読む */
   declare _mlineStyles: Map<bigint, MlineStyle | null> | undefined;
   _mlineStyle(h: bigint): MlineStyle | null {   // 多重線のスタイル (無ければ null。覚える)
     if (!h || !this.objectMap.has(h)) return null;
@@ -1363,7 +1361,7 @@ export class BaseDwgParser {
         if (kst) throw DwgWasm.error(kst);
         const nl = R[12], F = kernelsF64(this._kernOf(r).k).slice(0, (v >= 32 ? 10 : 5) * nl);
         const name = DwgWasm.text(R, 5, b, r);
-        const flags = R[8];   // 【変更 0.11113】DXF の並びに直すのは dwg_tbl.rs
+        const flags = R[8];   // 【変更 0.11113】DXF の並びに直すのは dwg/tbl.rs
         const cmc = (index: number, rgbN: number, rawN: number) => { const rgb = Number.isNaN(rgbN) ? null : rgbN, raw = Number.isNaN(rawN) ? 0 : rawN, kind = raw >>> 24;   // 色の 3 つの値を、色の指定の形にする
           const byBlock = v >= 18 ? kind === 0xC1 : index === 0, byLayer = v >= 18 ? kind === 0xC0 : index === 256;
           const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : !byBlock && !byLayer && index > 0 && index < 256 ? CadColor.byIndex(index) : null;
@@ -1396,19 +1394,20 @@ export class BaseDwgParser {
     cache.set(h, st);
     return st;
   }
+  // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
   _underlayDefName(h: bigint) {   // 下敷きの定義のファイルの名前 (無ければ空)
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
-    // 【変更 0.10898】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 0)
+    // 【変更 0.10898】読み (見出しと名前) は rust/kernels の dwg/tbl.rs (dwg_tbl の 0)
     const { R, st, b } = this._kernOf(info.reader).tbl(0, info, this.ver);
     if (st) throw DwgWasm.error(st);
     return DwgWasm.text(R, 5, b, info.reader);
   }
-  // 画像の定義 (IMAGEDEF) のファイル名を読む
+  // 【追加 0.580】画像の定義 (IMAGEDEF) のファイル名を読む
   _imageDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
-    // 【変更 0.10898】読み (見出し・クラスの版・画像の大きさ・ファイル名) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2002)
+    // 【変更 0.10898】読み (見出し・クラスの版・画像の大きさ・ファイル名) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2002)
     const { R, st, b } = this._kernOf(info.reader).tbl(2002, info, this.ver);
     if (st) throw DwgWasm.error(st);
     return DwgWasm.text(R, 5, b, info.reader);
@@ -1424,7 +1423,7 @@ export class BaseDwgParser {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if (info.type !== 57) continue;
-        // 【変更 0.10893】読み (見出し・名前・説明・全長・揃え・破線) は rust/kernels の dwg_tbl.rs (dwg_tbl の 57)。破線の長さは OUT_F64
+        // 【変更 0.10893】読み (見出し・名前・説明・全長・揃え・破線) は rust/kernels の dwg/tbl.rs (dwg_tbl の 57)。破線の長さは OUT_F64
         const r = info.reader, K = this._kernOf(r), { R, st, b } = K.tbl(57, info, this.ver);
         if (st) throw DwgWasm.error(st);
         if (R[8]) throw DwgWasm.error(R[8]);
@@ -1443,7 +1442,7 @@ export class BaseDwgParser {
     try {
       if (!h || !this.objectMap.has(h)) return 0n;
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      // 【変更 0.10899】読み (見出し・ハンドルの区画の位置決め・先頭のハンドル) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2003)
+      // 【変更 0.10899】読み (見出し・ハンドルの区画の位置決め・先頭のハンドル) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2003)
       const { R, st } = this._kernOf(info.reader).tbl(2003, info, this.ver);
       if (st) return 0n;
       return DwgHelpers.resolveHandle(DwgWasm.ref(R, 14)!, h);
@@ -1455,7 +1454,7 @@ export class BaseDwgParser {
     for (const h of this.xclipHandles || []) {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
-        // 【変更 0.10901】読み (見出し・点・向き・原点・前後の面・逆の行列・ハンドルの区画の先頭) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2006)
+        // 【変更 0.10901】読み (見出し・点・向き・原点・前後の面・逆の行列・ハンドルの区画の先頭) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2006)
         const K = this._kernOf(info.reader), { R, st } = K.tbl(2006, info, this.ver);
         if (st) throw DwgWasm.error(st);
         if (R[9]) continue;
@@ -1477,7 +1476,7 @@ export class BaseDwgParser {
     let frame: boolean;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      // 【変更 0.10899】読み (見出しと BS) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2004)
+      // 【変更 0.10899】読み (見出しと BS) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2004)
       const { R, st } = this._kernOf(info.reader).tbl(2004, info, this.ver);
       if (st) throw DwgWasm.error(st);
       frame = R[8] !== 0;
@@ -1501,7 +1500,7 @@ export class BaseDwgParser {
     for (const h of this.sortHandles || []) {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
-        // 【変更 0.10900】読み (見出し・数・並べ替えのハンドル・ハンドルの区画の持ち主とブロックの見出しと図形) は rust/kernels の dwg_tbl.rs
+        // 【変更 0.10900】読み (見出し・数・並べ替えのハンドル・ハンドルの区画の持ち主とブロックの見出しと図形) は rust/kernels の dwg/tbl.rs
         // (dwg_tbl の 2005)。ハンドルは OUT_F64 に 5 つの数ずつ
         const K = this._kernOf(info.reader), { R, st } = K.tbl(2005, info, this.ver);
         if (st) throw DwgWasm.error(st);
@@ -1528,7 +1527,7 @@ export class BaseDwgParser {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if (info.type !== 65) continue;
-        // 【変更 0.10902】読み (見出し・名前・高さ・幅・中心・目標点・視点の向き) は rust/kernels の dwg_tbl.rs (dwg_tbl の 65)
+        // 【変更 0.10902】読み (見出し・名前・高さ・幅・中心・目標点・視点の向き) は rust/kernels の dwg/tbl.rs (dwg_tbl の 65)
         const r = info.reader, { R, st, b } = this._kernOf(r).tbl(65, info, this.ver);
         if (st) throw DwgWasm.error(st);
         if (!/^\*active$/i.test(DwgWasm.text(R, 5, b, r) || '')) continue;
@@ -1551,7 +1550,7 @@ export class BaseDwgParser {
     if (!h || !this.objectMap.has(h)) return doc;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      // 【変更 0.10903】読み (見出し・版・種類・参照点・設計点・尺度・単位・北・座標系・参照系) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2007)。
+      // 【変更 0.10903】読み (見出し・版・種類・参照点・設計点・尺度・単位・北・座標系・参照系) は rust/kernels の dwg/tbl.rs (dwg_tbl の 2007)。
       // 0.10902 までの geodata.ts の GeoDataReader.fromDwg と同じ値を読む
       const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2007, info, this.ver);
       if (st) throw DwgWasm.error(st);
@@ -1648,15 +1647,15 @@ export class BaseDwgParser {
     if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印
     return null;
   }
-  // 【削除 0.10962】_entT (文字列を読む)。使われなくなっていた (文字の読みは計算の部品の dwg_ent.rs)
+  // 【削除 0.10962】_entT (文字列を読む)。使われなくなっていた (文字の読みは計算の部品の dwg/ent.rs)
   // 【変更 0.1634】parseEntityBody (0.1633 まで 626 行の if の並び) を図形の種類ごとの読み手 _ent… に分けた。中身は 0.1633 のまま (字下げだけ 2 つ浅く)。
   // r・v (版)・pre (R14 まで)・stringReader (R2007 からの文字列のストリーム) は o と this から取る。T は文字列を読む、P0 は仮の属性
-  // 【変更 0.9871】LINE・POINT の読みは計算の部品 (rust/kernels の dwg_ent.rs)。ここは読んだ数から物を作るだけ
+  // 【変更 0.9871】LINE・POINT の読みは計算の部品 (rust/kernels の dwg/ent.rs)。ここは読んだ数から物を作るだけ
   _entLine(o: DwgEntityHead): DwgEntityBody {   // CadLine
     const R = this._kernOf(o.r).body(19, o.r, this.ver);
     return new CadLine(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), entityP0());
   }
-  // 【変更 0.9872】CIRCLE・ARC の読みは dwg_ent.rs。押し出しの向きで傾ける所 (applyOcs) と角度を度にする所は JS のまま
+  // 【変更 0.9872】CIRCLE・ARC の読みは dwg/ent.rs。押し出しの向きで傾ける所 (applyOcs) と角度を度にする所は JS のまま
   _entCircle(o: DwgEntityHead): DwgEntityBody {   // CadCircle
     const R = this._kernOf(o.r).body(18, o.r, this.ver);
     const ent = new CadCircle(new Point2D(R[2], R[3]), R[5], entityP0());
@@ -1667,7 +1666,7 @@ export class BaseDwgParser {
     const ent = new CadArc(new Point2D(R[2], R[3]), R[5], R[9] * 180 / Math.PI, R[10] * 180 / Math.PI, entityP0());
     return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
   }
-  // 【変更 0.9921】LWPOLYLINE の読みは dwg_ent.rs (点・ふくらみ・幅は f64 の置き場)。ここは読んだ数から頂点・幅の帯を作るだけ
+  // 【変更 0.9921】LWPOLYLINE の読みは dwg/ent.rs (点・ふくらみ・幅は f64 の置き場)。ここは読んだ数から頂点・幅の帯を作るだけ
   _entLwPolyline(o: DwgEntityHead): DwgEntityBody {   // CadPolyline
     const K = this._kernOf(o.r), R = K.body(77, o.r, this.ver), P0 = entityP0;
     const f = R[2], cwDwg = R[3], elev = R[4], ex = R[5] ? [R[6], R[7], R[8]] : null;
@@ -1696,7 +1695,7 @@ export class BaseDwgParser {
     return ex ? DwgHelpers.applyOcs(ent, ex, elev) : ent;   // 【変更 0.8202】傾いた押し出しも
   }
   _entMtext(o: DwgEntityHead): DwgEntityBody {   // CadMtext
-    // mathacad Dwg2004Parser.readMText() (20.4.46 MTEXT (44)) の並び。【変更 0.10601】読みは計算の部品 (rust/kernels の dwg_ent.rs の mtext)。
+    // mathacad Dwg2004Parser.readMText() (20.4.46 MTEXT (44)) の並び。【変更 0.10601】読みは計算の部品 (rust/kernels の dwg/ent.rs の mtext)。
     // 行送り・背景・段組みの欄は読めなくても文字は出す (読めなかったことは今までどおり知らせの数に入れる)。値は物を作る前に写しておく
     const r = o.r, v = this.ver, K = this._kernOf(o.r), P0 = entityP0;
     const R = K.bodyS(44, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
@@ -1747,7 +1746,7 @@ export class BaseDwgParser {
   //   間 BD・高さ自動 B・逆向き B、動的 (2) で高さ自動でなければ段ごとの高さ BD × 段の数。acadrust (MPL-2.0) の read_mtext・LibreDWG の
   //   dwg.spec の情報)。DXF の 0.3434 (101 の埋め込みの物) と同じ値にする。0.8204 までは読まず、DWG の段組みの MTEXT は 1 段で出た
   _mtextColumns(mt: CadMtext, st: number, c: number[], heightsRaw: number[]) {
-    // 【変更 0.10601】読みは dwg_ent.rs の mtext (st = 状態、c = 印・決めた高さ・種類・段の数・段の幅・間・高さ自動・逆向き・段ごとの高さの数)
+    // 【変更 0.10601】読みは dwg/ent.rs の mtext (st = 状態、c = 印・決めた高さ・種類・段の数・段の幅・間・高さ自動・逆向き・段ごとの高さの数)
     if (st !== 0) { ParseWarn.skip("BaseDwgParser.mtextColumns", DwgWasm.error(st)); return; }
     if (!c[0]) return;   // 注釈尺度の MTEXT はここに無い
     const defH = c[1], type = c[2];
@@ -1788,7 +1787,7 @@ export class BaseDwgParser {
         // 【変更 0.2842】埋め込みの後ろ (注釈の欄) を読み飛ばしてタグ・印まで読み、1 行の属性と同じく隠す印 (1)・$ATTMODE・定数 (2) に従う。
         //   0.2841 までは並びが決まっていなかったので後ろを読まず、隠した属性も $ATTMODE = 0 の図面でも出し、ブロックの中の定数の属性は
         //   出さなかった。並びは LibreDWG 8a704bc (ODA に合わせた)。読めない・タグが妥当でないときは今までどおり (出す) にする
-        // 【変更 0.10821】埋め込みの MTEXT・後ろの欄・タグの読みは dwg_ent.rs (text の続き)。止まった所は知らせの数に入れる (前は try)
+        // 【変更 0.10821】埋め込みの MTEXT・後ろの欄・タグの読みは dwg/ent.rs (text の続き)。止まった所は知らせの数に入れる (前は try)
         if (R[26] === 2) ParseWarn.skip("BaseDwgParser.attribMtext", DwgWasm.error(R[27], R));
         if (R[40] === 2) ParseWarn.skip("BaseDwgParser.attribMtextTail", DwgWasm.error(R[41], R));
         const em = R[26] === 1 ? { ins: [R[28], R[29], R[30]], width: R[31], height: R[32], attachment: R[33], text: DwgWasm.text(R, 37, b, r) } : null;
@@ -1828,12 +1827,12 @@ export class BaseDwgParser {
     if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
     // 【追加 0.971】斜体の角度 (ラジアン)。DXF の 51 と同じに度で持つ
     // 【変更 0.977】左へ傾けた文字は 360° から引いた角度 (例 -15° は 345°) で書かれる。-180〜180 に直してから見る (0.976 は左へ傾けた文字をまっすぐに描いた)
-    // 【変更 0.11113】度に直して範囲を見るのは dwg_ent.rs の oblique_deg (描かないものは NaN)
+    // 【変更 0.11113】度に直して範囲を見るのは dwg/ent.rs の oblique_deg (描かないものは NaN)
     if (!Number.isNaN(oblique)) (ent as CadText).oblique = oblique;
     return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも (高さ・幅係数・向きを合わせる)
   }
   _entInsert(o: DwgEntityHead): DwgEntityBody {   // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
-    // 【変更 0.9925】読みは dwg_ent.rs (insert)。【バグ修正 0.580】INSERT の押し出しは 3BD (BE ではない)。【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
+    // 【変更 0.9925】読みは dwg/ent.rs (insert)。【バグ修正 0.580】INSERT の押し出しは 3BD (BE ではない)。【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
     const type = o.type, P0 = entityP0;
     const R = this._kernOf(o.r).body(type === 8 ? 8 : 7, o.r, this.ver);
     let ent = null;
@@ -1850,7 +1849,7 @@ export class BaseDwgParser {
     else ent = DwgHelpers.applyOcs(ent, ex, ip[2]) as CadInsert;   // 【変更 0.8202】傾いた押し出しも
     return ent;
   }
-  _entViewport(o: DwgEntityHead): DwgEntityBody {   // CadViewport。【変更 0.9981】読みは dwg_ent.rs (viewport)
+  _entViewport(o: DwgEntityHead): DwgEntityBody {   // CadViewport。【変更 0.9981】読みは dwg/ent.rs (viewport)
     const R = this._kernOf(o.r).body(34, o.r, this.ver);
     if (!R[6]) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
     const cx = R[2], cy = R[3], w = R[4], h = R[5], viewTarget = [R[7], R[8], R[9]], twistRad = R[10], viewHeight = R[11];
@@ -1870,13 +1869,13 @@ export class BaseDwgParser {
     }
     return ent;
   }
-  _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg_ent.rs
+  _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg/ent.rs
     const R = this._kernOf(o.r).body(27, o.r, this.ver);
     const pt = new CadPoint(new Point2D(R[2], R[3]), entityP0());
     if (R[4]) pt.ang = R[4] * 180 / Math.PI;   // 【追加 0.13911】
     return pt;
   }
-  // 【変更 0.9873】SOLID・TRACE・ELLIPSE の読みは dwg_ent.rs。押し出しで傾ける所 (applyOcs)・楕円のパラメーターの向き (ellipseParams) は JS のまま
+  // 【変更 0.9873】SOLID・TRACE・ELLIPSE の読みは dwg/ent.rs。押し出しで傾ける所 (applyOcs)・楕円のパラメーターの向き (ellipseParams) は JS のまま
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
     const R = this._kernOf(o.r).body(31, o.r, this.ver);   // TRACE も同じ並び
     const ent = new CadSolid(new Point2D(R[3], R[4]), new Point2D(R[5], R[6]), new Point2D(R[7], R[8]), new Point2D(R[9], R[10]), entityP0());
@@ -1887,7 +1886,7 @@ export class BaseDwgParser {
     const [eSa, eEa] = DwgHelpers.ellipseParams(R[10], R[11], Math.abs(R[6]) < 1e-6 && Math.abs(R[7]) < 1e-6 ? R[8] : 1);   // 【変更 0.953】G-9
     return new CadEllipse(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), R[9], eSa, eEa, entityP0());
   }
-  // 【変更 0.10642】SPLINE の読みは dwg_ent.rs (通過点・ノット・制御点・重みは f64 の置き場)。ここは読んだ数から曲線を作るだけ
+  // 【変更 0.10642】SPLINE の読みは dwg/ent.rs (通過点・ノット・制御点・重みは f64 の置き場)。ここは読んだ数から曲線を作るだけ
   _entSpline(o: DwgEntityHead): DwgEntityBody {   // CadSpline (20.4.37 SPLINE)。【追加 0.1214】つる巻き (HELIX) も前半は SPLINE と同じ並び (LibreDWG の dwg2.spec)。軸などの後半は使わない (DXF も同じ)
     const K = this._kernOf(o.r), R = K.body(36, o.r, this.ver), P0 = entityP0;
     const scenario = R[2], fitClosed = R[3] !== 0, kp = R[4], degree = R[5], flags = R[6];
@@ -1932,7 +1931,7 @@ export class BaseDwgParser {
     if (o.type === 1012 && this.headerVars?.splFrame === 1 && sp.cpts.length > 1) return [sp, DwgHelpers.frameLine(sp.cpts, false, P0())];
     return sp;
   }
-  // 【変更 0.10661】DIMENSION の読みは dwg_ent.rs (LibreDWG の COMMON_ENTITY_DIMENSION と種類ごとの尾部)。ここは読んだ数から寸法を作るだけ。
+  // 【変更 0.10661】DIMENSION の読みは dwg/ent.rs (LibreDWG の COMMON_ENTITY_DIMENSION と種類ごとの尾部)。ここは読んだ数から寸法を作るだけ。
   // 尾部が読めなければ前と同じく知らせに数え、定義点は文字の中点のまま
   _entDimension(o: DwgEntityHead): DwgEntityBody {   // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
     const r = o.r, type = o.type, v = this.ver, K = this._kernOf(r);
@@ -1953,7 +1952,7 @@ export class BaseDwgParser {
     const has = R[8] !== 0;
     return new CadDimension("", new Point2D(R[6], R[7]), new Point2D(R[2], R[3]), has ? new Point2D(R[9], R[10]) : null, has ? new Point2D(R[11], R[12]) : null, dimType, userText, R[4], R[13], entityP0());
   }
-  _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D。【変更 0.9922】読みは dwg_ent.rs (polyline)
+  _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D。【変更 0.9922】読みは dwg/ent.rs (polyline)
     const type = o.type, R = this._kernOf(o.r).body(type === 15 ? 15 : 16, o.r, this.ver), P0 = entityP0;
     const f = R[2], two = type === 15;
     const closed = (f & 1) !== 0;
@@ -1963,7 +1962,7 @@ export class BaseDwgParser {
     this._pend = { kind: two ? 'poly2d' : 'poly3d', owned: R[9], closed, ex, ez, dsw, dew, segDash };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
-  // 【変更 0.9923】POLYLINE_PFACE・POLYLINE_MESH・3DFACE の読みは dwg_ent.rs。ここは読んだ数から控えと辺を作るだけ
+  // 【変更 0.9923】POLYLINE_PFACE・POLYLINE_MESH・3DFACE の読みは dwg/ent.rs。ここは読んだ数から控えと辺を作るだけ
   _entPolyFaceMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_PFACE
     const R = this._kernOf(o.r).body(29, o.r, this.ver);
     this._pend = { kind: 'pface', m: R[2], n: R[3], owned: R[4] };
@@ -1979,7 +1978,7 @@ export class BaseDwgParser {
     const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];   // 並びの i 番目の 3 次元の点
     return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], this.headerVars?.splFrame === 1 ? 0 : R[14], entityP0());
   }
-  // 【変更 0.10662】LEADER の読みは dwg_ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
+  // 【変更 0.10662】LEADER の読みは dwg/ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
   // 原点・押し出し・X の向き・挿入点のずれ・(R13c3 以降) 端の投影・(R13・R14) DIMGAP・(R2007 まで) 枠の高さ・幅・引っかけ線の向き B・矢印あり B・
   // 矢印の種類 BS・(R13・R14) DIMASZ)。ここは読んだ数から折れ線と引っかけ線を作るだけ。【変更 0.1211】矢印とスプラインの引出線も描く
   _entLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】LEADER
@@ -1999,7 +1998,7 @@ export class BaseDwgParser {
     this._pend = { kind: 'leader', leader: { pts, spline: pathType === 1, arrow, asz, hook } };
     return ent;
   }
-  // 【変更 0.10662】MLINE の読みは dwg_ent.rs。ここは頂点と線ごとの媒介変数から控えを作るだけ (組み立ては mline.ts)
+  // 【変更 0.10662】MLINE の読みは dwg/ent.rs。ここは頂点と線ごとの媒介変数から控えを作るだけ (組み立ては mline.ts)
   _entMline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】MLINE。【変更 0.4161】多重線スタイルどおりに組み立てる (mline.ts)
     const K = this._kernOf(o.r), R = K.body(47, o.r, this.ver);
     if (R[5] !== 0) return null;   // 線の数・頂点の数・媒介変数の数が上限を越えた
@@ -2023,7 +2022,7 @@ export class BaseDwgParser {
     return entityP0();
   }
 
-  // 【変更 0.10722】HATCH の読みは dwg_ent.rs。ここは dwg-hatch.ts の buildDwgHatch で、読んだ数から境界・模様を作るだけ
+  // 【変更 0.10722】HATCH の読みは dwg/ent.rs。ここは dwg-hatch.ts の buildDwgHatch で、読んだ数から境界・模様を作るだけ
   _entHatch(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】HATCH
     // 【変更 0.970】R14 (クラス番号の HATCH) も読む。R2004 より前の並びはグラデーションが無いだけ (仕様書 20.4.75 の Common の部分)。
     // 0.969 までは R13・R14 の塗りつぶしを描かなかった
@@ -2032,7 +2031,7 @@ export class BaseDwgParser {
     const b = K.takeBytes();
     return buildDwgHatch(R, kernelsF64(K.k), DwgWasm.text(R, 6, b, r), DwgWasm.text(R, 10, b, r), v, entityP0());
   }
-  _entMPolygon(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1171】MPOLYGON。HATCH に似た並び。【変更 0.10723】読みは dwg_ent.rs (dwg-hatch.ts の buildDwgMPolygon で作る)
+  _entMPolygon(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1171】MPOLYGON。HATCH に似た並び。【変更 0.10723】読みは dwg/ent.rs (dwg-hatch.ts の buildDwgMPolygon で作る)
     // 塗り (または模様) を塗りの色で、境界の輪郭線を図形の色で描く
     const r = o.r, v = this.ver, K = this._kernOf(r), P0 = entityP0;
     const R = K.bodyS(1006, r, v >= 21 ? (o.sr || null) : null, v);
@@ -2047,7 +2046,7 @@ export class BaseDwgParser {
     if (!(R[5] !== 0 || R[6] !== 0)) return null;
     return new CadXline(new Point2D(R[2], R[3]), new Point2D(R[5], R[6]), o.type === 40, entityP0());
   }
-  _entTolerance(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】TOLERANCE (仕様書 20.4.49)。R13・R14 は高さと隙間を持つ。R2000 からは寸法スタイルから。【変更 0.10641】読みは dwg_ent.rs
+  _entTolerance(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】TOLERANCE (仕様書 20.4.49)。R13・R14 は高さと隙間を持つ。R2000 からは寸法スタイルから。【変更 0.10641】読みは dwg/ent.rs
     const r = o.r, v = this.ver, K = this._kernOf(r);
     const R = K.bodyS(46, r, v >= 21 ? (o.sr || null) : null, v);
     const height = R[2], gap = R[3], ins = [R[4], R[5], R[6]], xdir = [R[7], R[8], R[9]];
@@ -2087,7 +2086,7 @@ export class BaseDwgParser {
     this._pend = { kind: 'mleader', ml };
     return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
-  // 【変更 0.10761】下敷きの読みは dwg_ent.rs (underlay。並びは libdxfrw の DRW_Underlay::parseDwg)。ここは読んだ数から控えを作るだけ。
+  // 【変更 0.10761】下敷きの読みは dwg/ent.rs (underlay。並びは libdxfrw の DRW_Underlay::parseDwg)。ここは読んだ数から控えを作るだけ。
   // ハンドル部に定義 (ファイル名)
   _entUnderlay(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1225】PDF・DWF・DGN の下敷き。0.1224 までは代理図形 (たいてい空) だけで何も出なかった
     const type = o.type, K = this._kernOf(o.r), R = K.body(type, o.r, this.ver);
@@ -2099,7 +2098,7 @@ export class BaseDwgParser {
     this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip, off: (R[10] & 2) === 0 } };
     return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
-  // 【変更 0.10761】IMAGE・WIPEOUT の読みは dwg_ent.rs (image_frame)。ここは読んだ数から枠・切り抜きを作るだけ
+  // 【変更 0.10761】IMAGE・WIPEOUT の読みは dwg/ent.rs (image_frame)。ここは読んだ数から枠・切り抜きを作るだけ
   _entImageFrame(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
     const type = o.type, K = this._kernOf(o.r), R = K.body(type, o.r, this.ver), P0 = entityP0;
     const ins = [R[2], R[3], R[4]], u = [R[5], R[6], R[7]], vv = [R[8], R[9], R[10]], size = [R[11], R[12]];
@@ -2135,7 +2134,7 @@ export class BaseDwgParser {
   _entMesh(o: DwgEntityHead): DwgEntityBody {
     /*! 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
      *  版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く。 */
-    // 【変更 0.10762】読みは dwg_ent.rs (mesh_sub)。ここは読んだ数から線を作るだけ
+    // 【変更 0.10762】読みは dwg/ent.rs (mesh_sub)。ここは読んだ数から線を作るだけ
     const K = this._kernOf(o.r), R = K.body(1011, o.r, this.ver);
     if (R[2] !== 0) return null;
     const nv = R[3], nf = R[4], ne = R[5], F = kernelsF64(K.k);
@@ -2151,7 +2150,7 @@ export class BaseDwgParser {
    * 大きな書体・文字・円弧からの離れ・右と左の空き (数を文字で)・中心 3BD・半径 BD・始めと終わりの角度 BD (弧度)・押し出し 3BD・円弧の色 BL・
    * 文字の集合・ピッチ・SHX・太字・斜体・下線・揃え・逆・ウィザード・位置・向き (BS)。描くのは DXF と同じ buildArcText
    */
-  _entArcText(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10801】読みは dwg_ent.rs (arc_text)。ここは読んだ数と文字から作るだけ
+  _entArcText(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10801】読みは dwg/ent.rs (arc_text)。ここは読んだ数と文字から作るだけ
     const r = o.r, v = this.ver, K = this._kernOf(r);
     const R = K.bodyS(1014, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
     const T = (i: number) => DwgWasm.text(R, 10 + 3 * i, b, r);   // i 番目の文字
@@ -2170,7 +2169,7 @@ export class BaseDwgParser {
   }
   /* 【追加 0.4144】形 (SHAPE、仕様書 20.4.32): 挿入点 3BD・大きさ BD・向き BD (弧度)・幅 BD・斜め BD・厚さ BD・形の番号 BS・押し出し 3BD。
    * 形の絵は図面の外の .shx にあるので、四角の印だけを描き、数を読み取りの記録に出す。0.4143 までは何も出さず、数も出さなかった */
-  _entShape(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10762】読みは dwg_ent.rs (shape)
+  _entShape(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10762】読みは dwg/ent.rs (shape)
     const R = this._kernOf(o.r).body(33, o.r, this.ver);
     const out = buildShapeMark(new Point2D(R[2], R[3]), R[5], R[6] * 180 / Math.PI, entityP0());
     if (out) ParseWarn.shapes++;
@@ -2182,7 +2181,7 @@ export class BaseDwgParser {
    * (立てば埋め込みの MTEXT。R2018 の複数行の属性と同じ欄)。LibreDWG でも見本で確かめていない (debugging の扱い) ので、値が壊れていれば
    * 描かない。描くのは 位置の円 (半径)・文字 (埋め込みの MTEXT か、無ければメモ)・位置から文字への線
    */
-  _entPositionMarker(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10802】読みは dwg_ent.rs (position_marker・embedded_mtext)。ここは読んだ数と文字から作るだけ
+  _entPositionMarker(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10802】読みは dwg/ent.rs (position_marker・embedded_mtext)。ここは読んだ数と文字から作るだけ
     const r = o.r, v = this.ver, K = this._kernOf(r);
     const R = K.bodyS(1015, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
     const notes = DwgWasm.text(R, 10, b, r), visible = R[6] !== 0;
@@ -2208,8 +2207,8 @@ export class BaseDwgParser {
    * データの中は仕様書に書かれていないので、OLE2FRAME と同じ頭 (RS・左上・右上・右下・左下の 3RD) とみなし、4 つの角が軸に沿った
    * 長方形をなすときだけ枠を描く (違う形のデータなら何も出さない)。0.4144 までは何も出さなかった。見本が無く、実物では確かめていない
    */
-  _entOleFrameR13(o: DwgEntityHead): DwgEntityBody { return this._entOleFrame(o); }   // 【変更 0.10763】読みと長方形の確かめは dwg_ent.rs (ole)
-  /* 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。【変更 0.10763】読みは dwg_ent.rs (ole) */
+  _entOleFrameR13(o: DwgEntityHead): DwgEntityBody { return this._entOleFrame(o); }   // 【変更 0.10763】読みと長方形の確かめは dwg/ent.rs (ole)
+  /* 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。【変更 0.10763】読みは dwg/ent.rs (ole) */
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
     const R = this._kernOf(o.r).body(o.type, o.r, this.ver);
     return R[2] ? buildOleFrame(new Point2D(R[3], R[4]), new Point2D(R[5], R[6]), "OLE", entityP0()) : null;

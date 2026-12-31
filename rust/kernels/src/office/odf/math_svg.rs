@@ -42,7 +42,7 @@ fn esc_text(o: &mut Vec<u16>, s: &[u16], attr: bool) {   // XML の特殊文字�
         match c { 0x26 => push(o, "&amp;"), 0x3C => push(o, "&lt;"), 0x3E => push(o, "&gt;"), 0x22 if attr => push(o, "&quot;"), _ => o.push(c) }
     }
 }
-fn math_string(o: &mut Vec<u16>, m: &N) {   // 要素 m の開始タグ (名前と属性) を文字列にして足す
+fn math_string(o: &mut Vec<u16>, m: &N) {   // 要素 m を開始タグから中身、終了タグまで文字列にして足す
     o.push(0x3C); o.extend_from_slice(&m.tag);
     for (k, v) in &m.attrs { o.push(0x20); o.extend_from_slice(k); push(o, "=\""); esc_text(o, v, true); o.push(0x22); }
     if m.tag == u("math") { push(o, " xmlns=\"http://www.w3.org/1998/Math/MathML\""); }

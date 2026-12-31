@@ -1,11 +1,11 @@
-// 【追加 0.11082】SOG (PlayCanvas の Spatially Ordered Gaussians。ZIP に meta.json と無劣化の WebP が入る 3DGS の形式) の画素から、gs.rs と同じ
+// 【追加 0.11082】SOG (PlayCanvas の Spatially Ordered Gaussians。ZIP に meta.json と無劣化の WebP が入る 3DGS の形式) の画素から、gs/read.rs と同じ
 // 1 つ 16 個の f32 のガウスを作る。仕様は version 3 (https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/sog/):
 //   ・位置: means_l・means_u の RGB を 16 ビットにし (上位が means_u)、mins〜maxs の間を線形に、符号つきの exp(|n|) - 1 に戻す。
 //   ・回転: quats の RGB を p = (b - 128) / 127 とし、r = |p|・θ = π/2 · r で q = [cos θ, p · sin θ / r] (w x y z)。
 //   ・大きさ: scales の RGB を codebook (256 個) に引いて exp。
 //   ・色: sh0 の RGB を codebook に引き、0.5 + SH_C0 · 値。不透明度は (A / 204)² (1 を超える分は 1 に丸める)。
 //   【0.11302】version 2 (旧い SOG): 回転は 3 成分 + A に最大成分の番号 (252〜255) の smallest-three、不透明度は A / 255 (version 3 は (A / 204)²)、shN の番号は 16 ビット (RG)。
-//   【0.11302】球面調和関数の高次 (shN。labels の番号 → centroids の 64 個ずつの並び → codebook。チャンネルごとに係数を並べて gs.rs の sh に置く)。WebP は image-webp で、色を変えずに RGBA の画素にする (ブラウザーの画像表示は色の管理・乗算済み
+//   【0.11302】球面調和関数の高次 (shN。labels の番号 → centroids の 64 個ずつの並び → codebook。チャンネルごとに係数を並べて gs/read.rs の sh に置く)。WebP は image-webp で、色を変えずに RGBA の画素にする (ブラウザーの画像表示は色の管理・乗算済み
 //   アルファで値が変わりうるので使わない)。
 use crate::{bytes, OUT_F64};
 

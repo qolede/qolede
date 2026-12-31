@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.575】SXF の属性ファイル SAF (SxfSaf)。図面と同じフォルダの「図面ファイル名.SAF」(附属書 属性付加機構編 2-3)。
 //   中身は XML: 根 SxfAttributeXML、AttributeSet (内容が属性セット識別番号)、Figure (id・name) > AttrSetRef (id) > [AttrGroup >] Attr (name)。
-//   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
+//   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押すと、その図形の属性を出す (0.1100、describe)。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
 import { CadInsert, CadText, DocumentPostProcessor, markRasterBlue, SxfAttrPick, SxfCheck, SxfFeatureParser } from '../../../cad-engine/index';
@@ -144,8 +144,6 @@ export const SxfSaf = {
     if (saf && atrf && atrf.length) h += row('SXF 属性の対応', SxfSaf.matchText(atrf, saf.figIds || [], targets));
     return h;
   },
-  // 【追加 0.1099】図面の $$ATRF$$ の図形識別番号と、SAF の Figure の id を照らす (附属書 属性付加機構編 3 章。MIT の SXF 読み取り (zumen) の
-  //   sxf.saf-figure.missing・dropped と同じ見方)。0.1098 までは件数だけを出し、片方にしか無い図形に気付けなかった
   // 【追加 0.14151】表題の行。図面中の文字 (表題欄属性) が表題欄の情報と違えば文字を出し、表題欄の情報も添える
   titleRows(title: Array<[string, string]>, texts: Map<string, string>): Array<[string, string]> {
     const t = new Map(texts);
@@ -174,6 +172,8 @@ export const SxfSaf = {
     }
     return out;
   },
+  // 【追加 0.1099】図面の $$ATRF$$ の図形識別番号と、SAF の Figure の id を照らす (附属書 属性付加機構編 3 章。MIT の SXF 読み取り (zumen) の
+  //   sxf.saf-figure.missing・dropped と同じ見方)。0.1098 までは件数だけを出し、片方にしか無い図形に気付けなかった
   matchText(atrf: string[], figIds: string[], targets: string[] = []) {
     const inSaf = new Set(figIds), inDwg = new Set(atrf);
     const noSaf = [...inDwg.difference(inSaf)].filter(id => !targets.includes(id)), noDwg = [...inSaf].filter(id => id && !inDwg.has(id));

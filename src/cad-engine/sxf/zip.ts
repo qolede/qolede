@@ -18,7 +18,7 @@ import type { ZipEntry } from '../../common/archive/zip';
  * 書庫の中のどれを SFC・P21 として読むか (pickEntry・sniffKind) と、その読み取りへの受け渡し (parse)。
  * listEntries・extract は、属性の欄 (app/shell/file-info) と window から使う名前のために ZipReader へ渡す口として残す。
  */
-// ZIP の中央ディレクトリの 1 件の型 (【追加 0.309】)。0.441 から common/zip.ts にある (【変更 0.1563】ここから出し直すのをやめた。使う所は無かった)
+// ZIP の中央ディレクトリの 1 件の型 (【追加 0.309】)。0.441 から archive/zip.ts にある (【変更 0.1563】ここから出し直すのをやめた。使う所は無かった)
 
 export class SxfZipReader {   // SFZ・P2Z (圧縮した SXF) の読み手
   // -------------------------------------------------------------------------------------------------

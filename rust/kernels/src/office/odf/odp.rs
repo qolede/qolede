@@ -58,8 +58,6 @@ fn gradient_angle(raw: Option<&str>, legacy: bool) -> f64 {
     if !v.is_finite() { return 0.0; }
     match unit { "deg" => v, "grad" => v * 0.9, "rad" => v * 180.0 / std::f64::consts::PI, _ => if legacy { v / 10.0 } else { v } }
 }
-/// draw:transform (19.228) の並びを、書いた順に掛けた行列 [a, b, c, d, e, f] (x' = a x + c y + e、y' = b x + d y + f。長さは px)。
-/// rotate の角はラジアンで、画面の上で反時計回り。skewX・skewY は形を傾けないので、掛けない
 /// 不透明度 (百分率か 0〜1) を 16 進の 2 桁に。指定が無いか、すべて不透明なら None
 fn opacity_hex(v: Option<&str>) -> Option<String> {
     let v = v?.trim();
@@ -88,6 +86,8 @@ fn arc_path(part: &str, w: f64, h: f64, start: f64, end: f64) -> String {
         _ => format!("M{} {arc}", at(start)),
     }
 }
+/// draw:transform (19.228) の並びを、書いた順に掛けた行列 [a, b, c, d, e, f] (x' = a x + c y + e、y' = b x + d y + f。長さは px)。
+/// rotate の角はラジアンで、画面の上で反時計回り。skewX・skewY も掛ける (向きは rotate と同じく画面の座標と逆)
 fn transform_matrix(s: &str) -> [f64; 6] {
     let mut m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut rest = s;

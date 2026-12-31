@@ -1,4 +1,4 @@
-// 【追加 0.11202】glTF の KHR_gaussian_splatting (.glb) の記録から、gs.rs と同じ 1 つ 16 個の f32 のガウスを作る。
+// 【追加 0.11202】glTF の KHR_gaussian_splatting (.glb) の記録から、gs/read.rs と同じ 1 つ 16 個の f32 のガウスを作る。
 // 仕様: https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting (kernel "ellipse")。
 //   POSITION (VEC3)・KHR_gaussian_splatting:ROTATION (VEC4 の単位四元数 x y z w。float / snorm8 / snorm16)・:SCALE (VEC3 の線形の大きさ)・
 //   :OPACITY (SCALAR の線形 0〜1)・:SH_DEGREE_0_COEF_0 (VEC3 の SH の 0 次、色 = 値 × 0.28209479 + 0.5)。高次の SH は読まない。

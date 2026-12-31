@@ -1,4 +1,4 @@
-//! 【追加 0.9911】OpenDocument の表計算 (.ods・.ots・.fods) を読む (src/office-core/ods.ts の readOds・readOdsTable・cellText・
+//! 【追加 0.9911】OpenDocument の表計算 (.ods・.ots・.fods) を読む (src/office-core/odf/ods.ts の readOds・readOdsTable・cellText・
 //! dataStyleCode・odfFormatCode・readSettings・readOdfMeta から移した。0.9840 までの TypeScript は tests/unit/ref/ods-ts.ts)。
 //! XML は xml.rs で読む。返すのはブック (書式・シートの一覧・文書の情報) とシートごとの JSON。
 //! 画像・グラフの枠 (draw:frame) は、元の文字の位置と、そこで効いている名前空間の宣言を返す (JS がその小片だけを DOMParser で読み、

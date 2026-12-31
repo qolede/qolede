@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.3504】MS Project の計画を、表とガントチャートに出すための形 (PDoc) にする。
-// ・.mpp (Project 2000 以降) は mpp-read.ts (読むのは rust/kernels/src/mpp.rs。【変更 0.9825】0.9824 までは mppwriter (MIT) の readProject と extras.ts。【変更 0.12321】2000〜2007 も読む)。
+// ・.mpp (Project 2000 以降) は mpp-read.ts (読むのは rust/kernels/src/office/mpp.rs。【変更 0.9825】0.9824 までは mppwriter (MIT) の readProject と extras.ts。【変更 0.12321】2000〜2007 も読む)。
 // ・Project の XML (MSPDI、Microsoft が書式を公開: https://learn.microsoft.com/office-project/xml-data-interchange/) は自前で読む。
 // 日時は、ファイルの中の「時計の時刻」(時差なし) を UTC の Date に入れて扱う (mppwriter と同じ)。
 // =================================================================================================

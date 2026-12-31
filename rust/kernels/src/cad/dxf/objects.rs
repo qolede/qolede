@@ -171,7 +171,7 @@ fn geodata(d: &Doc, s: usize, e: usize, j: &mut Json) {
         i += 1;
     }
     let all = (cs + &last).replace("^J", "\n").replace("^I", "\t").replace("^ ", "^");
-    // 【変更 0.11004】値を整える所 (geodata.ts の GeoDataReader.norm) も cad_geom.rs で。使えなければ null
+    // 【変更 0.11004】値を整える所 (geodata.ts の GeoDataReader.norm) も common/geom.rs で。使えなければ null
     let mut g = [design[0], design[1], rf[0], rf[1], hs, hu, north[0], north[1]];
     if !geo_norm(&mut g) { j.raw("null"); return; }
     j.raw("[");

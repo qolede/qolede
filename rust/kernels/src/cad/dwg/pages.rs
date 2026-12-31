@@ -85,7 +85,7 @@ pub unsafe extern "C" fn dwg_rs(data: *const u8, len: usize, blocks: usize, size
     set_result(rs_decode(bytes(data, len), blocks, size));
     0
 }}
-/// 【変更 0.11411】RS の並べ替えの中身 (dwg_r2007.rs も使う)
+/// 【変更 0.11411】RS の並べ替えの中身 (dwg/r2007.rs も使う)
 pub(crate) fn rs_decode(s: &[u8], blocks: usize, size: usize) -> Vec<u8> {
     let len = s.len();
     let mut d = vec![0u8; blocks * size];

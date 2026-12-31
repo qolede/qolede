@@ -7,9 +7,9 @@
 // 値は、グラフの部品が持つ「控えの表」(table:table table:name="local-table") から読む (LibreOffice は埋め込みのグラフにも
 // 元の表の値の控えを書く。元のシートの範囲を見に行かないので、ods の数式を再計算しないのと同じく、保存された値を描く)。
 // 描くもの: 棒 (縦・横、並べる・積み上げ・100% 積み上げ)、折れ線 (点の印)、面、円 (ドーナツも)、散布図 (点と線)、
-//   題名・副題・凡例・軸の題名・目盛りと補助線・項目名、系列の色 (書いてあればその色、無ければ LibreOffice の既定の色)。
+//   題名・副題・凡例・軸の題名・目盛りと補助線・項目名、系列の色 (書いてあればその色、無ければ LibreOffice の既定の色)、データラベル、第 2 軸。
 // 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
-//   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
+//   軸の対数目盛り。
 // =================================================================================================
 import { ignored } from '../../common/ignore';
 import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';   // 【追加 0.11254】
@@ -45,7 +45,7 @@ export interface OdfChart {   // グラフ 1 つ
 }
 
 // ---- 読む ---------------------------------------------------------------------------------------
-/* 【変更 0.11321】読みは rust/kernels/src/odf_chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
+/* 【変更 0.11321】読みは rust/kernels/src/office/odf/chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
  *  返った JSON を受けるだけ。0.11213 までの TypeScript は tests/unit/ref/odf-chart-11254-ts.ts。
  *  office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
 export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
@@ -62,7 +62,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
-/* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
+/* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/office/common/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
  *  数の並び: [w, h, c.w, c.h, 横・積み上げ・割合・線・印, seriesAll, yMin, yMax, 凡例の符号, 空のセルの符号, 項目の数, 系列の数, 円の点の色の数,
  *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
  *  系列ごとに (名前・色・種類)・円の点の色…。null は NaN・空の文字、真偽の 3 値は 0 (無い)・1 (真)・2 (偽) */

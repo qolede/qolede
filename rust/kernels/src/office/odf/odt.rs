@@ -196,7 +196,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t
 #[derive(Clone, Default)]
 pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool, pub(crate) pba: bool }
 fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }   // 0 でも NaN でもない数だけ残す
-pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下げ・行間・前後の間隔・罫線・塗りなど) から段落の書式 Pap を作る
+pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下げ・行間・前後の間隔・改ページ) から段落の書式 Pap を作る
     let mut pp = Pap::default();
     pp.jc = match rget(p, "text-align") { Some("start") | Some("left") => Some(0.0), Some("center") => Some(1.0), Some("end") | Some("right") => Some(2.0), Some("justify") => Some(3.0), _ => None };
     if pp.jc == Some(3.0) && rget(p, "text-align-last") == Some("justify") { pp.jc = Some(4.0); }
@@ -520,7 +520,7 @@ impl<'a> Ctx<'a> {
     /// 脚注の中・テキストボックスの中の文字 (平たい文字にする)。入れ子ごとに文字を持ってくり返しでたどる
     fn flat_text(&self, el: usize) -> R<S> {
         let d = self.d;
-        // (要素, 次の子, その深さで作っている文字, 段落の中の空白の状態)。段落の外の文字 (字下げの空白、svg:title・svg:desc の説明) は取らない
+        // stk は (要素, 次の子, その深さで作っている文字)、段落の中の空白の状態は ws。段落の外の文字 (字下げの空白、svg:title・svg:desc の説明) は取らない
         let mut stk: Vec<(usize, usize, S)> = vec![(el, 0, Vec::new())];
         let mut ws: Vec<Ws> = Vec::new();
         let mut in_p: Vec<bool> = vec![false];
