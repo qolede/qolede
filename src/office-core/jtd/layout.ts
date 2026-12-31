@@ -51,6 +51,15 @@ function lineKind(el: HTMLElement, kind: number) {
 }
 const GRID_FILL = 0.79;   // 【追加 0.12311】行取りで 1 行に入る字の大きさ (行送りに対する割合)
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
+/** 【追加 0.18091】枠の中心 (位置 0) から外の辺 (位置 1) へ、入れ子の四角で変わる塗り。辺ごとの三角形を、中心から辺へ向かう直線のグラデーションで塗った SVG を背景にする */
+export function squareGradient(fill: [number, string][]): string {
+  const stops = fill.map(([p, c]) => '<stop offset="' + p + '" stop-color="' + c + '"/>').join('');
+  const sides = [['0,0 100,0', 50, 0], ['100,0 100,100', 100, 50], ['100,100 0,100', 50, 100], ['0,100 0,0', 0, 50]] as const;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">' + sides.map(([pts, x, y], i) =>
+    '<linearGradient id="g' + i + '" gradientUnits="userSpaceOnUse" x1="50" y1="50" x2="' + x + '" y2="' + y + '">' + stops + '</linearGradient>'
+    + '<polygon points="' + pts + ' 50,50" fill="url(#g' + i + ')" stroke="url(#g' + i + ')" stroke-width="0.3"/>').join('') + '</svg>';
+  return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 0 0 / 100% 100% no-repeat';
+}
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
 /* 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
 const OLD_TONES: Record<number, [string, string]> = {
@@ -831,7 +840,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const stMm = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10.5)) * 25.4 / 72;
       const csMm = st.spacing ? st.spacing / 100 : st.spacingRel ? st.spacingRel / 1024 * stMm : 0;
       const shiftMm = st.shiftMm ? st.shiftMm / 100 : st.shiftPct ? st.shiftPct / 100 * stMm : 0;
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || st.reverse || st.back || ownPt) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -845,6 +854,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
         if (st.sizePt && ps && lh === null && !ownPt && st.sizePt > ps.fontPt + 0.01 && !oneLine(st.sizePt)) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
+        // 【追加 0.18091】反転の字は字の色 (指定が無ければ黒) で後ろを塗り、字を白に。段落の背景の色は後ろに塗る
+        if (st.reverse) { sp.style.backgroundColor = st.color || '#000000'; sp.style.color = '#ffffff'; }
+        else if (st.back) sp.style.backgroundColor = st.back;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
         if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (st.ulColor) sp.style.textDecorationColor = st.ulColor; if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
@@ -1215,6 +1227,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (bd.line) d.style.border = lw.toFixed(2) + 'mm ' + (bd.double ? 'double' : bd.dotted ? 'dotted' : 'solid') + ' ' + bd.color;
       if (bd.radiusMm) d.style.borderRadius = Math.min(bd.radiusMm, bw / 2, bh / 2) + 'mm';
       if (bd.fill.length === 1) d.style.background = bd.fill[0][1];
+      else if (bd.square) d.style.background = squareGradient(bd.fill);   // 【追加 0.18091】中心から広がる四角
       else if (bd.fill.length > 1) d.style.background = 'linear-gradient(' + (bd.angle + 90) + 'deg, ' + bd.fill.map(([p, c]) => c + ' ' + (p * 100).toFixed(1) + '%').join(', ') + ')';
       else if (bd.shadow) d.style.background = '#fff';
       if (bd.shadow) d.style.boxShadow = sx + 'mm ' + sy + 'mm 0 0 ' + bd.shadow[2];

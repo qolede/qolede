@@ -127,7 +127,7 @@ function styleBytes(n: number): number[] {
       out.push(0xfe);
       for (let j = 1 + rnd(4); j > 0; j--) {
         const id = pick(STYLE_IDS);
-        if (id === 20) out.push(20, 4, ...be32(pick([0x80000000 | rnd(0x7fffffff), 0x80001010, 0x83000000, 0x82000000, 0x84000000, 0x14000000, rnd(0xffffffff)])));
+        if (id === 20) out.push(20, 4, ...be32((pick([0x80000000 | rnd(0x7fffffff), 0x80001010, 0x83000000, 0x82000000, 0x84000000, 0x14000000, rnd(0xffffffff)]) & ~8) >>> 0));   // 【変更 0.18091】ビット 3 (反転の字) は前の TypeScript に無いので立てない (jtd-18041.test.ts)
         else if (id === 15 || id === 16 || id === 17) out.push(id, 4, ...be32(pick([0, 0xffffffff, 0x0000ff, 0x00ff00, rnd(0x1000000), 0x1000000])));
         else { const l = pick([1, 2, 4, 2, 0]); out.push(id, l, ...bytes(l)); }
       }
