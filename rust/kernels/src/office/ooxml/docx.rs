@@ -526,7 +526,7 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
                 let m = ops.len() - at - 1;
                 ops[at].push(','); json_num(&mut ops[at], m as f64);
                 // 【追加 0.13911】fldSimple の書式の指定 \* (17.16.4.3) を当てるため、指定があるときは命令の字も渡す
-                if eq(ln, "fldSimple") { if let Some(v) = attr(d, c, "instr").filter(|v| v.windows(2).any(|w| w[0] == b'\\' as u16 && w[1] == b'*' as u16)) { ops[at].push(','); json_str(&mut ops[at], v); } }
+                if eq(ln, "fldSimple") && let Some(v) = attr(d, c, "instr").filter(|v| v.windows(2).any(|w| w[0] == b'\\' as u16 && w[1] == b'*' as u16)) { ops[at].push(','); json_str(&mut ops[at], v); }
                 ops[at].push(']');
             }
             else if eq(ln, "bookmarkStart") {

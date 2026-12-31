@@ -1007,7 +1007,7 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
         let line = num(c("SpLine"), -1.2);
         let bullet = num(c("Bullet"), 0.0);
         let mark: S = if bullet >= 1.0 {
-            c("BulletStr").filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u(match bullet as i64 { 2 => "\u{25CB}", 3 => "\u{25A0}", 4 => "\u{25A1}", 5 => "\u{2756}", 6 => "\u{27A2}", 7 => "\u{2713}", _ => "\u{2022}" }))
+            c("BulletStr").filter(|x| !x.is_empty()).map_or_else(|| u(match bullet as i64 { 2 => "\u{25CB}", 3 => "\u{25A0}", 4 => "\u{25A1}", 5 => "\u{2756}", 6 => "\u{27A2}", 7 => "\u{2713}", _ => "\u{2022}" }), |x| x.to_vec())
         } else { Vec::new() };
         Para { align: num(c("HorzAlign"), 1.0), ind: [px("IndFirst"), px("IndLeft"), px("IndRight")],
             sp: [px("SpBefore"), px("SpAfter"), if line > 0.0 { line * PX } else if line < 0.0 { line } else { -1.2 }], mark, runs: Vec::new() }

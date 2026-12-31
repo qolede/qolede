@@ -594,7 +594,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         let base = |a: u16, b: u16| { let v = date(a); if v.is_nan() { date(b) } else { v } };
         out.extend_from_slice(&[num(F_PRIORITY), num(F_CONSTRAINT), date(F_CONSTRAINT_DATE), date(F_DEADLINE), cal, base(F_BASE_START, F_BASE_START2), base(F_BASE_FINISH, F_BASE_FINISH2)]);
     }
-    for u in rsc.chunks_exact(6) { put(&rk.bytes_of(u[0] as u32, R_NOTES), out); }
+    for u in rsc.as_chunks::<6>().0 { put(&rk.bytes_of(u[0] as u32, R_NOTES), out); }
     for n in &asn_notes { put(n, out); }
     out.push(if old { 0.0 } else { 1.0 });
     put(&props.get(&PROPS_DEFAULT_CALENDAR_NAME).map_or_default(|t| unicode(t)), out);
@@ -604,7 +604,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     let mut cals: Vec<(u32, i32, i32)> = Vec::new();
     let mut seen: HashMap<u32, usize> = HashMap::new();   // UID → cals の位置
     // 記録の区切りは FixedMeta の位置 (頭の 16 バイトの記録は UID が 0 以下なので下で飛ぶ)
-    let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map(|m| split_fixed(&m, d, 0, 0)).unwrap_or_default(), _ => Vec::new() };
+    let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map_or_default(|m| split_fixed(&m, d, 0, 0)), _ => Vec::new() };
     for r in crecs.iter().flat_map(|r| r.d.chunks_exact(12)).take(20000) {
         let v = [u32_at(r, 0) as i32, u32_at(r, 4) as i32, u32_at(r, 8) as i32];
         let [uid, base, rsc_uid] = if old { v } else { [v[2], v[0], v[1]] };
@@ -638,7 +638,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         out.extend(T_AMOUNTS.iter().map(|&f| tk.amount(i, uid, f, ver)));
     }
     let rmap_of: HashMap<u32, usize> = rmap.iter().map(|(&u, &i)| (u, i)).collect();
-    for u in rsc.chunks_exact(6) {
+    for u in rsc.as_chunks::<6>().0 {
         let uid = u[0] as u32;
         let own = rmap_of.get(&uid).copied();
         let sum = sums.get(&uid).copied().unwrap_or([0.0; 6]);

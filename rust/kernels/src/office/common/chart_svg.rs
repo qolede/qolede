@@ -219,7 +219,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         let mut at = tail + 6;
         for x in &mut sers {
             let k = g.get(at).copied().unwrap_or(0.0) as usize;
-            x.sizes = g.get(at + 1..at + 1 + k).map(|v| v.to_vec()).unwrap_or_default();
+            x.sizes = g.get(at + 1..at + 1 + k).map_or_default(|v| v.to_vec());
             at += 1 + k;
         }
     }

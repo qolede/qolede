@@ -107,9 +107,8 @@ pub unsafe extern "C" fn xlsx_cf(tp: *const u16, tn: usize, yp: *const u16, yn: 
             s.push_str(",\"f\":[");
             for (j, f) in kids(&d, Some(r), Some("formula")).into_iter().enumerate() { if j > 0 { s.push(','); } json_str(&mut s, &d.text(f)); }
             s.push(']');
-            if let (Some(y), Some(id)) = (c.sd, onum(oa(&d, Some(r), "dxfId"))) {
-                if let Some(&x) = dxfs.get(id as usize) { let _ = y; s.push_str(",\"dxf\":"); dxf_json(&mut s, &c, x); }
-            }
+            if let (Some(y), Some(id)) = (c.sd, onum(oa(&d, Some(r), "dxfId")))
+                && let Some(&x) = dxfs.get(id as usize) { let _ = y; s.push_str(",\"dxf\":"); dxf_json(&mut s, &c, x); }
             if let Some(e) = kid(&d, Some(r), "colorScale") { s.push_str(",\"scale\":{\"k\":1"); scale_json(&mut s, &d, e, &c); s.push('}'); }
             if let Some(e) = kid(&d, Some(r), "dataBar") {
                 s.push_str(",\"bar\":{\"k\":1"); scale_json(&mut s, &d, e, &c);

@@ -216,7 +216,7 @@ impl<'a> Cx<'a> {
         let f = rget(g, "fill");
         // draw:opacity (百分率) は、色の後ろに不透明度の 2 桁を足す (#RRGGBBAA)
         let alpha = opacity_hex(rget(g, "opacity"));
-        let with_alpha = |mut c: Vec<u16>| -> Vec<u16> { if let Some(a) = &alpha { if c.len() == 7 { c.extend(a.encode_utf16()); } } c };
+        let with_alpha = |mut c: Vec<u16>| -> Vec<u16> { if let Some(a) = &alpha && c.len() == 7 { c.extend(a.encode_utf16()); } c };
         let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &with_alpha(hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def)))); s };
         if f == Some("none") { return "{\"kind\":\"none\"}".into(); }
         if f == Some("gradient")
@@ -717,7 +717,7 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
             x.page_no = si as f64 + 1.0;
             for (k, (use_name, decl)) in [("use-footer-name", "footer-decl"), ("use-header-name", "header-decl"), ("use-date-time-name", "date-time-decl")].iter().enumerate() {
                 let want = oas(d, Some(pg), use_name);
-                x.decl[k] = kids(d, pres).into_iter().find(|&e| lname(d, e) == *decl && oas(d, Some(e), "name") == want).map(|e| text_in(d, e)).unwrap_or_default();
+                x.decl[k] = kids(d, pres).into_iter().find(|&e| lname(d, e) == *decl && oas(d, Some(e), "name") == want).map_or_default(|e| text_in(d, e));
             }
             if let Some(m) = master && oas(d, dpp, "background-objects-visible").as_deref() != Some("false") { shapes.extend(x.deco_of(m)?); }
             // マスターのフッター・ヘッダー・日付・番号の枠は、スライドが「出す」と指定した物だけ出す
