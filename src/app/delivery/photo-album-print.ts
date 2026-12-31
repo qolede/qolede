@@ -39,6 +39,8 @@ interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<st
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 const field = (fd: FileRec, tag: string) => { for (const [k, v] of fd.fields || []) if (k === tag && String(v || '').trim()) return String(v).trim(); return ''; };   // 管理ファイルの項目 tag の値 (無ければ空)
 
+let allMemo: { files: unknown; items: AlbumItem[] } | null = null;   // PhotoAlbum.all() の、処理の間だけの覚え
+
 export const PhotoAlbum = {
   active: false,      // 印刷パネルが台帳の設定を出している
   seq: 0,             // 準備の番号 (設定が変わる・中止・成果品の切り替えで進め、古い準備の結果は使わない)
@@ -58,8 +60,13 @@ export const PhotoAlbum = {
 
   // ---- 対象 ----
   /* 台帳に載せられる写真 (PHOTO の下の JPEG・SVG。参考図は入れない)。分類の順 */
+  /* 同じ処理の中では並べ直さない (印刷のパネルを 1 回出す間に 6 回ほど呼ぶ)。処理が終わったら捨てるので、成果品の変化は次の呼び出しに反映する */
   all(): AlbumItem[] {
-    return AuthList.targets().filter(t => t.sec < 2).map(t => ({ idx: t.idx, fd: t.fd, path: t.path, heads: t.heads, date: field(t.fd, '撮影年月日') }));
+    if (allMemo?.files === AppState.files) return allMemo.items;
+    const items = AuthList.targets().filter(t => t.sec < 2).map(t => ({ idx: t.idx, fd: t.fd, path: t.path, heads: t.heads, date: field(t.fd, '撮影年月日') }));
+    allMemo = { files: AppState.files, items };
+    queueMicrotask(() => { allMemo = null; });
+    return items;
   },
   hasTargets() { return AuthList.hasTargets() && AppState.files.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && AuthList.PHOTO_RE.test(String(fd.file.customPath || fd.name)) && !AuthList.REF_RE.test(String(fd.file.customPath || fd.name))); },   // 写真台帳にできる写真があるか
   /* 【追加 0.3472】選んだ写真 (成果品が変わっていたら読み直す) */
