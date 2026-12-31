@@ -225,10 +225,11 @@ export function readMpp8(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: M
 
   // カレンダー
   const tc = table('TBkndCal');
-  const calendars: PCalendar[] = [];
+  const calendars: PCalendar[] = [], calUids = new Set<number>();   // 【変更 0.14411】番号の重なりは Set で見る (行の多い壊れた表で 2 乗にしない)
   for (const d of records(tc.fix, 36)) {
     const r = reader(d), uid = r.i32(0), base = r.i32(4);
-    if (uid < 0 || calendars.some(c => c.uid === uid)) continue;
+    if (uid < 0 || calUids.has(uid)) continue;
+    calUids.add(uid);
     const ext = extended(tc.vdata, r.i32(32));
     const cal = calendar8(uid, base > 0 ? base : -1, utf16(deferred(tc.vdata, r.i32(20))), ext.has(8) ? deferred(tc.vdata, ext.get(8)!) : new Uint8Array(0));
     if (base > 0) cal.resourceUid = rscCal.get(uid) ?? -1;

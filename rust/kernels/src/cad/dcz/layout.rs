@@ -127,13 +127,15 @@ fn read_part_table(rs: &Rows, part_rows: &[u32]) -> (Vec<Def>, usize, Option<Vec
     // 1 件目には縮尺の文字の無い図面がある。中身の行がすき間なく続く 7 行を前へたどって、いつも数える。
     // 7 行の先頭の 2 バイト目は 0 でない図面がある (02) ので見ない
     let mut unnamed = 0;
-    while let Some(&r0) = found.first() {
+    let mut front: Vec<usize> = Vec::new();   // 前へたどって見つけた分 (新しい順)
+    while let Some(&r0) = front.last().or_else(|| found.first()) {
         if r0 < 13 || rs.u(r0 - 13, 0) & !0xff00 != 0 || (r0 - 12..r0 - 6).any(|r| rs.u(r, 0) != 0) || rs.u(r0 - 7, 4) != 0 { break; }
         let (start, count) = (rs.u(r0 - 13, 4) as u64, rs.u(r0 - 13, 8) as u64);
         if count == 0 || start + count != rs.u(r0 - 6, 4) as u64 { break; }
-        found.insert(0, r0 - 7);
+        front.push(r0 - 7);
         unnamed += 1;
     }
+    if unnamed > 0 { found.splice(0..0, front.into_iter().rev()); }   // 【変更 0.14411】1 件ごとに先頭へ入れない (壊れた図面で 2 乗の時間)
     for (i, &r) in found.iter().enumerate() {
         let lab: Vec<u16> = rs.str(r, 8, 1).encode_utf16().collect();
         let sl = scale_label(&lab);
