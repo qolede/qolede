@@ -308,7 +308,7 @@ async function readCondFormat(z: OfficeZip, part: string, styles: [string, strin
     else {
       const mark = new TextEncoder().encode('sheetData>');
       let at = bytes.length - mark.length;
-      while (at >= 0 && !mark.every((b, i) => bytes[at + i] === b)) at = bytes.lastIndexOf(mark[0]!, at - 1);
+      while (at >= 0 && !mark.every((b, i) => bytes[at + i] === b)) at = at > 0 ? bytes.lastIndexOf(mark[0]!, at - 1) : -1;
       head = dec.decode(bytes.subarray(0, 4096));
       tail = dec.decode(bytes.subarray(Math.max(0, at)));
     }
