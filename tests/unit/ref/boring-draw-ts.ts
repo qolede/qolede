@@ -230,12 +230,20 @@ export function readBoring(doc: Document): BoringModel | null {
   const rq = bands(core, 'RQD', e => ({ text: txt(e, 'RQD_RQD') }));
   if (rq.length) rock.push({ label: 'RQD (%)', bands: rq, bar: true });
   // 【変更 0.1421】BED0210 の名前 (風化区分・割れ目区分) と、BED0210 にある 変質区分・コア形状区分 も読む。0.1420 までは BED0400 からの名前だけで、旧版の欄が出なかった
-  for (const [tag0, label] of [['岩級区分', '岩級'], ['硬軟区分', '硬軟'], ['風化の程度区分', '風化'], ['割れ目の状態区分', '割れ目'], ['変質区分', '変質'], ['コア形状区分', 'コア形状']] as const) {
-    const tag = !kids(core, tag0).length && tag0 === '風化の程度区分' ? '風化区分' : !kids(core, tag0).length && tag0 === '割れ目の状態区分' ? '割れ目区分' : tag0;
+  for (const [names, label] of [[['岩級区分'], '岩級'], [['硬軟区分'], '硬軟'], [['風化の程度区分', '風化区分'], '風化'], [['割れ目の状態区分', '割れ目区分'], '割れ目'],
+    [['熱水変質の程度区分', '変質区分'], '変質'], [['ボーリングコアの形状区分', 'コア形状区分'], 'コア形状']] as [string[], string][]) {
+    const tag = names.length < 2 || kids(core, names[0]).length ? names[0] : names[1];
     const map = codeMap(core, tag);
     const bs = bands(core, tag, e => { const c = txt(e, tag + '_' + tag); return c ? { text: map.get(c) || c } : null; });
     if (bs.length) rock.push({ label, bands: bs });
   }
+  const crushMap = codeMap(core, '破砕度');
+  const crush: { top: number; bottom: number; text: string }[] = [];
+  for (const e of kids(core, '破砕度')) {
+    const top = num(txt(e, '破砕度_上端深度')), bottom = num(txt(e, '破砕度_下端深度')), c = txt(e, '破砕度_破砕度');
+    if (top !== null && bottom !== null && c && inDepth(top) && inDepth(bottom)) crush.push({ top, bottom, text: crushMap.get(c) || c });
+  }
+  if (crush.length) rock.push({ label: '破砕度', bands: crush });
   const last = Math.max(0, ...layers.map(l => l.bottom), ...spt.map(s => s.depth + 0.45));
   const total = Math.max(num(totalLen) ?? 0, last);
   if (!layers.length && !spt.length && !rock.length) return null;
