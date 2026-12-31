@@ -1,4 +1,5 @@
 import { GeoDataReader } from './objects';   // 【追加 0.1183】
+import { lineTypeOf, type LineTypeText, type LineTypeTexts } from '../../../../src/cad-engine/common/linetype-text';
 import { SortEnts } from './objects';   // 【追加 0.1184】
 import { XClip } from './objects';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';
@@ -262,10 +263,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const header = this.parseHeader(sections['HEADER'] || []);
     const tables = sections['TABLES'] || [];
     const layers = this.parseLayers(tables);
-    const lineTypes = this.parseLineTypes(tables);
     // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
     const ltScale = parseFloat(header.variable('$LTSCALE') || '');
-    if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
+    const lineTypes: Record<string, number[]> = {}, lineTypeTexts: Record<string, LineTypeTexts> = {};
+    for (const [n, d, x] of this.parseLineTypes(tables)) {
+      const r = lineTypeOf(d, x, ltScale);
+      if (r.dashes.length) lineTypes[n] = r.dashes; else delete lineTypes[n];
+      if (r.texts) lineTypeTexts[n] = r.texts; else delete lineTypeTexts[n];
+    }
     // 【変更 0.857】作る図形の合計は、図面 1 つ (全ブロックと ENTITIES) で数える。0.802 までは parseEntitiesSplit を呼ぶたびに 0 から数えたので、
     // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
     this._producedTotal = 0; this._producedWarned = false;
@@ -329,6 +334,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (fallback) paperLayouts.push(fallback);
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    if (Object.keys(lineTypeTexts).length) doc._lineTexts = lineTypeTexts;
     if (this._rasters?.length) doc._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体を SXF・JWW のラスタと同じ経路で描く
     this._rasters = null;
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
@@ -675,32 +681,69 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static parseLineTypes(codes: DxfCode[]) {
-    const ltypes: Record<string, number[]> = {};
+    type El = { at: number; flags: number; style: string | null; scale: number; rot: number; x: number; y: number; text: string | null };
+    const out: [string, number[], LineTypeText[]][] = [];
     let inTable = false,
       inEntry = false,
       name: string | null = null,
-      dashes: number[] = [];
+      dashes: number[] = [],
+      els: El[] = [];
+    const styleOf = (h: string | null): [string, number] => {
+      if (h === null) return ['', 0];
+      let inStyle = false, hit = false, n = '', height = 0;
+      for (const gc of codes) {
+        if (gc.code === 0) { if (hit) break; inStyle = gc.value.trim() === 'STYLE'; n = ''; height = 0; }
+        else if (inStyle) {
+          if (gc.code === 2) n = gc.value.trim();
+          else if (gc.code === 40) height = parseFloat(gc.value);
+          else if (gc.code === 5 && gc.value.trim().toUpperCase() === h.toUpperCase()) hit = true;
+        }
+      }
+      return hit ? [n, height] : ['', 0];
+    };
+    const put = () => {
+      if (!name || !dashes.length) return;
+      out.push([name, dashes, els.filter(t => (t.flags & 2 && t.text !== null) || t.flags & 4).map(t => {
+        const [style, h] = styleOf(t.style);
+        return { at: dashes.slice(0, t.at + 1).reduce((a, v) => a + Math.abs(v), 0), height: t.scale * (h > 0 ? h : 1), rot: t.rot, mode: t.flags & 1 ? 1 : t.flags & 8 ? 2 : 0, x: t.x, y: t.y, style, text: t.flags & 2 ? t.text! : '', shape: !!(t.flags & 4) };
+      })]);
+    };
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "TABLE") {
         if (i + 1 < codes.length && codes[i + 1].value.trim() === "LTYPE") inTable = true;
       } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inTable && inEntry && name && dashes.length > 0) ltypes[name] = dashes;
+        if (inTable && inEntry) put();
         inTable = false;
         inEntry = false;
       } else if (inTable) {
         if (gc.code === 0 && gc.value.trim() === "LTYPE") {
-          if (inEntry && name && dashes.length > 0) ltypes[name] = dashes;
+          if (inEntry) put();
           inEntry = true;
           name = null;
           dashes = [];
+          els = [];
         } else if (inEntry) {
           if (gc.code === 2) name = gc.value.trim();
           else if (gc.code === 49 && dashes.length < DXF_LTYPE_DASHES) dashes.push(parseFloat(gc.value));   // 【変更 0.857】個数を切る (DXF の線種の要素は 12 個まで)
+          else if (gc.code === 74 && dashes.length) {
+            const f = parseInt(gc.value);
+            if (Number.isFinite(f) && f !== 0) els.push({ at: dashes.length - 1, flags: f | 0, style: null, scale: 1, rot: 0, x: 0, y: 0, text: null });
+          } else {
+            const t = els[els.length - 1];
+            if (t && t.at + 1 === dashes.length) {
+              if (gc.code === 340) t.style = gc.value.trim();
+              else if (gc.code === 46) t.scale = parseFloat(gc.value);
+              else if (gc.code === 50) t.rot = parseFloat(gc.value);
+              else if (gc.code === 44) t.x = parseFloat(gc.value);
+              else if (gc.code === 45) t.y = parseFloat(gc.value);
+              else if (gc.code === 9) t.text = gc.value.trim();
+            }
+          }
         }
       }
     }
-    return ltypes;
+    return out;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】DIMSTYLE の表。名前 (大文字) → 値。無い値はヘッダーの値 */

@@ -92,31 +92,77 @@ fn ltypes(d: &Doc, s: usize, e: usize, max: usize, j: &mut Json) {
     let (mut in_table, mut in_entry) = (false, false);
     let mut name: Option<usize> = None;
     let mut dashes: Vec<f64> = Vec::new();
-    let put = |j: &mut Json, name: Option<usize>, dashes: &Vec<f64>| {
+    // 線の中の字 (74 の 2): 要素の番号、74、340、46、50、44、45、9
+    struct T { at: usize, flags: i32, style: Option<usize>, scale: f64, rot: f64, x: f64, y: f64, text: Option<usize> }
+    let mut els: Vec<T> = Vec::new();
+    let put = |j: &mut Json, name: Option<usize>, dashes: &Vec<f64>, els: &Vec<T>| {
         let Some(n) = name.filter(|&k| !tv(d, k).is_empty()) else { return };
         if dashes.is_empty() { return; }
         j.sep().raw("[").str(tv(d, n)).raw(",[");
         for (k, &v) in dashes.iter().enumerate() { if k > 0 { j.raw(","); } num(j, v); }
-        j.raw("]]");
+        j.raw("]");
+        let mut first = true;
+        for t in els.iter().filter(|t| (t.flags & 2 != 0 && t.text.is_some()) || t.flags & 4 != 0) {
+            j.raw(if first { ",[[" } else { ",[" });
+            first = false;
+            let at: f64 = dashes[..=t.at].iter().map(|v| v.abs()).sum();
+            let (font, height) = style_of(d, s, e, t.style);
+            num(j, at); j.raw(","); num(j, f64::from(t.flags)); j.raw(","); num(j, t.scale * if height > 0.0 { height } else { 1.0 }); j.raw(",");
+            num(j, t.rot); j.raw(","); num(j, t.x); j.raw(","); num(j, t.y);
+            j.raw(",").str(font).raw(",").str(t.text.filter(|_| t.flags & 2 != 0).map_or("", |k| tv(d, k))).raw("]");
+        }
+        if !first { j.raw("]"); }
+        j.raw("]");
     };
     for i in s..e {
         let is0 = d.is(i, 0);
         if is0 && tv(d, i) == "TABLE" {
             if next_is(d, i, e, "LTYPE") { in_table = true; }
         } else if is0 && tv(d, i) == "ENDTAB" {
-            if in_table && in_entry { put(j, name, &dashes); }
+            if in_table && in_entry { put(j, name, &dashes, &els); }
             in_table = false; in_entry = false;
         } else if in_table {
             if is0 && tv(d, i) == "LTYPE" {
-                if in_entry { put(j, name, &dashes); }
-                in_entry = true; name = None; dashes.clear();
+                if in_entry { put(j, name, &dashes, &els); }
+                in_entry = true; name = None; dashes.clear(); els.clear();
             } else if in_entry {
                 if d.is(i, 2) { name = Some(i); }
                 else if d.is(i, 49) && dashes.len() < max { dashes.push(parse_float(d.val(i))); }
+                else if d.is(i, 74) && !dashes.is_empty() {
+                    let f = pi(d, i);
+                    if f.is_finite() && f != 0.0 { els.push(T { at: dashes.len() - 1, flags: to_i32(f), style: None, scale: 1.0, rot: 0.0, x: 0.0, y: 0.0, text: None }); }
+                } else if let Some(t) = els.last_mut().filter(|t| t.at + 1 == dashes.len()) {
+                    match d.code(i) as i32 {
+                        340 => t.style = Some(i),
+                        46 => t.scale = parse_float(d.val(i)),
+                        50 => t.rot = parse_float(d.val(i)),
+                        44 => t.x = parse_float(d.val(i)),
+                        45 => t.y = parse_float(d.val(i)),
+                        9 => t.text = Some(i),
+                        _ => {}
+                    }
+                }
             }
         }
     }
     j.raw("]");
+}
+
+/// [s, e) の STYLE の表から、ハンドル (h 番目の組の値) の文字様式の名前と固定の高さ (40) を引く (無ければ空と 0)
+fn style_of(d: &Doc, s: usize, e: usize, h: Option<usize>) -> (&str, f64) {
+    let Some(h) = h else { return ("", 0.0) };
+    let (mut in_style, mut hit, mut name, mut height) = (false, false, "", 0.0);
+    for i in s..e {
+        if d.is(i, 0) {
+            if hit { break; }
+            in_style = tv(d, i) == "STYLE"; name = ""; height = 0.0;
+        } else if in_style {
+            if d.is(i, 2) { name = tv(d, i); }
+            else if d.is(i, 40) { height = parse_float(d.val(i)); }
+            else if d.is(i, 5) && tv(d, i).eq_ignore_ascii_case(tv(d, h)) { hit = true; }
+        }
+    }
+    if hit { (name, height) } else { ("", 0.0) }
 }
 
 /// 表 table の項目のハンドル (5・105、大文字) → 名前 (parseTableHandles)。[[ハンドル, 名前], …]

@@ -113,13 +113,14 @@ fn layer_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {   // レイヤ�
 /// 【追加 0.10893】線種 (LTYPE、型 57。0.10892 までの parseLineTypes・resolveLineTypeName)。名前まで読めなければ止まる (状態を返す)。
 /// REC 5〜7 = 名前。続き (64 ビットの印・外部参照の番号 (R2004 まで)・外部参照の印・説明・全長・揃え・破線の数と破線ごとの
 /// 長さ・形の番号・ずらし X・Y・尺度・回転・形の旗) は止まっても名前を返し、REC 8 = 続きで止まった状態 (0 = 読めた)、9 = 破線の数。
-/// 破線の長さは OUT_F64
+/// 破線の長さは OUT_F64。字のある要素があれば、後ろに [字の数, (7 つ) × 字の数, 文字の領域の大きさ, 文字の領域のバイト…]
 fn ltype(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[8] = 0.0; o[9] = 0.0; }
     name(r, sr.as_deref_mut(), out, 5)?;
     let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
+    let mut dashes = 0;
     let res = (|| -> R<()> {
         r.bit()?;
         if v <= 18 { r.bs()?; }
@@ -129,15 +130,29 @@ fn ltype(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut 
         r.bd()?;
         r.ub()?;
         let n = r.ub()?;
-        for _ in 0..n {
+        let mut texts: Vec<[f64; 7]> = Vec::new();   // 線の中の字: 要素の番号、形の旗、尺度、回転 (弧度)、ずらし X・Y、文字の領域の中の位置
+        for k in 0..n {
             f.push(r.bd()?);
-            r.bs()?; r.rd()?; r.rd()?; r.bd()?; r.bd()?; r.bs()?;
+            let code = r.bs()?; let x = r.rd()?; let y = r.rd()?; let sc = r.bd()?; let rot = r.bd()?; let fl = r.bs()?;
+            if fl & 6 != 0 { texts.push([f64::from(k), f64::from(fl), sc, rot, x, y, f64::from(code)]); }
+        }
+        dashes = f.len();
+        if !texts.is_empty() {
+            // 文字の領域 (R2004 までは 256 バイト、R2007 からは 512 バイト)
+            let size = if !texts.iter().any(|t| (t[1] as i32) & 2 != 0) { 0 } else if v <= 18 { 256 } else { 512 };
+            let mut area = Vec::with_capacity(size);
+            for _ in 0..size { area.push(f64::from(r.ub()?)); }
+            f.push(texts.len() as f64);
+            for t in &texts { f.extend_from_slice(t); }
+            f.push(size as f64);
+            f.extend_from_slice(&area);
         }
         Ok(())
     })();
     let o = rec();
-    o[9] = f.len() as f64;
-    if let Err(e) = res { o[8] = e as f64; }
+    o[9] = if dashes > 0 { dashes } else { f.len() } as f64;
+    // 字の所で止まっても、破線は使う
+    if let Err(e) = res && dashes == 0 { o[8] = e as f64; }
     Ok(())
 }
 

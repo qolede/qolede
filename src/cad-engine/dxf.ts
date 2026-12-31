@@ -1,4 +1,6 @@
 import { SortEnts } from './common/sortents';   // 【追加 0.1184】
+import { lineTypeOf } from './common/linetype-text';
+import type { LineTypeTexts } from './common/linetype-text';
 import type { SortTable } from './common/sortents';
 import { XClip } from './common/xclip';   // 【追加 0.1185】
 import { buildDimension, propsWith } from './common/dim-build';   // 【追加 0.3432】
@@ -99,7 +101,7 @@ interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str
 interface DxfTablesJson {
   header: [string, string][];
   layers: [string, number | null, number | null, number, string, number | null, number, number | null | 'none'][];   // 名前, 62, 420, 290, 6, 370, 凍結, 1071
-  ltypes: [string, (number | null)[]][];
+  ltypes: [string, (number | null)[], [number | null, number | null, number | null, number | null, number | null, number | null, string, string][]?][];   // 名前, 49, 線の中の字 (位置, 74, 高さ, 50, 44, 45, 文字様式, 9)
   layerHandles: [string, string][];
   styles: [string, number | null, number | null, number, string, string][];   // 名前, 幅係数, 斜体, 縦書き, 書体のファイル, 書体名
   blockRecords: [string, string][];
@@ -233,10 +235,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return layers;
   }
   /* 【変更 0.10621】線種の要素 (LTYPE の表の読みは dxf_tables.rs。0.10053 までは parseLineTypes) */
-  static lineTypesOf(t: DxfTablesJson) {
-    const ltypes: Record<string, number[]> = {};
-    for (const [n, d] of t.ltypes) ltypes[n] = d.map(num);
-    return ltypes;
+  // 破線の長さと、線の中の字。ltScale ($LTSCALE) を掛けて返す
+  static lineTypesOf(t: DxfTablesJson, ltScale = 1) {
+    const ltypes: Record<string, number[]> = {}, texts: Record<string, LineTypeTexts> = {};
+    for (const [n, d, x] of t.ltypes) {
+      const r = lineTypeOf(d.map(num), (x || []).map(([at, flags, h, rot, ox, oy, style, text]) => ({
+        at: num(at), height: num(h), rot: num(rot), mode: num(flags) & 1 ? 1 : num(flags) & 8 ? 2 : 0, x: num(ox), y: num(oy), style, text, shape: !!(num(flags) & 4) })), ltScale);
+      // 同じ名前は後の項目が勝つ
+      if (r.dashes.length) ltypes[n] = r.dashes; else delete ltypes[n];
+      if (r.texts) texts[n] = r.texts; else delete texts[n];
+    }
+    return { ltypes, texts };
   }
   /* 【変更 0.10621】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (読みは dxf_tables.rs。0.10053 までは parseBlockRecordHandles) */
   static blockRecordsOf(t: DxfTablesJson) {
@@ -306,10 +315,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const header = this.headerOf(tj);
     const layers = this.layersOf(tj);
     this._proxyLayers = tj.layers.map(l => l[0]);
-    const lineTypes = this.lineTypesOf(tj);
     // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
     const ltScale = parseFloat(header.variable('$LTSCALE') || '');
-    if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
+    const { ltypes: lineTypes, texts: lineTypeTexts } = this.lineTypesOf(tj, ltScale);
     // 【変更 0.857】作る図形の合計は、図面 1 つ (全ブロックと ENTITIES) で数える。0.802 までは parseEntitiesSplit を呼ぶたびに 0 から数えたので、
     // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
     this._producedTotal = 0; this._producedWarned = false;
@@ -371,6 +379,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (fallback) paperLayouts.push(fallback);
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    if (Object.keys(lineTypeTexts).length) doc._lineTexts = lineTypeTexts;
     if (this._rasters?.length) doc._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体を SXF・JWW のラスタと同じ経路で描く
     this._rasters = null;
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
