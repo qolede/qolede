@@ -74,7 +74,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 
 /// 文字の書式の見た目 (charStyle)
 #[derive(Clone, PartialEq, Default)]
-struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32>, spacing_rel: Option<i32>, shift_pct: Option<i32>, shift_mm: Option<i32>, strike: Option<u32>, ul_color: Option<u32> }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)   // 【追加 0.12681】spacing_rel: 字間 (字の大きさの 1/1024)、shift_pct・shift_mm: 上下の位置 (字の大きさの %・1/100 mm。正が下)
+struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32>, spacing_rel: Option<i32>, shift_pct: Option<i32>, shift_mm: Option<i32>, strike: Option<u32>, ul_color: Option<u32>, reverse: bool }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)   // 【追加 0.12681】spacing_rel: 字間 (字の大きさの 1/1024)、shift_pct・shift_mm: 上下の位置 (字の大きさの %・1/100 mm。正が下)
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線・圏点・縦横の倍率) を作る。属性が有効の印 (ATTR_ON) が無ければ何も読まない
@@ -83,6 +83,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     let flags = get(Some(raw), 20).unwrap_or(0);
     let on = flags & ATTR_ON != 0;
     let g = |k: u32| if on { get(Some(raw), k) } else { None };
+    if on && flags & 8 != 0 { s.reverse = true; }   // 【追加 0.18181】反転 (字の後ろを字の色で塗り、字を白で描く)
     if flag_on(flags, 26) { s.bold = true; }
     if flag_on(flags, 28) { s.italic = true; }
     if let Some(size) = g(2) && size > 0 { s.size_pt = Some(pt_of(size as f64)); }
@@ -131,6 +132,7 @@ fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は�
     if let Some(v) = s.shift_mm { key(j, "shiftMm"); j.int(v as i64); }
     if let Some(v) = s.strike { key(j, "strike"); j.int(v as i64); }
     if let Some(v) = s.ul_color { key(j, "ulColor"); j.str(&rgb(v)); }
+    if s.reverse { key(j, "reverse"); j.s("true"); }
     j.s("}");
 }
 /// セルの網掛け (cellShade)
