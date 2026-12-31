@@ -57,6 +57,11 @@ export function rowLift(el: Element): number {
   const half = (parseFloat(cs.lineHeight) - parseFloat(cs.fontSize)) / 2;
   return half > 0 ? half : 0;
 }
+/** 【追加 0.18171】矢印 (塗らない V 形、片側 30 度) の道。先端 (x, y) と、線のもう一方の端 (fx, fy)、腕の長さ len */
+export function arrowPath(x: number, y: number, fx: number, fy: number, len: number): string {
+  const a = Math.atan2(fy - y, fx - x), f = (v: number) => v.toFixed(2), arm = (d: number) => f(x + len * Math.cos(a + d)) + ' ' + f(y + len * Math.sin(a + d));
+  return 'M' + arm(Math.PI / 6) + 'L' + f(x) + ' ' + f(y) + 'L' + arm(-Math.PI / 6);
+}
 /** 【追加 0.18121】2 点を結ぶ線の型 2 の道。dir: 0「(」・2「)」(縦向き)、1 上向き・3 下向き (横向き)。form 0 は角の丸いかぎ、ほかは中かっこ。
  *  直線の部分は始点と終点を結ぶ位置で、両端は開く側へ半径 r だけ曲げ、中かっこの突き出しは反対の側へ r だけ出る。tip は突き出しの位置 (無ければ中央) */
 export function bracketPath(dir: number, form: number, x1: number, y1: number, x2: number, y2: number, r: number, tip?: number): string {
@@ -1584,14 +1589,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         else path(seg(0), lineWidth(k));
       };
       const ends: [number, number, number][] = [];   // 【追加 0.14521】引いた行の [左端, 下の端, 横罫を上げた量]
-      const curve = (d: string, k: number, color?: string | null) => {   // 【追加 0.18121】曲がった線 (かぎ・中かっこ)。二重線・波線は 1 本で引く
+      const curve = (d: string, k: number, color?: string | null, solid = false) => {   // 【追加 0.18171】曲がった線 (かぎ・中かっこ)。二重線・波線は 1 本で引く
         if (k === 255) return;
         const p = document.createElementNS(SVGNS, 'path');
         p.setAttribute('d', d);
         p.setAttribute('stroke-width', f2(lineWidth(k) * PX));
         if (color) p.setAttribute('stroke', color);
         else if (k === 16) p.setAttribute('stroke', '#888');
-        if (LINE_DASH[k]) p.setAttribute('stroke-dasharray', LINE_DASH[k].map(v => f2(v * PX)).join(' '));
+        if (LINE_DASH[k] && !solid) p.setAttribute('stroke-dasharray', LINE_DASH[k].map(v => f2(v * PX)).join(' '));
+        if (solid) p.setAttribute('fill', 'none');
         svg.appendChild(p);
       };
       for (const el of els) {
@@ -1660,11 +1666,21 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (!ln || !a || !b) continue;
         const [, , , , h1, h2, c1, c2, dir, k, color, form, at] = ln;
         const x1 = a[0] + Math.min(c1, c2) * unit, x2 = a[0] + Math.max(c1, c2) * unit, y1 = h1 === 2 ? a[1] : a[2], y2 = h2 === 2 ? b[1] : b[2];
-        if (form !== undefined) {   // 【追加 0.18121】かぎ・中かっこ。丸みの半径は格子 2 つ分
+        if (form !== undefined && form >= 0) {   // 【追加 0.18171】かぎ・中かっこ。丸みの半径は格子 2 つ分
           // 突き出し位置 (形 2): 横向きは始点からの格子の数、縦向きは始点の行からの字の数とみる (推測)
           const tip = form === 2 && at !== undefined ? (dir === 1 || dir === 3 ? x1 + at * unit : y1 + at * unit * 4) : undefined;
           curve(bracketPath(dir, form, x1, y1, x2, y2, 2 * unit, tip), k, color);
-        } else if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
+        } else {
+          if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
+          // 【追加 0.18171】矢印。向きは 1 つ目の端がある角 (0 左上・1 右上・2 右下・3 左下)。腕は線の種類 3・6 で 2.5 mm、ほかは 1.75 mm (線は破線でも矢印は実線)
+          if (form === -1 && at) {
+            const left = dir === 0 || dir === 3, up = dir === 0 || dir === 1;
+            const ax = left ? x1 : x2, bx = left ? x2 : x1, ay = up ? Math.min(y1, y2) : Math.max(y1, y2), by = up ? Math.max(y1, y2) : Math.min(y1, y2);
+            const len = (k === 3 || k === 6 ? 2.5 : 1.75) * MM;
+            if (at & 1) curve(arrowPath(ax, ay, bx, by, len), k, color, true);
+            if (at & 2) curve(arrowPath(bx, by, ax, ay, len), k, color, true);
+          }
+        }
       }
       if (fills.firstChild) pg.el.insertBefore(fills, pg.el.firstChild);
       if (svg.firstChild) pg.el.appendChild(svg);
