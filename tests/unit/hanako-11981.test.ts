@@ -235,6 +235,13 @@ describe('花子の図面', () => {
     // 書体: 字の後ろの表の 2 つのうち、番号が +0x28 の物
     const f = read([[short('甲', 2, [[1, '仮ゴシック'], [3, '仮明朝']])]]), fb = f.pages[0][0];
     expect(typeof fb !== 'string' && 't' in fb && f.fonts[fb.l[0]![4][0]![3]]).toBe('仮明朝');
+    // 半角の字は +0x2C の番号の書体。太さ 700 は太字
+    const two = short('甲AB乙', 2, [[1, '仮Gothic720'], [3, '仮ゴシック']]);
+    two.bytes[0x2d] = 1;
+    two.bytes.splice(two.bytes.length - 340 + 18, 4, ...b32(700));
+    const g = read([[two]]), gb = g.pages[0][0];
+    expect(typeof gb !== 'string' && 't' in gb && gb.l[0]![4].map(r => [r[0], g.fonts[r[3]], r[4] ?? null])).toEqual([
+      ['甲', '仮ゴシック', null], ['AB', '仮Gothic720', { b: 1 }], ['乙', '仮ゴシック', null]]);
   });
   test('行の +18 は終わりの位置。0 は長さが分からない', () => {
     const r = read([[text(chars('甲乙丙'), [{ x: 50, y: 0, w: 0, h: 148, to: 3 }, { x: 50, y: 160, w: 650, h: 148, to: 5 }], [[5, 148, 0, 0, 0]])]]);
