@@ -332,6 +332,7 @@ pub struct Parser<'a: 'd, 'o, 'c, 'd> {
     last_matched_container: Node<'a>,
     line_number: usize,
     qd_last_close_line: usize, // 【qolede 0.10001】"-->" のある最後の行 (1 から)
+    qd_defs: (usize, usize), // 【qolede】定義だけと確かめた段落と、その最後の定義の始まり
     offset: usize,
     column: usize,
     thematic_break_kill_pos: usize,
@@ -462,6 +463,7 @@ where
             last_matched_container: root,
             line_number: 0,
             qd_last_close_line: 0,
+            qd_defs: (0, 0),
             offset: 0,
             column: 0,
             thematic_break_kill_pos: 0,
@@ -618,18 +620,25 @@ where
                 && std::ptr::eq(last_matched_container, self.current)
             {
                 let para = self.current;
-                let all = {
+                // 行が来るたびに段落の頭から読み直すと定義の行数の 2 乗の時間になる (8,000 行で 20 秒) ので、定義だけと確かめた
+                // ところまでを覚え、最後の定義 (次の行で題が続くことがある) から後ろだけを読む
+                let key = std::ptr::from_ref(para) as usize;
+                let (all, at) = {
                     let ast = para.data();
                     let content = ast.lines.as_ref().map_or("", |l| l.content.as_str());
-                    if self.qd_defs_len(content) == Some(content.len()) {
-                        let mut joined = String::with_capacity(content.len() + line.len());
-                        joined.push_str(content);
-                        joined.push_str(line[self.offset.min(line.len())..].trim_start_matches([' ', '\t']));
-                        self.qd_defs_len(&joined) != Some(joined.len())
-                    } else {
-                        false
+                    let from = if self.qd_defs.0 == key && content.as_bytes().get(self.qd_defs.1) == Some(&b'[') { self.qd_defs.1 } else { 0 };
+                    let tail = &content[from..];
+                    match self.qd_defs_len(tail) {
+                        Some((len, last)) if len == tail.len() => {
+                            let mut joined = String::with_capacity(tail.len() + line.len());
+                            joined.push_str(tail);
+                            joined.push_str(line[self.offset.min(line.len())..].trim_start_matches([' ', '\t']));
+                            (self.qd_defs_len(&joined).map(|x| x.0) != Some(joined.len()), from + last)
+                        }
+                        _ => (false, from),
                     }
                 };
+                self.qd_defs = (key, at);
                 if all {
                     if let Some(parent) = self.finalize(para) {
                         self.current = parent;
@@ -2490,6 +2499,7 @@ where
     fn resolve_reference_link_definitions(&mut self, node: Node<'a>, ast: &mut Ast) -> bool {
         let leave = self.options.parse.leave_link_reference_definitions;
         let start_line = ast.sourcepos.start.line;
+        self.qd_defs = (0, 0);   // 段落の頭を削るので覚えを捨てる
         let lines = ast.lines_mut();
         let content = &mut lines.content;
         let mut pos = 0;
@@ -3400,19 +3410,21 @@ where
         }
     }
 
-    // 【qolede 0.10001】content の頭から続くリンクの定義の長さ (空白・改行を含む)。定義が無ければ None
-    fn qd_defs_len(&self, content: &str) -> Option<usize> {
+    // 【qolede 0.10001】content の頭から続くリンクの定義の長さ (空白・改行を含む) と、最後の定義の始まり。定義が無ければ None
+    fn qd_defs_len(&self, content: &str) -> Option<(usize, usize)> {
         let bytes = content.as_bytes();
         let mut pos = 0;
+        let mut last = 0;
         while pos < content.len() && bytes[pos] == b'[' {
             let Some((offset, def)) = self.parse_reference_inline(&content[pos..]) else { break };
             if let (Some(d), Some(f)) = (&def, self.options.extension.qd_link_ok) {
                 if !f(&d.reference.url) { break; }
             }
+            last = pos;
             pos += offset;
             pos += bytes[pos..].iter().take_while(|&&b| b == b' ' || b == b'\t').count();
         }
-        if pos == 0 { None } else { Some(pos + bytes[pos..].iter().take_while(|&&b| b == b'\n' || b == b' ' || b == b'\t').count()) }
+        if pos == 0 { None } else { Some((pos + bytes[pos..].iter().take_while(|&&b| b == b'\n' || b == b' ' || b == b'\t').count(), last)) }
     }
 
     fn parse_reference_inline(&self, content: &str) -> Option<(usize, Option<ParsedLinkRefDef>)> {
