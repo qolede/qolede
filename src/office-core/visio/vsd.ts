@@ -22,7 +22,7 @@ interface Raw {   // 部品の返す全体
   err?: 'range' | 'error'; msg?: string;
   v: number; colors: string[]; fonts: [number, string][];
   styles: [number, number | null, number | null, number | null, Cells, Secs][];
-  shapes: ShapeRow[]; masters: [number, string, number[], [number, number][]][];
+  shapes: ShapeRow[]; masters: [number, string, number[], [number, number][], 0 | 1, [number, number]?][];
   pages: [number, string, boolean, number | null, Cells, Secs, number[]][];
   notes: string[]; cut: boolean;
 }
@@ -57,8 +57,10 @@ export function readVsd(bytes: Uint8Array): VsdResult {
     const st: VStyle = { id, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs) };
     doc.styles.set(id, st);
   }
-  for (const [id, name, top, byId] of r.masters) {
+  for (const [id, name, top, byId, hidden, icon] of r.masters) {
     const vm: VMaster = { id, name, shapes: top.map(i => shapes[i]), byId: new Map(byId.map(([sid, i]) => [sid, shapes[i]])) };
+    if (hidden) vm.hidden = true;
+    if (icon) vm.icon = foreign.subarray(icon[0], icon[0] + icon[1]);
     doc.masters.set(id, vm);
   }
   for (const [id, name, background, backPage, cells, secs, top] of r.pages) {

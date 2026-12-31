@@ -13,7 +13,9 @@ import { layoutPage } from './model';
 import type { DrawPage, VDoc } from './model';
 import { readVsdx } from './vsdx';
 import { readVsd } from './vsd';
+import { readVsx } from './vsx';
 import { renderVisio } from './render';
+import { stencilMasters, stencilPages } from './stencil';
 
 export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }   // Visio の図面のあらまし
 /* 見本の絵 (EMF・WMF・PNG など) を 1 枚のページとして描く物 */
@@ -32,6 +34,20 @@ function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: strin
       return out;
     }
   };
+}
+/* 図形集 (ページに図形が無く、マスターがある) なら、見本の一覧にする。当てはまらなければ null */
+function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], urls: OfficeUrls, destroy: () => void, stencil = false) {
+  // 図形集の拡張子 (stencil) は、下書きのページに図形があっても一覧にする
+  if ((!stencil && doc.pages.some(p => !p.background && p.shapes.length)) || !stencilMasters(doc).length) return null;
+  const s = stencilPages(doc, { maxItems: VISIO_ITEMS });
+  return visioDoc(format, info, { pages: s.pages.length, masters: doc.masters.size, thumbOnly: false }, s.names, s.pages, notes, urls, destroy);
+}
+/* Visio 2003〜2010 の XML の図形集 (.vsx) */
+export function openVsx(text: string, urls: OfficeUrls, destroy: () => void) {
+  const { doc, notes } = readVsx(text);
+  const d = stencilDoc('vsx', {}, doc, notes, urls, destroy);
+  if (!d) throw new OfficeError('この図形集には、出せる図形の見本がありません。');
+  return d;
 }
 /* 縮小画像の大きさを見て、ページの大きさを合わせる (EMF の枠・PNG の大きさ) */
 function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
@@ -58,7 +74,7 @@ function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
 const THUMB_NOTE = 'Visio が保存のときに作った縮小画像 (見本の絵) を表示しています。図面そのものではないため、細かい所は見えないことがあります。';
 
 /* ZIP の Visio の図面 */
-export async function openVsdx(z: OfficeZip, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+export async function openVsdx(z: OfficeZip, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, stencilFile = false) {
   let doc: VDoc | null = null;
   let notes: string[] = [];
   let err: unknown = null;
@@ -69,6 +85,8 @@ export async function openVsdx(z: OfficeZip, format: string, props: DocProps, ur
   } catch (e) { err = e; }
   const app = { ...props, application: props.application || 'Microsoft Visio' };
   if (doc) {
+    const stencil = stencilDoc(format, app, doc, notes, urls, destroy, stencilFile);
+    if (stencil) return stencil;
     const shown = doc.pages.filter(p => !p.background);
     const list = shown.length ? shown : doc.pages;
     if (list.length) {
@@ -131,7 +149,7 @@ export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array;
 }
 
 /* 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 1〜6・11 は図形を描き、読めなければ縮小画像 (版 1〜4 は同じ読み方を試すだけ) */
-export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, stencilFile = false) {
   let why = '';
   if (main && main.length > 0x1a) {
     const ver = main[0x1a];
@@ -139,10 +157,12 @@ export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, for
       try {
         const r = readVsd(main);
         const doc = r.doc;
+        const app = { ...props, application: props.application || 'Microsoft Visio' };
+        const stencil = stencilDoc(format, app, doc, r.notes, urls, destroy, stencilFile);
+        if (stencil) return stencil;
         const shown = doc.pages.filter(p => !p.background);
         const list = shown.length ? shown : doc.pages;
         if (list.length && (list.some(p => p.shapes.length) || (ver >= 6 && !summaryThumbnail(summary)))) {
-          const app = { ...props, application: props.application || 'Microsoft Visio' };
           return visioDoc(format, app, { pages: list.length, masters: doc.masters.size, thumbOnly: false }, list.map(p => p.name),
             list.map(p => () => layoutPage(doc, p, { maxItems: VISIO_ITEMS })), r.notes, urls, destroy);
         }

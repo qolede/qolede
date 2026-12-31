@@ -13,7 +13,7 @@ const FOREIGN: Foreign[] = [
   { exts: ['pub'], name: 'Microsoft Publisher の文書', open: 'Microsoft Publisher で開いてください。' },
   { exts: ['xps', 'oxps'], name: 'XPS 文書', open: 'Windows の XPS ビューアーで開いてください。' },
   // 【追加 0.3505】Visio・Project・Access のうち、表示しないもの
-  { exts: ['vdx', 'vsx', 'vtx'], name: 'Microsoft Visio 2003〜2010 の XML 図面', open: 'Microsoft Visio で開いてください。Visio で .vsdx (2013 以降の形式) か .vsd で保存し直すと、このビューワでも表示できます。' },
+  { exts: ['vdx', 'vtx'], name: 'Microsoft Visio 2003〜2010 の XML 図面', open: 'Microsoft Visio で開いてください。Visio で .vsdx (2013 以降の形式) か .vsd で保存し直すと、このビューワでも表示できます。' },
   { exts: ['vdw'], name: 'Microsoft Visio の Web 図面', open: 'Microsoft Visio で開いてください。.vsdx で保存し直すと、このビューワでも表示できます。' },
   { exts: ['vsw'], name: 'Microsoft Visio のワークスペース (開いていた図面と窓の並びの記録。図面そのものは入っていない)', open: '同じフォルダーの図面 (.vsd・.vsdx) を開いてください。' },
   { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp か XML で保存し直すと、このビューワでも表示できます。' },
