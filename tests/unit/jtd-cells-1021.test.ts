@@ -49,7 +49,9 @@ describe('一太郎のセルと均等割付', () => {
     expect(fit.textContent).toBe('長さ');
     expect(fit.style.width).toBe('37.5mm');
     const td = host.querySelector<HTMLElement>('.jtd-ftbl td')!;
-    expect(td.style.backgroundColor).toBe('#ccffff');
+    // 【変更 0.18161】表の行の欄の塗りは、罫線から罫線までの四角にして、用紙の先頭の SVG に描く
+    expect(td.style.backgroundColor).toBe('');
+    expect([...host.querySelectorAll('.jtd-fills rect')].map(r => r.getAttribute('fill'))).toEqual(['#ccffff']);
     expect(td.querySelector<HTMLElement>('p')!.style.textAlign).toBe('center');
     const strokes = [...host.querySelectorAll('.jtd-rules path')].map(p => p.getAttribute('stroke'));
     expect(strokes).toEqual(['#ff0000', null, '#0000ff']);
