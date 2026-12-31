@@ -1,5 +1,6 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/common/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { lineTexts, lineTextBudget } from '../../../cad-engine/common/linetype-text';
 import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.3343】
 import { diffColor, diffEntities } from './cad-diff';   // 【追加 0.3345】
 import type { DiffResult } from './cad-diff';
@@ -504,7 +505,19 @@ export class CadRenderer {
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
     this._fromBlock = new BlockRuns();   // 【追加 0.1352】【変更 0.12243】
     this._insertPts = [];   // 【追加 0.1354】
+    // 線の中に字のある線種は、線に沿って字を置く。textScale = 用紙に置くときの倍率 (線の模様と同じに縮める)
+    let textScale = 1;
+    const textBudget = lineTextBudget();
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {   // 図形をレイヤごとの並びに入れる
+      pushOne(cache, ent);
+      const lts = doc._lineTexts;
+      if (!lts) return;
+      const p = ent.properties();
+      let name = p.lineTypeName || '';
+      if (name === '' || name.toLowerCase() === 'bylayer') name = doc.layer(p.layerName)?.lineTypeName || '';
+      if (Object.hasOwn(lts, name)) for (const t of lineTexts(ent, lts[name], (p.ltScale || 1) * textScale, textBudget)) pushOne(cache, t);
+    };
+    const pushOne = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
@@ -605,6 +618,7 @@ export class CadRenderer {
           DocumentPostProcessor.placedCull = CadRenderer.viewportPlacedCull(pw, ranges, gapProps, layersOf, e => { this._culledWeight = (this._culledWeight || 0) + weigh(e); });
           try { transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks()); } finally { DocumentPostProcessor.placedCull = null; }
         } else transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
+        textScale = xf.scale;
         for (const ln of order) if (!frz || !frz.has(ln.toUpperCase())) vpCache[ln] = [];
         // 【追加 0.13901】$PSLTSCALE が 1 (既定) の図面は、ビューポートの中の線種も用紙の上の長さで描く (模様はビューポートの尺度で縮まない)。
         //   0.13891 まではいつも尺度で縮め、AutoCAD の印刷より細かい破線になった (omd-test-drawings の G1・G2・psltwo)
@@ -647,6 +661,7 @@ export class CadRenderer {
         if (modelBounds.width() > 0.001 && modelBounds.height() > 0.001) {
           const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea() || modelBounds, NEUTRAL_BOUNDS, 0);
           const transformed = CadRenderer.composeModelEntities(doc.entities(), xf, doc.blocks());
+          textScale = xf.scale;
           for (const t of transformed) pushEntity(this._byLayerCache, t);
           this._compositionScale = xf.scale;
         }

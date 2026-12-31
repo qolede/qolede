@@ -22,6 +22,8 @@ import { ttfFamily } from '../common/text-font';   // 【追加 0.4062】
 import type { DwgMLeader } from './annot';
 import { CadWipeout, CadXline } from '../common/model';   // 【追加 0.973】
 import { propsWith } from '../common/dim-build';
+import { dwgLineTexts, lineTypeOf } from '../common/linetype-text';
+import type { LineTypeText, LineTypeTexts } from '../common/linetype-text';
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf } from '../common/annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline } from '../common/mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../common/mline';
@@ -168,9 +170,11 @@ export class BaseDwgParser {
     this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
     this.applyRasterFrame(entities, blocks);   // 【追加 0.13901】画像の枠 (RASTERVARIABLES)
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。LAYOUT から読んだシート名・タブ順をここで渡す。
-    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
+    const doc = DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+      this.parseLayers(), this._lineTypesDrawn(), this.headerVars);   // 【変更 0.1212】ヘッダーの変数も渡す
+    if (this._lineTextsOut) doc._lineTexts = this._lineTextsOut;
+    return this.withFileInfo(this.attachGeoData(doc, drawOrder));   // 【変更 0.1215】図面のプロパティを付ける
   }
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】バージョンごとに異なるオブジェクト読み取り手段を統一する
@@ -1413,10 +1417,24 @@ export class BaseDwgParser {
     if (st) throw DwgWasm.error(st);
     return DwgWasm.text(R, 5, b, info.reader);
   }
+  declare _ltTexts: Map<string, LineTypeText[]>;
+  declare _lineTextsOut?: Record<string, LineTypeTexts>;
+  /* 線種の表を、描くための破線の長さ ($LTSCALE を掛けた後) と、線の中の字の表にする */
+  _lineTypesDrawn() {
+    const out: Record<string, number[]> = {}, texts: Record<string, LineTypeTexts> = {};
+    for (const [name, src] of Object.entries(this.parseLineTypes())) {
+      const r = lineTypeOf(src, this._ltTexts.get(name) || [], this.headerVars?.ltScale ?? 1);
+      if (r.dashes.length) out[name] = r.dashes;
+      if (r.texts) texts[name] = r.texts;
+    }
+    this._lineTextsOut = Object.keys(texts).length ? texts : undefined;
+    return out;
+  }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】線種の表を読む。0.579 まで DWG の lineTypes は空で、破線の図形がすべて実線で描かれていた。
   // 型 57 の LTYPE を集める。名前 → 破線の長さの列 (DXF の 49 と同じ)
   parseLineTypes() {
+    this._ltTexts = new Map();
     const out: Record<string, number[]> = {};
     if (!this.objectMap || !this.objectsData) return out;
     const list: bigint[] = this.ltypeHandles || [];
@@ -1429,8 +1447,13 @@ export class BaseDwgParser {
         if (st) throw DwgWasm.error(st);
         if (R[8]) throw DwgWasm.error(R[8]);
         const name = DwgWasm.text(R, 5, b, r);
-        const dashes = Array.from(kernelsF64(K.k).subarray(0, R[9]));
+        const all = kernelsF64(K.k), dashes = Array.from(all.subarray(0, R[9]));
         if (name && dashes.length) out[name] = dashes;
+        const rest = all.subarray(R[9]);
+        if (name && rest.length) {
+          const t = dwgLineTexts(dashes, rest, this.ver > 18, b => (this.textDecoder ||= new TextDecoder('windows-1252')).decode(b));
+          if (t.length) this._ltTexts.set(name, t);
+        }
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLineTypes", e); }
     }
     return out;
