@@ -108,6 +108,12 @@ function textWidthPx(txt: string, font: string): number | null {
   const w = measureCtx.measureText(txt).width;
   return Number.isFinite(w) && w > 0 ? w : null;
 }
+/* 【追加 0.18111】漢字 1 字の幅が字の大きさより 0.1px を超えて広い時に、詰める字の送り (CSS の値。詰めないときは空) */
+function kanjiTighten(pt: number, bold: boolean, font?: string): string {
+  const px = pt * 96 / 72;
+  const wide = textWidthPx('漢'.repeat(20), (bold ? 'bold ' : '') + px + 'px ' + (font ? JSON.stringify(font) + ', ' : '') + 'sans-serif');
+  return wide && wide / 20 - px > 0.1 ? (px - wide / 20).toFixed(2) + 'px' : '';
+}
 /* 【追加 0.3483】ブックの中へのリンクを押したときに出す出来事の名前 (detail はリンクの場所 "シート!A1")。office-view が受けてシートを切り替える */
 export const SHEET_LINK_EVENT = 'oc-sheet-link';
 
@@ -950,8 +956,11 @@ export class SheetView {
         div.style.width = (wPx + across) + 'px';
       }
     }
+    // 【追加 0.18111】三四郎は、折り返しの指定の無いセルの数や日付も折り返さず、左寄せなら文字と同じように空いた右へはみ出す
+    const jsdNumber = this.wb.format === 'jsd' && typeof cell.v === 'number' && !wrap && !rot;
+    if (jsdNumber) span.style.whiteSpace = 'nowrap';
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
-    if (!across && !wrap && (!merge || this.wb.format === 'jsd') && cell.t === 's' && !rot) {   // 【変更 0.13321】三四郎は結合したセルもはみ出す
+    if (!across && !wrap && (!merge || this.wb.format === 'jsd') && (cell.t === 's' || jsdNumber && ha === 'left') && !rot) {   // 【変更 0.13321】三四郎は結合したセルもはみ出す
       const avail = (dir: number) => {   // dir の側に続く空きのセルの幅の合計
         let w = 0, cc = merge && dir > 0 ? merge.cl : c;
         for (let k = 0; k < 64; k++) {
@@ -1044,13 +1053,13 @@ export class SheetView {
           // 丸めない幅で組むように指定し、それでも漢字 1 字が字の大きさより広い時は、その分だけ字の送りを詰める
           if (this.wb.format === 'jsd') {
             e.style.textRendering = 'geometricPrecision';
-            const px = (t.sz || this.wb.defaultFont.sz!) * 96 / 72;
-            const wide = textWidthPx('漢'.repeat(20), (t.b ? 'bold ' : '') + px + 'px ' + (t.font ? JSON.stringify(t.font) + ', ' : '') + 'sans-serif');
-            if (wide && wide / 20 - px > 0.1) e.style.letterSpacing = (px - wide / 20).toFixed(2) + 'px';
+            e.style.letterSpacing = kanjiTighten(t.sz || this.wb.defaultFont.sz!, !!t.b, t.font);
           }
           if (t.runs) e.replaceChildren(...t.runs.map(run => {
             const s = htmlEl('span', null, run.text);
             Object.assign(s.style, { fontSize: run.sz ? run.sz + 'pt' : '', fontWeight: run.b ? 'bold' : 'normal', fontStyle: run.i ? 'italic' : 'normal', color: run.color || '', fontFamily: run.font ? JSON.stringify(run.font) + ', sans-serif' : '', lineHeight: typeof t.line === 'object' ? lineOf! : '' });
+            // 【追加 0.18111】字の送りは段ごとに、その段の字の大きさ・太さ・書体で測る (枠の値を引き継ぐと、大きさの違う段で行が増える)
+            if (this.wb.format === 'jsd') s.style.letterSpacing = kanjiTighten(run.sz || t.sz || this.wb.defaultFont.sz!, !!run.b, run.font || t.font) || 'normal';
             return s;
           }));
         }

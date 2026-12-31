@@ -58,4 +58,9 @@ test('グラフ: 見出しの列と系列を分け、種類と色を読む', () 
   jsdChart(box, [], cel, form, 5000, 3000);
   expect(box.pic).toBeDefined();
   expect(jsdChartModel(cel, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 12)]))).toBeNull();
+  // 散布図は、数の範囲 2 つで 1 本の系列 (名前は縦軸の側)
+  const two = new Uint8Array([2, 2, 2, 0, ...range('B1', str('時')), ...range('B2:B3', num(1), num(2)), ...range('C1', str('甲')), ...range('C2:C3', num(10), num(20)),
+    ...range('D1', str('時')), ...range('D2:D3', num(3), num(4)), ...range('E1', str('乙')), ...range('E2:E3', num(30), num(40))]);
+  const xy = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10)]))!;
+  expect(xy.series).toMatchObject([{ name: '甲', xs: [1, 2], values: [10, 20] }, { name: '乙', xs: [3, 4], values: [30, 40] }]);
 });

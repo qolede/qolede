@@ -22,10 +22,14 @@ export function jsdPress(b: Uint8Array): Uint8Array | null {
     const size = dv.getUint32(p, true), type = dv.getUint32(p + 4, true), q = p + 8, n = size - 8;
     if (size < 8 || p + size > end) break;
     p += size;
-    if (type === 0x82 && n >= 18) {   // 塗り: 種類 0 = 色 1、3 = 色 1 から色 2 への上から下の濃淡
-      if (dv.getUint16(q + 16, true) === 3) {
+    if (type === 0x82 && n >= 18) {   // 塗り: 種類 0 = 色 1 の単色、3 = 濃淡 (+44 始点、+52 終点、+100 区切りの数、+104 から位置 % と色)
+      // 【変更 0.18111】濃淡は「色 1 から色 2 へ上から下」ではなく、書いてある始点・終点と区切りのとおりにする
+      const stops = dv.getUint16(q + 16, true) === 3 && n >= 104 ? Math.min(dv.getUint32(q + 100, true), 16, (n - 104) >> 3) : 0;
+      if (stops) {
+        const at = ['x1', 'y1', 'x2', 'y2'].map((a, i) => ' ' + a + '="' + dv.getInt32(q + 44 + i * 4, true) + '"').join('');
+        const list = Array.from({ length: stops }, (_, i) => '<stop offset="' + Math.min(dv.getUint32(q + 104 + i * 8, true), 100) / 100 + '" stop-color="' + color(q + 108 + i * 8) + '"/>').join('');
         fill = 'url(#g' + defs.length + ')';
-        defs.push('<linearGradient id="g' + defs.length + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color(q + 8) + '"/><stop offset="1" stop-color="' + color(q + 12) + '"/></linearGradient>');
+        defs.push('<linearGradient id="g' + defs.length + '" gradientUnits="userSpaceOnUse"' + at + '>' + list + '</linearGradient>');
       } else fill = color(q + 8);
     } else if (type === 0x70 && n >= 16) {
       const width = dv.getUint32(q + 12, true);
