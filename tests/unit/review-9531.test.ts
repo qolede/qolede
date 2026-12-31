@@ -1,10 +1,11 @@
 // 【追加 0.9531】速さ 17 巡目の 5 回目の試験。DGN の図形の範囲を 1 度だけ求めて、補助線の除き・円弧の直し・用紙の範囲で使い回しても、
 //   0.9521 まで (tests/unit/ref/dgn-bounds-9521.ts に控えた実装と CadDocument.bounds) と同じ図形・同じ範囲になる
+import { rehydrateEntity } from '../../src/app/formats/cad/cad-worker-pool';
 import { describe, expect, test } from 'vitest';
 import { DGN_INFINITE_LINE } from '../../src/common/limits';
 import { dgnBoxes, dgnBoxesUnion, tightenDgnArcs } from '../../src/cad-engine/dgn/v7';
 import { dropInfiniteLines } from '../../src/cad-engine/dgn/v8';
-import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
+import { CadArc, CadCircle, CadDocument, CadEntity, CadLine, CadPoint, CadPolyline, CadXline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/common/model';
 import * as Old from './ref/dgn-bounds-9521';
 
 const props = () => EntityProperties.of('0', '#000000', '', 0.25);
@@ -41,14 +42,18 @@ describe('DGN の範囲の使い回し (0.9531)', () => {
       ParseWarn.reset();
       const a = Old.tightenDgnArcs(Old.dropInfiniteLines(es));
       const d = dropInfiniteLines(es);
-      const b = tightenDgnArcs(d.ents, d.bb);
+      // 0.9521 が捨てていた長い線は、今は限りの無い線 (範囲の並びは数でない値)
+      const xl = d.ents.filter(e => e instanceof CadXline).length;
+      const b = tightenDgnArcs(d.ents, d.bb).filter(e => !(e instanceof CadXline));
+      const bb = Array.from(d.bb).filter((_, i) => !(d.ents[i >> 2] instanceof CadXline));
       expect(b.length).toBe(a.length);
       for (let i = 0; i < a.length; i++) {
         if (a[i] instanceof CadPolyline && !(es.includes(a[i]))) { tightened++; expect(desc(b[i])).toEqual(desc(a[i])); } else expect(b[i]).toBe(a[i]);
       }
-      if (d.ents.length < es.length) dropped++;
+      expect(a.length + xl).toBe(es.length);
+      if (xl) dropped++;
       // 範囲の並びは直した後の図形の範囲、合わせたものは CadDocument.bounds と同じ
-      expect(Array.from(d.bb)).toEqual(Array.from(dgnBoxes(b)));
+      expect(bb).toEqual(Array.from(dgnBoxes(b)));
       expect(box(dgnBoxesUnion(d.bb))).toEqual(box(new CadDocument({}, {}, {}, b, [], {}).bounds()));
     }
     expect(dropped).toBeGreaterThan(50);
@@ -77,4 +82,16 @@ describe('斜めの楕円の折線 (0.9531)', () => {
     }
     expect(n).toBeGreaterThan(200);
   });
+});
+
+test('DGN から作った限りの無い線は、図面の範囲に入れない (DWG・DXF の XLINE は基点を入れる)', () => {
+  const near = new CadLine(new Point2D(103.6, 110), new Point2D(107.8, 150), props());
+  const long = new CadLine(new Point2D(208.3 - 1e9, 82.9), new Point2D(208.3 + 1e9, 82.9), props());
+  const d = dropInfiniteLines([near, long]);
+  expect(d.ents[1]).toBeInstanceOf(CadXline);
+  expect(box(new CadDocument({}, {}, {}, d.ents, [], {}).bounds())).toEqual([103.6, 110, 107.8, 150]);
+  // Worker から届いた写しを作り直しても、印は残る
+  expect((rehydrateEntity(structuredClone(d.ents[1])) as CadXline).noExtent).toBe(true);
+  const dxf = new CadXline(new Point2D(208.3, 82.9), new Point2D(1, 0), false, props());
+  expect(box(new CadDocument({}, {}, {}, [near, dxf], [], {}).bounds())).toEqual([103.6, 82.9, 208.3, 150]);
 });

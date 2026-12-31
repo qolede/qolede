@@ -18,8 +18,8 @@ describe('V8', () => {
   test('図形・単位・レベルの名前・By Level の色', async () => {
     ParseWarn.reset();
     const doc = await DgnReader.parse(ab(path.resolve(__dirname, '../fixtures/dgn/v8-min.dgn')));
-    expect(ParseWarn.samples).toEqual(['DGN V8: 無限に伸びた補助線 1 本は描いていません', 'DGN V8: 定義が見つからない共有セルの配置 1 件は描いていません']);
-    expect(kinds(doc.entities())).toEqual({ CadLine: 2, CadPolyline: 2, CadCircle: 1, CadArc: 1, CadText: 1 });
+    expect(ParseWarn.samples).toEqual(['DGN V8: 定義が見つからない共有セルの配置 1 件は描いていません']);
+    expect(kinds(doc.entities())).toEqual({ CadLine: 2, CadPolyline: 2, CadCircle: 1, CadArc: 1, CadText: 1, CadXline: 1 });
     expect(doc.header().variable('$DGNVERSION')).toBe('V8 2D');
     expect(Object.keys(doc.layers())).toEqual(['壁']);
     const l: any = only(doc, 'CadLine')[0];

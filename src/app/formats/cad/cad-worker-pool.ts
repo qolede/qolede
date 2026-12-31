@@ -225,7 +225,11 @@ function rehydrateProps(po: any) {
 export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
   if (!e || !e._props) return null;
   const props = rehydrateProps(e._props);
-  if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
+  if (e.base && e.dir && e.ray !== undefined) {   // 【追加 0.971】
+    const x = new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);
+    if (e.noExtent) x.noExtent = true;   // 範囲に入れない印は写しにも持たせる
+    return x;
+  }
   if (Array.isArray(e.boundary) && e.frame !== undefined) return new CadWipeout(e.boundary.map((p: any) => new Point2D(p.x, p.y)), !!e.frame, props);   // 【追加 0.971】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
   if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);

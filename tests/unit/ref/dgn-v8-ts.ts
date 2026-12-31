@@ -4,7 +4,7 @@
 // コードは写さずに書いた。複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものをここに持つ。
 import { FormatError, UserError } from '../../../src/common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../../../src/common/limits';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, PaperLayout, Point2D } from '../../../src/cad-engine/common/model';
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './dgn-v7-ts';
 import { cadCurvePoints, cadEllipseEntity } from '../../../src/cad-engine/common/curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { inflateRaw } from '../../../src/cad-engine/common/inflate-raw';   // 【変更 0.1491】TypeScript の展開
@@ -619,9 +619,14 @@ function dropInfiniteLines(ents: CadEntity[]) {
   if (!rest.length) return ents;
   const bd = new CadDocument({}, {}, {}, rest, [], {}).bounds();
   lim = Math.max(lim, 1000 * Math.max(bd.width(), bd.height()));
-  const kept = ents.filter(e => !isLong(e, lim));
-  if (kept.length < ents.length) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (ents.length - kept.length) + ' 本は描いていません'));
-  return kept;
+  // 【変更】長い線は捨てずに限りの無い線にする (新しい版の振る舞いの直しに合わせた)
+  return ents.map(e => {
+    if (!isLong(e, lim)) return e;
+    const l = e as CadLine, s = l.start(), t = l.end();
+    const x = new CadXline(new Point2D((s.x + t.x) / 2, (s.y + t.y) / 2), new Point2D(t.x - s.x, t.y - s.y), false, l.properties());
+    x.noExtent = true;
+    return x;
+  });
 }
 
 // DGN V8 (複合文書) を読む: 名前の頁からレベルの表と共有セルの定義を集め、モデルごとに要素を ModelReader で図形にして 1 枚ずつのシートにする
@@ -720,13 +725,13 @@ class DgnV8Reader {
     let layouts: PaperLayout[] = [], entities: CadEntity[] = [];
     if (sheets.length === 1) entities = sheets[0].ents;
     else layouts = sheets.map(s => {
-      const doc = new CadDocument({}, {}, {}, s.ents, [], {}), b = doc.bounds();
+      const doc = new CadDocument({}, {}, {}, s.ents, [], {}), b = new CadDocument({}, {}, {}, s.ents.filter(e => !(e instanceof CadXline)), [], {}).bounds();
       const fb = new Bounds2D(b.minX, b.minY, b.maxX, b.maxY);
       return new PaperLayout(s.ents, fb, fb, [], 0, 0, 0, s.name);
     });
     const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
     let span = 0;
-    for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents, [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
+    for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents.filter(e => !(e instanceof CadXline)), [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
     (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && Number.isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
     return doc;
   }
