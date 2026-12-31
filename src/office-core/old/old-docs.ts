@@ -359,8 +359,10 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   if (!b || b.length < 4) return map;
   const u16 = (p: number) => b[p]! | b[p + 1]! << 8, u32 = (p: number) => (u16(p) | u16(p + 2) << 16) >>> 0;
   const count = u32(0);
-  for (let p = 4, k = 1; k <= count && p + 20 <= b.length; p++) {
+  for (let p = 4, k = 1; k <= count && p + 16 <= b.length; p++) {
     if (u32(p) !== 0xFFFFFFFF) continue;   // 項目の中の並び: FFFFFFFF・u32・名前のバイト数・名前・物の番号・u16・シートの番号
+    // 【追加 0.18031】名前の無い項目 (旗が 0x20): 旗のすぐ後ろが物の番号・u16・シートの番号 (曲がった矢印など。控えの絵だけを持つ)
+    if (u32(p + 4) === 0x20 && p + 16 <= b.length) { map.set(u16(p + 14) + ':' + u32(p + 8), k); k++; p += 15; continue; }
     const n = u32(p + 8), at = p + 12 + n;
     const named = n >= 2 && n <= 200 && n % 2 === 0 && at + 8 <= b.length && u16(at - 2) === 0 && u16(p + 12) >= 0x20 && u16(p + 12) <= 0x7E;
     if (named) map.set(u16(at + 6) + ':' + u32(at), k);

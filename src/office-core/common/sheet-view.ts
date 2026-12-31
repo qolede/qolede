@@ -1040,6 +1040,14 @@ export class SheetView {
           // 【追加 0.14351】行の送りと、途中で見た目の変わる字 (三四郎の文字の枠)
           const lineOf = typeof t.line === 'object' ? 'calc(1em + ' + t.line.add.toFixed(2) + 'px)' : t.line;
           if (lineOf) e.style.lineHeight = lineOf;
+          // 【追加 0.18031】三四郎の文字の枠: 画面の字の幅が画素に丸められて広くなると、行が増えて枠からはみ出す。
+          // 丸めない幅で組むように指定し、それでも漢字 1 字が字の大きさより広い時は、その分だけ字の送りを詰める
+          if (this.wb.format === 'jsd') {
+            e.style.textRendering = 'geometricPrecision';
+            const px = (t.sz || this.wb.defaultFont.sz!) * 96 / 72;
+            const wide = textWidthPx('漢'.repeat(20), (t.b ? 'bold ' : '') + px + 'px ' + (t.font ? JSON.stringify(t.font) + ', ' : '') + 'sans-serif');
+            if (wide && wide / 20 - px > 0.1) e.style.letterSpacing = (px - wide / 20).toFixed(2) + 'px';
+          }
           if (t.runs) e.replaceChildren(...t.runs.map(run => {
             const s = htmlEl('span', null, run.text);
             Object.assign(s.style, { fontSize: run.sz ? run.sz + 'pt' : '', fontWeight: run.b ? 'bold' : 'normal', fontStyle: run.i ? 'italic' : 'normal', color: run.color || '', fontFamily: run.font ? JSON.stringify(run.font) + ', sans-serif' : '', lineHeight: typeof t.line === 'object' ? lineOf! : '' });
