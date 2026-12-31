@@ -791,10 +791,56 @@ impl St {
         self.bucket_cache.insert(key, r.clone());
         r
     }
-    fn add_geometry(&mut self, g: u32, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {   // 形 g の頂点・多角形の並び・法線・UV・材質の割り当てを読んで描く物に足し、(三角形の数, 点の数) を返す
+    /// 形 id につながる子のうち、種類 cls・細かい種類 sub の物 (番号と節)。つながりの順
+    fn linked(&self, id: &[u16], cls: &str, sub: &str) -> Vec<(Vec<u16>, u32)> {
+        self.children.get(id).map_or(Vec::new(), |ch| ch.iter().filter_map(|(c, _)| self.obj(c).filter(|o| eqs(&o.cls, cls) && eqs(&o.sub, sub)).map(|o| (c.clone(), o.node))).collect())
+    }
+    /// 形の変化 (ブレンドシェイプ) の重みが残っていれば、頂点 v にずれを足す。形 ← BlendShape ← BlendShapeChannel ← Shape。
+    /// 頂点 = 元の頂点 + DeformPercent/100 × ずれ。1 つのチャンネルに形が複数 (中間の形) の時は、FullWeights/100 を各形の目標の重みにして、間を直線でつなぐ
+    fn blend_shapes(&self, gid: &[u16], v: &mut [f64]) -> Result<(), Er> {
+        for (bs, _) in self.linked(gid, "Deformer", "BlendShape") {
+            for (ch, cn) in self.linked(&bs, "Deformer", "BlendShapeChannel") {
+                let p = self.props(Some(cn), None);
+                let node_value = self.kid(Some(cn), "DeformPercent").and_then(|k| self.nodes[k as usize].props.first()).map_or(0.0, |x| num_of(x, self.data()));
+                let w = self.num(&p, "DeformPercent", node_value) / 100.0;
+                if w == 0.0 || !w.is_finite() { continue; }
+                let shapes = self.linked(&ch, "Geometry", "Shape");
+                let Some(last) = shapes.last().map(|x| x.1) else { continue };
+                // (目標の重み, 形の節)。重み 0 は「ずれ無し」
+                let mut keys: Vec<(f64, Option<u32>)> = vec![(0.0, None)];
+                if shapes.len() > 1 {
+                    let full = self.num_arr(self.kid(Some(cn), "FullWeights"))?.unwrap_or_default();
+                    for (i, (_, n)) in shapes.iter().enumerate() {
+                        if let Some(t) = full.get(i).map(|t| t / 100.0) && t.is_finite() && keys.iter().all(|k| k.0 != t) { keys.push((t, Some(*n))); }
+                    }
+                }
+                let mix: Vec<(Option<u32>, f64)> = if keys.len() < 2 { vec![(Some(last), w)] } else {
+                    keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    // w を挟む 2 つ (端より外は、端の区間を延ばす)
+                    let hi = keys.iter().position(|k| k.0 >= w).unwrap_or(keys.len() - 1).max(1);
+                    let (a, b) = (keys[hi - 1], keys[hi]);
+                    let t = (w - a.0) / (b.0 - a.0);
+                    vec![(a.1, 1.0 - t), (b.1, t)]
+                };
+                for (node, f) in mix {
+                    let Some(node) = node.filter(|_| f != 0.0) else { continue };
+                    let ix = self.num_arr(self.kid(Some(node), "Indexes"))?;
+                    let d = self.num_arr(self.kid(Some(node), "Vertices"))?;
+                    let (Some(ix), Some(d)) = (ix, d) else { continue };
+                    for (&i, d) in ix.iter().zip(d.chunks_exact(3)) {
+                        if i < 0.0 || i.fract() != 0.0 || i >= (v.len() / 3) as f64 { continue; }
+                        for (x, &dx) in v[i as usize * 3..][..3].iter_mut().zip(d) { if dx.is_finite() { *x += f * dx; } }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    fn add_geometry(&mut self, g: u32, gid: Option<&[u16]>, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {   // 形 g の頂点・多角形の並び・法線・UV・材質の割り当てを読んで描く物に足し、(三角形の数, 点の数) を返す
         let v = self.num_arr(self.kid(Some(g), "Vertices"))?;
         let pvi = self.num_arr(self.kid(Some(g), "PolygonVertexIndex"))?;
-        let (Some(v), Some(pvi)) = (v, pvi) else { return Ok((0.0, 0.0)) };
+        let (Some(mut v), Some(pvi)) = (v, pvi) else { return Ok((0.0, 0.0)) };
+        if let Some(id) = gid { self.blend_shapes(id, &mut v)?; }
         let ref_ix = |r: &Option<Vec<u16>>| r.as_ref().is_some_and(|r| eqs(r, "IndexToDirect") || eqs(r, "Index"));
         let ln = self.kid(Some(g), "LayerElementNormal");
         let (mut nr, mut ni, mut n_map) = (None, None, Vec::new());
@@ -862,10 +908,11 @@ impl St {
         let (mid, mnode) = (self.objs[oi].id.clone(), self.objs[oi].node);
         let ch = self.children.get(&mid).cloned().unwrap_or_default();
         let (mut geo, mut geo_name): (Option<u32>, Option<Vec<u16>>) = (None, None);
+        let mut geo_id: Option<Vec<u16>> = None;
         for (cid, _) in &ch {
             let Some(o) = self.obj(cid) else { continue };
             if !eqs(&o.cls, "Geometry") { continue; }
-            if eqs(&o.sub, "Mesh") || self.kid(Some(o.node), "Vertices").is_some() { geo = Some(o.node); geo_name = Some(o.name.clone()); break; }
+            if eqs(&o.sub, "Mesh") || self.kid(Some(o.node), "Vertices").is_some() { geo = Some(o.node); geo_id = Some(cid.clone()); geo_name = Some(o.name.clone()); break; }
             let k = if eqs(&o.sub, "Shape") { 1 } else if eqs(&o.sub, "Line") { 2 } else if has_ci(&o.sub, "nurbs") { 3 } else { 0 };
             match k { 1 => self.c.shapes += 1.0, 2 => self.c.lines += 1.0, 3 => self.c.nurbs += 1.0, _ => {} }
         }
@@ -894,7 +941,7 @@ impl St {
         ops.0.push(']');
         unsafe { crate::OUT_F64 = m.to_vec(); }
         self.c.mesh_models += 1.0;
-        match self.add_geometry(geo, &mats, &mut ops) {
+        match self.add_geometry(geo, geo_id.as_deref(), &mats, &mut ops) {
             Ok((p, n)) => { self.c.polys += p; self.c.ngons += n; }
             Err(e) => {
                 let msg = match e { Er::Mesh(_, m) => m, Er::Range => xml::u(RANGE_MSG) };
