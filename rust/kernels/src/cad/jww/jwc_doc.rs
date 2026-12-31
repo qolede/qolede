@@ -305,6 +305,11 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
                     let w = if w == 0.0 || w.is_nan() { 2.0 } else { w };
                     size_x = w; size_y = w; spacing = 0.0;
                 }
+                // 【追加】始点と終点の長さには登録した時の「字の幅 + 間隔」が入っているので、字送りをその長さに合わせる (高さは幅と同じとみなす)。
+                //   長さが無い・字の幅が 1.5〜30 mm に収まらない (向きを示すだけの短い線など)・特殊文字や改行のある文字は、上の表の大きさのまま
+                let len = crate::cad::common::acis::hypot2(sx2 - sx1, sy2 - sy1);
+                let fit = |s: f64| if split_lines(content).len() == 1 { crate::cad::jww::text::fitted_cell(content, len, s).filter(|w| (1.5..=30.0).contains(w)).map(|w| (w, w, s)) } else { None };
+                let (size_x, size_y, spacing) = fit(spacing).unwrap_or((size_x, size_y, spacing));
                 let angle = crate::cad::common::acis::atan2(*y2 - *y1, *x2 - *x1) * 180.0 / PI;
                 out.push(Shape::Text { g: *g, l: *l, color: if (1.0..=6.0).contains(&p[0]) { p[0] as u32 } else { 9 }, x1: sx1, y1: sy1, x2: sx2, y2: sy2, size_x, size_y, spacing, angle, content: content.clone(), vert: *vert && (-135.0..-45.0).contains(&angle), center: false });
             }
