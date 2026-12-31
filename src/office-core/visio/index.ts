@@ -36,8 +36,9 @@ function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: strin
   };
 }
 /* 図形集 (ページに図形が無く、マスターがある) なら、見本の一覧にする。当てはまらなければ null */
-function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], urls: OfficeUrls, destroy: () => void) {
-  if (doc.pages.some(p => !p.background && p.shapes.length) || !stencilMasters(doc).length) return null;
+function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], urls: OfficeUrls, destroy: () => void, stencil = false) {
+  // 図形集の拡張子 (stencil) は、下書きのページに図形があっても一覧にする
+  if ((!stencil && doc.pages.some(p => !p.background && p.shapes.length)) || !stencilMasters(doc).length) return null;
   const s = stencilPages(doc, { maxItems: VISIO_ITEMS });
   return visioDoc(format, info, { pages: s.pages.length, masters: doc.masters.size, thumbOnly: false }, s.names, s.pages, notes, urls, destroy);
 }
@@ -73,7 +74,7 @@ function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
 const THUMB_NOTE = 'Visio が保存のときに作った縮小画像 (見本の絵) を表示しています。図面そのものではないため、細かい所は見えないことがあります。';
 
 /* ZIP の Visio の図面 */
-export async function openVsdx(z: OfficeZip, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+export async function openVsdx(z: OfficeZip, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, stencilFile = false) {
   let doc: VDoc | null = null;
   let notes: string[] = [];
   let err: unknown = null;
@@ -84,7 +85,7 @@ export async function openVsdx(z: OfficeZip, format: string, props: DocProps, ur
   } catch (e) { err = e; }
   const app = { ...props, application: props.application || 'Microsoft Visio' };
   if (doc) {
-    const stencil = stencilDoc(format, app, doc, notes, urls, destroy);
+    const stencil = stencilDoc(format, app, doc, notes, urls, destroy, stencilFile);
     if (stencil) return stencil;
     const shown = doc.pages.filter(p => !p.background);
     const list = shown.length ? shown : doc.pages;
@@ -148,7 +149,7 @@ export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array;
 }
 
 /* 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 1〜6・11 は図形を描き、読めなければ縮小画像 (版 1〜4 は同じ読み方を試すだけ) */
-export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, stencilFile = false) {
   let why = '';
   if (main && main.length > 0x1a) {
     const ver = main[0x1a];
@@ -157,7 +158,7 @@ export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, for
         const r = readVsd(main);
         const doc = r.doc;
         const app = { ...props, application: props.application || 'Microsoft Visio' };
-        const stencil = stencilDoc(format, app, doc, r.notes, urls, destroy);
+        const stencil = stencilDoc(format, app, doc, r.notes, urls, destroy, stencilFile);
         if (stencil) return stencil;
         const shown = doc.pages.filter(p => !p.background);
         const list = shown.length ? shown : doc.pages;

@@ -232,7 +232,10 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
     // 中の物は自分の座標のまま描き、まとまりごと移して縮める (塗り・型の定義も中の座標)
     const g = svgEl('g', { transform: 'matrix(' + it.m.map(x => x.toFixed(5)).join(' ') + ')' }) as SVGElement as SVGSVGElement;
     for (const x of it.items) drawItem(g, x, urls);
-    svg.appendChild(g);
+    // 絵にできない画像の点線の枠が大きく、ほかに画像が無ければ、代わりの絵 (図形集のアイコン) にする
+    const fb = it.fallback;
+    if (fb && !g.querySelector('image') && [...g.querySelectorAll('.ofd-noimg')].some(c => Number(c.getAttribute('width')) * Number(c.getAttribute('height')) >= fb.area)) drawItem(svg, fb.item, urls);
+    else svg.appendChild(g);
     return;
   }
   if (it.kind === 'path') {
@@ -271,7 +274,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   const m = it.m;
   const tf = 'matrix(' + m.map(x => x.toFixed(5)).join(' ') + ')';
   if (url) svg.appendChild(svgEl('image', { href: url, x: 0, y: 0, width: it.w.toFixed(2), height: it.h.toFixed(2), preserveAspectRatio: 'none', transform: tf }));
-  else svg.appendChild(svgEl('rect', { x: 0, y: 0, width: it.w.toFixed(2), height: it.h.toFixed(2), fill: '#F0F0F0', stroke: '#B0B0B0', 'stroke-dasharray': '4 3', transform: tf }));
+  else svg.appendChild(svgEl('rect', { x: 0, y: 0, width: it.w.toFixed(2), height: it.h.toFixed(2), fill: '#F0F0F0', stroke: '#B0B0B0', 'stroke-dasharray': '4 3', transform: tf, class: 'ofd-noimg' }));
 }
 
 /* ページを描いて host に足す。返り値はページの要素 (文書の表示と同じ形) */

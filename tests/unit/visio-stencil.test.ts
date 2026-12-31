@@ -27,6 +27,15 @@ describe('Visio の図形集の一覧', () => {
     const p = stencilPages(doc, { maxItems: 10 }).pages[0]();
     expect(p.items.filter(x => x.kind === 'image').map(x => x.kind === 'image' && [x.imgKind, x.w, x.h])).toEqual([['svg', 64, 64]]);
   });
+  test('絵にできない画像だけのマスターはアイコンに替える', async () => {
+    const bad: VShape = { ...square(1), type: 'Foreign', sections: new Map(), foreign: { bytes: new Uint8Array([1, 2, 3, 4]), kind: 'emf' } };
+    const icon = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const doc: VDoc = { pages: [], masters: new Map([[1, { ...master(1, '画像', [bad]), icon }]]), styles: new Map(), colors: [], fonts: new Map(), theme: null };
+    const { names, pages } = stencilPages(doc, { maxItems: 10 }), host = document.createElement('div');
+    await renderVisio(pages, names, host, [], []);
+    expect(host.querySelectorAll('.ofd-noimg').length).toBe(0);
+    expect(host.querySelectorAll('image').length).toBe(1);
+  });
   test('マスターの絵と名前を 24 個ずつのページに並べる', async () => {
     const list = Array.from({ length: 26 }, (_, i) => master(i, i === 1 ? '' : '見本' + i, [square(i + 1)]));
     const doc: VDoc = { pages: [], masters: new Map([...list, master(99, '', [])].map(m => [m.id, m])), styles: new Map(), colors: [], fonts: new Map(), theme: null };

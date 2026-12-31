@@ -84,7 +84,7 @@ export interface DrawPara {   // 段落 1 つ
   bullet: string | null;
 }
 export interface DrawImage { kind: 'image'; bytes: Uint8Array; imgKind: string; m: Matrix2D; w: number; h: number; }   // 描く画像 1 つ
-export interface DrawGroup { kind: 'group'; m: Matrix2D; items: DrawItem[]; }   // まとめて移して縮める描く物 (図形集の一覧)
+export interface DrawGroup { kind: 'group'; m: Matrix2D; items: DrawItem[]; fallback?: { item: DrawItem; area: number }; }   // まとめて移して縮める描く物 (図形集の一覧)
 export type DrawItem = DrawPath | DrawText | DrawImage | DrawGroup;   // 描くもの 1 つ
 export interface DrawPage { name: string; w: number; h: number; items: DrawItem[]; cut: boolean; }   // 描くページ 1 枚
 

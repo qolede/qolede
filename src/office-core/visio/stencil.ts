@@ -48,16 +48,20 @@ function masterItems(doc: VDoc, m: VMaster, i: number, left: number, top: number
   const d = layoutPage(doc, page, opts);
   const box = itemsBox(d.items);
   const items: DrawItem[] = [label(m.name || '図形 ' + (i + 1), left + 5, top + NAME_TOP)];
+  // ファイルに入っているアイコン (32 または 64 点) を大きくした絵
+  const icon = (): DrawItem | undefined => {
+    if (!m.icon) return undefined;
+    const size = 32 * MAX_UP;
+    return { kind: 'image', bytes: m.icon, imgKind: m.icon[0] === 0 ? 'ico' : 'svg', m: [1, 0, 0, 1, left + (CELL_W - size) / 2, top + PIC_TOP + (PIC_H - size) / 2], w: size, h: size };
+  };
+  const alt = icon();
   if (box) {
     const [x0, y0, x1, y1] = box;
     const k = Math.min(MAX_UP, PIC_W / Math.max(x1 - x0, 1), PIC_H / Math.max(y1 - y0, 1));
     const tf: Matrix2D = [k, 0, 0, k, left + CELL_W / 2 - k * (x0 + x1) / 2, top + PIC_TOP + PIC_H / 2 - k * (y0 + y1) / 2];
-    items.push({ kind: 'group', m: tf, items: d.items });
-  } else if (m.icon) {
-    // 図形を描けないマスターは、ファイルに入っているアイコン (32 または 64 点) を大きくして出す
-    const size = 32 * MAX_UP;
-    items.push({ kind: 'image', bytes: m.icon, imgKind: m.icon[0] === 0 ? 'ico' : 'svg', m: [1, 0, 0, 1, left + (CELL_W - size) / 2, top + PIC_TOP + (PIC_H - size) / 2], w: size, h: size });
-  }
+    // 画像が絵にできず、点線の枠が見本の半分以上を占めるときは、描く側でアイコンに替える
+    items.push({ kind: 'group', m: tf, items: d.items, fallback: alt && { item: alt, area: (x1 - x0) * (y1 - y0) / 2 } });
+  } else if (alt) items.push(alt);   // 図形を描けないマスター
   return { items, cut: d.cut };
 }
 
