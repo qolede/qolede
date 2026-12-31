@@ -1036,6 +1036,8 @@ export class SheetView {
           }
           if (t.border) Object.assign(e.style, { border: t.border, boxSizing: 'border-box' });
           if (t.radius) e.style.borderRadius = t.radius;
+          // 2 行が入らない高さの枠で折り返すと、字が枠の外に落ちる (全角の数字 2 字が 1 字ずつに割れる)。行は改行の所だけで分ける
+          if (t.oneLine && box.h < 2 * 1.2 * (t.sz ? t.sz * 96 / 72 : 11)) e.style.whiteSpace = 'pre';
           if (t.center) Object.assign(e.style, { display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' });
           // 【追加 0.14351】行の送りと、途中で見た目の変わる字 (三四郎の文字の枠)
           const lineOf = typeof t.line === 'object' ? 'calc(1em + ' + t.line.add.toFixed(2) + 'px)' : t.line;

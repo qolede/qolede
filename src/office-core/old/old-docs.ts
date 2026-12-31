@@ -232,8 +232,8 @@ function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fi
     return style ? [{ ...d, diag: { style: style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1, color, ...to } }] : [];
   }
   const border = style || kind === 16 ? px + 'px ' + (style > 1 ? 'dashed ' : 'solid ') + color : '';
-  if (kind === 13) return [{ ...d, text, box: { fill: '#D4D0C8', border: '2px outset #D4D0C8', center: true } }];
-  return [{ ...d, text, behind: kind !== 14 && fill >= 0, box: { fill: fill >= 0 && kind !== 16 ? rgbHex(fill) : undefined, border, radius: kind === 8 ? '50%' : kind === 7 ? '8px' : undefined, center: kind === 14 } }];
+  if (kind === 13) return [{ ...d, text, box: { fill: '#D4D0C8', border: '2px outset #D4D0C8', center: true, oneLine: true } }];
+  return [{ ...d, text, behind: kind !== 14 && fill >= 0, box: { fill: fill >= 0 && kind !== 16 ? rgbHex(fill) : undefined, border, radius: kind === 8 ? '50%' : kind === 7 ? '8px' : undefined, center: kind === 14, oneLine: true } }];
 }
 /* .123 の直線。両端は A1 の左上からの pt なので、列の幅と行の高さ (pt) を足してセルの中の位置に直す。色・太さ・線種は分かっていないので黒の細線 */
 function lotusLines(s: RawLotus['sheets'][number]): XlDrawing[] {
