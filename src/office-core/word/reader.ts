@@ -81,6 +81,28 @@ export function decodeByteText(s: string, dec: TextDecoder): string {
   flush();
   return out;
 }
+/* fExtChar の文書に残った 1 バイトの文字 (1 つが 1 文字) を読む。2 バイト文字のコードページでその 1 バイトだけでは読めないもの
+   (中国語の書体の引用符 0x93・0x94 など) は、欧文 (Windows-1252) の文字 */
+export function decodeSingleBytes(s: string, dec: TextDecoder, west: TextDecoder): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80 || c > 0xFF) { out += s[i]; continue; }
+    const b = new Uint8Array([c]), t = dec.decode(b);
+    out += t === '\uFFFD' ? west.decode(b) : t;
+  }
+  return out;
+}
+/* 中国語版 (A699) の本文が簡体字 (936) か繁体字 (950) か。簡体字の常用の字は 2 バイト目が 0xA1 以上で、Big5 は 0x40〜0x7E もよく使う */
+export function chineseCodepage(wd: Uint8Array, fcMin: number, fcMac: number): number {
+  let n = 0, low = 0;
+  for (let i = fcMin; i + 1 < Math.min(fcMac, wd.length, fcMin + 20000); i += 2) {
+    if ((wd[i] | wd[i + 1] << 8) < 0x8100) continue;
+    n++;
+    if (wd[i] < 0xA1) low++;
+  }
+  return low * 10 > n ? 950 : 936;
+}
 // 【追加 0.1084】Word 6.0 / 95 の文書の文字のコードページ (FIB の言語、無ければ書体の文字セット。どちらも分からなければ 1252)
 export function word6Codepage(lid: number, charsets: number[]): number {
   const byLid: Record<number, number> = { 0x0411: 932, 0x0404: 950, 0x0C04: 950, 0x0804: 936, 0x0412: 949 };
@@ -187,7 +209,9 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const dec6 = ext6 ? null : cp6;   // 本文
   // 【追加 0.3530】fExtChar の文字は 2 バイトの単位で、0x3000 以上は 2 バイト文字 (上位・下位の順のコードページの文字)、
   // それより下は下位の 1 バイトが書体のコードページの文字 (LibreOffice の ww8par.cxx と同じ読み方)
-  const cjkDec = ext6 ? codepageDecoder(cp6n !== 1252 ? cp6n : wIdent === 0xA699 ? 949 : wIdent === 0xA698 ? 950 : 932) : null;
+  // 先頭の印は A697 = 日本語版、A698 = 韓国語版、A699 = 中国語版 (簡体字・繁体字の両方)。中国語の字体は印では分からないので、
+  // 書体の文字セットでも決まらないときは本文の 2 バイト文字から見分ける
+  const cjkDec = ext6 ? codepageDecoder(cp6n !== 1252 ? cp6n : wIdent === 0xA699 ? chineseCodepage(wd, dv.getUint32(0x18, true), dv.getUint32(0x1C, true)) : wIdent === 0xA698 ? 949 : 932) : null;
   const extText = (u8: Uint8Array) => {   // Word 95 の拡張の文字を読む
     let out = '';
     for (let i = 0; i + 1 < u8.length; i += 2) {
@@ -638,7 +662,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   if (ext6) {
     // Word 6.0 / 95 で本文を 2 バイト単位で持つ文書 (fExtChar): 1 バイトのまま残した文字を、その文字の書体のコードページ
     // (分からなければ Windows-1252) で読み直す
-    const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, fontCp.get(it.R?.fA ?? '') ?? decWest); };
+    const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeSingleBytes(it.text, fontCp.get(it.R?.fA ?? '') ?? decWest, decWest); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
     for (const pa of hdrParas()) fix(pa);   // 【追加 0.8513】
     for (const c of comments) c.text = decodeByteText(c.text, decWest);
