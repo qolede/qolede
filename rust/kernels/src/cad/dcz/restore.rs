@@ -1,4 +1,4 @@
-// 【追加 0.6344】DynaCAD の図面 (.dcz) の図形の本体を戻す (0 の省略と行ごとの XOR)。src/cad-engine/dcz.ts の DczReader.unpack
+// 【追加 0.6344】DynaCAD の図面 (.dcz) の図形の本体を戻す (0 の省略と行ごとの XOR)。src/cad-engine/dcz/reader.ts の DczReader.unpack
 // (0.1342〜0.6343。tests/unit/ref/dcz-unpack-ts.ts に凍結) の内側をそのまま写した。
 // 戻した本体は 2 GB 近くになることがあり、WebAssembly (32 ビット) のメモリーに丸ごとは置けないので、呼ぶ側が入力を区切って
 // 何度も呼ぶ (1 回に rows 行まで)。前の行 (XOR の相手) は prev (32 バイト) に入れて受け渡す。

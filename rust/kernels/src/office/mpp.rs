@@ -274,7 +274,7 @@ impl<'a> Klass<'a> {
     }
     /// 数の項目 (作業時間・費用は f64)。2000〜2003 は、場所の分かる項目だけ
     fn known(&self, f: u16, ver: u32) -> bool { ver != 9 || self.fm.fixed.contains_key(&f) || self.fm.var.contains_key(&f) }
-    fn amount(&self, i: usize, uid: u32, f: u16, ver: u32) -> f64 {
+    fn amount(&self, i: usize, uid: u32, f: u16, ver: u32) -> f64 {   // 項目 f の 8 バイトの小数 (無ければ NaN)
         if !self.known(f, ver) { return f64::NAN; }
         self.item(i, uid, f, 8).map_or(f64::NAN, |b| f64::from_le_bytes(b.try_into().unwrap()))
     }
@@ -370,7 +370,7 @@ fn renumber(tasks: &mut [Task], nulls: &BTreeMap<i64, u32>) {
 
 /// 期間 (1/10 分) を、JS の durationText が単位で割って戻せる日数にする。1 日・1 週・1 か月の長さはファイルの設定による。返り: (日数, 単位の番号)
 struct Cal { day: f64, week: f64, month: f64 }
-fn duration(tenths: f64, units: u16, c: &Cal) -> (f64, f64) {
+fn duration(tenths: f64, units: u16, c: &Cal) -> (f64, f64) {   // 期間 (1/10 分) を、単位の指定に合わせた数と単位の番号にする
     let per = |t: f64, k: f64| if t == 0.0 { 0.0 } else { tenths / t * k };
     match units & 0x1F {
         3 => (tenths / 4800.0, 0.0),

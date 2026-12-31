@@ -45,7 +45,7 @@ const EXT: [(&str, f64, f64); 19] = [("A0×2", 1189.0, 1682.0), ("A0×3", 1189.0
     ("A4×4", 297.0, 841.0), ("A4×5", 297.0, 1051.0), ("A4×6", 297.0, 1261.0), ("A4×7", 297.0, 1471.0), ("A4×8", 297.0, 1682.0), ("A4×9", 297.0, 1892.0)];
 /// 要件書 5-1 (4) の許容差: 600 mm 以下は ±2 mm、超えれば ±3 mm
 fn near_len(v: f64, want: f64) -> bool { (v - want).abs() <= if want > 600.0 { 3.0 } else { 2.0 } }
-fn ext_size(w: f64, h: f64) -> Option<&'static str> { EXT.iter().find(|j| near_len(js_min(w, h), j.1) && near_len(js_max(w, h), j.2)).map(|j| j.0) }
+fn ext_size(w: f64, h: f64) -> Option<&'static str> { EXT.iter().find(|j| near_len(js_min(w, h), j.1) && near_len(js_max(w, h), j.2)).map(|j| j.0) }   // 用紙の大きさが延長した判型のどれかなら、その名前
 /// 協議で決められる大きさ (要件書 5-2 (5)): 縦か横が A 列の長さで、もう一方が 2523 mm まで
 fn negotiable(w: f64, h: f64) -> bool { let a = |v: f64| [210.0, 297.0, 420.0, 594.0, 841.0, 1189.0].iter().any(|&q| near_len(v, q)); (a(w) || a(h)) && w > 0.0 && h > 0.0 && js_max(w, h) <= 2526.0 }
 /// ASCII の大小を区別せず同じか

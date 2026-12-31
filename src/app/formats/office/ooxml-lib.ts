@@ -162,7 +162,6 @@ export const OoxmlLib = {
   // 置き換える箇所が無い部品は何もしない。【変更 0.529】置き換えは台帳 (common/lib-patches.mjs) が行い、対象の部品に 1 か所ないときは例外にする。
   // 埋め込みは tools/ooxml-pack.mjs と tests/unit/lib-patches.test.ts が先に確かめる。
   guardLinks(src: string, name?: string) { return applyLinkGuard(src, name); },
-  // kind: 'docx' | 'xlsx' | 'pptx' → そのモジュールの公開物 (DocxScrollViewer など)
   // 【追加 0.485】古い形式 (doc・xls・ppt) を読む部品 (@silurus/ooxml-legacy-office)。ext: 'doc' | 'xls' | 'ppt'。
   // 返すのは { legacyDoc } などの、表示のオプションにそのまま渡せるもの。使うときに読む (読んでも何も取りに行かない)
   async legacy(ext: string): Promise<Record<string, unknown>> {
@@ -220,6 +219,7 @@ export const OoxmlLib = {
   async baseOptions(): Promise<Record<string, unknown>> {
     return Object.assign({ cjkFallback: 'jp', regionalFormat: 'ja-JP' }, await OoxmlLib.extras());
   },
+  // kind: 'docx' | 'xlsx' | 'pptx' → そのモジュールの公開物 (DocxScrollViewer など)
   async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
     await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind), registerMsFaces()]);   // 【変更 0.14361】MS 系の日本語の書体の太字 (ms-faces.ts)
     return await importBundled(OoxmlLib.url(kind + '.mjs'));

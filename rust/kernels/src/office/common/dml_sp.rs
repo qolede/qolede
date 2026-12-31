@@ -1,4 +1,4 @@
-//! 【追加 0.10401】DrawingML の図形の性質 (spPr・style の位置と大きさ xfrm・塗り・線) を読む (src/office-core/dml.ts の xfrmOf・fillOf・lineOf
+//! 【追加 0.10401】DrawingML の図形の性質 (spPr・style の位置と大きさ xfrm・塗り・線) を読む (src/office-core/dml/render.ts の xfrmOf・fillOf・lineOf
 //! から移した。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts)。色は office/ooxml/package.rs の dml_color。
 //!
 //! 要素は JS の側で DOM の木を縮めた字 (prelude.ts の elTree) にして渡す: 要素は U+0002 名前 (U+0001 属性名 U+0001 値)… 子… U+0003、
@@ -189,7 +189,7 @@ fn line_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme
     s.push('}');
 }
 
-// ---- 【追加 0.10402】図形の中の文字 (src/office-core/dml.ts の dmlText・runStyle・hasText と、renderShape の文字の枠の読み) ----
+// ---- 【追加 0.10402】図形の中の文字 (src/office-core/dml/render.ts の dmlText・runStyle・hasText と、renderShape の文字の枠の読み) ----
 
 /// el の中 (el は入れない) の局所名の合う子孫 (文書の順。ooxmlAll(el, name))
 fn desc(d: &Doc, el: usize, name: &str, out: &mut Vec<usize>) {
@@ -298,7 +298,7 @@ fn text_json(d: &Doc, tb: Option<usize>, style: Option<usize>, body: Option<usiz
     s.push('}');
 }
 
-// ---- 【追加 0.10631】画像の塗り (src/office-core/dml.ts の fillImage の読み) ----
+// ---- 【追加 0.10631】画像の塗り (src/office-core/dml/render.ts の fillImage の読み) ----
 
 /// blipFill を読む ({"id": 画像の関係 Id (SVG があればそちら) | null, "crop": [左, 上, 幅, 高さ] (% 。切り取りが無い・幅か高さが 0 以下なら null),
 /// "gray": 灰色にするか, "opacity": 不透明度 | null})
@@ -324,7 +324,7 @@ fn blip_json(d: &Doc, bf: Option<usize>, s: &mut String) {
     s.push('}');
 }
 
-// ---- 【追加 0.10671】図 1 つ (図形・画像・グループ・グラフィックの枠) をまるごと読む (src/office-core/dml.ts の render・choose・renderGroup・
+// ---- 【追加 0.10671】図 1 つ (図形・画像・グループ・グラフィックの枠) をまるごと読む (src/office-core/dml/render.ts の render・choose・renderGroup・
 //      renderPic・renderFrame・renderShape の読みと箱の計算。0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts) ----
 
 const PICKS: [&str; 9] = ["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "wsp", "wgp", "drawing", "pict"];

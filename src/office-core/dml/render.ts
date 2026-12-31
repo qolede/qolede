@@ -4,7 +4,7 @@ import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from '../common/p
 import { ignored } from '../../common/ignore';
 import { chartSvg } from '../odf/chart';
 import { dmlChartRead } from './chart';
-import { dmlNode, dmlNodeOfTree, dmlNodes } from './sp';   // 【変更 0.10671】図の読みは rust/kernels/src/dml_sp.rs の dml_node
+import { dmlNode, dmlNodeOfTree, dmlNodes } from './sp';   // 【変更 0.10671】図の読みは rust/kernels/src/office/common/dml_sp.rs の dml_node
 import type { DmlBlip, DmlColor, DmlLineEnd, DmlNode, DmlSpFill, DmlText, DmlXfrm } from './sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
@@ -81,7 +81,7 @@ function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
   if (xf?.rot) el.style.transform = 'rotate(' + f(xf.rot) + 'deg)';
 }
 
-// 【変更 0.10671】AlternateContent の選び方 (choose)・グループの子の箱の計算・図の種類の見分けは rust/kernels/src/dml_sp.rs の dml_node。
+// 【変更 0.10671】AlternateContent の選び方 (choose)・グループの子の箱の計算・図の種類の見分けは rust/kernels/src/office/common/dml_sp.rs の dml_node。
 //   要素は図 1 つにつき 1 度だけ部品に渡し、返った図の木 (DmlNode) から要素を作る。0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts
 
 // 図 1 つを描く。box は親の座標系での位置 (px)。
@@ -123,7 +123,7 @@ async function renderPic(n: DmlNode & { k: 'pic' }, ctx: DmlCtx) {
   if (n.line) wrap.style.outline = f(n.line.width) + 'px solid ' + n.line.color;
   return wrap;
 }
-// 画像を箱いっぱいに置く (トリミング srcRect も反映)。【変更 0.10631】【変更 0.10671】画像の塗りの読みは rust/kernels/src/dml_sp.rs (blip_json)。
+// 画像を箱いっぱいに置く (トリミング srcRect も反映)。【変更 0.10631】【変更 0.10671】画像の塗りの読みは rust/kernels/src/office/common/dml_sp.rs (blip_json)。
 //   0.10631 までの TypeScript は tests/unit/ref/dml-blip-ts.ts
 async function fillImage(wrap: HTMLElement, r: DmlBlip, ctx: DmlCtx, xf: DmlXfrm | null) {
   const rel = r.id && ctx.rels ? ctx.rels.get(r.id) : null;
@@ -166,7 +166,7 @@ async function renderFrame(n: DmlNode & { k: 'frame' }, ctx: DmlCtx) {
 // グラフ: 【変更 0.961】グラフの部品 (c:chartSpace) を読んで描く (dml-chart → odf-chart の chartSvg)。
 // 0.960 までは種類と表題を示す枠だけだった。読めないグラフは今までどおり枠にする。box は描く大きさ (px)
 async function chartBox(id: string | null, ctx: DmlCtx, box?: { w: number; h: number }) {
-  // 【変更 0.9991】部品の読みは rust/kernels/src/dml_chart.rs (dmlChartRead)。部品が無い・根から壊れているときの枠は「グラフ」
+  // 【変更 0.9991】部品の読みは rust/kernels/src/office/common/dml_chart.rs (dmlChartRead)。部品が無い・根から壊れているときの枠は「グラフ」
   let lb = { kind: 'グラフ', title: '' };
   try {
     const rel = id && ctx.rels ? ctx.rels.get(id) : null;
@@ -207,7 +207,7 @@ async function diagramBox(dmId: string | null, ctx: DmlCtx) {   // 【変更 0.1
       const sub = { ...ctx, rels, dgDepth: (ctx.dgDepth || 0) + 1 };
       const g = htmlEl('div', 'oc-shape oc-grp');
       g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
-      // 【変更 0.10671】子ごとの箱 (xfrm の EMU を px に) と図の読みは rust/kernels/src/dml_sp.rs の dml_node (並びの読み)
+      // 【変更 0.10671】子ごとの箱 (xfrm の EMU を px に) と図の読みは rust/kernels/src/office/common/dml_sp.rs の dml_node (並びの読み)
       for (const n of dmlNodes(tree, sub.theme, !!sub.renderTxbx)) {
         const el = await renderNode(tree, n, sub);
         if (el) g.appendChild(el);
@@ -280,7 +280,7 @@ async function renderShape(top: Element | null, sp: DmlNode & { k: 'sp' }, ctx: 
     }
     el.appendChild(svg);
   }
-  // 図形の中の文字 (【変更 0.10402】【変更 0.10671】読みは rust/kernels/src/dml_sp.rs、ここは要素を作るだけ)
+  // 図形の中の文字 (【変更 0.10402】【変更 0.10671】読みは rust/kernels/src/office/common/dml_sp.rs、ここは要素を作るだけ)
   const t = sp.tx ? shapeText(sp.tx, !!sp.txbx, ctx) : null;
   if (t) {
     // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
@@ -330,4 +330,4 @@ function shapeText(r: DmlText, txbx: boolean, ctx: DmlCtx): HTMLElement | null {
 }
 
 // 【変更 0.1734】即時関数 (export const Dml = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
-export const Dml = { render, renderTree, chartBox, diagramBox };   // 【変更 0.10671】choose・xfrmOf・fillImage は部品 (rust/kernels/src/dml_sp.rs) に
+export const Dml = { render, renderTree, chartBox, diagramBox };   // 【変更 0.10671】choose・xfrmOf・fillImage は部品 (rust/kernels/src/office/common/dml_sp.rs) に

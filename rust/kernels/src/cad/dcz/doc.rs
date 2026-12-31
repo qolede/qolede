@@ -21,7 +21,7 @@ static mut UNPACK: (usize, usize, usize) = (0, 0, 0);   // 戻している途中
 fn file() -> &'static [u8] { unsafe { &FILE } }   // 読み込んだファイルの写し (FILE)
 #[allow(static_mut_refs)]
 fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }   // 読んでいる本体のバイト
-/// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz_layout.rs)
+/// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz/layout.rs)
 #[allow(static_mut_refs)]
 pub(crate) fn body_and_tables() -> (&'static [u8], &'static [u32]) { unsafe { (&BODY, &TAB) } }
 /// 【追加 0.10942】行ごとのレイヤの番号 (dcz_tables の後)

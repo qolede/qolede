@@ -33,7 +33,7 @@ fn opens(s: &[u16], i: usize, name: &str, after: After) -> [Option<(usize, usize
     };
     [if k > i + 1 && k < s.len() && s[k] == 0x3A { ok(k + 1) } else { None }, ok(i + 1)]
 }
-/// </接頭辞 名前> を from から探す。(始まり, 終わり)
+/// 閉じタグ </接頭辞 名前> を探す物
 struct Closer { dead: Vec<S> }   // 後ろに閉じが無いと分かった名前 (同じ物を何度も終わりまで探さない)
 impl Closer {
     fn find(&mut self, s: &[u16], from: usize, prefix: &[u16], name: &str) -> Option<(usize, usize)> {   // from から後の閉じタグの始まりと終わり (無かった名前は控え、次からは探さない)

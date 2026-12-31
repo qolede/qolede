@@ -57,7 +57,7 @@ const SMALL: f64 = 0.5;     // 上付き・下付き・中付きと ^o ^w の大
 fn set(cur: &mut Vec<(&'static str, Sv)>, k: &'static str, v: Sv) {   // 属性の一覧 cur の k を v にする (あれば置き換え、無ければ足す)
     match cur.iter_mut().find(|e| e.0 == k) { Some(e) => e.1 = v, None => cur.push((k, v)) }
 }
-/// jwwSpecialLayout の印の見つけ方 (/\^[udcownbB*^1-9!/_\-#\\¥&%]|\^\$[1-9]/)
+/// jwwSpecialLayout の印の見つけ方 (/\^[udcownbBO*^1-9!/_\-#\\¥&%]|\^\$[1-9]/)
 fn has_special(t: &[u16]) -> bool {
     for i in 0..t.len().saturating_sub(1) {
         if t[i] != 0x5E { continue; }

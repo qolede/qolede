@@ -3,9 +3,9 @@ import { RE_EMPTY_FIELDS, fillEmptyFields } from './docx-fields';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from '../common/prelude';
 import { TWIPS_PER_PT } from '../common/units';
 import { takeResult, utf16Bytes, withKernels, u16String } from '../../common/wasm/kernels';
-/* 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
+/* 【追加 0.857】番号の階層 (w:ilvl) は 0〜8 の整数にする (今は部品の docx.rs で丸める)。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
-// 【変更 0.10781】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を
+// 【変更 0.10781】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/office/ooxml/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を
 //   受け継いだ書式に順に当てるだけ (同じ要素は 1 度だけ部品に渡す)。0.10672 までの readPPr・readRPr・readBorder・shdFill は tests/unit/ref/docx-props-ts.ts
 type PropOp = [string, unknown];
 /* 部品が読んだ書式の重ね方の並び */
@@ -47,7 +47,7 @@ export function docxPropsOf(doc: Document, text: string) {
   // 【変更 0.11161】kind 14・15 (入れ物の中の段落と表の並び) は部品の何番目かの並びで来るので、要素にして控える
   for (const [i, kind, v] of r.e) propCache[kind].set(els[i], kind >= 14 ? (v as number[]).map(o => els[o]) : v);
 }
-// ---- 【追加 0.10784】表・行・セル・セクションの設定の要素 (読みは rust/kernels/src/docx.rs の tblpr_json・tcpr_json・trpr_json・sect_json。
+// ---- 【追加 0.10784】表・行・セル・セクションの設定の要素 (読みは rust/kernels/src/office/ooxml/docx.rs の tblpr_json・tcpr_json・trpr_json・sect_json。
 //      0.10783 までの page-flow.ts の読みは tests/unit/ref/docx-table-ts.ts) ----
 /* 表の見た目の選び (w:tblLook) */
 export interface TblLook { firstRow: boolean; lastRow: boolean; firstCol: boolean; lastCol: boolean; noH: boolean; noV: boolean; }
@@ -120,30 +120,30 @@ export interface SectProps {
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
 export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }   // 節の設定 (w:sectPr) を読む
-/* 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/docx.rs の run_items)。
+/* 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/office/ooxml/docx.rs の run_items)。
  *  【変更 0.11032】頭は RunHead (w:rPr の重ね方の並びと rStyle)。図は d (DrawingML)・v (VML) とランの子孫の番号 [descendants]、
  *  n は脚注・文末脚注の参照 [種類, id]、ruby は RunRuby */
 export type RunHead = ['R', PropOps | null, string | null];
 export type RunRuby = ['ruby', PropOps | null, string | null, string, string];   // ルビ
 export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean | 'column'] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;   // ランの中身の 1 つ
 export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }   // ラン (w:r) の中身の並びを読む
-/* 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
+/* 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/office/ooxml/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
 export interface AnchorProps {
   w: number; h: number;
   f?: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } };
 }
 export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as AnchorProps; }   // 図の置き方 (wp:inline・wp:anchor) を読む
-/* 【追加 0.11034】図 (w:drawing) の読み (rust/kernels/src/docx.rs の drawing_json)。a は置き方 (wp:inline・wp:anchor が無ければ null)、i は inline なら 1、
+/* 【追加 0.11034】図 (w:drawing) の読み (rust/kernels/src/office/ooxml/docx.rs の drawing_json)。a は置き方 (wp:inline・wp:anchor が無ければ null)、i は inline なら 1、
  *  n は図の中身 (graphicData の最初の子) の図の子孫の番号 [descendants、無ければ -1]、c は種類 (chart・dgm [w:relIds]・o)、r は関係 Id、m は図表の dm の関係 Id */
 export interface DrawingProps { a: AnchorProps | null; i: 0 | 1; n: number; c: 'chart' | 'dgm' | 'o'; r: string | null; m: string | null; }
 export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) as DrawingProps; }   // 図 (w:drawing) を読む
-/* 【追加 0.11035】表 (w:tbl) の読み (rust/kernels/src/docx.rs の tbl_json)。t は表の設定、g は列の幅、r は行の並び (k は w:tr の表の子孫の番号 [descendants]、
+/* 【追加 0.11035】表 (w:tbl) の読み (rust/kernels/src/office/ooxml/docx.rs の tbl_json)。t は表の設定、g は列の幅、r は行の並び (k は w:tr の表の子孫の番号 [descendants]、
  *  p は行の設定、c は [w:tc の番号, セルの設定] の並び。sdt・customXml の中の行・セルもほどいてある) */
 // 【変更 0.11101】行の開始列 b・a・e と、セルの開始列 g・列の数 span・縦に結合した行数 rs・結合で隠れる印 hidden (0/1) も Rust が出す。ge は列の数
 export interface TblRow { k: number; p: TrProps | null; b: number; a: number; e: number; c: [number, TcProps | null, number, number, number, number][]; }
 export interface TblRead { t: TblProps | null; g: number[]; ge: number; r: TblRow[]; }   // 部品が読んだ表 1 つ
 export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }   // 表 (w:tbl) 全体 (設定・列の幅・行・セル) を読む
-/* 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
+/* 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/office/ooxml/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
  *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
  *  img は画像の関係 Id、tbx は文字の枠の余白 [上, 右, 下, 左] と縦書き) */
 export interface VmlNode {
@@ -155,7 +155,7 @@ export interface VmlNode {
 /* w:pict・w:object の中の上の図形 (k は子の番号、f は浮動の置き方 [null なら文字の中]、n は節の並び [文書の順]) */
 export interface VmlTop { k: number; n: VmlNode[]; f: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } } | null; }
 export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop[]; }   // VML の図形の節を読む
-/* 【追加 0.11031】段落 (w:p) の中の並び (読みは rust/kernels/src/docx.rs の para_items。番号は段落の子孫の文書の順 [descendants]。
+/* 【追加 0.11031】段落 (w:p) の中の並び (読みは rust/kernels/src/office/ooxml/docx.rs の para_items。番号は段落の子孫の文書の順 [descendants]。
  *  r はラン、h はハイパーリンク [関係 Id, anchor, 中の数]、f は fldSimple [種類, w:rPr の番号 (-1 は無し), rStyle, 中の数]、b はしおり、m は数式 [番号, 1 なら oMathPara]。
  *  「中の数」は続く並びのうち入れ物の中のものの数。入れ物 (ins・sdt・AlternateContent など) はほどいてある) */
 export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number, string?] | ['b', string] | ['m', number, 0 | 1];
@@ -225,7 +225,7 @@ export interface WRPr {
   fitW?: number; fitId?: string | null; eaVert?: boolean; eaCombine?: string | null; hintEa?: boolean;
 }
 /* スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
-/* 【変更 0.10783】pPr・rPr は部品 (rust/kernels/src/docx.rs) が読んだ重ね方の並び (無ければ null)。tblPr・tcPr は表を描く所が読む要素 */
+/* 【変更 0.10783】pPr・rPr は部品 (rust/kernels/src/office/ooxml/docx.rs) が読んだ重ね方の並び (無ければ null)。tblPr・tcPr は表を描く所が読む要素 */
 export interface WStyle {
   type: string | null; basedOn: string | null; pPr: PropOps | null; rPr: PropOps | null; tblPr: TblProps | null; tcPr: TcProps | null;
   cond: Map<string, { pPr: PropOps | null; rPr: PropOps | null; tblPr: TblProps | null; tcPr: TcProps | null }>; name: string;
@@ -255,7 +255,7 @@ export interface WFlow { cur: { notes: any[] } | null; append(el: Node, keep?: b
 // Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
 // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
 // -------------------------------------------------------------------------------------------------
-// 【変更 0.10782】番号の書式 (fmtListNum)・ローマ数字 (roman)・記号の書体の文字 (mapSymbol) は rust/kernels/src/docx.rs の docx_numfmt
+// 【変更 0.10782】番号の書式 (fmtListNum)・ローマ数字 (roman)・記号の書体の文字 (mapSymbol) は rust/kernels/src/office/ooxml/docx.rs の docx_numfmt
 //   (.doc の箇条書きでも使う)。0.10781 までの TypeScript は tests/unit/ref/docx-numfmt-ts.ts
 function numfmt(kind: 0 | 1 | 2, n: number, t: string): string {
   return withKernels((k, put) => {
@@ -357,7 +357,7 @@ export class DocxDoc {
     this.urls = info.urls;
     this.partCache = new Map();
   }
-  /* 【追加 0.10781】部品の XML を読み、中の書式の要素を部品 (rust/kernels/src/docx.rs) にまとめて読ませておく */
+  /* 【追加 0.10781】部品の XML を読み、中の書式の要素を部品 (rust/kernels/src/office/ooxml/docx.rs) にまとめて読ませておく */
   async xml(name: string): Promise<Document | null> {
     const t = await this.z.text(name);
     if (t === null) return null;
@@ -379,8 +379,8 @@ export class DocxDoc {
     this.rels = await readRels(z, this.part);
     const rel = (t: string) => relOfType(this.rels, t);   // 関係の種類から部品を引く
     const thr = rel('theme');
-    this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
-    // 【変更 0.10783】スタイルと番号の定義の読みは rust/kernels/src/docx.rs の docx_defs (numbering.xml は DOM にしない)
+    this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml/package.rs)
+    // 【変更 0.10783】スタイルと番号の定義の読みは rust/kernels/src/office/ooxml/docx.rs の docx_defs (numbering.xml は DOM にしない)
     const st = rel('styles');
     // 【変更 0.10784】styles.xml も DOM にしない (表のスタイルの tblPr・tcPr も部品が読む)
     const sx = st ? await this.z.text(st.target) : null;

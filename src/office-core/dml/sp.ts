@@ -1,4 +1,4 @@
-// 【追加 0.10401】【変更 0.10671】DrawingML の図 1 つ (図形・画像・グループ・グラフィックの枠) の読みは rust/kernels/src/dml_sp.rs の dml_node。
+// 【追加 0.10401】【変更 0.10671】DrawingML の図 1 つ (図形・画像・グループ・グラフィックの枠) の読みは rust/kernels/src/office/common/dml_sp.rs の dml_node。
 //   ここは図の要素を部品に渡す字 (elTree) にして、図の木の JSON を返すだけ。読みと箱の計算・形の経路は部品が決め、office-core/dml/render.ts は要素を作るだけ。
 //   0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts (中の読みは dml-sp-ts・dml-text-ts・dml-blip-ts・dml-geom-text-ts)
 import { elTree } from '../common/prelude';

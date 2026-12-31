@@ -475,7 +475,7 @@ impl St {
      * Model id の置き方を求める (guard は循環を防ぐ深さ)。InheritType 1 (無し) はふつうの行列の掛け算。0 は移動と尺度に親の
      * 「受け継ぐ尺度」を軸ごとに掛け、親の尺度を含めない行列に続ける。2 はすぐ上の親の尺度を受け継がない
      */
-    fn placed(&mut self, id: &[u16], guard: u32) -> Placed {
+    fn placed(&mut self, id: &[u16], guard: u32) -> Placed {   // モデル id の、親から順に掛けた配置 (結果は控える)
         if let Some(m) = self.world_cache.get(id) { return *m; }
         let par = if guard < 200 { self.parent_model(id) } else { None };
         let base = match par { Some(p) if !p.is_empty() => self.placed(&p, guard + 1), _ => Placed { m: self.root_m, plain: self.root_m, pass: [1.0; 3], given: [1.0; 3] } };
@@ -525,7 +525,7 @@ impl St {
      * 版 3000〜5999 の場面を作る。Objects・Connections は無く、一番上の Model の中に形・材料 (Material)・子の名前 (Children)・
      * 止まった姿勢 (Channel: "Transform") がある。6 系と同じ読み手で描けるように、LayerElement と Properties60 の節を足す
      */
-    fn old_scene(&mut self) -> Result<(), Er> {
+    fn old_scene(&mut self) -> Result<(), Er> {   // 旧い形式の FBX の、現在のテイクを使う場面を作る
         let root = Some(0u32);
         let takes = self.kid(root, "Takes");
         let cur = self.str_(takes, "Current");

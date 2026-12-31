@@ -331,7 +331,7 @@ async function readCondFormat(z: OfficeZip, part: string, styles: [string, strin
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
-// 【変更 0.10672】部品の読みは rust/kernels/src/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
+// 【変更 0.10672】部品の読みは rust/kernels/src/office/common/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
 //   Dml.renderTree が部品の dml_node に渡す。0.10671 までの TypeScript は tests/unit/ref/xlsx-drawing-ts.ts
 /* 図の部品の文字を読む (ctx は付けない。根から壊れていれば OfficeError) */
 export function sheetDrawingOf(text: string, part: string): XlDrawing[] {
@@ -354,7 +354,7 @@ async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, 
 // 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null
 async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
   const rels = await readRels(z, part);
-  // 【変更 0.9991】関係 Id を探すのとグラフの読みは rust/kernels/src/dml_chart.rs (ooxml_chart_ref・dml_chart)
+  // 【変更 0.9991】関係 Id を探すのとグラフの読みは rust/kernels/src/office/common/dml_chart.rs (ooxml_chart_ref・dml_chart)
   const ws = await z.text(part);
   const id = ws === null ? null : chartRelId(ws, 0, part);
   const drRel = id ? rels.get(id) : null;
