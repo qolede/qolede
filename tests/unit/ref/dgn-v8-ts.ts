@@ -623,7 +623,9 @@ function dropInfiniteLines(ents: CadEntity[]) {
   return ents.map(e => {
     if (!isLong(e, lim)) return e;
     const l = e as CadLine, s = l.start(), t = l.end();
-    return new CadXline(new Point2D((s.x + t.x) / 2, (s.y + t.y) / 2), new Point2D(t.x - s.x, t.y - s.y), false, l.properties());
+    const x = new CadXline(new Point2D((s.x + t.x) / 2, (s.y + t.y) / 2), new Point2D(t.x - s.x, t.y - s.y), false, l.properties());
+    x.noExtent = true;
+    return x;
   });
 }
 

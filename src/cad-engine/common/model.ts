@@ -895,6 +895,7 @@ export class CadXline extends CadEntity {
   declare base: Point2D;
   declare dir: Point2D;
   declare ray: boolean;
+  declare noExtent?: boolean;   // 図形の範囲に基点も入れない (DGN から作った線。DWG・DXF の XLINE は基点を入れる)
   constructor(base: Point2D, dir: Point2D, ray: boolean, props: EntityProperties) {
     super(props);
     this.base = base;
@@ -1656,6 +1657,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     const skip = this._boundsSkipHidden;
     for (const e of this._entities) {
       if (skip && this._layers[e._props.layerName]?.visible === false) continue;   // 【追加 0.1362】
+      if ((e as CadXline).noExtent) continue;
       const b = e.bounds();
       if (!CadDocument.finiteBounds(b)) continue;   // 【修正 0.439】
       result = result ? result.expand(b) : b;

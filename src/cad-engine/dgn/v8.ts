@@ -58,7 +58,9 @@ export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes
   let turned = false;
   for (let i = 0; i < n; i++) if (isLong(i, lim)) {
     const l = ents[i] as CadLine, a = l.start(), b = l.end();
-    out[i] = new CadXline(new Point2D((a.x + b.x) / 2, (a.y + b.y) / 2), new Point2D(b.x - a.x, b.y - a.y), false, l.properties());
+    const x = new CadXline(new Point2D((a.x + b.x) / 2, (a.y + b.y) / 2), new Point2D(b.x - a.x, b.y - a.y), false, l.properties());
+    x.noExtent = true;
+    out[i] = x;
     ob.fill(NaN, i * 4, i * 4 + 4);
     turned = true;
   }

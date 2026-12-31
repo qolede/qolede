@@ -1,5 +1,6 @@
 // 【追加 0.9531】速さ 17 巡目の 5 回目の試験。DGN の図形の範囲を 1 度だけ求めて、補助線の除き・円弧の直し・用紙の範囲で使い回しても、
 //   0.9521 まで (tests/unit/ref/dgn-bounds-9521.ts に控えた実装と CadDocument.bounds) と同じ図形・同じ範囲になる
+import { rehydrateEntity } from '../../src/app/formats/cad/cad-worker-pool';
 import { describe, expect, test } from 'vitest';
 import { DGN_INFINITE_LINE } from '../../src/common/limits';
 import { dgnBoxes, dgnBoxesUnion, tightenDgnArcs } from '../../src/cad-engine/dgn/v7';
@@ -81,4 +82,16 @@ describe('斜めの楕円の折線 (0.9531)', () => {
     }
     expect(n).toBeGreaterThan(200);
   });
+});
+
+test('DGN から作った限りの無い線は、図面の範囲に入れない (DWG・DXF の XLINE は基点を入れる)', () => {
+  const near = new CadLine(new Point2D(103.6, 110), new Point2D(107.8, 150), props());
+  const long = new CadLine(new Point2D(208.3 - 1e9, 82.9), new Point2D(208.3 + 1e9, 82.9), props());
+  const d = dropInfiniteLines([near, long]);
+  expect(d.ents[1]).toBeInstanceOf(CadXline);
+  expect(box(new CadDocument({}, {}, {}, d.ents, [], {}).bounds())).toEqual([103.6, 110, 107.8, 150]);
+  // Worker から届いた写しを作り直しても、印は残る
+  expect((rehydrateEntity(structuredClone(d.ents[1])) as CadXline).noExtent).toBe(true);
+  const dxf = new CadXline(new Point2D(208.3, 82.9), new Point2D(1, 0), false, props());
+  expect(box(new CadDocument({}, {}, {}, [near, dxf], [], {}).bounds())).toEqual([103.6, 82.9, 208.3, 150]);
 });
