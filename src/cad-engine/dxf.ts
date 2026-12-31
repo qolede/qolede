@@ -241,8 +241,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const [n, d, x] of t.ltypes) {
       const r = lineTypeOf(d.map(num), (x || []).map(([at, flags, h, rot, ox, oy, style, text]) => ({
         at: num(at), height: num(h), rot: num(rot), mode: num(flags) & 1 ? 1 : num(flags) & 8 ? 2 : 0, x: num(ox), y: num(oy), style, text, shape: !!(num(flags) & 4) })), ltScale);
-      if (r.dashes.length) ltypes[n] = r.dashes;
-      if (r.texts) texts[n] = r.texts;
+      // 同じ名前は後の項目が勝つ
+      if (r.dashes.length) ltypes[n] = r.dashes; else delete ltypes[n];
+      if (r.texts) texts[n] = r.texts; else delete texts[n];
     }
     return { ltypes, texts };
   }
