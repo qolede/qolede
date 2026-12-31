@@ -1,13 +1,13 @@
 // =================================================================================================
 // 【追加 0.3501】Access のデータベース (.mdb・.accdb など) を、Excel のブックと同じ模型 (XlWorkbook) にして表で見せる。
 //
-// ・【変更 0.9824】読み取りは rust/kernels/src/mdb.rs と mdb/jet.ts (Access 97 (Jet 3)・2000〜2003 (Jet 4)・2007〜2019 (ACE))。
+// ・【変更 0.9824】読み取りは rust/kernels/src/office/mdb.rs と mdb/jet.ts (Access 97 (Jet 3)・2000〜2003 (Jet 4)・2007〜2019 (ACE))。
 //   0.9823 までは mdb-reader (MIT、純 JavaScript) で読んでいた (読み方はそれを写した)。
 // ・1 枚目のシート「一覧」に、データベースの形式・作成日と、テーブル (行数・列の名前と型)・リンク テーブル・クエリの名前を並べる。
 //   2 枚目からがテーブル 1 つずつ (1 行目が列の名前で、固定する)。テーブルの行は、そのシートを開いたときに読む。
 // ・出せないもの: フォーム・レポート・マクロ・モジュール (Access 本体の画面と VBA)、クエリの SQL と結果、リレーションシップの図。
 // =================================================================================================
-import { JetReader, MdbEncryptedError, type JetTable } from './jet';   // 【変更 0.9824】mdb-reader をやめ、rust/kernels/src/mdb.rs で読む
+import { JetReader, MdbEncryptedError, type JetTable } from './jet';   // 【変更 0.9824】mdb-reader をやめ、rust/kernels/src/office/mdb.rs で読む
 import { MDB_TABLE_CELLS, MDB_TABLES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
 import { FormatError } from '../../common/errors';

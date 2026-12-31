@@ -1,7 +1,7 @@
 // 【追加 0.10731】一太郎の文書 1 枚 (根かシート) の読みの段取り (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
 // なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。0.10652 までの src/office-core/jtd/read.ts の readJtd (0.247〜) の
 // 読む順・見分けの順・結び付け・数え・注意書きをそのまま写した。前の TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結し、
-// tests/unit/wasm-kernels-10731.test.ts が同じ結果かを比べる。JS (jtd-read.ts) は流れを渡し、返った値で物を作るだけ。
+// tests/unit/wasm-kernels-10731.test.ts が同じ結果かを比べる。JS (office-core/jtd/read.ts) は流れを渡し、返った値で物を作るだけ。
 //
 // 読みは 1 枚ごとに起こした部品 (openKernels) の中で、次の順に呼ぶ (状態は部品の中の SESS に置く):
 //   jtd_read_begin: 本文の字句 (断片の文書は断片ごとに)・段落・書式付きの本文 (用紙・柱・書体・文字枠・背景・脚注・枠の番号)・枠の文字。

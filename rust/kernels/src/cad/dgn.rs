@@ -3,11 +3,11 @@
 // 0.9420 までの TypeScript (src/cad-engine/dgn/v7.ts・dgn-v8.ts。tests/unit/ref/dgn-v7-ts.ts・dgn-v8-ts.ts に凍結) をそのまま写した。
 // ここは記録・頁・複合文書・zlib を読み、座標の換算・共有セルの変換・寸法・タグ・B スプラインの点まで求めて「手順の並び」(f64 の並びと
 // バイトの置き場) にする。図形の物 (CadLine など)・属性 (EntityProperties)・文字の変換 (cp932・UTF-8・UTF-16)・知らせ (ParseWarn)・
-// 型 11 の曲線と楕円の図形 (cad-curves) は TypeScript (dgn-v7.ts・dgn-v8.ts の replay) が手順の順に行う。
+// 型 11 の曲線と楕円の図形 (cad-curves) は TypeScript (cad-engine/dgn/v7.ts・cad-engine/dgn/v8.ts の replay) が手順の順に行う。
 //   ・三角関数と Math.hypot は JS の Math を呼ぶ (js_sin など)。値を前と 1 ビットも同じにするため。
 //   ・JS の読み (b[o] が範囲の外なら undefined → 0、DataView は範囲の外で RangeError) をそのまま写した (b8・f64le など)。
 //   ・V8 の名前 (共有セルの定義と配置) は JS が文字にして比べる (js_dgn_name。同じ文字になる別のバイト列を同じ名前とみなす)。
-// 手順の並び (OUT_F64) の形は dgn-v7.ts の DgnReplay (run) に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
+// 手順の並び (OUT_F64) の形は cad-engine/dgn/v7.ts の DgnReplay (run) に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
 use crate::bytes;
 use crate::codec::inflate::{run as inflate, E as IE};
 use std::collections::hash_map::Entry;
@@ -30,7 +30,7 @@ fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.h
 fn hypot4(a: f64, b: f64, c: f64, d: f64) -> f64 { unsafe { js_hypot4(a, b, c, d) } }   // JS の Math.hypot (4 引数) を呼ぶ
 const PI: f64 = std::f64::consts::PI;
 
-// ---- 手順 (dgn-v7.ts の DGN_OP と同じ番号) ----------------------------------------------------------
+// ---- 手順 (cad-engine/dgn/v7.ts の DGN_OP と同じ番号) ----------------------------------------------------------
 const BEGIN: f64 = 1.0;      // (種類, a, b) 例外を受ける区切りの始まり。種類 1 = V7 の記録 (型, 位置)、2 = V7 の共有セルの配置 (型, 位置。JS が図形の数の上限を見る)、
                              //   3 = V8 の要素 (型)、4 = V8 の共有セルの部品 (名前の番号)、5 = V8 の名前の頁 (名前)、6 = V8 のモデル (名前)、7 = V8 のモデルの目次
 const END: f64 = 2.0;
@@ -62,7 +62,7 @@ const LTDEF: f64 = 32.0;     // (線種の番号, 名前の位置, 長さ, 区�
 const LSTYLE: f64 = 33.0;    // (通し番号, 線種の番号, 尺度) 属性の線種の欄の -(通し番号 + 1) が指すもの
 const EXTCOLORS: f64 = 34.0; // (数, (R, G, B)…) V8 の 255 を超える色の表 (読めない項目は R = -1)
 
-// 知らせ・例外の番号 (dgn-v7.ts の DGN_MSG)
+// 知らせ・例外の番号 (cad-engine/dgn/v7.ts の DGN_MSG)
 const E_SHORT: u32 = 1; const E_VERTS: u32 = 2; const E_TEXT: u32 = 3; const E_POLES: u32 = 4; const E_SC3D: u32 = 5; const E_NODEF: u32 = 6;
 const E_MATRIX: u32 = 7; const E_DV: u32 = 8; const E_MHEAD: u32 = 9; const E_ZHEAD: u32 = 10; const E_ZBROKEN: u32 = 11; const E_ZBIG: u32 = 12;
 const E_CFB: u32 = 20;   // 20〜29 は複合文書 (CFB_MSG の順)

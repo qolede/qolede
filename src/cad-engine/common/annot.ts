@@ -23,7 +23,7 @@ function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
   return np;
 }
 
-// 【追加 0.11056】組み立ての計算は rust/kernels の cad_build.rs (cad_annot_build)。ここは並びを渡し、答えの記録から図形を作るだけ
+// 【追加 0.11056】組み立ての計算は rust/kernels の common/build.rs (cad_annot_build)。ここは並びを渡し、答えの記録から図形を作るだけ
 //   (0.11055 までの式は凍結した tests/unit/ref/annot-ts.ts)。記録の点 [id, x, y] の id が入力の点の番号なら、渡した物そのもの
 const K = new KernelsSlot();
 interface Built { F: Float64Array; S: string }   // 部品の答え (数の並びと文字)
@@ -85,7 +85,7 @@ function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, 
 const xy = (q: Point2D) => [q.x, q.y];   // 点を [x, y] にする
 
 /* 矢印 1 つ。tip が先、from は線の 1 つ手前の点。block があれば (「_NONE」は描かない) そのブロックを大きさ size で置き、
- * 無ければ AutoCAD の既定 (塗りつぶした閉じた矢印。長さ size・幅 size/3) の三角形にする (【変更 0.11056】計算は cad_build.rs の arrow) */
+ * 無ければ AutoCAD の既定 (塗りつぶした閉じた矢印。長さ size・幅 size/3) の三角形にする (【変更 0.11056】計算は common/build.rs の arrow) */
 export function annotArrow(tip: Point2D, from: Point2D, size: number, block: string | null | undefined, props: EntityProperties): CadEntity[] {
   return entitiesOf(call(1, [tip.x, tip.y, from.x, from.y, size], typeof block === 'string' ? block : null), [tip, from], props, { block: block || '' });
 }
@@ -99,7 +99,7 @@ export function leaderArrow(pts: Point2D[], size: number, block: string | null |
 
 /* 幾何公差 (TOLERANCE)。text の改行 (DXF の ^J、読んだ後は \n) が行、%%v が枠の区切り。height は文字の高さ (DIMTXT × DIMSCALE)、
  * gap は文字と枠のすき間 (DIMGAP × DIMSCALE)。ins が 1 行目の枠の左上、xdir が文の進む向き。GDT 書体の字は記号に、ほかの書式は外す
- * (【変更 0.11056】計算は cad_build.rs の tolerance) */
+ * (【変更 0.11056】計算は common/build.rs の tolerance) */
 export function buildTolerance(text: string, ins: Point2D, xdir: Point2D, height: number, gap: number, props: EntityProperties): CadEntity[] {
   return entitiesOf(call(3, [ins.x, ins.y, xdir.x, xdir.y, height, gap], String(text || '')), [], props, { literal: true });
 }
@@ -118,7 +118,7 @@ export interface MLeaderSpec {   // マルチ引出線 1 つの材料
 /* マルチ引出線 (MULTILEADER)。leaders の各線は先の点から順に (最後の点が着地点・折れの先まで入れてよい)。arrow が true なら最初の点に矢印。
  * text の rotation は度、block の rot も度 */
 export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity[] {
-  // 【変更 0.11112】線・スプラインの当てはめ・矢印・文字と挿入の既定の計算は cad_build.rs の mleader。ここは並びを渡し、物を作るだけ
+  // 【変更 0.11112】線・スプラインの当てはめ・矢印・文字と挿入の既定の計算は common/build.rs の mleader。ここは並びを渡し、物を作るだけ
   const lp = annotWithColor(props, m.lineColor || m.color || null);
   const t = m.text, b = m.block, hasT = !!t?.content, hasB = !!b?.name;
   const nums: number[] = [m.spline ? 1 : 0, m.arrowSize, hasT ? 1 : 0, hasT ? t!.ins.x : 0, hasT ? t!.ins.y : 0, hasT ? t!.height : 0, hasT ? t!.width : 0, hasT ? t!.attachment : 0, hasT ? t!.rotation : 0,
@@ -137,20 +137,20 @@ export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity
 }
 
 /* 【追加 0.1214】MESH の線。辺があれば辺を、無ければ面の輪郭を描く (DXF は 0.971 から。DWG は 0.1214 から同じ組み立て)。
- * faces は「点の数, 番号…」の並び、edges は両端の番号を 2 つずつ (【変更 0.11056】計算は cad_build.rs の mesh) */
+ * faces は「点の数, 番号…」の並び、edges は両端の番号を 2 つずつ (【変更 0.11056】計算は common/build.rs の mesh) */
 export function buildMesh(pts: Point2D[], faces: number[], edges: number[], p: EntityProperties): CadEntity[] | null {
   const out = entitiesOf(call(4, [pts.length, faces.length, edges.length, ...faces, ...edges], null), pts, p);
   return out.length ? out : null;
 }
 
-/* 【追加 0.1214】OLE の枠 (左上 a・右下 b) と名前。中身は描けないので枠と「[OLE] 名前」(DXF は 0.971 から) (【変更 0.11056】cad_build.rs) */
+/* 【追加 0.1214】OLE の枠 (左上 a・右下 b) と名前。中身は描けないので枠と「[OLE] 名前」(DXF は 0.971 から) (【変更 0.11056】common/build.rs) */
 export function buildOleFrame(a: Point2D, b: Point2D, name: string, p: EntityProperties): CadEntity[] | null {
   const out = entitiesOf(call(5, [a.x, a.y, b.x, b.y], typeof name === 'string' ? name : null), [a, b], p);
   return out.length ? out : null;
 }
 
 /* 【追加 0.4144】形 (SHAPE) の印。形の絵は図面の外の形のファイル (.shx) にあるので描けない。挿入点から大きさ size の四角を、向き rotDeg で置く。
- * 「描けていない図形がここにある」ことを見せるだけの印 (読み取りの記録にも数を出す)。値が壊れていれば null (【変更 0.11056】cad_build.rs) */
+ * 「描けていない図形がここにある」ことを見せるだけの印 (読み取りの記録にも数を出す)。値が壊れていれば null (【変更 0.11056】common/build.rs) */
 export function buildShapeMark(ins: Point2D, size: number, rotDeg: number, p: EntityProperties): CadEntity[] | null {
   const out = entitiesOf(call(6, [ins.x, ins.y, size, rotDeg], null), [], p);
   return out.length ? out : null;
@@ -164,7 +164,7 @@ export function buildShapeMark(ins: Point2D, size: number, rotDeg: number, p: En
  * 背景が無ければ null */
 export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill: CadColor | null, p: EntityProperties): CadEntity[] | null {
   if (!(flags & 19) || !(mt.h > 0)) return null;
-  // 【変更 0.11181】箱の計算 (行の数と長さ・付け位置・回転・裏向き・段組みの段ごとの枠・余白) は rust/kernels の cad_build.rs (種類 10)。
+  // 【変更 0.11181】箱の計算 (行の数と長さ・付け位置・回転・裏向き・段組みの段ごとの枠・余白) は rust/kernels の common/build.rs (種類 10)。
   //   ここは組み版の行の数 (描く側と同じ。字の幅は見積もり) を量って渡し、返った箱から図形を作るだけ (0.11142 までの式は凍結した tests/unit/ref/annot-ts.ts)
   const txt = mt.plainText();
   const L = mt.refW > 0 ? layoutMtext(mt.paragraphs(), { h: mt.h, width: mt.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines : NaN;
@@ -205,7 +205,7 @@ export interface ArcTextSpec {
  * 71 の向き: 1 = 外向き (文字の上が円の外、時計回りに読む)、2 = 内向き (上が中心、反時計回りに読む)。
  * 73 の位置: 1 = 凸の側 (円弧の外)、2 = 凹の側 (円弧の内)。72 の揃え: 1 = 円弧いっぱい、2 = 読み始めの端、3 = 読み終わりの端、4 = 中央。
  * 0 (値なし) は ODA の書き出しの代理図形 (向き 内向き・円弧の上・読み始めの端) に合わせる。字の幅は書体が分からないので見積もり
- * (【変更 0.11056】計算は cad_build.rs の arc_text) */
+ * (【変更 0.11056】計算は common/build.rs の arc_text) */
 export function buildArcText(s: ArcTextSpec, props: EntityProperties): CadText[] {
   const d = [s.center.x, s.center.y, s.radius, s.startDeg, s.endDeg, s.height, s.wf, s.charSp, s.offArc, s.offRight, s.offLeft, s.reverse ? 1 : 0, s.direction, s.align, s.position];
   return entitiesOf(call(8, d, s.text), [], props, { style: s.style }) as CadText[];
@@ -220,7 +220,7 @@ export function buildUnderlay(type: string, ins: Point2D, sx: number, sy: number
 /* 【追加 0.3434】【変更 0.8205 DxfReader から移し、DWG の拡張データでも使う】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
  * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
  * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
-/* 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。読みは rust/kernels の cad_annot.rs の
+/* 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。読みは rust/kernels の cad/common/annot.rs の
  *  mtext_cols。DXF は DxfReader.mtextOf が組の中の位置で、DWG の拡張データ (dwg-base.ts) はここ (【変更 0.11142】cad_mtext_cols。
  *  0.11141 までの TypeScript の読み readMtextColumns は凍結した tests/unit/ref/annot-ts.ts) */
 export interface MtextColRead { seen: boolean; c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean }; defH: number; links: string[] }

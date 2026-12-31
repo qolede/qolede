@@ -17,7 +17,7 @@ import { ttfFamily } from '../../../cad-engine/common/text-font';
 import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/common/mtext-layout';
 
-// 図形の種類 (cad_draw.rs の K_… と同じ番号)
+// 図形の種類 (cad/common/draw.rs の K_… と同じ番号)
 // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)。【追加 0.11311】K_RANDOM = Jw_cad のランダム線
 const K_NOP = 17, K_RASTER = 18, K_RANDOM = 19, O_RASTER = 47;
 const K_SKIP = 16;   // 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤ)
@@ -28,7 +28,7 @@ const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_
   K_GROUP = 13,   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
   K_HATCH = 14,   // 【追加 0.10845】
   K_DIMPT = 15;   // 【追加 0.11022】ブロックの無い寸法 (測った点から描く)
-// 命令 (cad_draw.rs の O_… と同じ番号)
+// 命令 (cad/common/draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
   // 【追加 0.10842】文字
@@ -238,7 +238,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           const e = ent as CadXline;
           data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
         } else if (k === K_TEXT) {
-          // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
+          // 文字の値 (並べ方は cad/common/draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
           const e = ent as CadText, pos = e.effectivePosition(), face = r._textFace(e);   // 【変更 0.11312】Jw_cad・JWC は図面の書体名
           const fi = faceOf(face.css);
           const t = e.plainText();
@@ -252,7 +252,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         const dl = e.decoLines();
         data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0, e.halfSp ? (e.halfUpright ? 2 : 1) : 0);
         } else if (k === K_MTEXT && lay) {
-          // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
+          // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad/common/draw.rs の paint_mtext
           const e = ent as CadMtext, pos = e.position();
           data.push(pos.x, pos.y, e.ap, e.rotation(), e.back ? 1 : 0, lay.width, lay.height, e.h, lay.items.length);
           for (const p of lay.items) {
@@ -267,7 +267,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           }
         } else if (k === K_GROUP) data.push(kids!.length);
         else if (k === K_HATCH) {
-          // 塗りと模様に使う輪 (方式 75 で選ぶ) と輪郭の輪。線の位置を決める外接矩形・角度・間隔 (並べ方は cad_draw.rs の paint_hatch)
+          // 塗りと模様に使う輪 (方式 75 で選ぶ) と輪郭の輪。線の位置を決める外接矩形・角度・間隔 (並べ方は cad/common/draw.rs の paint_hatch)
           const e = ent as CadHatch, tbSet = e.textBoxes && e.textBoxes.length ? new Set(e.textBoxes) : null;
           const loops = e.boundaries().filter((l, kk) => l.length >= 3 && !tbSet?.has(kk));   // 【変更 0.11171】文字の枠の輪は塗らない (切り抜きに使う)
           const fill = e.style ? R.hatchLoopsForStyle(e, loops) as typeof loops : loops;
@@ -281,7 +281,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           if (mode === 3) { data.push(e.patLines!.length); for (const l of e.patLines!) data.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash); }
           data[at] = data.length - at;
         } else if (k === K_DIMPT) {
-          // 寸法の点 (無い点は NaN)・種類 (下 4 ビット)・向き・文字 (並べ方は cad_draw.rs の paint_dimpt、_paintDimension のブロックの無い所と同じ)
+          // 寸法の点 (無い点は NaN)・種類 (下 4 ビット)・向き・文字 (並べ方は cad/common/draw.rs の paint_dimpt、_paintDimension のブロックの無い所と同じ)
           const e = ent as CadDimension, f1 = e.featurePoint1(), f2 = e.featurePoint2(), dp = e.definitionPoint(), tm = e.textMidpoint();
           const t = e.dimensionText() && tm ? String(e.dimensionText()) : '';
           data.push(f1 ? f1.x : NaN, f1 ? f1.y : NaN, f2 ? f2.x : NaN, f2 ? f2.y : NaN, f1 && f2 ? 1 : 0, dp ? dp.x : NaN, dp ? dp.y : NaN, dp ? 1 : 0,

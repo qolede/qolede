@@ -245,7 +245,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return m;
   }
   /* 【変更 0.10621】文字スタイルの TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の 1000 を先に、
-   *  無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない (STYLE の表の読みは dxf_tables.rs。0.10053 までは parseTextFonts) */
+   *  無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない (STYLE の表の読みは cad/dxf/tables.rs。0.10053 までは parseTextFonts) */
   static textFontsOf(t: DxfTablesJson) {
     const out: Record<string, string> = {};
     for (const [n, , , , file, family] of t.styles) { const f = family ? ttfFamily(family, true) : ttfFamily(file); if (f) out[n.toUpperCase()] = f; }
@@ -326,7 +326,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._blockRecHandles = this.blockRecordsOf(tj);
     this._acds = objects.acds;   // 【追加 0.1089】【変更 0.10860】読みは dxf_objects.rs の dxf_doc_acds (0.10859 までは parseAcds)
     // 【変更 0.10622】ヘッダーの寸法の変数の既定 ($DIMTXT など、【追加 0.3432】寸法のブロックの無い寸法の組み立てに使う変数も) と DIMSTYLE の表・
-    // WIPEOUTVARIABLES の枠・下敷きの定義・多重線スタイルの読みは dxf_tables.rs (0.10621 までは parseDimStyles・parseWipeoutFrame・
+    // WIPEOUTVARIABLES の枠・下敷きの定義・多重線スタイルの読みは cad/dxf/tables.rs (0.10621 までは parseDimStyles・parseWipeoutFrame・
     // parseUnderlayDefs・parseMlineStyles)
     this._dimDefault = tj.dimDefault;
     this._dimStyles = new Map(tj.dimStyles);
@@ -609,7 +609,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   /*
    * 【変更 0.10052】ENTITIES の節 (やブロックの中身) の図形を作る。どの組がどの図形か (0 の組で区切る・102 の群を外す・67 で用紙空間・POLYLINE と
-   * VERTEX・SEQEND のまとめ) は rust/kernels の dxf_doc.rs が決めた計画 plan (dxf_doc_ents) で受け取り、ここは組を切り出して図形を作るだけ。
+   * VERTEX・SEQEND のまとめ) は rust/kernels の cad/dxf/doc.rs が決めた計画 plan (dxf_doc_ents) で受け取り、ここは組を切り出して図形を作るだけ。
    * 0.10051 までは組を 1 つずつたどってここで決めていた。plan の i から 1 (図形)・2 (POLYLINE) の記録を読み、ほか (ブロックの終わりの 6) で止まる
    */
   static parseEntitiesSplit(codes: DxfCode[], plan: DxfPlan | null, i = 0) {
@@ -1534,7 +1534,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return vp;
   }
   /* 【変更 0.10859】LAYOUT の用紙 (AcDbPlotSettings の 40〜43 余白・44・45 大きさ・72 単位・73 向き、AcDbLayout の 1 名前・71 タブの順・330 ブロック) の読みは
-   *  部品 (dxf_doc.rs の dxf_doc_paper)。ここは MODEL を除き、ブロックの名前を引いてタブの順に並べるだけ */
+   *  部品 (cad/dxf/doc.rs の dxf_doc_paper)。ここは MODEL を除き、ブロックの名前を引いてタブの順に並べるだけ */
   static layoutPaperSizesOf(paper: DxfPaperRead, brMap: Record<string, string>) {
     const sz: DxfPaperSize[] = [];
     for (const { g, name, br } of paper.sizes) {

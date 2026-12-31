@@ -4,7 +4,7 @@
 //   ・Word (docx): 段落の文字。前後の同じ所を除き、違う段落を並べる
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
-// 【変更 0.10713】違いの文を作る所 (pdfDiff・seqDiff・xlsxDiff と delivery-diff の xmlDiff の比べ) は rust/kernels/src/office_diff.rs。
+// 【変更 0.10713】違いの文を作る所 (pdfDiff・seqDiff・xlsxDiff と delivery-diff の xmlDiff の比べ) は rust/kernels/src/office/common/office_diff.rs。
 //   ここは文字と数を DiffArgs で並べて渡し、返った文を受け取るだけ。【変更 0.11946】xlsx の XML から文字を取り出す所も Rust (xlsx_text.rs)。
 //   0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts (試験 wasm-kernels-10713 が比べる)。
 import { xmlParagraphs } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった

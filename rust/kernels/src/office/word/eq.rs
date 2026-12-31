@@ -178,7 +178,7 @@ fn txt_v(nodes: &[Node], ns: &[usize]) -> Vec<u16> { let mut o = Vec::new(); txt
 fn starts(o: &[u16], p: &str) -> bool { o.len() >= p.len() && o.iter().zip(p.bytes()).all(|(&a, b)| a == b as u16) }   // o が p で始まるか
 fn encl(s: &[u16]) -> bool { s.len() == 1 && "○◯〇□◇△▽☆◎".encode_utf16().any(|c| c == s[0]) }   // 1 字の丸・四角などの囲み記号か
 
-/// 欄の命令 (UTF-16、len 単位) を読む。戻り値 0 = PAGE でも EQ でもない、1 = PAGE、2 = EQ (出す文字は下)、-1 = 入れ子が深すぎる。
+/// 欄の命令 (UTF-16、len 単位) を読む。戻り値 0 = PAGE でも EQ でもない、1 = PAGE、2 = EQ (出す文字は下)。
 /// EQ のとき OUT_F64 = [項目の数, (種類 0 = 文字・1 = 囲い文字・2 = ルビ, 文字の長さ, 囲い・ルビの長さ) …]、RESULT = その文字を順に並べた UTF-16
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn doc_field(ptr: *const u16, len: usize) -> i32 { unsafe {

@@ -7,7 +7,7 @@ import { openKernels, u16String, utf16Bytes, type KernelsExports } from '../wasm
 //   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding
 //   xmlHeadEncoding   BOM → 宣言の encoding (0.1321)。formats/image/svg-layers・formats/landxml/landxml-draw・
 //                     formats/text/text-view・delivery/file-kinds (0.1891)
-//   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf (0.1514)
+//   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf/reader (0.1514)
 //   sniffTextEncoding BOM とバイト列から文字コードを推し量る (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
 //                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf・formats/step/mesh-side
 //   detectTextEncoding 【追加 0.2501】文字の推し量りの本体 (答えと理由)。formats/text/text-view の TextView.detect・sniffTextEncoding・
@@ -199,7 +199,7 @@ export function decodeShortText(b: Uint8Array): string | null { return opBytes(5
 export function sjisLooksJapanese(u8: Uint8Array): boolean { return opBytesNum(7, u8) === 1; }
 
 /*
- * 【追加 0.9972】書庫の中の名前をまとめて文字にする (text_encoding.rs の te_names)。zip は ZIP の決め方 (flags は名前ごとに 1 = UTF-8 の印、
+ * 【追加 0.9972】書庫の中の名前をまとめて文字にする (text_encoding.rs の text_enc_names)。zip は ZIP の決め方 (flags は名前ごとに 1 = UTF-8 の印、
  * 2 = Unicode Path があるので読まない (空を返す))、ほか (LZH・tar・ISO・RAR) は書庫ごとに UTF-8・Shift_JIS・1 つずつを決める
  * (0.2501 の archiveNameMode)。0.9971 までの決め方は common/archive/zip.ts の _nameAll と common/archive/archive.ts の archiveNameMode
  */

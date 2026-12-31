@@ -2,18 +2,18 @@
 // 【追加 0.9371】一太郎の読み取りのうち、rust/kernels (WebAssembly) に移した所を呼ぶ口 (rust/kernels/src/jtd.rs)。
 // 作者の方針「速さが同等なら Rust/WebAssembly にする」(2026-12-18、スレッド「一太郎の処理を Rust/WASM に移す」)。
 // 0.9371 で移したのはバイトをなめる所だけ。【変更 0.9861】一太郎 2004 以降の書式付きの本文 (jtdx.ts) は読みを全部 Rust に移し、JS は JSON を物にするだけ。
-// 画面の物を作るのはこれまでどおり TypeScript (jtd-layout.ts)。
+// 画面の物を作るのはこれまでどおり TypeScript (office-core/jtd/layout.ts)。
 // 移す前の TypeScript は tests/unit/ref/jtd-ts.ts・jtdx-ts.ts に凍結し、tests/unit/wasm-kernels-9371.test.ts が同じ結果かを比べる。
 //   0.9371 jtdB64: 図 (WMF) の DIB・図形のテクスチャを BMP の data: URL にする base64 (0.8970 までは String.fromCharCode + btoa)
 //   0.9371 jtdxNormalize: 本文のブロック格納庫 (jtdx.ts の normalize)
 //   0.9861 jtdxJson: 一太郎 2004 以降の書式付きの本文の読み全部 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体。jtdx.rs)。0.9371 の
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
-//   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
-//   0.9891 jtdPic・jtdGci・jtdLinks (0.10731 jtdLinkMatch): 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
-//   0.10731 jtdRead: 文書 1 枚の読みの段取り (jtd-read.ts の readJtd の読む順・図の見分けの順・図形と画像の置き場・数え・注意書き。jtd_read.rs)
-//   0.10652 jtdSheets: シート (複数の文書) の並び (jtd-read.ts の readJtdSheets・sheetsByInfo。jtd_sheets.rs)
-//   0.10651 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (jtd-figure.ts の figures・frameFigures。jtd_fig.rs)
-//   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
+//   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (office-core/jtd/entry.ts の parse・fragments)
+//   0.9891 jtdPic・jtdGci・jtdLinks (0.10731 jtdLinkMatch): 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd/pic.rs)
+//   0.10731 jtdRead: 文書 1 枚の読みの段取り (office-core/jtd/read.ts の readJtd の読む順・図の見分けの順・図形と画像の置き場・数え・注意書き。jtd/read.rs)
+//   0.10652 jtdSheets: シート (複数の文書) の並び (office-core/jtd/read.ts の readJtdSheets・sheetsByInfo。jtd/sheets.rs)
+//   0.10651 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (office-core/jtd/figure.ts の figures・frameFigures。jtd/fig.rs)
+//   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (office-core/jtd/entry.ts の paragraphs・layoutBoxes。jtd/blocks.rs)
 // 画面に触らない。
 // =================================================================================================
 import { openKernels, takeResult, withKernels, type KernelsExports } from '../../common/wasm/kernels';

@@ -12,11 +12,11 @@ export interface JwwImage { name: string; data: Uint8Array }
 // 【変更 0.9901】JWW・JWS のバイトの読み (見出し・レイヤの状態・図形の一覧の始まりと件数・MFC のクラスの印・図形の値・部分図・同梱画像・
 //   文字列の文字コード (CP932 か UTF-8 を図面ごとに見分ける)・図形の属性 (レイヤの名前・色・線種・線幅)) は rust/kernels/src/cad/jww/tape.rs に移した
 //   (作者の依頼「1から6まで、実装してください」の 1 と方針「読み・計算は Rust の 1 か所、TS は物を作るだけ」、2026-12-19)。
-//   ここは部品が返す図形の並びから図形 (CadEntity) を作り、文書にまとめる。読み方を直すときは jww.rs だけを直す。
+//   ここは部品が返す図形の並びから図形 (CadEntity) を作り、文書にまとめる。読み方を直すときは cad/jww/tape.rs だけを直す。
 //   0.9851 までの TypeScript (JwwBinaryReader・readHeader・readCDataBase・parseCData*・parseBlockDefinitions など) は
 //   tests/unit/ref/jww-9851-ts.ts に凍結し、tests/unit/wasm-kernels-9901.test.ts が同じ図面になるかを比べる。
 // =================================================================================================
-/* 部品の結果の JSON (jww.rs の jww_read) */
+/* 部品の結果の JSON (cad/jww/tape.rs の jww_read) */
 interface JwwHdrJson {
   groupNames: string[]; screen: string[] | null;
   print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
@@ -70,7 +70,7 @@ export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Arr
   JwwReader.buildList(ctx, 0, out, null);
   return { entities: out, rasters: ctx.rasters! };   // 【変更 0.10021】画像を置く文字の枠も (部品の jww_image.rs が決めた)
 }
-/* 図形の並びの種類 (jww.rs の OP_*) */
+/* 図形の並びの種類 (cad/jww/tape.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
 /* 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
 const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0, 15: 0, 16: 1 };
@@ -110,7 +110,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /*
    * 【追加 0.1035】Jw_cad の図形登録のファイル (JWS、先頭 JwsData.)。ezjww の JWS_FORMAT.md と jws/parser.rs のとおり、
    * 452 バイトの決まった見出し (200 から版、204 から挿入の基準点、220 から 16 グループの縮尺、420 から範囲) のあとに、
-   * JWW と同じ図形の一覧と部分図の一覧が続く (読むのは jww.rs)。座標は用紙の mm のまま (基準点を引かない。ezjww と同じ)。
+   * JWW と同じ図形の一覧と部分図の一覧が続く (読むのは cad/jww/tape.rs)。座標は用紙の mm のまま (基準点を引かない。ezjww と同じ)。
    * 用紙・レイヤ名・色の表は持たないので、既定の色と線種で、用紙に並べずに描く
    */
   static buildJws(ctx: JwwCtx) {
@@ -206,7 +206,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.10021】画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,…]」を画像の枠にする所 (0.1031〜0.9943 の imageKey・placeImages・parseImageText と
-  //   jww-image.ts の jwwImageTrim) は部品 (rust/kernels の jww_image.rs) に移した。buildList が OP.IMAGE から枠とラスタを作る。
+  //   cad-engine/jww/image.ts の jwwImageTrim) は部品 (rust/kernels の cad/jww/image.rs) に移した。buildList が OP.IMAGE から枠とラスタを作る。
   //   前の TypeScript は tests/unit/ref/jww-9851-ts.ts (jwwImageTrim は tests/unit/ref/jww-image-ts.ts)
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.11258】線種の表 (jw_cad の線種の番号 → 名前・形。0.604 のコードレビュー_0602 の R1、0.1034 の見出しの設定の置き換え) は
@@ -538,7 +538,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 戻すものがある。じかに置いた文字はこの INSERT で広がらないので、同じ倍率をじかに掛ける (ブロックの中の文字には掛けない。
    * 描くときに INSERT の yScale が掛かる)。
    * 【変更 0.10022】見分け (寸法でない INSERT がどれも同じ 1 より大きい倍率か、0.10021 までの applyTextHeightCorrection・isDimensionLikeBlock) は
-   * 部品 (jww_image.rs の text_scale) が決め、倍率 k (直さないなら 0) を並びの頭に返す。ここは図形の一覧の文字を作り直すだけ
+   * 部品 (cad/jww/image.rs の text_scale) が決め、倍率 k (直さないなら 0) を並びの頭に返す。ここは図形の一覧の文字を作り直すだけ
    */
   static scaleTexts(entities: CadEntity[], k: number) {
     if (k === 0) return;

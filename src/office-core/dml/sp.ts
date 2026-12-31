@@ -1,5 +1,5 @@
 // 【追加 0.10401】【変更 0.10671】DrawingML の図 1 つ (図形・画像・グループ・グラフィックの枠) の読みは rust/kernels/src/dml_sp.rs の dml_node。
-//   ここは図の要素を部品に渡す字 (elTree) にして、図の木の JSON を返すだけ。読みと箱の計算・形の経路は部品が決め、dml.ts は要素を作るだけ。
+//   ここは図の要素を部品に渡す字 (elTree) にして、図の木の JSON を返すだけ。読みと箱の計算・形の経路は部品が決め、office-core/dml/render.ts は要素を作るだけ。
 //   0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts (中の読みは dml-sp-ts・dml-text-ts・dml-blip-ts・dml-geom-text-ts)
 import { elTree } from '../common/prelude';
 import type { OfficeTheme } from '../common/prelude';
@@ -32,7 +32,7 @@ function themeOf(th: OfficeTheme | null | undefined): string {   // テーマの
   return t;
 }
 // 【追加 0.10402】図形の中の文字の読みは rust/kernels/src/dml_sp.rs の dml_text (0.10401 までの dml.ts の dmlText・runStyle・hasText と
-//   renderShape の文字の枠の読みは tests/unit/ref/dml-text-ts.ts)。CSS の値まで部品が決め、dml.ts は要素を作るだけ
+//   renderShape の文字の枠の読みは tests/unit/ref/dml-text-ts.ts)。CSS の値まで部品が決め、office-core/dml/render.ts は要素を作るだけ
 /* 文字の一続き (br は改行。sz は pt で、null なら既定の大きさ、base は上付き・下付き、lat・ea は書体 [null なら既定]) */
 export type DmlRun = { br: true } | { br?: undefined; t: string; sz: number | null; b?: true; i?: true; deco?: string; base?: 'super' | 'sub'; color: string; lat: string | null; ea: string | null };
 export interface DmlPara { align?: string; marL?: number; ind?: number; runs: DmlRun[]; }   // 図形の文字の段落 1 つ

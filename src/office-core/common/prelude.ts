@@ -1,4 +1,4 @@
-// 【変更 0.441】ZIP の展開は共通の ZipReader (common/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
+// 【変更 0.441】ZIP の展開は共通の ZipReader (archive/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
 // (0.295 までは window から名前で使っていた)
 import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES, OFFICE_TIFF_PIXELS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../../common/errors';
@@ -276,7 +276,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
 function normPart(n: string) {   // 部品の名前を / 区切り・先頭の / なし・小文字にそろえる
   return String(n).replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
 }
-// 【変更 0.9914】部品の関係 (rels) の読み (Target を元の部品の場所から見た書庫の中の名前にする所も) は rust/kernels/src/ooxml.rs の ooxml_rels
+// 【変更 0.9914】部品の関係 (rels) の読み (Target を元の部品の場所から見た書庫の中の名前にする所も) は rust/kernels/src/office/ooxml/package.rs の ooxml_rels
 //   (xlsx のブックの読み [xlsx.rs] と同じもの)。0.9913 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts
 /* 関係の XML の文字 (text) を読む。part は関係の元の部品、name は知らせに出す名前 (根から壊れていれば OfficeError) */
 export function relsFromText(text: string, part: string, name: string): Map<string, OfficeRel> {
@@ -431,7 +431,7 @@ export const XL_INDEXED = ('000000,FFFFFF,FF0000,00FF00,0000FF,FFFF00,FF00FF,00F
   '99CCFF,FF99CC,CC99FF,FFCC99,3366FF,33CCCC,99CC00,FFCC00,FF9900,FF6600,666699,969696,' +
   '003366,339966,003300,333300,993300,993366,333399,333333').split(',').map(s => '#' + s);
 
-// テーマ (色・書体・線の太さ)。【変更 0.9914】読みは rust/kernels/src/ooxml.rs の ooxml_theme (xlsx のブックの読みと同じもの)。
+// テーマ (色・書体・線の太さ)。【変更 0.9914】読みは rust/kernels/src/office/ooxml/package.rs の ooxml_theme (xlsx のブックの読みと同じもの)。
 //   text は theme1.xml の文字 (null なら既定のテーマ)、name は知らせに出す名前 (根から壊れていれば OfficeError)
 export function parseTheme(text: string | null, name = 'XML'): OfficeTheme {
   return withKernels((k, put) => {
@@ -441,6 +441,6 @@ export function parseTheme(text: string | null, name = 'XML'): OfficeTheme {
   });
 }
 // 【削除 0.9915】Excel の色指定 (xlColor・applyTint) は rust/kernels/src/ooxml.rs の xl_color (0.9914 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts)
-// 【削除 0.10402】DrawingML の色 (dmlColor) は rust/kernels/src/ooxml.rs の dml_color (図形の塗り・線・文字は dml_sp.rs、グラフは dml_chart.rs)。
+// 【削除 0.10402】DrawingML の色 (dmlColor) は rust/kernels/src/office/ooxml/package.rs の dml_color (図形の塗り・線・文字は dml_sp.rs、グラフは dml_chart.rs)。
 //   0.10401 までの TypeScript は tests/unit/ref/dml-color-ts.ts
 

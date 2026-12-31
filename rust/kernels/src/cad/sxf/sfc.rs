@@ -5,7 +5,7 @@
 // parseDoubleList(s)・parseIntList(s) を呼んでいた。0.9691 は線・円など 8 つの形の素直な数だけをここで読み、ほかは JS に残した。
 // 0.9692 からは、どのフィーチャのどの引数も、JS の parseInt・parseFloat・trim と同じ決まりでここが読む (JS の読みは消した)。
 //
-// 引数ごとに VALS (f64) に 3 つ [I, D, L] を置く (sxf_text.rs の emit_inst が、mode 4 (SFC)・5 (P21 のフィーチャの形) のとき記録 8 に値の始めを書く)。
+// 引数ごとに VALS (f64) に 3 つ [I, D, L] を置く (cad/sxf/text.rs の emit_inst が、mode 4 (SFC)・5 (P21 のフィーチャの形) のとき記録 8 に値の始めを書く)。
 //   I = parseInt(stripQuotes(s))、D = parseFloat(stripQuotes(s))、
 //   L = 並びの位置 (無ければ -1)。位置には [DL の個数, DL …, IL の個数, IL …] (DL = parseDoubleList(s)、IL = parseIntList(s))。
 //   stripQuotes(s) を trim したものが空でなく ( ) , # のどれも含まないときは並びを置かない。そのとき DL は D (NaN なら空)、IL は [I] と同じになる

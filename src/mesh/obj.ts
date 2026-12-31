@@ -34,7 +34,7 @@ interface MtlTex { tex: MeshTexture; uvXf: number[] }
 interface MtlMat { color: [number, number, number]; opacity?: number; map?: MtlTex }   // .mtl の材質 1 つ
 
 // 【変更 0.10982】材質のファイル (.mtl) の読み (parseMtl・parseMapArgs: newmtl ごとの色 Kd・不透明度 d / Tr・貼る画像 map_Kd の -s・-o・-clamp) は
-//   計算の部品 (rust/kernels の mesh_tex.rs の obj_mtl_read) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/mtl.ts。
+//   計算の部品 (rust/kernels の mesh/tex.rs の obj_mtl_read) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/mtl.ts。
 //   ここは部品の結果 (JSON) から材質と貼る画像の物を作るだけ (名前と clamp が同じ画像は同じ物を使い回す)
 type MtlRow = [string, [number, number, number] | null, number | null, number, number, number, number, number];
 export function parseMtl(text: string): Map<string, MtlMat> {   // OBJ の材質 (.mtl) の文字を読む

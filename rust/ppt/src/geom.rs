@@ -3,7 +3,7 @@
 //     presetShapeDefinitions を写したもの。kernels と同じファイルを読む) の式で経路にする。調整値 (adjustValue ほか) は形の座標
 //     (既定 21600) の値なので、DrawingML の 100000 の値に直す (角度の形は 度 × 65536 → 60000 分の 1 度)。
 //   ・形の番号 0 (自由な形) は性質の頂点 (pVertices)・区切り (pSegmentInfo)・座標の範囲 (geoLeft・geoTop・geoRight・geoBottom) から作る
-//     ([MS-ODRAW] 2.2.? MSOPATHINFO: 上 3 ビットが種類、下 13 ビットが数)。
+//     ([MS-ODRAW] の MSOPATHINFO: 上 3 ビットが種類、下 13 ビットが数)。
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -304,7 +304,7 @@ pub fn arc_fit(a0: Option<i32>, a1: Option<i32>, w: f64, h: f64) -> Vec<Part> {
 mod tests_13371 {
     use super::custom;
     #[test]
-    fn parts_keep_their_own_flags() {
+    fn parts_keep_their_own_flags() {   // パスごとの塗り・線の有無は、そのパスの指定のまま
         let v = [(0.0, 0.0), (10.0, 0.0), (0.0, 0.0), (10.0, 10.0)];
         let p = custom(&v, &[0x4000, 0xAB00, 0x0001, 0x8000, 0x4000, 0xAA00, 0x0001, 0x8000], [0.0, 0.0, 10.0, 10.0], 10.0, 10.0);
         assert_eq!(p.iter().map(|p| (p.fill, p.stroke)).collect::<Vec<_>>(), [(true, false), (false, true)]);

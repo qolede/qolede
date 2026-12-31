@@ -232,14 +232,16 @@ fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の
 }
 /// 【追加 0.14351】一太郎 7 の行の書式 0x90: 格子の 1 目盛りに 1 語。下の 4 ビットが 1 上半分の縦線・2 下半分の縦線・4 右の目盛りへの横線・8 行の下の横線。
 /// 続く横線は 1 本にする。線が 1 つも無ければ None
-fn grid_lines(v: &[u16]) -> Option<Lines> {
+fn grid_lines(v: &[u16], at: &At, v0: i64) -> Option<Lines> {
     let mut out = Lines { verticals: Vec::new(), below: Vec::new(), middle: Vec::new() };
-    let push = |list: &mut Vec<(i64, i64, u32, Option<String>)>, x: i64| match list.last_mut() { Some(p) if p.1 == x => p.1 = x + 1, _ => list.push((x, x + 1, 0, None)) };
+    let push = |list: &mut Vec<(i64, i64, u32, Option<String>)>, x: i64, k: u32| match list.last_mut() { Some(p) if p.1 == x && p.2 == k => p.1 = x + 1, _ => list.push((x, x + 1, k, None)) };
     for (i, &w) in v.iter().enumerate() {
         let x = i as i64;
-        if w & 3 != 0 { out.verticals.push((x, w & 1 != 0, w & 2 != 0, 0, 0, None, None)); }
-        if w & 4 != 0 { push(&mut out.middle, x); }
-        if w & 8 != 0 { push(&mut out.below, x); }
+        // 【追加 0.14461】線の種類は 8F と同じく、その位置の字の書式の番号 1 (縦の上半分)・2 (下半分)・3 (中央の横線)・8 (下の横線)。2〜16 のほかは細線
+        let kind = |id: u32| match get(at.at(v0 + i as i64), id) { Some(k) if (2..=16).contains(&k) => k, _ => 0 };
+        if w & 3 != 0 { out.verticals.push((x, w & 1 != 0, w & 2 != 0, kind(1), kind(2), None, None)); }
+        if w & 4 != 0 { push(&mut out.middle, x, kind(3)); }
+        if w & 8 != 0 { push(&mut out.below, x, kind(8)); }
     }
     (!out.verticals.is_empty() || !out.middle.is_empty() || !out.below.is_empty()).then_some(out)
 }
@@ -557,7 +559,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x26 { ind = indent_from(values); }
                 else if tag == 0x24 { a = ALIGNS.get(values.first().copied().unwrap_or(0) as usize).copied().unwrap_or("other"); }
                 else if tag == 0x8f { row_spec = Some(values.first().map(|&v| v as u32)); rr = Some(parse_rules(values)); kinds = Some(rule_kinds(&b.at, start + 3 + va as i64, values.len())); }
-                else if tag == 0x90 { grid_rule = grid_lines(values).map(|l| (values.len() as u32, l)); }
+                else if tag == 0x90 { grid_rule = grid_lines(values, &b.at, start + 3 + va as i64).map(|l| (values.len() as u32, l)); }
                 else if tag == 0x2a && values.first() == Some(&1) && let Some(&n) = values.get(1) {
                     tabs = (0..n as usize).map_while(|k| values.get(3 + 2 * k).map(|&v| v as u32)).filter(|&v| v > 0).collect();
                     if tab_mm.is_none() && n > 0 && let Some(&v) = values.get(3) && v > 0 { tab_mm = Some(v as f64 / 100.0); }

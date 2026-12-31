@@ -1,5 +1,5 @@
-// 【追加 仮】rust/kernels/src をフォルダーに分けて改名する (中身は直さない)。移し方は docs/layout.tsv の段 1 の行。
-//   node tools/layout-rust.mjs                今の作業ツリーに当てる (git mv・mod の行・crate:: の道筋・ソースの道筋の文字)
+// 【追加 0.14281】rust/kernels/src をフォルダーに分けて改名する (段 1。中身は直さない)。段 2・4 は layout-ts.mjs を呼ぶ。移し方は docs/layout.tsv。
+//   node tools/layout-rust.mjs                今の作業ツリーに当てる (git mv・mod の行・crate:: の道筋・ソースの道筋の文字。--stage・--area で絞れる)
 //   node tools/layout-rust.mjs --port <枝>    古い置き場で作った枝を、移した後の今の HEAD に載せ直した枝 <枝>-layout を作る
 //                                             (--base <移す直前の main> を付ける。枝は先にその上に載せ直しておく)
 // 使い方と手順は docs/layout.md。
@@ -67,7 +67,7 @@ function apply(root) {
   if (!moves.length) throw new Error('移すファイルが無い (もう当ててある)');
   if (fs.existsSync(at(`${SRC}/base/mod.rs`))) throw new Error('もうフォルダーに分けてある所に古い置き場のファイルがある。先に移した先へ中身を写す');
 
-  // 古い部品の名前 → 新しい道筋 (cad::dwg::ent)。部品の下の部品 (sxf_ap202/doc.rs) は親と一緒に動くので除く
+  // 古い部品の名前 → 新しい道筋 (cad::dwg::ent)。部品の下の部品 (ap202/doc.rs) は親と一緒に動くので除く
   const mods = new Map();
   for (const [from, to] of rows) {
     const m = from.match(new RegExp(`^${SRC}/([a-z0-9_]+)\\.rs$`));

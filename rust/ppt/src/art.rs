@@ -89,7 +89,7 @@ pub fn read_sp(s: &[u8], r: &Rec) -> Art {
             OPT | TOPT => read_props(s, &c, &mut a.props),
             CHILD_ANCHOR if c.len() >= 16 => a.child = Some(rect(s, c.start)),
             CLIENT_ANCHOR => {
-                // 8 バイトなら 2 バイトずつ 上・左・右・下、16 バイトなら 4 バイトずつ ([MS-PPT] 2.13.? PptOfficeArtClientAnchor)
+                // 8 バイトなら 2 バイトずつ 上・左・右・下、16 バイトなら 4 バイトずつ ([MS-PPT] の OfficeArtClientAnchor)
                 if c.len() >= 16 { a.anchor = Some([i32le(s, c.start + 4), i32le(s, c.start), i32le(s, c.start + 8), i32le(s, c.start + 12)]); }
                 else if c.len() >= 8 { let v = |k: usize| u16le(s, c.start + k) as u16 as i16 as i32; a.anchor = Some([v(2), v(0), v(4), v(6)]); }
             }
@@ -204,10 +204,10 @@ pub fn blip_store(s: &[u8], doc: Option<Rec>) -> Vec<Bse> {   // 文書の画像
     }
     out
 }
-/// 図の種類: 1 PNG・2 JPEG・3 BMP (DIB に頭を付けた)・4 TIFF・5 EMF・6 WMF・7 PICT・0 読めない
+// ---- 図の中身 ----
 /// 【追加 0.10754】最後に読んだ EMF・WMF・PICT の大きさ (EMU、メタファイルの頭の ptSize)
 pub static mut LAST_EXT: (u32, u32) = (0, 0);
-pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {   // 画像の種類と中身のバイトを取り出す
+pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {   // 画像の種類と中身のバイトを取り出す。種類: 1 PNG・2 JPEG・3 BMP (DIB に頭を付けた)・4 TIFF・5 EMF・6 WMF・7 PICT・0 読めない
     unsafe { LAST_EXT = (0, 0); }
     let Some(r) = rec_at(d, off) else { return (0, vec![]) };
     let uid2 = |base: u16| if r.inst == base + 1 { 32 } else { 16 };

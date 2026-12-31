@@ -4,7 +4,7 @@
 // IFC は STEP (ISO 10303-21) の文字なので自前で読める。形状 (web-ifc の wasm が要る) はここでは扱わない (0.590 から formats/ifc/ifc-geom)。
 //   ・ファイルは流し読みする。座標や面などの形状の行は数えるだけで捨てる (数百 MB でも持たないように)。
 //   ・行の中身 (引数) は、使うときに初めて読む (関係の行は組み立てで全部使うので、流し読みの中で読む)。
-//   ・【変更 0.9441】流し読み (文に切る・番号と種類名・数える・残す行) と引数の読み (parseIfcArgs) は rust/kernels の ifc.rs。
+//   ・【変更 0.9441】流し読み (文に切る・番号と種類名・数える・残す行) と引数の読み (parseIfcArgs) は rust/kernels の ifc/scan.rs。
 //     ここは部品が返した記録を JS の物にする所と、模型 (階層・属性の表) を組み立てる所。0.8521 までの TypeScript は残していない
 //     (試験で比べるために tests/unit/ref/ifc-read-ts.ts に凍結した)。
 //   ・階層は IfcRelAggregates・IfcRelNests・IfcRelContainedInSpatialStructure・IfcRelVoidsElement から作る。
@@ -32,7 +32,7 @@ export interface IfcScan {
 }
 /* 頭の文 (FILE_DESCRIPTION・FILE_NAME・FILE_SCHEMA) を読んで head に入れる */
 function headStmt(head: IfcScan['head'], s: string) {
-  // 【変更 0.11973】読むのは rust/kernels の ifc_detail.rs の ifc_head
+  // 【変更 0.11973】読むのは rust/kernels の ifc/detail.rs の ifc_head
   const r = withKernels((k, put) => { k.ifc_head(put(utf16Bytes(s)).ptr, s.length); return takeJson<[number, string[]] | null>(k); });
   if (!r) return;
   if (r[0] === 0) head.desc = r[1];
@@ -74,7 +74,7 @@ const TYPE_NAME: Record<string, [string, string]> = {
 export function ifcTypeName(type: string) { const t = TYPE_NAME[type]; return t ? t[0] : type; }
 export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? t[1] : ''; }   // IFC の型の日本語名 (表に無ければ空)
 
-// 【変更 0.11973】単位の表 (SI 接頭辞・測定値と数量の型の既定の単位) と空間の種類は rust/kernels の ifc_detail.rs
+// 【変更 0.11973】単位の表 (SI 接頭辞・測定値と数量の型の既定の単位) と空間の種類は rust/kernels の ifc/detail.rs
 export interface IfcRow { name: string; value: string; unit?: string; note?: string }
 export interface IfcSection { title: string; rows: IfcRow[] }   // 属性の見出し 1 つと、その行
 export interface IfcDetail { id: number; type: string; title: string; base: IfcRow[]; sections: IfcSection[] }   // 物 1 つの属性
@@ -226,7 +226,7 @@ export class IfcModel {
     return [a[0], a[2], a[3], a[4], a[7]].filter(x => typeof x === 'string').join(' ') + ' ' + t + ' ' + ifcTypeName(t) + ' ' + ifcTypeJp(t);
   }
   /* 物 1 つの属性の一覧 */
-  // 【変更 0.11973】組み立てるのは rust/kernels の ifc_detail.rs (プロパティ・数量・材料・分類・単位の読みも)
+  // 【変更 0.11973】組み立てるのは rust/kernels の ifc/detail.rs (プロパティ・数量・材料・分類・単位の読みも)
   detail(id: number): IfcDetail {
     const t = this.typeOf.get(id);
     const at = (m: Map<number, number[]>, x: number | undefined) => (x === undefined ? undefined : m.get(x));   // 番号 x に付いたもの
@@ -242,7 +242,7 @@ function refOf(v: unknown): number | null { return v && typeof v === 'object' &&
 
 const tw = new Uint32Array(2), tf = new Float64Array(tw.buffer);
 /*
- * 【追加 0.9441】rust/kernels の ifc.rs が行の引数を読んだもの (値の並び。args_tape の説明) を JS の値にする。
+ * 【追加 0.9441】rust/kernels の ifc/scan.rs が行の引数を読んだもの (値の並び。args_tape の説明) を JS の値にする。
  * raw は行の引数の文字 (並びの位置はこの文字の中の位置)、t は値の並び、at は外側の並び ([6, 数]) の位置
  */
 function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
@@ -283,7 +283,7 @@ function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
 }
 
 /*
- * 【追加 0.9441】IFC の流し読み (rust/kernels の ifc.rs)。UTF-8 のバイトを片ずつ渡すと、残す行 (形状でない行) の引数の文字と頭の文だけを
+ * 【追加 0.9441】IFC の流し読み (rust/kernels の ifc/scan.rs)。UTF-8 のバイトを片ずつ渡すと、残す行 (形状でない行) の引数の文字と頭の文だけを
  * JS の文字にして、読み終えると IfcScan を返す。部品はこの読み 1 回だけのもの (読み終えれば捨てる)。bom = UTF-8 のファイルをそのまま渡す
  * (先頭の BOM を外す)。ほかの符号のファイルは、呼ぶ側が TextDecoder で文字にしてから UTF-8 にして渡す (readIfc)
  */

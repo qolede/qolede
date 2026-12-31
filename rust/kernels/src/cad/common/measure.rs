@@ -1,4 +1,4 @@
-// 【追加 0.11257】図面で測る・文字を探す所の計算 (src/cad-engine/cad-measure.ts の collectSnaps の点の組み立て・textFrame・plainMtext・findTexts・
+// 【追加 0.11257】図面で測る・文字を探す所の計算 (src/cad-engine/common/measure.ts の collectSnaps の点の組み立て・textFrame・plainMtext・findTexts・
 // polyLength・polyArea・fmtLen・fmtArea・fmtSigned・fmtAngle・scaleLabel)。0.11256 までの TypeScript は tests/unit/ref/cad-measure-11257-ts.ts に凍結し、
 // wasm-kernels-11257 が比べる。図形の物 (CadLine など) から数を取り出すのは TypeScript、数から点・枠・文字・書式を作るのは Rust。
 // 三角関数は JS の Math.cos・Math.sin・Math.atan2 を呼ぶ (部品の外から渡す js_cos など。V8 と同じ値)。

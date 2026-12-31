@@ -1,4 +1,4 @@
-//! 【追加 0.10855】DXF と DWG で分け合う注記の読み (src/cad-engine/annot.ts と対になる所)。
+//! 【追加 0.10855】DXF と DWG で分け合う注記の読み (src/cad-engine/common/annot.ts と対になる所)。
 //!   今は MTEXT の段組みの読み (annot.ts の mtextColumnsOf の前半)。入力は群コードと値のバイト列の組の並び、出力は f64 の並び。
 //!   DWG の読みも Rust に移したら、同じ関数を使う (DWG のビット読みのスレッドとの約束)。
 

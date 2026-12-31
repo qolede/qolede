@@ -53,7 +53,7 @@ const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
 type PointCtx = ReaderContext & { cap: number };
 
 // ---- 間引き: 取る点の上限 cap を超えないよう、等間隔 (stride) で取る。想定より多ければ、残りは一様な乱数で入れ替える ----
-// 【変更 0.9781】間引きの中身 (点を足す・範囲・乱数の入れ替え・原点を寄せる・強度をそろえる) は rust/kernels の pts.rs (WebAssembly) で行う。
+// 【変更 0.9781】間引きの中身 (点を足す・範囲・乱数の入れ替え・原点を寄せる・強度をそろえる) は rust/kernels の points/thin.rs (WebAssembly) で行う。
 //   点群を 1 つ読むごとに部品を起こし (openKernels)、取った点の並びは部品の中に置いたまま、finish で JS の配列に写して部品を捨てる。
 //   JS が値を作る形式 (文字の点群・E57・PTX・OBJ・文字の PLY・PCD) は add で 1 点 8 つの数を溜めて BATCH 点ずつ渡し、
 //   決まった長さの記録 (LAS・LAZ・PLY と PCD の 2 進) は records で記録のバイト列のまま渡す (値を読むのも部品)。
@@ -133,7 +133,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     const km = this.k, p = km.alloc8(b.length) >>> 0;
     try { new Uint8Array(km.memory.buffer, p, b.length).set(b); return f(p, b.length); } finally { km.free8(p, b.length); }
   }
-  /* 【追加 0.11941】E57 の点の組を部品 (pts_e57.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
+  /* 【追加 0.11941】E57 の点の組を部品 (points/e57_feed.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は e57_scan_feed) */
   e57 = {
     scan: (d: number[]) => this.nums(d, (p, n) => this.k.e57_scan_scan(p, n)),
     feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.e57_scan_feed(p, n)),
@@ -146,7 +146,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.textpts_feed(p, n, last ? 1 : 0)),
     state: (i: number) => this.k.textpts_state(i),
   };
-  /* 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
+  /* 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (points/lines.rs) で点にする */
   lines = {
     begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pts_lines_begin(mode, p, n)),
     feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.pts_lines_feed(p, n, last ? 1 : 0)),
@@ -190,9 +190,9 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     return { n, total: Math.max(total, n), pos, col, inten, cls, org, min, max, format, notes };
   }
 }
-// 【追加 0.9781】記録の読み方の並び (rust/kernels/src/pts.rs の pts_records の desc。43 個の f64)
+// 【追加 0.9781】記録の読み方の並び (rust/kernels/src/points/thin.rs の pts_records の desc。43 個の f64)
 const REC_DESC = 43;
-// 欄の型の番号 (pts.rs と同じ)
+// 欄の型の番号 (points/thin.rs と同じ)
 const T: Record<string, number> = { i8: 1, u8: 2, i16: 3, u16: 4, i32: 5, u32: 6, f32: 7, f64: 8 };
 type RecField = [type: number, base: number, stride: number] | null;   // 記録の中の欄 1 つ (型の番号・先頭の位置・記録ごとの間隔。無ければ null)
 /*
@@ -213,7 +213,7 @@ function recDesc(little: boolean, fields: RecField[], o: { affine?: number[]; co
 }
 // ---- LAS / LAZ ----
 // 【変更 0.10975】見出し (lasHeader)・座標系 (lasCs と lasEvlrCs の見出しの読み)・LAS 1.5 の知らせ (lasNotes)・色の枠 (colScaleOf)・
-//   laszip と COPC の VLR を探す所は部品 (rust/kernels の pts_head.rs) で読む。ファイルを切り出すのは今までどおりここ。
+//   laszip と COPC の VLR を探す所は部品 (rust/kernels の points/las_head.rs) で読む。ファイルを切り出すのは今までどおりここ。
 //   0.10974 までの TypeScript は tests/unit/ref/points-10975/point-read.ts (試験 wasm-kernels-10975 が結果を比べる)
 const latin1 = (pool: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(pool[a + i]); return s; };
 // 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字 (見出しの VLR)
@@ -658,7 +658,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
 }
 
 // ---- PLY ----
-// 【変更 0.10976】見出しの読みと確かめ (要素・項目・型・色の型・2 進の記録の並び・頂点より前の要素の長さ) は部品 (rust/kernels の pts_text_head.rs の ply_head)。
+// 【変更 0.10976】見出しの読みと確かめ (要素・項目・型・色の型・2 進の記録の並び・頂点より前の要素の長さ) は部品 (rust/kernels の points/text_head.rs の ply_head)。
 //   0.10975 までの TypeScript は tests/unit/ref/points-10976/point-read.ts。ここは結果から読み進めるだけ
 type PlySkip = { n: number; name: string; err?: string; size?: number; props?: number[][] };
 type PlyHead = { err?: [number, string]; bodyAt: number; fmt: string | null; fmtErr?: string; n: string; skip: PlySkip[]; skipRows: string;   // 部品が読んだ PLY の見出し
@@ -680,7 +680,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const sp = new Sampler(o.cap, vn, hasCol, ii >= 0, false);
   const k = sp.step;
   if (fmt === 'ascii') {
-    // 【変更 0.11942】行を読むのは部品 (pts_lines.rs)。頂点より前の要素の行 (1 つの要素が 1 行) を飛ばし、頂点の数に達した後の行 (面など) は読まない。
+    // 【変更 0.11942】行を読むのは部品 (points/lines.rs)。頂点より前の要素の行 (1 つの要素が 1 行) を飛ばし、頂点の数に達した後の行 (面など) は読まない。
     //   色は成分ごとに、その成分の型で 0〜255 にする (h.col: 0 そのまま・1 浮動小数点・2 16 ビット)
     sp.lines.begin(LINES.ply, [k, vn, skipRows, ...h.idx, ...h.col]);
     if (!await streamPoints(file, o, sp, bodyAt, () => sp.lines.state(1).toLocaleString('ja-JP') + ' / ' + vn.toLocaleString('ja-JP') + ' 点')) return null;
@@ -712,7 +712,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
  * 面のある PLY は、点群の画面に「面 (3D)」を出す (formats/points/point-view。読むのは src/mesh/ply)
  */
 export function plyFaceCount(head: Uint8Array): number {
-  return withKernels((k, put) => { const d = put(head); return k.ply_face_count(d.ptr, d.len); });   // 【変更 0.10976】見出しの読みは部品 (pts_text_head.rs)
+  return withKernels((k, put) => { const d = put(head); return k.ply_face_count(d.ptr, d.len); });   // 【変更 0.10976】見出しの読みは部品 (points/text_head.rs)
 }
 // 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
 // 【変更 0.10976】要素の型の確かめと長さは ply_head の skip (要素ごとに err・決まった長さ size・項目ごとの [数の長さ, 数の型, 1 つの長さ] か [長さ])
@@ -758,7 +758,7 @@ function lzfCheck(src: Uint8Array, outLen: number) {
 // PCD を読む (ascii・binary・binary_compressed。x y z と色・強さ)
 async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
-  // 【変更 0.10976】見出しの読み (DATA の行・FIELDS・SIZE・TYPE・COUNT・点の数・x y z と色・強さの位置) は部品 (pts_text_head.rs の pcd_head)。
+  // 【変更 0.10976】見出しの読み (DATA の行・FIELDS・SIZE・TYPE・COUNT・点の数・x y z と色・強さの位置) は部品 (points/text_head.rs の pcd_head)。
   //   0.10975 までの TypeScript は tests/unit/ref/points-10976/point-read.ts。数は文字で受けて Number で戻す (NaN・-0 も同じ)
   const h = headJson<{ err?: [number, string]; bodyAt: number; data: string; dataRaw: string; fields: string[]; sizes: string[]; types: string[]; counts: string[]; npts: string; idx: number[] }>(
     (k, p, n) => k.pcd_head(p, n), head);
@@ -775,7 +775,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     if (counts.length !== fields.length || counts.some(c => !(Number.isInteger(c) && c > 0))) throw new FormatError('PCD の COUNT が正しくありません');
     const colAt: number[] = []; let ncols = 0;
     counts.forEach(c => { colAt.push(ncols); ncols += c; });
-    // 【変更 0.11942】行を読むのは部品 (pts_lines.rs)。値の数が足りない行は、ずれた値を座標にしないよう飛ばす
+    // 【変更 0.11942】行を読むのは部品 (points/lines.rs)。値の数が足りない行は、ずれた値を座標にしないよう飛ばす
     const c = (q: number) => q < 0 ? -1 : colAt[q];
     sp.lines.begin(LINES.pcd, [k, ncols, c(ix), c(iy), c(iz), c(irgb), c(iint), irgb >= 0 && types[irgb] === 'F' ? 1 : 0]);
     if (!await streamPoints(file, o, sp, bodyAt, () => sp.lines.state(1).toLocaleString('ja-JP') + ' 点')) return null;
@@ -816,7 +816,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
 }
 
 // ---- 行ごとに流し読みする共通の部分 (文字の PLY・PCD・PTX・OBJ) ----
-// 【変更 0.11942】行に分ける・欄を数にする・点を足すのは部品 (rust/kernels の pts_lines.rs)。ここはファイルのバイトを流して渡し、中止と進み具合を見るだけ。
+// 【変更 0.11942】行に分ける・欄を数にする・点を足すのは部品 (rust/kernels の points/lines.rs)。ここはファイルのバイトを流して渡し、中止と進み具合を見るだけ。
 //   0.11611 までの TypeScript (streamLines・plyLine・pcdLine) は tests/unit/ref/points-11941/point-read.ts
 const LINES = { obj: 0, ptx: 1, ply: 2, pcd: 3 };   // pts_lines_begin の種類
 async function streamPoints(file: File, o: PointCtx, sp: Sampler, skip: number, info: () => string): Promise<boolean> {   // ファイルのバイトを部品へ流して点を集める (skip: 先頭から飛ばすバイト数、info: 進み具合に添える文。中止なら false)
@@ -842,7 +842,7 @@ async function estimateLines(file: File): Promise<number> {
 }
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
-// 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は pts_lines.rs の head_is が見る
+// 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は points/lines.rs の head_is が見る
 // OBJ の頭 64 KB の頂点の色の最大 (数でない色があれば NaN)
 async function objColorMax(file: File): Promise<number> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
@@ -935,7 +935,7 @@ function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
   return { scans, images };
 }
 // 【変更 0.11941】項目ごとの値の取り出し (E57Stream) と、組 (パケット) の切り分け・点の組み立て (無効の印・球座標・走査の向きと位置・色の換算) は部品
-// (rust/kernels の pts_e57.rs)。0.11611 までの TypeScript は tests/unit/ref/points-11941/point-read.ts
+// (rust/kernels の points/e57_feed.rs)。0.11611 までの TypeScript は tests/unit/ref/points-11941/point-read.ts
 const E57_KIND = { f32: 0, f64: 1, int: 2 };
 // E57 を読む (見出し・XML・走査ごとの点。変換を当てて 1 つの点群にする)
 async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {

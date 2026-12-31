@@ -629,7 +629,7 @@ export const CadEarlyThumb = {
   forget(file: Blob) { CadEarlyThumb._read.delete(file); },   // 覚えた結果を捨てる
   is(file: { name: string }) { return hasEmbeddedThumb(file.name); },   // 縮小画像の入る形式か
   /* 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
-  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_fit (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の view_px_fit (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
     const px = withKernels((k, put) => {
       k.view_px_fit(put(new Uint8Array(t.rgba.buffer, t.rgba.byteOffset, t.rgba.length)).ptr, t.width, t.height, size);

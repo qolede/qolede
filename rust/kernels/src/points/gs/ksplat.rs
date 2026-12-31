@@ -21,7 +21,7 @@ fn half(h: u32) -> f32 {
     if s == 1 { -v } else { v }
 }
 
-/// 展開しなくてよい .ksplat 全体を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。
+/// 展開しなくてよい .ksplat 全体を読み、points/gs/read.rs の出力に入れる (点が max 個を超えるなら step 個おき)。
 /// 返り: 0 できた、1 .ksplat ではない (小さすぎる)、2 対応していない version、3 圧縮の段・SH の次数が未知、4 途中で切れている・区画の表が矛盾する、5 点がない
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize) -> u32 { unsafe {

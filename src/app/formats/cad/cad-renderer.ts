@@ -1485,7 +1485,7 @@ export class CadRenderer {
   }
   // レイヤごとの図形を順に描く。見えている範囲の外は飛ばし、一定の数ごとに止まる
   *_renderGen(layerCache: LayerCache, compositionScale = 1.0): Generator<void, void, void> {
-    // 【追加 0.10741】扱える図面は Rust の命令の束で描く (cad-draw-kernel.ts。canvas への命令の並びはこの下の JS と同じ)
+    // 【追加 0.10741】扱える図面は Rust の命令の束で描く (cad/cad-draw-wasm.ts。canvas への命令の並びはこの下の JS と同じ)
     // 【追加 0.10742】WebGL2 が使えれば、線・円・円弧・折れ線・塗りは GPU で描く (cad-gl.ts)
     if (yield* glDraw(this, layerCache, compositionScale)) return;
     if (canDrawByKernel(this, layerCache) && (yield* drawByKernel(this, layerCache, compositionScale))) return;
@@ -1617,11 +1617,13 @@ export class CadRenderer {
     if (!img || !(ent instanceof CadPolyline)) return;
     const v = ent.vertices();
     if (v.length < 4) return;
-    if (cull) {
+    // 画面の画素で大きさの決まった画像 (DynaCAD のアイコン) は、枠の外へはみ出すので範囲で省かない。印刷 (pxPerUnit あり) は枠に描く
+    const px = ctx.pxPerUnit ? undefined : this.doc?._sxfRasters?.[ri!]?.px;
+    if (cull && !px) {
       const b = CadRenderer.entityBounds(ent);
       if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
     }
-    const a = this.toScreen(v[0].point.x, v[0].point.y);
+    let a = this.toScreen(v[0].point.x, v[0].point.y);
     let o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
     // 【追加 0.12991】JWW のトリミングしない画像は、高さを画像の縦横比にする (左下 a はそのまま)
     const wide = Math.hypot(c[0] - o[0], c[1] - o[1]), tall = Math.hypot(o[0] - a[0], o[1] - a[1]);
@@ -1630,6 +1632,10 @@ export class CadRenderer {
       const top = [a[0] + (o[0] - a[0]) * q, a[1] + (o[1] - a[1]) * q];
       c = [c[0] + top[0] - o[0], c[1] + top[1] - o[1]] as typeof c;
       o = top as typeof o;
+    }
+    if (px) {
+      const x = (a[0] + c[0]) / 2 - px[0] / 2, y = (a[1] + c[1]) / 2 - px[1] / 2;
+      o = [x, y] as typeof o; c = [x + px[0], y] as typeof c; a = [x, y + px[1]] as typeof a;
     }
     // 紙の白黒印刷では黒、それ以外は図面の線の色
     const color = ctx.mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);   // 【変更 0.1564】as any を外した
@@ -1854,7 +1860,7 @@ export class CadRenderer {
   static JWW_CELL_DESCENT = 0.14;
   // 【追加 0.12871】Jw_cad の縦字で欄の右上に寄せる句読点
   static readonly JWW_PUNCT = '、。，．,.､｡';
-  // 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。cad_draw.rs の lies と同じ)
+  // 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。common/draw.rs の lies と同じ)
   static readonly JWW_LIES = '()<>[]{}｢｣《》「」『』【】〔〕ー〜～（）［］｛｝';
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
@@ -2421,13 +2427,13 @@ export class CadRenderer {
     return m.arr;
   }
   static _screenDashMemo = new WeakMap<number[], { dpr: number; arr: number[] }>();
-  /* 【追加 0.14061】Jw_cad の画面の直線の点線: 長さ len (画素) に模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率 (cad_draw.rs・cad-gl と同じ) */
+  /* 【追加 0.14061】Jw_cad の画面の直線の点線: 長さ len (画素) に模様が整数個 (切り捨て、最小 1) 入るようにする、模様の長さの倍率 (common/draw.rs・cad-gl と同じ) */
   static jwwScreenFit(pattern: number[], len: number): number {
     let p = 0;
     for (const d of pattern) p += Math.abs(d);
     return p > 0 && len > 0 && Number.isFinite(len) ? len / (Math.max(1, Math.floor(len / p + 1e-6)) * p) : 1;
   }
-  static JWW_SCREEN_FIT = -1e30;   // 命令の束の線種の尺度の欄の印: 画面の模様を直線の長さに合わせて伸ばす (cad_draw.rs・cad_gl.rs と同じ)
+  static JWW_SCREEN_FIT = -1e30;   // 命令の束の線種の尺度の欄の印: 画面の模様を直線の長さに合わせて伸ばす (cad/common/draw.rs・cad/common/gl.rs と同じ)
   static isJwwCurve(e: CadEntity) { return e instanceof CadCircle || e instanceof CadArc || e instanceof CadEllipse; }
   /*
    * 【追加 0.13891】Jw_cad の画面の円・円弧の点線の刻み (Jw_cad の画面で画素を数えた): 模様は直線と同じ並びで、曲線の上の長さは横と縦の動きの
@@ -3224,7 +3230,7 @@ export class CadRenderer {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       // 【変更 0.13271】Jw_cad の属性の旗の縦字は、全角 1 字分の 1 行に半角を左右 2 字まで並べる。相手のいない半角は半分だけ送る (cad_draw.rs と同じ)
-      // 【追加 0.13271】字間が負のときは、重ねずに字の高さを送りに縮める (cad_draw.rs と同じ)
+      // 【追加 0.13271】字間が負のときは、重ねずに字の高さを送りに縮める (common/draw.rs と同じ)
       const k = ent.halfUpright && cell < fontSize * 0.999 ? cell / fontSize : 1;
       const stood = (ch: string, x: number, y: number) => {
         if (k === 1) { fillT(ch, x, y); return; }
@@ -3252,7 +3258,7 @@ export class CadRenderer {
             fillT(ch, 0, 0);
             ctx.restore();
           } else {
-            // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 全角の句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ (cad_draw.rs と同じ)
+            // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 全角の句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ (common/draw.rs と同じ)
             let dx = 0, dy = 0;
             if (ent.halfUpright && CadRenderer.JWW_PUNCT.includes(ch)) { dx += 0.6 * fontSize; dy -= 0.6 * cell; }
             stood(ch, cxOff + dx, cy + adv / 2 + dy);
@@ -3470,7 +3476,7 @@ export class CadRenderer {
     ctx.fillStyle = baseFill;
     ctx.strokeStyle = baseFill;
   }
-  /* 【変更 0.10843】MTEXT の字ごとの色 (命令の束 cad-draw-kernel.ts と同じ決め方にするため _paintMtext の中から出した)。色の無い字は base (図形の色) */
+  /* 【変更 0.10843】MTEXT の字ごとの色 (命令の束 cad/cad-draw-wasm.ts と同じ決め方にするため _paintMtext の中から出した)。色の無い字は base (図形の色) */
   static mtextColor(st: Pick<MtStyle, 'rgb' | 'aci'>, layerColor: CadColor | undefined | null, theme: string, alpha: number, base: string | CanvasGradient | CanvasPattern) {
     let c: CadColor | null = null;
     if (st.rgb !== null) c = new CadColor(CadColor.RGB, (st.rgb >> 16) & 255, (st.rgb >> 8) & 255, st.rgb & 255);

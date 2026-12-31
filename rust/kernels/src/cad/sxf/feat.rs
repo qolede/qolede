@@ -7,7 +7,7 @@
 //   rgbToHex・userFontPattern) を写した。0.10815 の TypeScript は tests/unit/ref/sxf-10971/ に凍結し、tests/unit/wasm-kernels-10971.test.ts で
 //   同じ図面になることを確かめる。
 //
-//   切り分け (sxf_text.rs の mode 6 = SFC、7 = P21 のフィーチャの形) が見つけたフィーチャをここに蓄え (引数の文字の区間と、sxf_sfc.rs が読んだ
+//   切り分け (cad/sxf/text.rs の mode 6 = SFC、7 = P21 のフィーチャの形) が見つけたフィーチャをここに蓄え (引数の文字の区間と、cad/sxf/sfc.rs が読んだ
 //   [I, D, L] の値)、sxf_feat_convert で図面にする。結果は OUT_F64 (点・輪・属性・図形・図面の表の並び) と RESULT (文字の表。UTF-16LE)。
 //   JS (sxf-sfc.ts の sxfFeatDoc) は並びのとおりに Point2D・EntityProperties・図形・レイヤ・ブロックを作るだけにする。
 //   同じ点・同じ属性・同じ輪の配列を、前の JS と同じ所で共有する (塗りの外形の点は外形の折れ線と同じ物、矢印の図形は 1 つの属性を共有するなど)。

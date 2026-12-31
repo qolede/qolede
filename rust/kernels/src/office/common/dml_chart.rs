@@ -1,7 +1,7 @@
 //! 【追加 0.9991】Excel・Word・PowerPoint のグラフ (DrawingML の c:chartSpace) の読み (src/office-core/dml-chart.ts の readDmlChart・
 //! dmlChartLabel・chartPartOfDrawing から移した。0.9981 までの TypeScript は tests/unit/ref/dml-chart-ts.ts)。
 //! 結果は odf-chart の模型 (OdfChart) の JSON。項目の数値の表示形式 (NumFmt) だけは JS が当てる (catFmt に書式を返す)。
-//! 色は ooxml.rs の dml_color (prelude.ts の dmlColor を移したもの)。
+//! 色は office/ooxml/package.rs の dml_color (prelude.ts の dmlColor を移したもの)。
 
 use crate::base::jsutil::js_num_str;
 use crate::office::ooxml::package::{all, dml_color, kid, kids, lum_mod_off, oa, rel_id, root_ok, slice, theme_from_pairs, Theme, S};

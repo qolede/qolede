@@ -2,7 +2,7 @@ import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../common/prelude';
 import { htmlEl } from '../../common/text/html';
 import { ignored } from '../../common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { f64Bytes, openKernels, takeF64, takeResult, withKernels, type KernelsExports, type Placed } from '../../common/wasm/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
+import { f64Bytes, openKernels, takeF64, takeResult, withKernels, type KernelsExports, type Placed } from '../../common/wasm/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/office/word/text.rs (0.9828 書式の指定は word/sprm.rs)
 import { UTF16 } from '../excel/reader';
 import { TWIPS_PER_PT, twPx } from '../common/units';
 import { drawShape } from './rtf-shape';
@@ -31,7 +31,7 @@ interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number
 interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
 /* 取り出した図 (url が無ければ表示できない形式) */
 type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
-/* 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9834】中身は展開済み (rust/kernels/src/doc_art.rs) */
+/* 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9834】中身は展開済み (rust/kernels/src/office/word/art.rs) */
 type DocMeta = { data: Uint8Array; wHmm: number; hHmm: number };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; si: number; first: boolean; }   // 【追加 0.3531】si・first: セクションとその先頭のページか
 type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;   // 段落 1 つを描く関数
@@ -42,14 +42,14 @@ type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boole
 // 文字の書式 (CHPX)・段落の書式 (PAPX)・スタイル (STSH) を重ねて描く。
 // 表は「セルの終わり」(0x07) と「行の終わり」の印から組み直す。
 // 行内の画像は Data の流れの中の PNG / JPEG / BMP を取り出す。
-// ヘッダー・フッター、浮動する図 (図形・テキストボックスの位置)、
-// 箇条書きの自動番号は再現しない (テキストボックスの文字は末尾にまとめて出す)。
+// ヘッダー・フッター (0.3531)、浮動する図・図形 (0.3533)、箇条書き・段落番号 (0.3529) も出す。
+// テキストボックスの中の文字は、末尾にまとめて出す。
 // -------------------------------------------------------------------------------------------------
 const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 // 【変更 0.9835】網掛け (Shd・Shd80) を CSS の色にする所 (shdMix・shdCss・shd80Css) は rust/kernels/src/doc_fmt.rs に移した
 
-// 【変更 0.9835】書式の指定 (sprm) を読み、段落・文字・セクションの書式に当てるのは rust/kernels/src/doc_fmt.rs (指定の読みは doc_sprm.rs)。
+// 【変更 0.9835】書式の指定 (sprm) を読み、段落・文字・セクションの書式に当てるのは rust/kernels/src/office/word/fmt.rs (指定の読みは word/sprm.rs)。
 // 0.9834 までの SOP・docSprmReader・applyChp・applyPap・rOfStyle・pOfStyle・chain は tests/unit/ref/doc-ts.ts に凍結 (0.9827 の形)。
 /* 【追加 0.9835】readDoc の間だけ使う部品 (WordDocument・表の流れを 1 度だけ置き、続けて何度も読む) */
 interface DocKernels { k: KernelsExports; wd: Placed; tbl: Placed; }
@@ -112,7 +112,7 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 }
 
 // Word 97-2003 (と 6.0・95) の文書を読む: FIB → 文字の位置の表 → 段落・文字の書式 → 表・節・脚注・図を段落の並び (DocModel) にする
-// 【追加 0.9826】本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/doc.rs で読む。
+// 【追加 0.9826】本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/office/word/text.rs で読む。
 // 表の外を読もうとしたら、0.9825 までの DataView と同じく RangeError
 export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: boolean, complex: boolean, fcMin: number, fcMac: number,
   clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string,
@@ -166,7 +166,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   if (nFib < 100) throw new OfficeError('Word 2.0 以前の形式の文書には対応していません。');
   const w6 = nFib < 0xC1;
   let flags = dv.getUint16(10, true);
-  // 【変更 0.8512】暗号化された文書 (RC4・RC4 CryptoAPI) は、パスワードがあれば解いて読む (doc-crypt.ts)。無ければ・合わなければ
+  // 【変更 0.8512】暗号化された文書 (RC4・RC4 CryptoAPI) は、パスワードがあれば解いて読む (word/crypt.ts)。無ければ・合わなければ
   // OfficePasswordError (画面の側が合言葉を聞いて開き直す)。0.8511 までは断っていた。Word 6.0 / 95 の暗号化は断る
   if (flags & 0x0100) {
     if (w6) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
@@ -190,7 +190,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const fl = w6 ? 0x58 : lw + cslw * 4 + 2;
   const pair = (i: number) => ({ fc: dv.getUint32(fl + i * 8, true), lcb: dv.getUint32(fl + i * 8 + 4, true) });
   // 【追加 0.1084】Word 6.0 / 95 の書体の表 (全体の大きさ 2 バイトの後に、長さ 1 バイト・文字セット (4 バイト目)・名前 (6 バイト目から NUL まで))
-  // 【変更 0.9830】読むのは rust/kernels/src/doc_tables.rs の doc_ffn6 (名前はコードページで読む前のバイト)
+  // 【変更 0.9830】読むのは rust/kernels/src/office/word/tables.rs の doc_ffn6 (名前はコードページで読む前のバイト)
   const ffn6: { chs: number; name: Uint8Array }[] = [];
   if (w6) {
     const ff = pair(15);
@@ -310,7 +310,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const anld = w6 ? docAnldLabeler(wd, i => fonts[i] || '', b => cp6!.decode(b)) : null;
 
   // ---- 書式を当てる ----
-  // 【変更 0.9835】段落・文字の書式は rust/kernels/src/doc_fmt.rs の doc_paras が当てて、書式の表 (JSON。書体は書体の表の番号) と、
+  // 【変更 0.9835】段落・文字の書式は rust/kernels/src/office/word/fmt.rs の doc_paras が当てて、書式の表 (JSON。書体は書体の表の番号) と、
   // 段落ごとの段落の書式・文字の書式の区切りを返す。ここは JSON を物にして書体の名前を入れるだけ。同じ書式の文字は同じ物を指す
   const fontOf = (x: unknown) => (typeof x === 'number' ? fonts[x] : null);
   const toChp = (o: Record<string, unknown>): DocChp => {   // 部品の書式の書体の番号を名前にする
@@ -386,7 +386,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   };
 
   // ---- セクション (用紙) ----
-  // 【変更 0.9835】SEPX の書式を当てるのは rust/kernels/src/doc_fmt.rs の doc_sects (JSON で返る)
+  // 【変更 0.9835】SEPX の書式を当てるのは rust/kernels/src/office/word/fmt.rs の doc_sects (JSON で返る)
   const sects: DocSect[] = [];
   const ihdt6: number[] = [];
   {
@@ -427,7 +427,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const comments: { author: string; initials: string; text: string }[] = [];
   // 【追加 0.8513】Word 6.0 / 95 も読む: 記録は 20 バイト (頭文字は長さ 1 バイト + 9 バイト、作者の番号は 10 バイト目)、作者の名前は
   // 長さ 1 バイトの文字列の並び (どちらも文書のコードページ)。litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた
-  // 【変更 0.9832】表を読むのは rust/kernels/src/doc_tables.rs の doc_plcs。ここは文字にして本文から切り出すだけ
+  // 【変更 0.9832】表を読むのは rust/kernels/src/office/word/tables.rs の doc_plcs。ここは文字にして本文から切り出すだけ
   if (cmtState) {
     const str = (off: number, len: number) => w6 ? cp6!.decode(plcBlob.subarray(off, off + len)) : plcUnits(off, len);   // 脚注などの範囲の文字
     const owners = cmtOwners.map(([o, l]) => str(o, l));
@@ -816,7 +816,7 @@ const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPic
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
 // 【変更 0.3522】Word 6.0 / 95 (word6) の図も描く。PICF (58 バイト) のすぐ後に WMF (頭 18 バイト + 命令) がそのまま入っている
 // (写像モード mm が 1〜8。大きさは mfp の xExt・yExt で 0.01 mm)。0.3521 までは OfficeArt として読み、図を出さなかった
-// 【変更 0.9834】PICF・OfficeArt の BLIP を探す所・Deflate の展開・DIB の頭は rust/kernels/src/doc_art.rs の doc_pics・doc_art_blip
+// 【変更 0.9834】PICF・OfficeArt の BLIP を探す所・Deflate の展開・DIB の頭は rust/kernels/src/office/word/art.rs の doc_pics・doc_art_blip
 // (0.9833 までの TypeScript は tests/unit/ref/doc-ts.ts)。ここは返ったバイトを画像の URL・EMF・WMF の SVG にするだけ
 function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word6 = false) {
   return docPictures(data, [off], urls, word6)[0];

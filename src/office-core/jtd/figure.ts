@@ -10,9 +10,9 @@
 //   - 63xx は 60xx と同じ形
 //   単位は 1/40 mm。図形の外形 × 2.5 が枠の大きさ (1/100 mm) になるので、それで枠と図形を結ぶ
 // 【変更 0.10651】図形を SVG にする所 (figures・figureRec・outline・figureBox・textureBmp) と枠に結ぶ所 (frameFigures・matchFigures) は
-// rust/kernels (jtd_fig.rs の jtd_figures・jtd_frame_figures。jtd-kernels.ts の jtdFigures・jtdFrameFigures) に移した
+// rust/kernels (jtd/fig.rs の jtd_figures・jtd_frame_figures。office-core/jtd/wasm.ts の jtdFigures・jtdFrameFigures) に移した
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 形・模様・曲線・テクスチャ・外形・枠との結び方の説明 (上の説明の続き) も jtd_fig.rs に移した。結果は 0.10650 までと同じ。
+// 形・模様・曲線・テクスチャ・外形・枠との結び方の説明 (上の説明の続き) も jtd/fig.rs に移した。結果は 0.10650 までと同じ。
 // 0.10650 までの TypeScript は tests/unit/ref/jtd-figure-ts.ts に凍結してある。ここは結果を物にするだけ
 import type { JtdxFrame } from './jtdx';
 import { jtdFigures, jtdFrameFigures } from './wasm';

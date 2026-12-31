@@ -1,4 +1,4 @@
-//! 【追加 0.10989】DWF・DWFx の XML の読み (src/cad-engine/dwf.ts の xmlTags・readPackage の manifest と説明・readDwfx の並び・drawFixedPage・
+//! 【追加 0.10989】DWF・DWFx の XML の読み (src/cad-engine/dwf/reader.ts の xmlTags・readPackage の manifest と説明・readDwfx の並び・drawFixedPage・
 //! parseXpsData・xpsColor・arcSample・bezierSample から移した。0.10988 の TypeScript は tests/unit/ref/dwf-10989/dwf.ts)。
 //!
 //! XML は JS が文字 (UTF-16) にして置く (decodeXmlBytes)。小さな XML の読み手 (xml_tags) は前の JS の正規表現と同じ所を同じ形で切る
@@ -71,7 +71,7 @@ fn close(s: &[u16], from: usize, p: &str, none: &mut bool) -> Option<usize> {   
     *none = r.is_none() && from <= s.len();
     r
 }
-pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {
+pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {   // XML の札を順に f へ渡す (注釈・処理命令・CDATA・DOCTYPE は飛ばす)
     let mut none = [false; 4];   // 【追加 0.14101】閉じが後ろに無いと分かった種類 (閉じない注釈が多いときに毎回末尾まで探さない)
     let n = s.len();
     let mut i = 0;

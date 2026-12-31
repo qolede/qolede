@@ -1,5 +1,5 @@
 // 【追加 0.11011】簡易整合確認 (spec-check) と本体の表示が使う表と小道具。0.11342 までは TypeScript の
-//   src/common/lg-codes.ts (地方公共団体コード)・soil-test-codes.ts (地質の試験コード)・cad-name.ts (CAD 製図基準の図面のファイル名)・
+//   src/common/delivery/lg-codes.ts (地方公共団体コード)・soil-test-codes.ts (地質の試験コード)・cad-name.ts (CAD 製図基準の図面のファイル名)・
 //   spec-check.ts の machineDependentChar (JIS X 0208 に無い字)・validDate・fiscalYear・parseDtd (tests/unit/ref/spec-check-ts/ に凍結)。
 // 表はここだけに置く。JS (cad-name.ts・soil-test-codes.ts・spec-check.ts) は spec_probe で引く薄い入口だけ。
 use crate::base::xml::js_ws;

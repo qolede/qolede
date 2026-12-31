@@ -27,7 +27,7 @@
 //   同程度なら WebAssembly」)。0.1599 までの TypeScript をそのまま写し、結果・断る理由とその順は同じ (試験 tests/unit/wasm-kernels-1600.test.ts が
 //   tests/unit/ref/jwc-ts.ts と比べる)。文字 (CP932) の読み・用紙の mm に直す所・図面にする所はこれまでどおり TypeScript。
 // 【変更 0.9942】記録を図形にする所 (用紙の mm に直す・円弧の形・線種の番号・色と線幅・文字の行分けと形) も rust/kernels の jwc_doc.rs に
-//   移した (DOS 版の図形のファイル JWK の読みも)。部品は JWW と同じ図形の並び (jww.rs の OP_*) を返し、ここは JwwReader.buildList で
+//   移した (DOS 版の図形のファイル JWK の読みも)。部品は JWW と同じ図形の並び (cad/jww/tape.rs の OP_*) を返し、ここは JwwReader.buildList で
 //   図形を作り、画像の枠・レイヤ・用紙にまとめるだけ。0.9941 の TypeScript は tests/unit/ref/jwc-9902-ts.ts・jwk-9911-ts.ts。
 // =================================================================================================
 import { FormatError, UserError } from '../../common/errors';

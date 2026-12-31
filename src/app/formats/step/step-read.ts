@@ -40,7 +40,7 @@ export interface StepHead { schema: string; name: string[]; desc: string[]; comp
  * 0.766 までは見出しを正規表現で切り出し、説明の文字列の中の ENDSEC; や、FILE_NAME の文字列の中の ); で見出しが切れ、
  * 注釈の中の偽の HEADER を本物として読んだ (0.758 のレビューの STEP 見出し文字列内 ENDSEC・ファイル名内区切り・コメント内見出し)
  */
-/* 【変更 0.11973】文に区切る所と見出しの読みは rust/kernels の ifc_detail.rs の step_head */
+/* 【変更 0.11973】文に区切る所と見出しの読みは rust/kernels の ifc/detail.rs の step_head */
 /* 先頭の文字から HEADER を読む。ISO 10303-21 でなければ null */
 export function readStepHead(text: string): StepHead | null {
   return withKernels((k, put) => { k.step_head(put(utf16Bytes(text)).ptr, text.length); return takeJson(k); });

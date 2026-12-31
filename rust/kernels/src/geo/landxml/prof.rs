@@ -1,6 +1,6 @@
 // 【追加 0.10944】LandXML の縦断・横断・測点の付け替え (src/app/formats/landxml/landxml-draw.ts の Read.profile・Read.sections・
 // Read.model の計画高 (zAt)・readStaEquations と、Thumb.collect の横断の幅。0.10943 までは TypeScript。tests/unit/ref/landxml-draw-ts.ts に凍結)。
-// 文書の木を辿るのは JS に残し、要素の文字と属性を NUL で区切って並べて渡す。数は JS の Number・nums と同じに読む (lx_align.rs の number・nums)。
+// 文書の木を辿るのは JS に残し、要素の文字と属性を NUL で区切って並べて渡す。数は JS の Number・nums と同じに読む (geo/landxml/align.rs の number・nums)。
 //
 // 入力 (NUL 区切りの字):
 //   staStart 属性,

@@ -2,7 +2,7 @@
 // 【追加 0.11081】3D Gaussian Splatting の描き手 3 つ (WebGPU・WebGL2・canvas)。設定「図面の描き方」(DrawEngine) に従う。
 //   自動・WebGPU は WebGPU → WebGL2 → canvas の順に、使える物で描く。canvas は GPU を使わない予備で、点を間引いて楕円を重ね描く。
 //   どれも奥から手前の順 (rust/kernels の gs_sort) に、半透明の楕円 (2 次元のガウス) を重ねる。1 つのガウスは f32 を 16 個
-//   ([x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]、gs.rs)。3 次元の共分散を目の座標・画素の 2 次元に直す式
+//   ([x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]、points/gs/read.rs)。3 次元の共分散を目の座標・画素の 2 次元に直す式
 //   (J W Σ Wᵀ Jᵀ + 0.3 I、固有値から長軸・短軸) は WebGL2 のシェーダー・WGSL・Rust (gs_project) で同じ。直すときは 3 つとも直す。
 // =================================================================================================
 import { compileGlProgram } from '../../../common/gl-common';

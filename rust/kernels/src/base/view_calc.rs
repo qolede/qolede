@@ -6,7 +6,7 @@
 //   ・ios_place・ios_elem  IfcOpenShell が三角形にした物 (ios/convert.ts)
 //   ・geo_ll_many          GeoJSON の平面直角座標 → 経緯度 (geo-map.ts の fromGeoJson の toLL)
 //   ・dm_shapes・dm_pick   DM を地図に重ねる形・押した要素 (geo-overlay.ts の drawDm・dm-view.ts の pick)
-//   ・sxf_pick             SXF の属性のグループを押した所から (sxf-attr-pick.ts の pick・dist)
+//   ・sxf_pick             SXF の属性のグループを押した所から (cad-engine/sxf/attr-pick.ts の pick・dist)
 // 移す前の TypeScript は tests/unit/ref/view-11972/ に凍結し、試験 wasm-kernels-11972 が比べる。
 // 三角関数・Math.hypot は JS の Math を呼ぶ。Math.min・Math.max・Math.round は NaN と -0 も JS と同じにする。
 use crate::cad::common::acis::{cos, hypot2, js_max, js_min, sin};

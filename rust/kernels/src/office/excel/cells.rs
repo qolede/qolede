@@ -20,7 +20,7 @@
 use crate::{bytes, set_result};
 use crate::office::word::text::push_utf16;
 
-/// CONTINUE をまたいで読む (xls_book.rs の Seg と同じ。xls.ts の SegReader)
+/// CONTINUE をまたいで読む (office/excel/book.rs の Seg と同じ。office-core/excel/reader.ts の SegReader)
 struct Seg<'a> { segs: Vec<&'a [u8]>, si: usize, p: usize }
 impl<'a> Seg<'a> {
     fn next(&mut self) -> Option<&'a [u8]> {   // いまの続き (セグメント) の次の読める位置へ進み、そのバイト列を返す (無ければ None)
@@ -66,7 +66,7 @@ fn biff_string(d: &[u8], off: usize, short: bool, conts: &[&[u8]]) -> Option<Vec
     r.chars(cch as u64, (flags & 1) as u8, &mut s);
     Some(s)
 }
-/// BIFF5 の文字 (長さ 1 か 2 バイトの後にコードページの文字。xls.ts の biff5Reader と同じく、外は空・0)
+/// BIFF5 の文字 (長さ 1 か 2 バイトの後にコードページの文字。office-core/excel/reader.ts の biff5Reader と同じく、外は空・0)
 fn biff5_bytes(d: &[u8], off: usize, short: bool) -> &[u8] {
     let at = |i: usize| d.get(i).map(|&b| b as usize);
     let n = if short { at(off) } else { Some(at(off).unwrap_or(0) | (at(off + 1).unwrap_or(0) << 8)) };
@@ -102,7 +102,7 @@ fn txo_text(cch: usize, conts: &[&[u8]]) -> Vec<u16> {
     }
     r
 }
-/// HLINK: URL の付いたリンクの URL (xls.ts の readBiffLink の読む所。読めなければ None、URL が無ければ Some(None))
+/// HLINK: URL の付いたリンクの URL (office-core/excel/reader.ts の readBiffLink の読む所。読めなければ None、URL が無ければ Some(None))
 fn hlink_url(d: &[u8]) -> Option<Option<Vec<u16>>> {
     let u32at = |o: u64| -> Option<u64> { if o + 4 > d.len() as u64 { None } else { let o = o as usize; Some(u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as u64) } };
     let mut p: u64 = 8 + 16 + 4;
@@ -269,7 +269,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
     out.len() as u32
 }}
 
-// RK の値 (詰めた数)。2 のビットで整数か浮動小数点か、1 のビットで 100 で割るか (xls.ts の decodeRk と同じ)
+// RK の値 (詰めた数)。2 のビットで整数か浮動小数点か、1 のビットで 100 で割るか (office-core/excel/reader.ts の decodeRk と同じ)
 fn rk(v: u32) -> f64 {
     let x = if v & 2 != 0 { ((v as i32) >> 2) as f64 } else { f64::from_bits(((v & 0xFFFF_FFFC) as u64) << 32) };
     if v & 1 != 0 { x / 100.0 } else { x }

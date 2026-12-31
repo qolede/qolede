@@ -1,7 +1,7 @@
 // 【追加 0.10621】DXF の HEADER の変数と TABLES の表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) の読み
 // (src/cad-engine/dxf.ts の parseHeader・parseLayers・parseLineTypes・parseTableHandles・parseTextStyles・parseTextFonts・
 // parseVerticalStyles・parseBlockRecordHandles。0.10053 までは TypeScript)。
-// 並びは dxf_doc.rs が部品の中に持つもの。どの組を読むか・数の読み (parseInt・parseFloat)・名前の大文字は前の TypeScript と同じに決め、
+// 並びは cad/dxf/doc.rs が部品の中に持つもの。どの組を読むか・数の読み (parseInt・parseFloat)・名前の大文字は前の TypeScript と同じに決め、
 // 結果を JSON で返す。JS は値で画層などの物を作るだけ (色の表・線の太さの表・書体名の見分けは JS)。
 // 数は JSON に入らない値があるので、NaN は null、±Infinity は ±1e999 (JSON.parse が ±Infinity にする) で書く。
 use crate::cad::dxf::doc::{doc, parse_float, parse_int_auto, st, Doc};

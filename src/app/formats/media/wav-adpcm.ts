@@ -37,7 +37,7 @@ export const WAVE_IMA_ADPCM = 0x11;
 export const WAVE_MS_ADPCM = 0x02;
 const MS_COEFS = [[256, 0], [512, -256], [0, 0], [192, 64], [240, 0], [460, -208], [392, -232]];
 
-/* 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で。【変更 0.9970】名前の表は rust/kernels/src/audio_tags.rs (音声の情報の読みと共通) */
+/* 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で。【変更 0.9970】名前の表は rust/kernels/src/media/audio_tags.rs (音声の情報の読みと共通) */
 export function wavCodecName(tag: number): string {
   return withKernels((k) => { const n = k.wav_codec_name(tag); return kernelsTextExact(k)(0, n); });
 }

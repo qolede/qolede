@@ -40,7 +40,7 @@ pub unsafe extern "C" fn grid_build(bb: *const f64, n: usize, per_cell: f64, max
     let bb: Vec<f64> = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(bb, n * 4).to_vec() };
     build(bb, n, per_cell, max_side, big_cells, mode);
 }}
-/// 索引を作って部品に置く (cad_pick.rs の形の索引も)
+/// 索引を作って部品に置く (cad/common/pick.rs の形の索引も)
 pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) { unsafe {
     let (mut ex0, mut ey0, mut ex1, mut ey1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for i in 0..n {

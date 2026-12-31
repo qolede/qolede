@@ -1,4 +1,4 @@
-// 【追加 0.11941】E57 の点の組 (データのパケット) を点にして、間引き (pts.rs の Sampler) に足す所。
+// 【追加 0.11941】E57 の点の組 (データのパケット) を点にして、間引き (points/thin.rs の Sampler) に足す所。
 // src/app/formats/points/point-read.ts の E57Stream (項目ごとの値の取り出し) と readE57 の emit (無効の印・球座標・走査の向きと位置・色の換算) と
 // パケットの切り分け (0.503〜0.11611) をそのまま写した。移す前の TypeScript は tests/unit/ref/points-11941/point-read.ts に凍結し、
 // 試験 wasm-kernels-11941 と wasm-kernels-10977 が結果を比べる。

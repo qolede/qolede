@@ -53,7 +53,7 @@ function fragments(data: Uint8Array): Uint8Array[] {
 //   表 = { rows: [[セル = 段落の配列, …], …] } (【追加 0.249】セルの印で始まり、制御コード 0x0E で行が終わる)、画像の参照の組 = { anchors: [字句, …] }
 // 【変更 0.10611】組み立ては rust/kernels (jtd_blocks.rs の jtd_paragraphs。jtd-kernels.ts の jtdParagraphs) に移した
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 表・ルビ・画像の参照の組・文字の無い表を落とす所 (0.251)・本文の後ろの書式領域のかけらを落とす所の説明も jtd_blocks.rs に移した。
+// 表・ルビ・画像の参照の組・文字の無い表を落とす所 (0.251)・本文の後ろの書式領域のかけらを落とす所の説明も jtd/blocks.rs に移した。
 // 結果は 0.10610 までと同じ (画像の参照の組は渡した字句の物を指す)。0.10610 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある
 function paragraphs(tokens: JtdToken[]): JtdBlock[] {
   return jtdParagraphs(tokens);
@@ -65,9 +65,9 @@ function layoutBoxes(data: Uint8Array): JtdBox[] {
 }
 // 【変更 0.10731】textOf・blank (段落・表から見えている文字・空白だけか) は rust/kernels (jtd_blocks.rs の text_of・blank) だけにした (readJtd の数え・枠の文字の空の見分けは jtd_read.rs)
 // 【変更 0.9891】埋め込みの画像 (0.252 embeddedJpeg・0.254 embeddedImage・0.262 embeddedDib)、JSSnapShot32 の画像と文字 (0.268 snapshot32)、
-// その線・図形・文字の SVG (0.270 gciSvg)、/EmbeddingInfo と /Frame の組 (0.254 linkAnchors のバイトを読む所) は rust/kernels (jtd_pic.rs) に移した
+// その線・図形・文字の SVG (0.270 gciSvg)、/EmbeddingInfo と /Frame の組 (0.254 linkAnchors のバイトを読む所) は rust/kernels (jtd/pic.rs) に移した
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 読み方 (形・印・上限・SVG の文字) の説明も jtd_pic.rs に移した。結果は 0.9861 までと同じ。0.9861 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある。
+// 読み方 (形・印・上限・SVG の文字) の説明も jtd/pic.rs に移した。結果は 0.9861 までと同じ。0.9861 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある。
 // ここでは結果のバイト列を画像・図の物にするだけ
 /* 埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。合わなければ null */
 function embeddedJpeg(b: Uint8Array): JtdImage | null {

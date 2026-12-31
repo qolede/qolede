@@ -2,7 +2,7 @@
 // 【追加 0.9942】DOS 版 Jw_cad の JWC (jw_cad(c)data) と図形のファイル JWK (jw_cad(c)sym) を図形の並びにする。
 //   0.9941 までの TypeScript (jwc.ts の readRecords・checkSkips・normalize・arcShape・jwcStyle・toDocument の図形の所、
 //   jwk.ts の readHeader・readRecords・normalize) を写した。JWC のバイトの読みは jwc.rs (read_header・read_records) のまま使う。
-//   結果は JWW と同じ形: RESULT (JSON)・OUT_F64 (jww.rs の OP_* の並び)・OUT_TEXT (文字列)。TypeScript (jwc.ts) は JwwReader.buildList で
+//   結果は JWW と同じ形: RESULT (JSON)・OUT_F64 (cad/jww/tape.rs の OP_* の並び)・OUT_TEXT (文字列)。TypeScript (jwc.ts) は JwwReader.buildList で
 //   図形を作り、画像の枠・レイヤ・用紙に並べるだけ。
 //   0.9941 の TypeScript は tests/unit/ref/jwc-9902-ts.ts・jwk-9911-ts.ts、比べるのは tests/unit/wasm-kernels-9901.test.ts。
 // =================================================================================================
@@ -319,7 +319,7 @@ fn jwk_normalize(scale: f64, recs: &[Rec]) -> Vec<Shape> {
     out
 }
 
-/// toDocument の図形の所: 線・点・円弧 (enkoOutline)・文字 (行ごと、形は jww_text.rs)。仮点は描かない
+/// toDocument の図形の所: 線・点・円弧 (enkoOutline)・文字 (行ごと、形は cad/jww/text.rs)。仮点は描かない
 fn emit(o: &mut JwcOut, shapes: &[Shape]) {
     for s in shapes {
         match s {

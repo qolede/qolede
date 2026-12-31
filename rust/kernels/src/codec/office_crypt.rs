@@ -1,4 +1,4 @@
-// 【追加 0.9821】Office の暗号の計算 (src/office-core/xls-crypt.ts・doc-crypt.ts の MD5・SHA-1・RC4・ブロックごとの鍵の作り直し・
+// 【追加 0.9821】Office の暗号の計算 (src/office-core/excel/crypt.ts・word/crypt.ts の MD5・SHA-1・RC4・ブロックごとの鍵の作り直し・
 // Excel の XOR 難読化、src/common/blowfish.ts の Blowfish CFB を写した。0.9811 までの TypeScript は tests/unit/ref/office-crypt-ts.ts と
 // tests/unit/ref/blowfish-ts.ts)。パスワードの確かめ・暗号の形の読み分け・どのバイトを解くかの印付けは TypeScript のまま。
 //   md5_digest・sha1_digest: 結果 (16・20 バイト) を result に置く。
@@ -127,7 +127,7 @@ pub unsafe extern "C" fn blowfish_cfb(key: *const u8, klen: usize, iv: *const u8
     set_result(out);
 }}
 
-// ---- 【追加 0.11946】Excel の XOR 難読化の鍵 ([MS-OFFCRYPTO] 2.3.7。src/office-core/xls-crypt.ts の xorVerifier・xorArray から) ----
+// ---- 【追加 0.11946】Excel の XOR 難読化の鍵 ([MS-OFFCRYPTO] 2.3.7。src/office-core/excel/crypt.ts の xorVerifier・xorArray から) ----
 const XOR_PAD: [u8; 15] = [0xBB, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xB9, 0x80, 0x00, 0xBE, 0x0F, 0x00, 0xBF, 0x0F, 0x00];
 const XOR_INITIAL: [u16; 15] = [0xE1F0, 0x1D0F, 0xCC9C, 0x84C0, 0x110C, 0x0E10, 0xF1CE, 0x313E, 0x1872, 0xE139, 0xD40F, 0x84F9, 0x280C, 0xA96A, 0x4EC3];
 const XOR_MATRIX: [u16; 105] = [

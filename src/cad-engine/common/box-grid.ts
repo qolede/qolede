@@ -1,6 +1,6 @@
 // 【追加 0.1351】外接矩形の列の格子の索引 (BoxGrid)。図面で測るときの線の形 (cad-pick) と、【0.1354 から】吸い付く点 (cad-measure) を引く。
 // formats/cad/cad-grid の CadGrid (描くための索引) と同じ考え方を、小さな物を作らずに型付き配列のまま。0.1354 で cad-pick.ts から分けた。
-// 【変更 0.10712】索引を作る所と引く所は rust/kernels/src/box_grid.rs (grid_build・grid_query)。索引ごとに部品を 1 つ起こし (openKernels)、
+// 【変更 0.10712】索引を作る所と引く所は rust/kernels/src/cad/common/box_grid.rs (grid_build・grid_query)。索引ごとに部品を 1 つ起こし (openKernels)、
 //   外接矩形の並びを部品の中に置いたままにする。ここは矩形を渡して番号を受け取るだけ。CadGrid も KernelGrid を使う。
 //   0.10711 までの TypeScript は tests/unit/ref/box-grid-ts.ts・cad-grid-ts.ts (試験 wasm-kernels-10712 が比べる)。
 import { openKernels, type KernelsExports } from '../../common/wasm/kernels';

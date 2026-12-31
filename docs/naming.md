@@ -11,10 +11,10 @@
    - `shell/`: 画面の枠と操作。起動・ツールバー・木・印刷・パネル
    - `delivery/`: 成果品として扱う所。フォルダの読み込み・区分・管理項目・信憑性確認・ZIP・比べ合わせ
    - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`・`ebook`・`xdw`・`djvu`。`ebook` は 0.1140、`xdw` は 0.2662、`djvu` は 0.12341 から)
-4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` は、名前の整理ではフォルダーを分けず、番号だけを外した。その後 `src/office-core` には、ファイルが多い形式の下のフォルダー (`mdb`・`mpp`・`visio`、0.3501〜) ができた。`src/mesh`・`src/occt`・`src/ios`・`src/pdfium` (Worker と部品の接続) にも番号は付けない。
+4. `src/cad-engine`・`src/office-core`・`src/common` は、形式と用途のフォルダーに分ける (下の「区分けのフォルダー」。0.14291 から)。`src/tiff`・`src/entry` は分けない。`src/mesh`・`src/occt`・`src/ios`・`src/pdfium` (Worker と部品の接続) にも番号は付けない。
 5. 試験のファイル名は今のままにする (`review-0653-dxf.test.ts` の版番号は、どのレビューで足したかの記録)。
 
-## 区分けのフォルダー (仮の版。移すのは段 1・2)
+## 区分けのフォルダー (0.14281・0.14291 で移した)
 
 13. **Rust と TypeScript は同じ区分けの名前を使う。** `rust/kernels/src` と `src/cad-engine`・`src/office-core`・`src/common` を、形式と用途のフォルダーに分ける。どのファイルがどこへ行くかは `docs/layout.tsv`。
     - 図面: `cad/{common,dwg,dxf,sxf,jww,dcz,dwf}` (TypeScript は `cad-engine/{common,dwg,dxf,sxf,jww,dcz,dgn,dwf,geo}`)
@@ -22,8 +22,8 @@
     - そのほか (Rust): `base`・`codec`・`archive`・`image`・`media`・`book`・`mesh`・`points`・`geo`・`delivery`
 14. **同じ形式・同じ役のファイルは、2 つの言語で同じ名前にする** (`cad/dwg/bits.rs` と `cad-engine/dwg/bits.ts`)。Rust のファイル名は英小文字と下線。
 15. **フォルダーの名前はファイル名の頭に重ねない** (`dwg_ent.rs` → `cad/dwg/ent.rs`)。頭を外すと意味が無くなる名前は、中身を言う名前にする (`dwg.rs` → `cad/dwg/pages.rs`)。
-16. **TypeScript の尾** (段 4): WebAssembly の部品を呼ぶだけのファイルは `-wasm`、重い仕事を Worker に回すファイルは `-offload`、Worker の本体は `-worker`。
-17. **Rust の export する関数は `<区分>_<動詞か対象>`** (段 4)。3 文字以下の略語を頭にしない (`pe_…` → `e57_scan_…`)。
+16. **TypeScript の尾**: WebAssembly の部品を呼ぶだけのファイルは `-wasm`、重い仕事を Worker に回すファイルは `-offload`、Worker の本体は `-worker`。
+17. **Rust の export する関数は `<区分>_<動詞か対象>`**。3 文字以下の略語を頭にしない (`pe_…` → `e57_scan_…`)。
 18. 移すだけの版では、中身・export の名前・クラス名を変えない。
 
 ## 識別子

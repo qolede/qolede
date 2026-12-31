@@ -73,8 +73,8 @@ export function anchorJoined(b: Uint8Array, at: number | undefined): boolean | n
 // 【変更 0.10731】読む順 (断片の文書・本文の格納庫・書式付きの本文・用紙・柱・書体・文字枠・背景・脚注・枠の番号)、枠の文字の空の見分け、
 // 埋め込み (Contents) の画像の見分け、図 (\x03EmbeddedPress) を EMF → WMF → DIB → JSSnapShot32 (GCI の SVG か、画像と文字) の順に試す所、
 // 図形 (/FigureData) を本文の位置・文字枠に置く所、画像・図と本文の目印の結び付け (0.254 linkAnchors)、対応していない埋め込みの数 (0.6521)・
-// 注意書き・数えは rust/kernels (jtd_read.rs。jtd-kernels.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
-// なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
+// 注意書き・数えは rust/kernels (jtd/read.rs。office-core/jtd/wasm.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
+// なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd/read.rs に移した。結果は 0.10652 までと同じ。
 // 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
   viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null, pageMark?: Uint8Array | null) {   // 【変更 0.12201】pageMark: /PageMark   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
@@ -159,9 +159,9 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
 // 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
 // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
 // 【変更 0.10652】/ObjectSheets の SheetInfo・DocItemInfo・OleSheet/ItemInfo の読み (0.460 sheetsByInfo・0.477 OLE のシートの名前・
-// 0.3143 格納庫の番号) は rust/kernels (jtd_sheets.rs の jtd_sheets。jtd-kernels.ts の jtdSheets) に移した
+// 0.3143 格納庫の番号) は rust/kernels (jtd/sheets.rs の jtd_sheets。office-core/jtd/wasm.ts の jtdSheets) に移した
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
-// 形の説明も jtd_sheets.rs に移した。結果は 0.10651 までと同じ。0.10651 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。
+// 形の説明も jtd/sheets.rs に移した。結果は 0.10651 までと同じ。0.10651 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。
 // ここは格納庫の名前と中身 (DocumentText) を入れるだけ
 // 一太郎の文書の中のシート (複数の文書) を並べる。シートの情報があればそれから、無ければ DOCS_ の格納庫の名前の順で。1 枚なら null
 export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {

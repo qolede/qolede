@@ -1,6 +1,6 @@
 // 【追加 0.997】名前の整理 (docs/naming.md) の道具が使う部品。rename-check.mjs と rename-apply.mjs が読む。
 // 対応表 docs/renames.tsv は 1 行に「版 種類 古い 新しい 注」をタブで区切って書く。# で始まる行と空の行は飛ばす。
-//   種類 file: ファイルの置き場と名前 (リポジトリの直下からの道筋。例 src/app/52-geo-overlay.ts)
+//   種類 file: ファイルの置き場と名前 (リポジトリの直下からの道筋。例 src/app/formats/geo/geo-overlay.ts)
 //   種類 id:   識別子 (関数・クラス・変数などの名前。出力の HTML の中の、単語として出てくる所を置き換えて比べる)
 //   種類 text: 出力の HTML に入る注釈の文字 (html/ の注釈の中の古い名前など)
 //   種類 move: 中身の移し替え (段 6、0.1007 から)。古い = 移す元のファイル、新しい = 移す先のファイル、注 = 移したものの名前
@@ -115,7 +115,7 @@ export function rewriteImports(text, oldFile, newFile, moves, exists) {
 }
 
 /**
- * 直下からの道筋で書いた文字 (src/app/23-start.ts・'../../src/app/23-start' など) を新しい道筋にする。
+ * 直下からの道筋で書いた文字 (src/app/shell/start.ts・'../../src/app/23-start' など) を新しい道筋にする。
  * 試験が読むソースの名前・BUILD.md などに使う。拡張子は元のまま
  */
 export function rewritePathStrings(text, moves) {
@@ -125,7 +125,7 @@ export function rewritePathStrings(text, moves) {
   for (const [from, to] of moves) {
     const re = new RegExp(esc(stripExt(from)) + '(?![A-Za-z0-9_-])', 'g');
     out = out.replace(re, stripExt(to));
-    // src/ を除いた道筋 (試験の許可表の 'app/23-start.ts' など) も
+    // src/ を除いた道筋 (試験の許可表の 'shell/start.ts' など) も
     if (from.startsWith('src/') && to.startsWith('src/')) {
       const re2 = new RegExp('(?<![A-Za-z0-9_.-])' + esc(stripExt(from.slice(4))) + '(?![A-Za-z0-9_-])', 'g');
       out = out.replace(re2, stripExt(to.slice(4)));

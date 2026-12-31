@@ -72,6 +72,6 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   }
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.9851】createObjCtx。オブジェクトを開く読み (ハンドルの流れ・文字列の流れ・型・自己ハンドル・拡張データ) は
-  // 計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
+  // 計算の部品 (rust/kernels の cad/dwg/obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }

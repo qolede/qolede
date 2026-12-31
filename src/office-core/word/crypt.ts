@@ -8,7 +8,7 @@
 //   頭の解かない所の分も鍵の流れは進める。
 // ・パスワードは、解く前に EncryptionVerifier (確かめの値とその MD5 / SHA-1) で確かめる。違えば解かない。
 // ・fObfuscated (0x8000、XOR の難読化) は、確かめられる見本が無いので対応しない (これまでどおり断る)。
-// ・鍵の作り方・RC4・MD5・SHA-1 は Excel の暗号化 (xls-crypt.ts) と同じものを使う。
+// ・鍵の作り方・RC4・MD5・SHA-1 は Excel の暗号化 (excel/crypt.ts) と同じものを使う。
 // 参考: [MS-OFFCRYPTO]、craft-libs の doc-binary/crypt.rs・offcrypto/rc4.rs (MIT / Apache-2.0。考え方だけ。コードは写していない)、
 //       Apache POI の HWPF (Apache-2.0)。見本は POI の password_tika_binaryrc4.doc (RC4)・password_password_cryptoapi.doc (CryptoAPI)。
 // =================================================================================================
