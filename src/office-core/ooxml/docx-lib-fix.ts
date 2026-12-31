@@ -5,6 +5,7 @@
 //   ・17.13.5 表のセルなどの中の、移動先の段落のまとまり (w:moveTo) が出ないので、ほどく
 //   ・17.4.22 hMerge (横の結合) を読まないので、gridSpan にする
 //   ・17.16.4.3 書式の指定 \* の ROMAN・ARABIC を大文字で書くと効かないので、Roman・Arabic にする
+//   ・17.16 結果の字を持たない欄 (MACROBUTTON・GOTOBUTTON・FORMDROPDOWN・SYMBOL) が出ないので、字を足す (docx-fields。0.18301)
 //   ・17.18.59 番号の形式: ライブラリが算用数字で出す形 (イロハ・⑶・丙・寅・* †・1st など) は、こちらで数えて番号の字を渡す (0.18201)
 // どれにも当たらなければ null (呼ぶ側は元のまま渡す)。内蔵の読み取りには直す前のバイト列を渡す
 // =================================================================================================
@@ -14,6 +15,7 @@ import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from './flat-opc';
 import { openZip, parseXml } from '../common/prelude';
 import { DocxDoc, paraItems } from './docx';
+import { RE_EMPTY_FIELDS, fillEmptyFields } from './docx-fields';
 import '../common/page-flow';   // DocxDoc.paraProps (段落の番号の指定をスタイルからも引く)
 
 const TOGGLES = ['b', 'i', 'caps', 'smallCaps', 'strike', 'vanish'] as const;
@@ -240,13 +242,15 @@ export async function docxLibFixZip(buf: ArrayBuffer): Promise<Uint8Array | null
       if (!text) continue;
       const toggle = !!used && used.test(text), structure = RE_MOVE.test(text) || RE_HMERGE.test(text), field = RE_UPPER.test(text);
       const list = numbering && /^word\/document\.xml$/i.test(name);
-      if (!toggle && !structure && !field && !list) continue;
+      const empty = RE_EMPTY_FIELDS.test(text);
+      if (!toggle && !structure && !field && !list && !empty) continue;
       const doc = parseXml(text, name);
       if (doc.getElementsByTagName('parsererror').length) continue;   // 途中で壊れた部品は書き直さない (読めた所だけになる)
       let n = 0;
       if (toggle) n += fixToggles(doc, styles!, chars);
       if (structure) n += fixStructure(doc);
       if (field) n += fixFields(doc);
+      if (empty) n += fillEmptyFields(doc, false);
       if (list) {
         const num = parseXml(numText!, 'numbering.xml');
         const m = fixNumbers(doc, num, stylesText || null, numText!);
