@@ -100,7 +100,7 @@ test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描か
   expect(sh.drawings.length).toBe(3);
   const [rect, button, line] = sh.drawings as [typeof sh.drawings[0], typeof sh.drawings[0], typeof sh.drawings[0]];
   expect(rect).toMatchObject({ from: { r: 1, c: 0 }, to: { r: 3, c: 2 }, behind: true, box: { fill: '#00FF00', border: '1px solid #FF0000' } });
-  expect(button).toMatchObject({ text: 'Run', box: { center: true } });
+  expect(button).toMatchObject({ text: 'Run', box: { center: true, oneLine: true } });
   expect(line!.diag).toBeTruthy();
 });
 
