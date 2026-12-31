@@ -26,6 +26,7 @@ function fingerprint(doc: object, old = false): string {
     // 【追加 0.14351】描く順の設定 (値 0 も持つ)・ブロックから展開した印・SXF の線種の形と名前は変えた (jww-14101.test.ts で確かめる)
     if (_k === 'order' || _k === 'jwwInBlock' || _k === 'jwwMark' || _k === 'jwwKeepSize' || _k === 'jwwTextMirror' || /^JWW_SXF\d+$/.test(_k)) return undefined;
     if (_k === 'lineTypeName' && /^JWW_SXF\d+$/.test(String(v))) return '';
+    if (_k === 'textBg') return undefined;   // 【追加】値の読み方と増寸法の範囲を変えた (jww-text-bg.test.ts)
     if (_k === 'halfUpright' || _k === 'jwwRefLayer') return undefined;   // 【追加 0.12871】新しく足した印は比べない
     if (_k === 'dashStretch' || _k === 'fitAspect' || _k === 'ampMm' || _k === 'stepMm' || _k === 'dashPrint' || _k === 'screenDash' || _k === 'pointScreen' || _k === 'pointPrint') return undefined;   // 【追加 0.12991】同じ
     // 【変更 0.13261】JWC・JWK の補助線色の画面の色は変えた (jwc-1481.test.ts で確かめる)。前の灰色と今の桃色は比べない
@@ -297,6 +298,7 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
       for (const r of doc._sxfRasters ?? []) delete r.crop;   // 【追加 0.12991】全体を出すだけの切り抜きは、縦横の比の印 (比べない) に変えた
       for (const e of [...(doc._entities ?? []), ...(doc._paperLayouts ?? []).flatMap(l => l.entitiesArr)]) {
         if (e.constructor.name.endsWith('CadText')) Object.assign(e, { pos: null, alignPt: null, fitW: null });
+        const pr = (e as { _props?: { lineWeightMm: number } })._props; if (pr) pr.lineWeightMm = 0;   // 【追加】印刷の線の太さは変えた (jwc-v12.test.ts)
       }
       return doc;
     };
