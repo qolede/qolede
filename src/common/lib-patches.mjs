@@ -155,8 +155,14 @@ export const CHART_DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 69 項目)', replace: '(下の edits)',
+  find: '(下の edits の 73 項目)', replace: '(下の edits)',
   edits: [
+    // 【追加 0.14581】円・ドーナツの扇を反時計回りに並べる指定 (counterClockwise。ODF の読みが付ける。ODF 1.4 Part 3 19.15.1 の既定) に
+    // 従う。0.91.2 の描き手はこの指定を見ないので、扇・系列名などの札・引き出し線の角度を逆向きに進める。Excel などの図には指定が無い
+    { find: 'if(!(p>0))continue;let m=yt(t,o,n,f)', replace: 'if(!(p>0))continue;t.counterClockwise&&(d-=p);let m=yt(t,o,n,f)' },
+    { find: 'd+=p}}', replace: 't.counterClockwise||(d+=p)}}' },
+    { find: 'let j=a[d]/o*Math.PI*2,M=A+j/2;if(A+=j,', replace: 'let j=a[d]/o*Math.PI*2;t.counterClockwise&&(A-=j);let M=A+j/2;if(t.counterClockwise||(A+=j),' },
+    { find: 'let v=a[d]/o*Math.PI*2,E=P+v/2;if(P+=v,', replace: 'let v=a[d]/o*Math.PI*2;t.counterClockwise&&(P-=v);let E=P+v/2;if(t.counterClockwise||(P+=v),' },
     // 【追加 0.13821】円グラフのプロットの塗りがグラフの枠の線にかからないように、枠の内側に縮める
     { find: "Kn(e,t,b,S,C,w,i,a);let T=_.center.cx", replace: "Kn(e,t,Math.max(b,o+2*i),Math.max(S,s+2*i),Math.min(b+C,o+c-2*i)-Math.max(b,o+2*i),Math.min(S+w,s+l-2*i)-Math.max(S,s+2*i),i,a);let T=_.center.cx" },
     // 折れ線グラフ: 線と印

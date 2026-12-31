@@ -20,7 +20,7 @@ import { wordMlToZip } from './ooxml/wordml';   // 【追加 0.1138】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odf/odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odf/odp';   // 【追加 0.824】
 import type { OdpModel } from './odf/odp';
-import { chartDoc, chartSvg, readOdfChart } from './odf/chart';   // 【追加 0.854】【変更 0.961】chartSvg
+import { chartDoc, chartSvg, readOdfChartShown } from './odf/chart';   // 【追加 0.854】【変更 0.961】chartSvg
 import type { OdfChart } from './odf/chart';
 import { cleanMath, findMath, mathDoc } from './odf/math';   // 【追加 0.855】
 import type { OdtDoc } from './odf/odt';
@@ -157,7 +157,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         if (odf === 'odc') {   // 【追加 0.854】グラフ
           const content = await z.xml('content.xml');
           const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });   // 無くてもよい部品を読む
-          const c = content ? readOdfChart(content, await opt('styles.xml')) : null;
+          const c = content ? readOdfChartShown(content, await opt('styles.xml')) : null;
           if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
           return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
         }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
@@ -402,7 +402,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       }
       if (fk === 'odc') {   // 【追加 0.854】
         const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc', notes);
-        const c = readOdfChart(doc, doc);
+        const c = readOdfChartShown(doc, doc);
         if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
         return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
       }

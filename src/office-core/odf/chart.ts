@@ -17,7 +17,7 @@ import { elTree, mediaFromBytes } from '../common/prelude';
 import { htmlEl as h_ } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from '../common/cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from '../common/prelude';
-import { odfAttr, odfChild } from './xml';
+import { odfAttr, odfChild, odfDescendants } from './xml';
 
 export interface ChartSeries {   // グラフの系列 1 つ
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
@@ -45,6 +45,7 @@ export interface OdfChart {   // グラフ 1 つ
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
   y2Min?: number; y2Max?: number; // 【追加 0.13321】第 2 軸の最小・最大の指定 (Lotus 1-2-3)
+  pieTurn?: { angle: number; cw: boolean; outerFirst: boolean };   // 【追加 0.14581】ODF の円・ドーナツの並べ方 (始まりの角度は 3 時から反時計回りの度、cw は時計回り、outerFirst はドーナツの最初の系列を外側の輪にする)。無ければ 12 時から時計回り (Excel)
 }
 
 // ---- 読む ---------------------------------------------------------------------------------------
@@ -65,6 +66,24 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
+/* 【追加 0.14581】描くためのグラフ: readOdfChart に、ODF の円・ドーナツの並べ方を足す。既定は 12 時から反時計回り (ODF 1.4 Part 3 19.15.1)。
+ *  値の軸 (chart:dimension="y") の chart:reverse-direction が true なら時計回り、項目の軸 (x) の指定が true なら最初の系列が外側の輪、chart:angle-offset (20.2、既定 90 度) は始まりの角度 */
+export function readOdfChartShown(content: Document | Element, styles: Document | Element | null): OdfChart | null {
+  const c = readOdfChart(content, styles);
+  if (!c || (c.kind !== 'circle' && c.kind !== 'ring')) return c;
+  const root = 'documentElement' in content ? content.documentElement : content;
+  const props = new Map<string, Element>();
+  for (const s of odfDescendants(root, 'style')) { const p = odfChild(s, 'chart-properties'); if (p) props.set(odfAttr(s, 'name') || '', p); }
+  const of = (e: Element) => props.get(odfAttr(e, 'style-name') || '');
+  const reversed = (dim: string) => odfDescendants(root, 'axis').some(a => odfAttr(a, 'dimension') === dim && odfAttr(of(a), 'reverse-direction') === 'true');
+  const cw = reversed('y');
+  const used = [...odfDescendants(root, 'plot-area'), ...odfDescendants(root, 'series')].map(e => odfAttr(of(e), 'angle-offset')).find(v => v !== null);
+  const m = /^\s*(-?[\d.]+)\s*(deg|grad|rad)?\s*$/.exec(used ?? '');
+  const angle = m ? Number(m[1]) * (m[2] === 'rad' ? 180 / Math.PI : m[2] === 'grad' ? 0.9 : 1) : 90;
+  c.pieTurn = { angle: Number.isFinite(angle) ? angle : 90, cw, outerFirst: reversed('x') };
+  return c;
+}
+
 /* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/office/common/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
  *  数の並び: [w, h, c.w, c.h, 横・積み上げ・割合・線・印, seriesAll, yMin, yMax, 凡例の符号, 空のセルの符号, 項目の数, 系列の数, 円の点の色の数,
  *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
@@ -88,7 +107,7 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
   for (const p of pcs) strs.push(p || '');
   const xFix = c.xMin !== undefined || c.xMax !== undefined;
   const flags = (c.yRev ? 1 : 0) | (c.xRev ? 2 : 0) | (c.catRev ? 4 : 0) | (c.y2Rev ? 8 : 0) | (c.xFar ? 16 : 0) | (c.yFar ? 32 : 0) | (c.xAtMax ? 64 : 0) | (c.xAtMin ? 128 : 0) | (c.xEnd ? 256 : 0) | (c.yEnd ? 512 : 0);
-  const extra = c.candle !== undefined || c.series.some(s => s.sizes);   // 株価・バブルだけの指定
+  const extra = c.candle !== undefined || c.series.some(s => s.sizes) || !!c.pieTurn;   // 株価・バブル・ODF の円だけの指定
   if (extra || flags || xFix || c.y2Min !== undefined || c.y2Max !== undefined) nums.push(c.y2Min ?? NaN, c.y2Max ?? NaN);   // 数の並びの末尾
   if (extra || flags || xFix) nums.push(c.xMin ?? NaN, c.xMax ?? NaN);   // 【追加 0.13721】その後ろに横軸
   if (extra || flags) nums.push(flags);   // 【追加 0.13811】その後ろに軸の反転の印
@@ -96,6 +115,7 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
     nums.push(c.candle ? 1 : 0);
     strs.push(c.upColor || '', c.downColor || '');
     for (const s of c.series) { nums.push(s.sizes?.length ?? 0); for (const v of s.sizes || []) nums.push(v ?? NaN); }
+    if (c.pieTurn) nums.push(c.pieTurn.angle, c.pieTurn.cw ? 1 : 0, c.pieTurn.outerFirst ? 1 : 0);
   }
   return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
@@ -109,14 +129,14 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
 /* draw:object (xlink:href="./Object 1"、またはフラット XML の中の office:document) のグラフを読む。グラフでなければ null */
 export async function embeddedChart(obj: Element, z: OfficeZip | null): Promise<OdfChart | null> {
   const inline = odfChild(obj, 'document');
-  if (inline) return readOdfChart(inline, inline);
+  if (inline) return readOdfChartShown(inline, inline);
   const href = (odfAttr(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
   if (!href || !z || /^[a-z][a-z0-9+.-]*:/i.test(href) || /\.\./.test(href)) return null;
   try {
     const content = await z.xml(href + '/content.xml');
     if (!content) return null;
     const styles = await z.xml(href + '/styles.xml').catch((e: unknown) => { ignored('グラフの styles.xml は無くても描ける', e); return null; });
-    return readOdfChart(content, styles);
+    return readOdfChartShown(content, styles);
   } catch (e) { ignored('読めない埋め込みの部品は代わりの枠にする', e); return null; }
 }
 /* グラフを SVG の画像 (Blob URL) にする。文書を閉じた後は URL を作らない */

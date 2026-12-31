@@ -213,6 +213,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
     // 株価・バブルだけの指定 (反転の印の後ろ): 箱の有無、上がった日・下がった日の色、系列ごとのバブルの大きさ
     let (mut candle, mut up, mut down) = (false, String::new(), String::new());
+    // 【追加 0.14581】ODF の円・ドーナツの並べ方 (バブルの大きさの後ろ): 始まりの角度 (3 時から反時計回りの度)、時計回りの印、ドーナツの最初の系列を外側にする印。無ければ 12 時から時計回り
+    let mut pie_turn: Option<(f64, bool, bool)> = None;
     if let Some(&c) = g.get(tail + 5) {
         candle = c != 0.0;
         up = next(); down = next();
@@ -222,6 +224,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             x.sizes = g.get(at + 1..at + 1 + k).map(|v| v.to_vec()).unwrap_or_default();
             at += 1 + k;
         }
+        if let Some(&[angle, cw, outer]) = g.get(at..at + 3) { pie_turn = Some((angle, cw != 0.0, outer != 0.0)); }
     }
 
     let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
@@ -276,47 +279,70 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" {} fill=\"#000\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>{}</svg>", f(w), f(h), f(w), f(h), FONT, parts)
     };
     if pie {
-        let vals: Vec<f64> = match sers.first() { Some(x) => x.vals.iter().map(|&v| if v.is_nan() { 0.0 } else { jmax(0.0, v) }).collect(), None => vec![] };
-        let mut sum = vals.iter().fold(0.0, |a, b| a + b);
-        if sum == 0.0 || sum.is_nan() { sum = 1.0; }
         let (cx, cy) = ((left + right) / 2.0, (top + bottom) / 2.0);
         let r = jmax(10.0, jmin(right - left, bottom - top) / 2.0 - 4.0);
         let r0 = if ckind == "ring" { r * 0.5 } else { 0.0 };
-        let mut a = -std::f64::consts::PI / 2.0;
+        let (first, ccw) = match pie_turn { Some((deg, cw, _)) => (-deg.to_radians(), !cw), None => (-std::f64::consts::PI / 2.0, false) };
         let pi2 = std::f64::consts::PI * 2.0;
-        for (i, &v) in vals.iter().enumerate() {
-            let da = v / sum * pi2;
-            if da <= 0.0 || da.is_nan() { continue; }
-            let color = if i < items.len() { items[i].1.clone() } else { PALETTE[i % 12].to_string() };
-            if da >= pi2 - 1e-9 {
-                s.parts.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\" stroke=\"#fff\"/>", f(cx), f(cy), f(r), color));
-                a += da; continue;
-            }
-            let p = |ang: f64, rr: f64| format!("{} {}", f(cx + rr * ang.cos()), f(cy + rr * ang.sin()));
-            let large = if da > std::f64::consts::PI { 1 } else { 0 };
-            let d = if r0 != 0.0 {
-                format!("M{} A{} {} 0 {} 1 {} L{} A{} {} 0 {} 0 {} Z", p(a, r), f(r), f(r), large, p(a + da, r), p(a + da, r0), f(r0), f(r0), large, p(a, r0))
-            } else {
-                format!("M{} {} L{} A{} {} 0 {} 1 {} Z", f(cx), f(cy), p(a, r), f(r), f(r), large, p(a + da, r))
-            };
-            s.parts.push_str(&format!("<path d=\"{d}\" fill=\"{color}\" stroke=\"#fff\" stroke-width=\"1\"/>"));
-            a += da;
-        }
-        if let Some(s0) = sers.first()
-            && s0.labels >= 0 {
-                let mut a2 = -std::f64::consts::PI / 2.0;
-                for (i, &v) in vals.iter().enumerate() {
-                    let da = v / sum * pi2;
-                    let cat = cats.get(i).map_or("", |x| x.as_str());
-                    let t = label_text(s0.labels, Some(v), Some(v / sum * 100.0), cat, &s0.name);
-                    let m = a2 + da / 2.0;
-                    let rr = if r0 != 0.0 { (r + r0) / 2.0 } else { r * 0.7 };
-                    if !t.is_empty() && da > 0.0 {
-                        s.text(cx + rr * m.cos(), cy + rr * m.sin() + 4.0, &t, 10, "middle", "fill=\"#000\" stroke=\"#fff\" stroke-width=\"2.5\" paint-order=\"stroke\"");
+        // 【追加 0.14581】ODF のドーナツは系列ごとに 1 つの輪 (19.15.1 chart:ring。既定は最初の系列が内側)。ほかは最初の系列だけを描く
+        let rings = if ckind == "ring" && pie_turn.is_some() { sers.len().max(1) } else { 1 };
+        let outer_first = pie_turn.is_some_and(|p| p.2);
+        let band = (r - r0) / rings as f64;
+        // 外の輪から順に (外側の半径, 内側の半径, 系列)
+        let layers: Vec<(f64, f64, Option<&Ser>)> = (0..rings).map(|p| {
+            let ro = r - p as f64 * band;
+            let ri = if rings == 1 { r0 } else { ro - band };
+            (ro, ri, sers.get(if rings == 1 || outer_first { p } else { rings - 1 - p }))
+        }).collect();
+        let values = |x: Option<&Ser>| -> (Vec<f64>, f64) {
+            let v: Vec<f64> = x.map_or_else(Vec::new, |x| x.vals.iter().map(|&v| if v.is_nan() { 0.0 } else { jmax(0.0, v) }).collect());
+            let sum = v.iter().fold(0.0, |a, b| a + b);
+            (v, if sum == 0.0 || sum.is_nan() { 1.0 } else { sum })
+        };
+        for &(ro, ri, ser) in &layers {
+            let (vals, sum) = values(ser);
+            let mut a = first;
+            for (i, &v) in vals.iter().enumerate() {
+                let mut da = v / sum * pi2;
+                if da <= 0.0 || da.is_nan() { continue; }
+                if ccw { a -= da; }
+                let color = if i < items.len() { items[i].1.clone() } else { PALETTE[i % 12].to_string() };
+                if da >= pi2 - 1e-9 {
+                    if rings == 1 {
+                        s.parts.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\" stroke=\"#fff\"/>", f(cx), f(cy), f(ro), color));
+                        if !ccw { a += da; }
+                        continue;
                     }
-                    a2 += da;
+                    da = pi2 - 1e-3;   // 輪が全部 1 色のとき (中の輪を隠さないように弧で描く)
                 }
+                let p = |ang: f64, rr: f64| format!("{} {}", f(cx + rr * ang.cos()), f(cy + rr * ang.sin()));
+                let large = if da > std::f64::consts::PI { 1 } else { 0 };
+                let d = if ri != 0.0 {
+                    format!("M{} A{} {} 0 {} 1 {} L{} A{} {} 0 {} 0 {} Z", p(a, ro), f(ro), f(ro), large, p(a + da, ro), p(a + da, ri), f(ri), f(ri), large, p(a, ri))
+                } else {
+                    format!("M{} {} L{} A{} {} 0 {} 1 {} Z", f(cx), f(cy), p(a, ro), f(ro), f(ro), large, p(a + da, ro))
+                };
+                s.parts.push_str(&format!("<path d=\"{d}\" fill=\"{color}\" stroke=\"#fff\" stroke-width=\"1\"/>"));
+                if !ccw { a += da; }
             }
+        }
+        for &(ro, ri, ser) in &layers {
+            let Some(s0) = ser.filter(|x| x.labels >= 0) else { continue };
+            let (vals, sum) = values(ser);
+            let mut a2 = first;
+            for (i, &v) in vals.iter().enumerate() {
+                let da = v / sum * pi2;
+                let cat = cats.get(i).map_or("", |x| x.as_str());
+                let t = label_text(s0.labels, Some(v), Some(v / sum * 100.0), cat, &s0.name);
+                if ccw && da > 0.0 { a2 -= da; }
+                let m = a2 + da / 2.0;
+                let rr = if ri != 0.0 { (ro + ri) / 2.0 } else { ro * 0.7 };
+                if !t.is_empty() && da > 0.0 {
+                    s.text(cx + rr * m.cos(), cy + rr * m.sin() + 4.0, &t, 10, "middle", "fill=\"#000\" stroke=\"#fff\" stroke-width=\"2.5\" paint-order=\"stroke\"");
+                }
+                if !ccw { a2 += da; }
+            }
+        }
         return wrap(&s.parts);
     }
     if ckind == "radar" || ckind == "filled-radar" {
