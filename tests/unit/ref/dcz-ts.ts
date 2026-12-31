@@ -545,6 +545,7 @@ export const DczReader = {
     // 【追加 0.13051】置く記録の無い部分図: 版 21 は中身を描く。"Viewport-…" が 2 つなら、先にある方を最後に描く
     const views = head.version !== '7' && !meta.partFile ? unplacedViews(rows, recs, defs, defsEnd, byNo, rowsAll) : [];
     if (head.version === '21') for (const v of views) for (const rec of recs) if (rec.r >= v.from && rec.r < v.end) rec.part = false;
+    if (!meta.partFile) unplacedParts(rows, recs, defs, defsEnd, byNo, rowsAll, views);
     const shift = meta.partFile ? [] : sheets(rows, recs, defs, defsEnd, byNo, rowsAll);
     const vp = views.filter(v => 'Viewport'.split('').every((c, k) => rows.B(v.head, 8 + k) === c.charCodeAt(0)) && recs.some(rec => !rec.part && rec.r >= v.from && rec.r < v.end));
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
@@ -1032,6 +1033,30 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
     seen.add(ly);
   }
   return true;
+}
+
+/** どの配置もサブシートも番号を指していない部品の中身は描かない (部分図の形 views はそのまま) */
+function unplacedParts(rows: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, byNo: number[] | null, rowsAll: number[] | null, views: { head: number }[]): void {
+  const { U32, nRows } = rows;
+  const list = rowsAll || defs.map(d => d.row!);
+  const spans: [number, number][] = [];
+  let pos = 0;
+  for (const row of list) {
+    const s = U32(row - 6, 4), c = U32(row - 6, 8), head = defsEnd + 1 + s;
+    if (s !== pos || !c || head + c > nRows || U32(head, 0) !== 0 || U32(head, 4) !== 1) return;
+    spans.push([head, head + c]);
+    pos += c;
+  }
+  const used = new Set<number>();
+  for (const x of recs) {
+    if (x.t === 0x10 && x.n >= 7) { const i = U32(x.r + 2, 4) - 1; const d = defs[byNo ? (byNo[i] ?? -1) : i]; if (d) used.add(d.row!); }
+    else if (x.t === 0x22 && !x.hidden && x.n === 9) { const row = list[U32(x.r + 2, 4) - 1]; if (row !== undefined) used.add(row); }
+  }
+  list.forEach((row, k) => {
+    const [from, to] = spans[k]!;
+    if (used.has(row) || !defs.some(d => d.row === row) || views.some(v => v.head === from)) return;
+    for (const x of recs) if (x.r >= from && x.r < to && !x.sub && x.t !== 0x98 && x.t !== 0x21 && x.t !== 0x22) x.part = true;
+  });
 }
 
 /** サブシート (0x22、9 行) の中身: 枠の欄が有限の物は、2 行目の番号の項の範囲の記録を 2 行目の 16 バイト目の移動量だけ動かして本体として描く */
