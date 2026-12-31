@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.14381】SXF の図面確認を表示確認要件書 (R7.12) の 5-1・5-2 に合わせる
 import { describe, expect, test } from 'vitest';
-import { CadLine, CadSpline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
+import { CadInsert, CadLine, CadPolyline, CadSpline, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { SxfCheck } from '../../src/cad-engine/sxf/check';
 
 const facts = (o: object) => ({ sheetSeen: true, sheetType: 9, orient: 1, sheetW: 841, sheetH: 594, layers: [], userColors: 0, userFonts: [], userWidths: [], usedWidths: [], vertHoriz: 0, nonJis: 0, version: '3.1', ...o });
@@ -49,5 +49,20 @@ describe('SXF の図面確認', () => {
     const sp = (y: number) => new CadSpline(3, 0, [0, 0, 0, 0, 1, 1, 1, 1], [new Point2D(10, 10), new Point2D(20, y), new Point2D(30, y), new Point2D(40, 10)], [], P());
     expect(items([sp(-8)])).toContain('用紙外図形');   // 曲線の下の端は y = -3.5
     expect(items([sp(-0.5)])).not.toContain('用紙外図形');   // 制御点は外でも曲線は中 (下の端 y = 2.1)
+  });
+  test('重複図形は定義ごと。配置・スプラインの重なりも数える', () => {
+    const dup = (es: unknown[], defs: unknown[][]) => SxfCheck.afterLayout(es as never, 841, 594, 0xffffff, {}, defs as never).find(n => n.item === '重複図形')?.text || '';
+    const l = () => line(10, 10, 20, 10);
+    expect(dup([l(), l()], [[l()], [l()]])).toBe('');   // 別の定義どうしは比べない
+    expect(dup([l()], [[], [l(), l()]])).toContain(' 1 個');
+    const ins = () => new CadInsert('g', new Point2D(5, 5), 1, 1, 0, P());
+    expect(dup([], [[ins(), ins()]])).toContain(' 1 個');
+    const sp = () => new CadSpline(3, 0, [0, 0, 0, 0, 1, 1, 1, 1], [new Point2D(10, 10), new Point2D(20, 20), new Point2D(30, 20), new Point2D(40, 10)], [], P());
+    expect(dup([], [[sp(), sp()]])).toContain(' 1 個');
+  });
+  test('画像の枠は一部でも用紙の中なら用紙の外にしない', () => {
+    const frame = (x: number) => { const p = P(); p.rasterIdx = 0; return new CadPolyline([[x, 10], [x + 100, 10], [x + 100, 60], [x, 60]].map(([a, b]) => new CadPolyline.Vertex(new Point2D(a, b))), true, p); };
+    expect(items([frame(800)])).not.toContain('用紙外図形');
+    expect(items([frame(900)])).toContain('用紙外図形');
   });
 });

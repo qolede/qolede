@@ -217,7 +217,7 @@ pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> 
 #[derive(Clone, Copy)]
 struct Side { horiz: bool, at: f64, lt: usize, w: f64 }   // 用紙の縁に沿う長い辺 (線種は字の番号)
 #[derive(Default)]
-struct Sheet { bg: [f64; 3], pats: HashMap<usize, Vec<f64>>, odd_color: usize, same_bg: usize, odd_lt: Vec<usize>, stubs: Vec<[(u64, u64); 2]>, w: f64, h: f64, words: Vec<(Vec<u16>, bool, bool)>, outside: usize, small: usize, big: usize, dup: usize, seen: HashSet<Vec<u64>>, ttl: bool, sides: Vec<Side> }   // words = (字, 対象外のレイヤか, TTL か)
+struct Sheet { defs: bool, bg: [f64; 3], pats: HashMap<usize, Vec<f64>>, odd_color: usize, same_bg: usize, odd_lt: Vec<usize>, stubs: Vec<[(u64, u64); 2]>, w: f64, h: f64, words: Vec<(Vec<u16>, bool, bool)>, outside: usize, small: usize, big: usize, dup: usize, seen: HashSet<Vec<u64>>, ttl: bool, sides: Vec<Side> }   // words = (字, 対象外のレイヤか, TTL か)
 static mut SHEET: Option<Sheet> = None;
 fn sheet() -> &'static mut Sheet { unsafe { (*(&raw mut SHEET)).as_mut().unwrap() } }   // 今の確認 (sxf_sheet_begin の後)
 fn key(v: f64) -> u64 { let r = v + 0.0; if r.is_nan() { u64::MAX } else { r.to_bits() } }   // 比べるための数 (-0 は 0、NaN は 1 つに)
@@ -288,6 +288,10 @@ fn pattern_ok(p: &[f64], tol: f64) -> bool {
 /// 始める (用紙の幅と高さ (mm)、背景色 0xRRGGBB)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_begin(w: f64, h: f64, bg: u32) { unsafe { SHEET = Some(Sheet { w, h, bg: [(bg >> 16 & 255) as f64, (bg >> 8 & 255) as f64, (bg & 255) as f64], ..Default::default() }); }}
+/// 【追加 0.14391】定義 (用紙・部分図・作図グループ・作図部品) の 1 つを始める。重複図形は定義ごとに判定する (要件書 5-2 (3))。
+/// 呼んだ後の図形の記録は重複だけを数え、それまでに数えた重複は捨てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_group() { let g = sheet(); if !g.defs { g.defs = true; g.dup = 0; } g.seen.clear(); }
 /// 線種の番号 i (sxf_sheet_word の順) の模様 (ユーザ定義線種だけ)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_pattern(i: usize, p: *const f64, n: usize) { unsafe { sheet().pats.insert(i, if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }); }}
@@ -295,7 +299,8 @@ pub unsafe extern "C" fn sxf_sheet_pattern(i: usize, p: *const f64, n: usize) { 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_word(p: *const u16, n: usize) { unsafe { let s = units(p, n); sheet().words.push((s.to_vec(), excluded(s), is_ttl(s))); }}
 /// 図形の記録を足す: [種類, レイヤ, 印 (1 = 色がある・2 = 線幅がある), r, g, b, 線種, 線幅, 範囲 4 つ (無ければ NaN)] の後に、
-/// 0 そのほか []・1 文字 [大きさを確かめる高さ (縦書きは NaN), 高さ, x, y, 回転, 中身の字の番号]・2 線 [x, y, x, y]・3 円弧 [中心, 半径, 始め, 終わり, 時計回り]・4 円 [中心, 半径]・5 折れ線 [閉じ, n, x, y…]
+/// 0 そのほか []・1 文字 [大きさを確かめる高さ (縦書きは NaN), 高さ, x, y, 回転, 中身の字の番号]・2 線 [x, y, x, y]・3 円弧 [中心, 半径, 始め, 終わり, 時計回り]・4 円 [中心, 半径]・5 折れ線 [閉じ, n, x, y…]・
+/// 6 配置 [名前の字の番号, x, y, x の倍率, y の倍率, 回転]・7 そのほかの形 [中身の字の番号] (6・7 は sxf_sheet_group の後だけ)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
     let d = if len == 0 { &[] } else { std::slice::from_raw_parts(p, len) };
@@ -305,10 +310,10 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
         let q = &d[i..];
         let v = &q[12..];
         let op = q[0] as u32;
-        i += 12 + match op { 0 => 0, 1 => 6, 2 => 4, 3 => 6, 4 => 3, _ => 2 + v[1] as usize * 2 };
+        i += 12 + match op { 0 => 0, 1 => 6, 2 => 4, 3 => 6, 4 => 3, 6 => 6, 7 => 1, _ => 2 + v[1] as usize * 2 };
         let (layer, lt) = (q[1] as usize, q[6] as usize);
         let (ex, ttl) = (g.words[layer].1, g.words[layer].2);
-        if ttl {
+        if ttl && !g.defs {
             g.ttl = true;
             let w = if q[7].is_nan() { 0.0 } else { q[7] };
             if op == 2 { g.side(&v[..2], &v[2..4], lt, w); }
@@ -321,25 +326,25 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
         }
         if ex { continue; }
         // 色 (5-2 (9))・背景同色 (5-2 (10))・線種 (5-2 (11))
-        if q[2] as u32 & 1 != 0 {
+        if !g.defs && q[2] as u32 & 1 != 0 {
             if !STD_COLORS.iter().any(|c| same_color(&q[3..6], c)) { g.odd_color += 1; }
             if same_color(&q[3..6], &g.bg) { g.same_bg += 1; }
         }
-        if let Some(p) = g.pats.get(&lt) {
+        if let Some(p) = g.pats.get(&lt).filter(|_| !g.defs) {
             let d = if q[7] > 0.0 { q[7] } else { 0.13 };
             if !pattern_ok(p, d * 0.1) && !g.odd_lt.contains(&lt) { g.odd_lt.push(lt); }
         }
         // 用紙外図形: 用紙の外にはみ出す図形
-        if g.w > 0.0 && g.h > 0.0 && q[8].is_finite() && (q[8] < -0.5 || q[9] < -0.5 || q[10] > g.w + 0.5 || q[11] > g.h + 0.5) { g.outside += 1; }
+        if !g.defs && g.w > 0.0 && g.h > 0.0 && q[8].is_finite() && (q[8] < -0.5 || q[9] < -0.5 || q[10] > g.w + 0.5 || q[11] > g.h + 0.5) { g.outside += 1; }
         // 重複図形: 同じ形・同じ属性 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm
         let mut k: Vec<u64> = vec![op as u64];
         match op {
             1 => {
-                if v[0] < 0.6 - 0.01 { g.small += 1; } else if v[0] > 20.0 + 0.01 { g.big += 1; }
+                if !g.defs { if v[0] < 0.6 - 0.01 { g.small += 1; } else if v[0] > 20.0 + 0.01 { g.big += 1; } }
                 k.extend([r6(v[1]), r6(v[2]), r6(v[3]), r6(v[4]), v[5].to_bits()]);
             }
             2 => {
-                if hypot2(v[2] - v[0], v[3] - v[1]) < 0.01 { g.stubs.push([(r6(v[0]), r6(v[1])), (r6(v[2]), r6(v[3]))]); }
+                if !g.defs && hypot2(v[2] - v[0], v[3] - v[1]) < 0.01 { g.stubs.push([(r6(v[0]), r6(v[1])), (r6(v[2]), r6(v[3]))]); }
                 let dx = v[2] - v[0];
                 let swap = (if dx != 0.0 && !dx.is_nan() { dx } else { v[3] - v[1] }) < 0.0;   // 線の端は x、同じなら y の小さい方から
                 let (s, t) = if swap { (&v[2..4], &v[..2]) } else { (&v[..2], &v[2..4]) };
@@ -351,10 +356,12 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
                 let n = v[1] as usize;
                 if n < 2 { continue; }
                 let c = &v[2..2 + n * 2];
-                if n == 2 && hypot2(c[2] - c[0], c[3] - c[1]) < 0.01 { g.stubs.push([(r6(c[0]), r6(c[1])), (r6(c[2]), r6(c[3]))]); }
+                if !g.defs && n == 2 && hypot2(c[2] - c[0], c[3] - c[1]) < 0.01 { g.stubs.push([(r6(c[0]), r6(c[1])), (r6(c[2]), r6(c[3]))]); }
                 if n > 64 { continue; }
                 k.extend(c.iter().map(|&x| r6(x)));
             }
+            6 => { k.push(v[0].to_bits()); k.extend(v[1..6].iter().map(|&x| r6(x))); }
+            7 => k.push(v[0].to_bits()),
             _ => continue,
         }
         k.extend([q[1].to_bits(), q[2].to_bits(), key(q[3]), key(q[4]), key(q[5]), q[6].to_bits(), key(q[7])]);

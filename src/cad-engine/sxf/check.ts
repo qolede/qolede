@@ -3,7 +3,7 @@
 //   許容差 (要件書 5-1 (1)): 整数は 0。用紙の大きさは ±2 mm (A2〜A4)・±3 mm (A0・A1)、線幅は ±10 %、文字の高さは ±0.01 mm
 //   SUV・C-ORD のレイヤ (測量の基準点・座標) は用紙外図形などの確認から外す (要件書 5-2 の注)
 // 【変更 0.11945】確かめと文を作る所は rust/kernels の sxf_check.rs。ここは図形の値と名前を拾って渡し、知らせを受け取るだけ
-import { Bounds2D, CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../common/model';
+import { Bounds2D, CadArc, CadCircle, CadHatch, CadInsert, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 import { FlatBuf } from '../common/flat';
 import { type KernelsExports, f64Bytes, kernelsTextExact, takeI32, utf16Bytes, withKernels } from '../../common/wasm/kernels';
@@ -94,7 +94,7 @@ export const SxfCheck = {
    * 用紙に並べた後で分かる確認 (表 2 の 2・3・4・7・8・13)。ents は用紙の座標 (mm) の図形
    *  用紙外図形: 用紙の外にはみ出す図形 / 重複図形: 同じ形・同じ属性の線・円・円弧 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm / 輪郭線・余白
    */
-  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}): SxfCheckNote[] {
+  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}, defs: CadEntity[][] = []): SxfCheckNote[] {
     return withKernels(k => {
       k.sxf_sheet_begin(sheetW, sheetH, bg);
       const b = new FlatBuf(), ids = new Map<string, number>();
@@ -116,25 +116,38 @@ export const SxfCheck = {
         }
         return i;
       };
-      for (const e of ents) {
+      // 【追加 0.14391】図形の記録を 1 つ足す。group = 定義ごとの重複の確認 (範囲は要らない。配置とそのほかの形も比べる)
+      const add = (e: CadEntity, group: boolean) => {
         const p = e.properties(), c = p.color, w = p.lineWeightMm;
-        const op = e instanceof CadText ? 1 : e instanceof CadLine ? 2 : e instanceof CadArc ? 3 : e instanceof CadCircle ? 4 : e instanceof CadPolyline ? 5 : 0;
+        let op = e instanceof CadText ? 1 : e instanceof CadLine ? 2 : e instanceof CadArc ? 3 : e instanceof CadCircle ? 4 : e instanceof CadPolyline ? 5 : 0;
+        if (group) op = e instanceof CadInsert ? 6 : op === 0 || (e instanceof CadPolyline && e.verticesArr.length > 64) ? 7 : op;
         b.push(op, word(p.layerName), (c ? 1 : 0) + (w === undefined || w === null ? 0 : 2), c ? c.r : 0, c ? c.g : 0, c ? c.b : 0, word(p.lineTypeName), w ?? 0);
-        const q = sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length) && typeof e.bounds === 'function' ? sheetBounds(e) : null;
+        let q = !group && sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length) && typeof e.bounds === 'function' ? sheetBounds(e) : null;
+        // 画像 (ラスタ) の枠は、一部でも用紙の中にあれば用紙の中とする (要件書 5-2 (2))
+        if (q && typeof p.rasterIdx === 'number' && q.maxX >= 0 && q.minX <= sheetW && q.maxY >= 0 && q.minY <= sheetH) q = null;
         if (q) b.push(q.minX, q.minY, q.maxX, q.maxY); else b.push(NaN, NaN, NaN, NaN);
-        if (e instanceof CadText) b.push(e.isVert ? NaN : e.h, e.h, e.pos.x, e.pos.y, e.rot, word(e.txt));   // 縦書きは大きさの確認の対象外 (5-2 (13))
-        else if (e instanceof CadLine) b.push(e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
-        else if (e instanceof CadArc) b.push(e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0);
-        else if (e instanceof CadCircle) b.push(e.centerPt.x, e.centerPt.y, e.r);
-        else if (e instanceof CadPolyline) {
-          const v = e.verticesArr;
-          b.push(e.closedFlag ? 1 : 0, v.length);
+        // 文字は中身のほか、書体・配置基点・幅・間隔・傾きも同じものを重なりとする。縦書きは大きさの確認の対象外 (5-2 (13))
+        if (op === 1) { const t = e as CadText; b.push(t.isVert ? NaN : t.h, t.h, t.pos.x, t.pos.y, t.rot, word(JSON.stringify([t.txt, t.style, t.ha, t.va, t.isVert, t.fitW, t.fitSp, t.oblique]))); }
+        else if (op === 2) { const l = e as CadLine; b.push(l.startPt.x, l.startPt.y, l.endPt.x, l.endPt.y); }
+        else if (op === 3) { const a = e as CadArc; b.push(a.centerPt.x, a.centerPt.y, a.r, a.sa, a.ea, a.isCw ? 1 : 0); }
+        else if (op === 4) { const o = e as CadCircle; b.push(o.centerPt.x, o.centerPt.y, o.r); }
+        else if (op === 5) {
+          const pl = e as CadPolyline, v = pl.verticesArr;
+          b.push(pl.closedFlag ? 1 : 0, v.length);
           b.room(v.length * 2);
           for (const x of v) { b.d[b.n++] = x.point.x; b.d[b.n++] = x.point.y; }
-        }
+        } else if (op === 6) { const s = e as CadInsert; b.push(word(s.blockName()), s.pos.x, s.pos.y, s.sx, s.sy, s.rot); }
+        else if (op === 7) b.push(word(JSON.stringify(e, (key, v) => (key === '_props' ? undefined : v))));
         if (b.n > 1 << 16) b.send(k, (q, n) => k.sxf_sheet_add(q, n));
-      }
+      };
+      for (const e of ents) add(e, false);
       b.send(k, (q, n) => k.sxf_sheet_add(q, n));
+      // 重複図形は、用紙と複合図形の定義ごとに判定する (要件書 5-2 (3))
+      for (const g of defs) {
+        k.sxf_sheet_group();
+        for (const e of g) add(e, true);
+        b.send(k, (q, n) => k.sxf_sheet_add(q, n));
+      }
       k.sxf_sheet_end();
       return notes(k);
     });

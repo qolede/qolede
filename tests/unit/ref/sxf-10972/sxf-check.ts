@@ -3,7 +3,7 @@
 // CAD 製図基準に沿っているかを一括で確かめ、合わない内容を文で返す (属性の欄に出す)。電子納品チェックシステムの代わりではない。
 //   許容差 (要件書 5-1 (1)): 整数は 0。用紙の大きさは ±2 mm (A2〜A4)・±3 mm (A0・A1)、線幅は ±10 %、文字の高さは ±0.01 mm
 //   SUV・C-ORD のレイヤ (測量の基準点・座標) は用紙外図形などの確認から外す (要件書 5-2 の注)
-import { Bounds2D, CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../../../../src/cad-engine/common/model';
+import { Bounds2D, CadArc, CadCircle, CadHatch, CadInsert, CadLine, CadPolyline, CadSpline, CadText, Point2D } from '../../../../src/cad-engine/common/model';
 import type { CadEntity } from '../../../../src/cad-engine/common/model';
 import { SxfConstants } from '../sxf-10971/sxf-constants';
 import { p21DecodeStepString } from '../cad-11944/p21-text';   // 【追加 0.2544】
@@ -65,6 +65,25 @@ function sheetBounds(e: CadEntity) {
     return Bounds2D.ofPoints(pts);
   }
   return e.bounds();
+}
+
+/** 【変更 0.14391】重なりを比べる鍵 ('' は比べない)。group = 定義ごとの確認 (配置とそのほかの形も比べる) */
+function dupKey(e: CadEntity, group: boolean): string {
+  const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
+  const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+  let key = '';
+  if (e instanceof CadText) key = 'T' + r6(e.h) + ',' + r6(e.pos.x) + ',' + r6(e.pos.y) + ',' + r6(e.rot) + ',' + JSON.stringify([e.txt, e.style, e.ha, e.va, e.isVert, e.fitW, e.fitSp, e.oblique]);
+  else if (e instanceof CadLine) {
+    const s0 = e.startPt, t0 = e.endPt, swap = (t0.x - s0.x || t0.y - s0.y) < 0, s = swap ? t0 : s0, t = swap ? s0 : t0;
+    key = 'L' + r6(s.x) + ',' + r6(s.y) + ',' + r6(t.x) + ',' + r6(t.y);
+  } else if (e instanceof CadArc) key = 'A' + r6(Number(e.centerPt.x)) + ',' + r6(Number(e.centerPt.y)) + ',' + r6(Number(e.r)) + ',' + r6(Number(e.sa)) + ',' + r6(Number(e.ea)) + ',' + (e.isCw ? 1 : 0);
+  else if (e instanceof CadCircle) key = 'C' + r6(e.centerPt.x) + ',' + r6(e.centerPt.y) + ',' + r6(e.r);
+  else if (e instanceof CadPolyline && e.verticesArr.length >= 2 && e.verticesArr.length <= 64) key = 'P' + e.verticesArr.map(q => r6(q.point.x) + ',' + r6(q.point.y)).join(';');
+  else if (group && e instanceof CadInsert) key = 'I' + e.blockName() + '\u0001' + [e.pos.x, e.pos.y, e.sx, e.sy, e.rot].map(r6).join(',');
+  else if (group && !(e instanceof CadPolyline && e.verticesArr.length < 2)) key = 'O' + JSON.stringify(e, (k, v) => (k === '_props' ? undefined : v));
+  if (!key) return '';
+  const p = e.properties(), c = p.color;
+  return key + '|' + j(p.layerName) + '|' + (c ? String(c.r) + ',' + c.g + ',' + c.b : '') + '|' + j(p.lineTypeName) + '|' + j(p.lineWeightMm);
 }
 
 export const SxfCheck = {
@@ -143,20 +162,20 @@ export const SxfCheck = {
    * 用紙に並べた後で分かる確認 (表 2 の 2・3・4・13)。ents は用紙の座標 (mm) の図形、layerOf は図形のレイヤ名
    *  用紙外図形: 用紙の外にはみ出す図形 / 重複図形: 同じ形・同じ属性の線・円・円弧 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm
    */
-  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}): SxfCheckNote[] {
+  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}, defs: CadEntity[][] = []): SxfCheckNote[] {
     const out: SxfCheckNote[] = [];
     let outside = 0, small = 0, big = 0, dup = 0, oddColor = 0, sameBg = 0;
     const oddLt: string[] = [], stubs: [string, string][] = [];
     const bgc = [(bg >> 16) & 255, (bg >> 8) & 255, bg & 255];
     const seen = new Set<string>();
-    // r6 は座標を小数 4 桁で丸める (同じ形の見比べ用)。j は値を字に (無ければ '')
-    const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
-    const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+    const r6 = (v: number) => Math.round(v * 1e4) / 1e4;   // 座標を小数 4 桁で丸める
     for (const e of ents) {
       const p = e.properties();
       if (EXCLUDED.test(p.layerName || '')) continue;
       if (sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length)) {
-        const b = typeof (e as { bounds?: unknown }).bounds === 'function' ? sheetBounds(e) : null;
+        let b = typeof (e as { bounds?: unknown }).bounds === 'function' ? sheetBounds(e) : null;
+        // 【追加 0.14391】画像の枠は、一部でも用紙の中にあれば用紙の中
+        if (b && typeof p.rasterIdx === 'number' && b.maxX >= 0 && b.minX <= sheetW && b.maxY >= 0 && b.minY <= sheetH) b = null;
         if (b && Number.isFinite(b.minX) && (b.minX < -0.5 || b.minY < -0.5 || b.maxX > sheetW + 0.5 || b.maxY > sheetH + 0.5)) outside++;
       }
       const col = p.color, lw = p.lineWeightMm, lt = p.lineTypeName || '';
@@ -170,25 +189,26 @@ export const SxfCheck = {
         if (e.h < 0.6 - 0.01) small++;
         else if (e.h > 20 + 0.01) big++;
       }
-      let key = e instanceof CadText ? 'T' + r6(e.h) + ',' + r6(e.pos.x) + ',' + r6(e.pos.y) + ',' + r6(e.rot) + ',' + e.txt : '';
-      // 【変更 0.2081】鍵の文字を配列を作らずに組み立てる (41 回目のレビュー、速さ。34 万図形で 0.37 秒 → 下の表)。文字は今までと同じ
-      //   (join は undefined・null を空にするので、j で同じにする。線の端の並べ替えも sort と同じ順)
-      const pc = p.color;
-      const a = j(p.layerName) + '|' + (pc ? String(pc.r) + ',' + pc.g + ',' + pc.b : '') + '|' + j(p.lineTypeName) + '|' + j(p.lineWeightMm);
       if (e instanceof CadLine) {
-        const s0 = e.startPt, t0 = e.endPt;
-        if (Math.hypot(t0.x - s0.x, t0.y - s0.y) < 0.01) stubs.push([r6(s0.x) + ',' + r6(s0.y), r6(t0.x) + ',' + r6(t0.y)]);
-        const swap = (t0.x - s0.x || t0.y - s0.y) < 0;   // sort の比べ (m.x - n.x || m.y - n.y) が負なら入れ替える
-        const s = swap ? t0 : s0, t = swap ? s0 : t0;
-        key = 'L' + r6(s.x) + ',' + r6(s.y) + ',' + r6(t.x) + ',' + r6(t.y);
-      } else if (e instanceof CadArc) key = 'A' + r6(Number(e.centerPt.x)) + ',' + r6(Number(e.centerPt.y)) + ',' + r6(Number(e.r)) + ',' + r6(Number(e.sa)) + ',' + r6(Number(e.ea)) + ',' + (e.isCw ? 1 : 0);
-      else if (e instanceof CadCircle) key = 'C' + r6(e.centerPt.x) + ',' + r6(e.centerPt.y) + ',' + r6(e.r);
-      else if (e instanceof CadPolyline && e.verticesArr.length >= 2) {
+        if (Math.hypot(e.endPt.x - e.startPt.x, e.endPt.y - e.startPt.y) < 0.01) stubs.push([r6(e.startPt.x) + ',' + r6(e.startPt.y), r6(e.endPt.x) + ',' + r6(e.endPt.y)]);
+      } else if (e instanceof CadPolyline) {
         const v = e.verticesArr;
         if (v.length === 2 && Math.hypot(v[1].point.x - v[0].point.x, v[1].point.y - v[0].point.y) < 0.01) stubs.push([r6(v[0].point.x) + ',' + r6(v[0].point.y), r6(v[1].point.x) + ',' + r6(v[1].point.y)]);
-        if (v.length <= 64) key = 'P' + v.map(q => r6(q.point.x) + ',' + r6(q.point.y)).join(';');
       }
-      if (key) { key += '|' + a; if (seen.has(key)) dup++; else seen.add(key); }
+      const key = dupKey(e, false);
+      if (key) { if (seen.has(key)) dup++; else seen.add(key); }
+    }
+    // 【追加 0.14391】重複図形は、用紙と複合図形の定義ごとに判定する (要件書 5-2 (3))
+    if (defs.length) {
+      dup = 0;
+      for (const g of defs) {
+        const s = new Set<string>();
+        for (const e of g) {
+          if (EXCLUDED.test(e.properties().layerName || '')) continue;
+          const key = dupKey(e, true);
+          if (key) { if (s.has(key)) dup++; else s.add(key); }
+        }
+      }
     }
     if (outside) out.push({ level: 'warn', item: '用紙外図形', text: '用紙の外にはみ出す図形が ' + outside.toLocaleString('ja-JP') + ' 個あります' });
     if (dup) out.push({ level: 'warn', item: '重複図形', text: '同じ位置・同じ属性の図形が ' + dup.toLocaleString('ja-JP') + ' 個あります' });
