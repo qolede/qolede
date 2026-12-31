@@ -89,6 +89,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/password-prompt | 【0.7551 から】合言葉を聞く画面 (promptPassword)。合言葉つきの ZIP (delivery/zip-password) と OpenDocument (formats/office/office-view) で使う |
 | shell/big-file | 大きなファイルの案内と「開く」(BigFile)。図面 (50 MB)・TIFF (100 MB)・Office (300 MB) を超えるものは押してから読む (上限 1 GB)。押したファイルの中身は limitOf で深い所 (TIFF の復号の入口) も上限を引く。0.2871 から |
 | base/big-limit | 「開く」を押したかで変わる上限 (bigLimitOf)。押したファイルの中身を覚える所。TIFF の判定・復号の入口が画面の部品を読まずに引く。0.2871 から |
+| base/doc-share | 一覧の縮小画像が読み込んでいる .doc の結果を、同じ文書を開いた表示に渡す (DocShare)。shell/thumbnails と formats/office/office-view が使う |
 | base/thumb-hold | 本文で探す間、一覧の縮小画像づくりを休ませる印 (ThumbHold)。縮小画像の列 (shell/thumbnails) と TIFF の順番待ちが見る。0.12161 から |
 | formats/cad/cad-loading | 図面を読んでいる間の待ちの表示 (CadLoading。段階・割合・中止)。0.1762 から |
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |

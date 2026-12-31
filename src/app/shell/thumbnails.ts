@@ -1250,7 +1250,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     const ready = prepare();
     if (share) {
       slot = DocShare.offer(share, ready.then(({ m, opts }) => (stale() && !slot?.claimed ? null : m.DocxDocument.load(buf, opts))));
-      slot.load.catch(() => {});
+      slot.load.catch((e) => ignored('失敗は下の await と表示の側で扱う', e));
     }
     const { m, opts } = await ready;
     if (stale() && !slot?.claimed) { if (slot) DocShare.end(slot); return null; }
