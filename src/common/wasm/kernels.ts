@@ -83,6 +83,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   sxf_dim_note(p: number, pn: number, d: number, n: number): void;
   sxf_background(p: number, pn: number, seen: number): number;
   sxf_sheet_begin(w: number, h: number, bg: number): void;
+  sxf_sheet_group(): void;
   sxf_sheet_pattern(i: number, p: number, n: number): void;
   sxf_sheet_word(p: number, n: number): void;
   sxf_sheet_add(p: number, n: number): void;
