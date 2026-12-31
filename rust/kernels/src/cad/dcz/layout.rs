@@ -372,21 +372,25 @@ fn unplaced_parts(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by
         spans.push((head, head + c));
         pos += c;
     }
-    let mut used: HashSet<usize> = HashSet::new();   // 指されている表の行
-    for x in recs.iter() {
-        if x.t == 0x10 && x.n >= 7 {
-            let i = rs.u(x.r + 2, 4) as i64 - 1;
+    // 指されている表の行 (削除の印のある 0x22 は数えない)。記録の一覧は最初の図形の記録から始まり、その前の 0x22・0x10 は入らないので、行を全部見る
+    let mut used: HashSet<usize> = HashSet::new();
+    for r in 0..rs.n.saturating_sub(2) {
+        let (t, n) = (rs.u(r, 0) & 0xff, rs.u(r, 4));
+        if (t != 0x10 && t != 0x22) || rs.u(r, 0) & 0x8000_0000 == 0 { continue; }
+        let i = rs.u(r + 2, 4) as i64 - 1;
+        if t == 0x10 && (7..64).contains(&n) {
             let d = match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i };
             if d >= 0 && (d as usize) < defs.len() { used.insert(defs[d as usize].row); }
-        } else if x.t == 0x22 && !x.hidden && x.n == 9 {
-            let no = rs.u(x.r + 2, 4) as usize;
-            if no >= 1 && no <= rows.len() { used.insert(rows[no - 1]); }
+        } else if t == 0x22 && rs.u(r, 0) & 0x4000_0000 != 0 && n == 9 && i >= 0 && (i as usize) < rows.len() {
+            used.insert(rows[i as usize]);
         }
     }
     for (&row, &(from, to)) in rows.iter().zip(&spans) {
         if used.contains(&row) || !defs.iter().any(|d| d.row == row) || views.iter().any(|v| v.0 == from as u64) { continue; }
         let mut i = lower(recs, from as u64);
-        while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; if !x.sub && !matches!(x.t, 0x98 | 0x21 | 0x22) { x.part = true; } i += 1; }
+        while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; if !x.sub && !matches!(x.t, 0x98 | 0x21 | 0x22) { x.part = true; }
+            if matches!(x.t, 0x20 | 0x21 | 0x90 | 0x94) { x.hidden = true; }   // 中の参照 (寸法・ハッチングなど) からまとまりを辿らない
+            i += 1; }
     }
 }
 
