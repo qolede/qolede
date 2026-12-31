@@ -80,7 +80,8 @@ fn text(b: &[u8], ja: bool) -> String {
             0x01..=0x1F => i += 1,
             0x20..=0x7E => { flush!(); out.push(c as char); i += 1; }
             _ if !ja => { out.push(cp850(c)); i += 1; }
-            0x81..=0x9F | 0xE0..=0xFC => { run.push(c); if i + 1 < b.len() { run.push(b[i + 1]); } i += 2; }
+            // 2 バイト文字の 1 バイト目だけで終わる文字列がある (文字の式の結果)。半端なバイトは出さない
+            0x81..=0x9F | 0xE0..=0xFC => { if at(i + 1) != 0 { run.push(c); run.push(at(i + 1)); } i += 2; }
             _ => { run.push(c); i += 1; }
         }
     }
@@ -93,6 +94,13 @@ fn looks_sjis(b: &[u8]) -> Option<bool> {
     let mut i = 0;
     while i < b.len() { match b[i] { 0 => break, 0x10..=0x14 => i += 3, 1..=8 | 0x0B | 0x0F => i += 2, c => { v.push(c); i += 1; } } }
     if v.iter().all(|&c| c < 0x80) { return None; }
+    // 末尾の半端な 1 バイト目は外して判定する。前に 0x80 以上が無いときは、コードページ 850 の字 (é など) かもしれないので残す
+    let mut k = 0;
+    while k < v.len() {
+        if !matches!(v[k], 0x81..=0x9F | 0xE0..=0xFC) { k += 1; continue; }
+        if k + 1 == v.len() { if v[..k].iter().any(|&c| c >= 0x80) { v.pop(); } break; }
+        k += 2;
+    }
     Some(sjis_decode_opt(&v, true).is_some())
 }
 
