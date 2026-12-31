@@ -602,15 +602,23 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     put(&props.get(&PROPS_BASE_CALENDAR).map_or_default(|b| wide(b)), out);
     let ck = Klass::new(FieldMap { fixed: HashMap::new(), var: HashMap::new(), bit: HashMap::new(), size: 0 }, st[S_CAL + 2], st[S_CAL + 3], ver).ok();
     let mut cals: Vec<(u32, i32, i32)> = Vec::new();
-    let mut seen: HashSet<u32> = HashSet::new();
+    let mut seen: HashMap<u32, usize> = HashMap::new();   // UID → cals の位置
     // 記録の区切りは FixedMeta の位置 (頭の 16 バイトの記録は UID が 0 以下なので下で飛ぶ)
     let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map(|m| split_fixed(&m, d, 0, 0)).unwrap_or_default(), _ => Vec::new() };
     for r in crecs.iter().flat_map(|r| r.d.chunks_exact(12)).take(20000) {
-        if cals.len() >= 2000 { break; }
         let v = [u32_at(r, 0) as i32, u32_at(r, 4) as i32, u32_at(r, 8) as i32];
         let [uid, base, rsc_uid] = if old { v } else { [v[2], v[0], v[1]] };
-        if uid > 0 && seen.insert(uid as u32) { cals.push((uid as u32, base, rsc_uid)); }
+        // 元のカレンダー UID が 0 の組には使い残しがあるので、同じ UID の 0 でない組があればそちらを採る
+        // (2013 以降は本物の基本のカレンダーも 0 のことがあるので、0 の組だけの UID は、名前があるものを残す)
+        if uid <= 0 { continue; }
+        match seen.get(&(uid as u32)) {
+            Some(&i) => if cals[i].1 == 0 && base != 0 { cals[i] = (uid as u32, base, rsc_uid); },
+            None if cals.len() < 2000 => { seen.insert(uid as u32, cals.len()); cals.push((uid as u32, base, rsc_uid)); }
+            None => {}
+        }
     }
+    let named = |uid: u32| ck.as_ref().and_then(|k| k.var(uid, 1).ok().flatten()).is_some_and(|b| !unicode(b).is_empty());
+    cals.retain(|&(uid, base, _)| base != 0 || named(uid));
     out.push(cals.len() as f64);
     for (uid, base, rsc_uid) in cals {
         out.extend_from_slice(&[uid as f64, base as f64, rsc_uid as f64]);

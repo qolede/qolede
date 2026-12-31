@@ -73,6 +73,16 @@ describe('Project 2000〜2007 の .mpp', () => {
     ]);
     expect(p.resources.map(r => [r.uid, r.name, r.initials, r.maxUnits])).toEqual([[1, '作業員', '作', 2]]);
   });
+  test.each([9, 12] as const)('MPP%i: カレンダーは、元の UID が 0 の使い残しより 0 でない組を採る', ver => {
+    const dir = ver === 9 ? '   19' : '   112';
+    const triple = (uid: number, base: number) => put(12, v => { v.setInt32(0, uid, true); v.setInt32(4, base, true); v.setInt32(8, -1, true); });
+    const [cm, cd] = fixed([{ d: new Uint8Array(16) }, { d: join([triple(2, 0), triple(1, -1)]) }, { d: join([triple(2, 1), triple(3, 0), triple(2, 0), triple(4, 0)]) }], 10);
+    const [vm, vd] = vars([[1, 1, '標準'], [2, 1, '作業員'], [3, 1, '使い残し']], ver);
+    const s = { ...plan(ver, TASKS, NAMES), [dir + '/TBkndCal/FixedMeta']: cm, [dir + '/TBkndCal/FixedData']: cd, [dir + '/TBkndCal/VarMeta']: vm, [dir + '/TBkndCal/Var2Data']: vd };
+    const { project: p } = readMpp(cfb(s) as never);
+    // 2 は、先に来た使い残しではなく後の組 (元は 1)。0 の組だけの UID は、名前のある 3 は残し、名前の無い 4 は出さない
+    expect(p.calendars!.map(c => [c.uid, c.name])).toEqual([[2, '作業員'], [1, '標準'], [3, '使い残し']]);
+  });
   test('1 日の長さは計画の設定による', () => {
     const { project: p } = readMpp(cfb(plan(9, TASKS.slice(0, 1), NAMES, 720)) as never);
     expect(p.tasks[0].durationDays).toBe(2);   // 24 時間 ÷ 12 時間
