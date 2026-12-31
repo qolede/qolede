@@ -294,7 +294,7 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 // ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/sanshiro/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
-  cut: boolean; xfs: [string, number, number[] | 0, number, number, number, number][]; fonts: [string, number, number, number, number, number][];
+  cut: boolean; xfs: [string, number, number[] | 0, number, number, number, number, number, number, number][]; fonts: [string, number, number, number, number, number][];
   sheets: { no: number; name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][];
     merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; buttons: [number, number, string][]; objs: number[][]; paper: number[] }[];
 }
@@ -311,6 +311,11 @@ function jsdAlign(n: number, flags: number, span: number): XlAlign | null {
   const v = ([null, 'top', 'center', 'bottom', 'distributed'] as const)[flags >> 3] ?? null;   // 【追加 0.13351】縦書きと縦の寄せ
   // 【変更 0.14351】列をまたぐ指定 (flags の 2) は、中央に決めず、そろえの指定に従う。幅は span の列まで
   return { h, v, wrap: !!(flags & 1), indent: 0, rot: flags & 4 ? 255 : 0, shrink: false, ...(span ? { span } : {}) };
+}
+/* 【追加 0.14491】セルの行間 (字の大きさの %) と、内側の左・上の余白 (0.01 mm) */
+function jsdSpace(al: XlAlign | null, lh: number, padL: number, padT: number): XlAlign | null {
+  if (!lh && !padL && !padT) return al;
+  return { ...(al ?? { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), ...(lh ? { lh } : {}), ...(padL ? { padL } : {}), ...(padT ? { padT } : {}) };
 }
 const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
 
@@ -339,7 +344,7 @@ export function readSanshiro(cfb: Cfb, urls: OfficeUrls = []): { wb: XlWorkbook;
   const fonts = r.fonts.map(([name, pt, b, i, color, xs]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: color ? rgbHex(color) : null, va: null,
     ...(xs !== 1 ? { xs } : {}) }));   // 【追加 0.18001】横倍角など
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
-  const xfs = r.xfs.map(([fmt, a, line, f, fill, flags, span]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags, span), fmt }));
+  const xfs = r.xfs.map(([fmt, a, line, f, fill, flags, span, lh, padL, padT]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdSpace(jsdAlign(a, flags, span), lh, padL, padT), fmt }));
   xfs.push({ font: base, fill: null, border: null, align: null, fmt: 'General' } as (typeof xfs)[number]);   // 【追加 0.13321】書式の無いセル (コメントだけのセル) 用
   const order = parts.slice(1).map(p => p[0]).sort((a, z) => a - z), embeds = jsdEmbeds(cfb);
   const pics = new Map<number, OfficeMediaRef>();   // 【追加 0.13851】同じ埋め込みの画像は 1 度だけ作る
@@ -365,11 +370,12 @@ function jsdEmbeds(cfb: Cfb): Map<string, number> {
   const count = u32(0);
   for (let p = 4, k = 1; k <= count && p + 16 <= b.length; p++) {
     if (u32(p) !== 0xFFFFFFFF) continue;   // 項目の中の並び: FFFFFFFF・u32・名前のバイト数・名前・物の番号・u16・シートの番号
-    // 【追加 0.14431】名前の無い項目 (旗が 0x20): 旗のすぐ後ろが物の番号・u16・シートの番号 (曲がった矢印など。控えの絵だけを持つ)
-    if (u32(p + 4) === 0x20 && p + 16 <= b.length) { map.set(u16(p + 14) + ':' + u32(p + 8), k); k++; p += 15; continue; }
     const n = u32(p + 8), at = p + 12 + n;
     const named = n >= 2 && n <= 200 && n % 2 === 0 && at + 8 <= b.length && u16(at - 2) === 0 && u16(p + 12) >= 0x20 && u16(p + 12) <= 0x7E;
     if (named) map.set(u16(at + 6) + ':' + u32(at), k);
+    // 【変更 0.14491】名前の無い項目 (旗が 0x20): 旗のすぐ後ろが物の番号・u16・シートの番号 (曲がった矢印など。控えの絵だけを持つ)。
+    // 名前のある項目にも旗 0x20 があるので、先に名前を調べる
+    else if (u32(p + 4) === 0x20) { map.set(u16(p + 14) + ':' + u32(p + 8), k); k++; p += 15; continue; }
     k++;   // 【変更 0.13541】名前の無い項目も数える (数えないと後ろの物がずれる)
     p = named ? at + 7 : p + 7;
   }
