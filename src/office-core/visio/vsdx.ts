@@ -105,7 +105,7 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
     const mx = await z.xml(mRel.target);
     const mrels = await readRels(z, mRel.target);
     let n = 0;
-    for (const [id, name, rid] of part<[number | null, string, string | null][]>(mx?.documentElement, 1, 0, VISIO_MASTERS)[0]) {
+    for (const [id, name, rid, hidden] of part<[number | null, string, string | null, 0 | 1][]>(mx?.documentElement, 1, 0, VISIO_MASTERS)[0]) {
       if (++n > VISIO_MASTERS) { notes.push('マスターが多いため、' + VISIO_MASTERS + ' 個までを読みました。'); break; }
       const prt = rid ? mrels.get(rid) : null;
       if (id === null || !prt) continue;
@@ -113,6 +113,7 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
       const prels = await readRels(z, prt.target);
       const shapes = await readShapes(px?.documentElement || null, { z, rels: prels, count, notes });
       const vm: VMaster = { id, name, shapes, byId: new Map() };
+      if (hidden) vm.hidden = true;
       indexShapes(shapes, vm.byId);
       doc.masters.set(id, vm);
     }

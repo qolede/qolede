@@ -34,7 +34,7 @@ export interface VShape {   // 図形 1 つ
   /* 【追加 0.3503】.vsd: 差し込み (フィールド) の値。文字の U+FFFC に順に入れる */
   fields?: string[];
 }
-export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; }   // マスター 1 つ
+export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; hidden?: boolean; icon?: Uint8Array; }   // マスター 1 つ
 export interface VStyle { id: number; lineStyle: number | null; fillStyle: number | null; textStyle: number | null; cells: Map<string, string>; sections: Map<string, VSection>; }   // スタイル 1 つ
 export interface VPage {   // ページ 1 つ
   id: number; name: string; background: boolean; backPage: number | null;
@@ -84,7 +84,8 @@ export interface DrawPara {   // 段落 1 つ
   bullet: string | null;
 }
 export interface DrawImage { kind: 'image'; bytes: Uint8Array; imgKind: string; m: Matrix2D; w: number; h: number; }   // 描く画像 1 つ
-export type DrawItem = DrawPath | DrawText | DrawImage;   // 描くもの 1 つ
+export interface DrawGroup { kind: 'group'; m: Matrix2D; items: DrawItem[]; fallback?: { item: DrawItem; area: number }; }   // まとめて移して縮める描く物 (図形集の一覧)
+export type DrawItem = DrawPath | DrawText | DrawImage | DrawGroup;   // 描くもの 1 つ
 export interface DrawPage { name: string; w: number; h: number; items: DrawItem[]; cut: boolean; }   // 描くページ 1 枚
 
 export type Matrix2D = [number, number, number, number, number, number];   // 平面の変換 [a, b, c, d, e, f]
