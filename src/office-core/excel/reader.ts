@@ -1,10 +1,11 @@
-import { SHEET_COLS, SHEET_LINKS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { BIFF5_DRAWINGS, SHEET_COLS, SHEET_LINKS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, OfficePasswordError, XL_INDEXED, mixHex, safeUrl, toHex } from '../common/prelude';
 import { NumFmt } from '../common/numfmt';
 import { defaultXf } from '../ooxml/xlsx';
 import type { Cfb } from '../common/cfb';
 import { decryptXlsWorkbook, findFilePass } from './crypt';
 import { takeResult, withKernels } from '../../common/wasm/kernels';   // 【追加 0.9822】シートのセルの値は rust/kernels の xls_sheet (【追加 0.9827】ブックの全体部は xls_book)
+import { biff5Drawing } from './biff5-obj';
 import { codepageDecoder } from '../common/ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from '../ooxml/xlsx';
 /* FONT レコード (icv は色の番号) */
@@ -152,7 +153,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   const df = fontAt(0);
   const sheets = bounds.map(b => ({
     name: b.name, state: b.state, kind: b.kind,
-    load: b.kind === 'sheet' ? async () => readXlsSheet(wb, b.pos, sst, fontObjAt, dec5) : null
+    load: b.kind === 'sheet' ? async () => readXlsSheet(wb, b.pos, sst, fontObjAt, dec5, color) : null
   }));
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
   if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
@@ -162,7 +163,7 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
 // シート 1 枚のレコード (セル・行・列の幅・結合・リンク・固定・図) を読む
 // 【変更 0.9833】レコードはすべて rust/kernels/src/xls.rs の xls_sheet が読み、種類と値の並びと文字を返す。ここは物を組むだけ
 // (共有文字列・書体を引く・BIFF5 の文字をコードページで読む・リンク先を確かめる・上限で切る)。0.9821 までの TypeScript は tests/unit/ref/xls-ts.ts
-function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, dec5: TextDecoder | null = null): XlSheet {
+function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, dec5: TextDecoder | null = null, color: (icv: number) => string | null = () => null): XlSheet {
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
@@ -225,9 +226,19 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
         // 【追加 0.3534】I7: セルのメモ (BIFF8 は OBJ・TXO・NOTE、BIFF5 は NOTE の本文と続き。組み合わせるのは Rust)
         case 19: (sh.notes ??= new Map()).set(a + ',' + b, lastNote = { author: c < 0 ? '' : UTF16.decode(blob.subarray(c + 4, c + 4 + bdv.getUint32(c, true))), text: str(d) }); break;
         case 20: if (lastNote) lastNote.text += str(a); break;
+        case 21: {   // 【追加】BIFF5 の図形 (OBJ)
+          const g = sh.drawings.length < BIFF5_DRAWINGS ? biff5Drawing(blob.subarray(a + 4, a + 4 + bdv.getUint32(a, true)), color, dec5!) : null;
+          if (g) sh.drawings.push(g);
+          break;
+        }
       }
     }
   });
   if (frozen && pane) sh.freeze = pane;
+  // 【追加】BIFF5 の図形だけのシートも「何も入っていません」にならないように、表を図形の右下のセルまで広げる
+  if (dec5) for (const d of sh.drawings) {
+    const r = Math.min(d.to!.r, BIFF5_DRAWINGS), c = Math.min(d.to!.c, SHEET_COLS - 1);
+    if (!sh.rows.get(r + 1)?.cells.has(c + 1)) put(r, c, null, 'n', 0);
+  }
   return sh;
 }
