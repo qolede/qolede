@@ -16,7 +16,7 @@ export interface JtdModel {
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 /* 組んでいる用紙 1 枚 */
-interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; }   // 【追加 0.12211】style: 用紙のスタイルの番号
+interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; outer?: { cols: HTMLElement[]; ci: number } /* 【追加 0.18091】区間の段組を開いている間の、上下 2 段の段 */; }   // 【追加 0.12211】style: 用紙のスタイルの番号
 /* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
 /* 【追加 0.12801】2 点を結ぶ線の端になる行。_jtdEnds: 本文の段落・表の行に付ける [線の番号, 0 始点・1 終点] */
@@ -51,13 +51,13 @@ function lineKind(el: HTMLElement, kind: number) {
 }
 const GRID_FILL = 0.79;   // 【追加 0.12311】行取りで 1 行に入る字の大きさ (行送りに対する割合)
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
-/** 【追加 0.18091】枠の中心 (位置 0) から外の辺 (位置 1) へ、入れ子の四角で変わる塗り。辺ごとの三角形を、中心から辺へ向かう直線のグラデーションで塗った SVG を背景にする */
+/** 【追加 0.18091】入れ子の四角で変わる塗り。【変更 0.18091】中心は枠の左上の角 (位置 0) で、右の辺と下の辺 (位置 1) へ向かう。2 つの三角形を直線のグラデーションで塗った SVG を背景にする */
 export function squareGradient(fill: [number, string][]): string {
   const stops = fill.map(([p, c]) => '<stop offset="' + p + '" stop-color="' + c + '"/>').join('');
-  const sides = [['0,0 100,0', 50, 0], ['100,0 100,100', 100, 50], ['100,100 0,100', 50, 100], ['0,100 0,0', 0, 50]] as const;
+  const sides = [['0,0 100,0 100,100', 100, 0], ['0,0 100,100 0,100', 0, 100]] as const;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">' + sides.map(([pts, x, y], i) =>
-    '<linearGradient id="g' + i + '" gradientUnits="userSpaceOnUse" x1="50" y1="50" x2="' + x + '" y2="' + y + '">' + stops + '</linearGradient>'
-    + '<polygon points="' + pts + ' 50,50" fill="url(#g' + i + ')" stroke="url(#g' + i + ')" stroke-width="0.3"/>').join('') + '</svg>';
+    '<linearGradient id="g' + i + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + x + '" y2="' + y + '">' + stops + '</linearGradient>'
+    + '<polygon points="' + pts + '" fill="url(#g' + i + ')" stroke="url(#g' + i + ')" stroke-width="0.3"/>').join('') + '</svg>';
   return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 0 0 / 100% 100% no-repeat';
 }
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
@@ -134,7 +134,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 上下 2 段だった (一太郎の PDF。見本 2,000 件のうち 5 件で、すべて。/PageMark で 1 枚に 3 段以上あるときだけ左右 3 段にする)
   // 【追加 0.12851】横書きで、本文の段組の始まりと終わりの記録 (0020) で区切った区間を段組にする。段数の記録があっても一太郎が 1 段にする
   // 文書があるので、/PageMark が段の記録を持つ文書 (続く 2 段目以降が段の数に収まるもの) に限る
-  const secCols = !vert && ps && ps.columns <= 1 && fm?.blocks.pageMark === -1 ? fm.blocks.secCols : undefined;
+  // 【追加 0.18091】上下 2 段の文書 (段の値 2) の中の区間の段組も使う。上下の 1 段の中を、区間の段の数で左右に分ける
+  const secCols = !vert && ps && (ps.columns <= 1 || ps.columns === 3) && fm?.blocks.pageMark === -1 ? fm.blocks.secCols : undefined;
   let segRun = 0, segMax = 0;
   for (const v of fm?.blocks.pageSegs || []) { segRun = v ? segRun + 1 : 0; segMax = Math.max(segMax, segRun); }
   const hSec = !!secCols && segMax > 0 && secCols.every(s => s[1] === 1 || segMax < s[1]);
@@ -344,13 +345,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     wrap.style.gap = secGapPx().toFixed(1) + 'px';
     const cols: HTMLElement[] = [];
     for (let k = 0; k < secN; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = secColW().toFixed(1) + 'px'; wrap.appendChild(c); cols.push(c); }
+    if (stack && page.cols) page.outer = { cols: page.cols, ci: page.ci };
     page.base = page.body;
     page.body.appendChild(wrap);
     page.cols = cols; page.ci = 0; page.body = cols[0];
   };
   const setSection = (n: number) => {   // 区間の段の数を n にする (1 は本文の幅に戻す)
     if (n === secN) return;
-    if (page.base) { page.body = page.base; page.base = undefined; page.cols = null; page.ci = 0; page.n = page.body.childElementCount; }
+    if (page.base) { page.body = page.base; page.base = undefined; page.cols = page.outer?.cols ?? null; page.ci = page.outer?.ci ?? 0; page.outer = undefined; page.n = page.body.childElementCount; }
     secN = n; keep = [];
     colW = secColW(); lineW = lineWOf(); spare = secN > 1 ? 0 : spareOf();
     if (secN > 1) openSection();
@@ -358,7 +360,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.273】次の段へ。最後の段なら次の用紙
   const nextColumn = () => {
     if (page.cols && page.ci + 1 < page.cols.length) { page.ci++; page.body = page.cols[page.ci]; page.n = 0; }
-    else newPage();
+    else if (page.outer && page.outer.ci + 1 < page.outer.cols.length) {   // 【追加 0.18091】区間の段の最後からは、下の段へ移って開き直す
+      const o = page.outer; page.cols = o.cols; page.ci = o.ci + 1; page.body = o.cols[page.ci]; page.base = page.outer = undefined; page.n = 0; openSection();
+    } else newPage();
   };
   // 段の中の要素の、用紙の左端からの位置 (段組でないときは左の余白)
   const leftOf = (el: Element, pe: Element) => { const bx = el.closest<HTMLElement>('.jtd-tbox'); if (bx) return bx.offsetLeft + bx.clientLeft + parseFloat(getComputedStyle(bx).paddingLeft); const c = el.closest<HTMLElement>('.jtd-col'); if (!c) return el.closest<HTMLElement>('.jtd-page')?.dataset.mirror ? padR : padL; let x = 0; for (let e = c; e && e !== pe; e = e.offsetParent as HTMLElement) x += e.offsetLeft; return x; };
@@ -1467,7 +1471,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const late = lateTurn();
       lateFresh = late;
       if (late && !k && blankPage()) remakePage();
-      else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
+      else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length || (page.outer && page.outer.ci + 1 < page.outer.cols.length)) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
       else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
       turning = false;

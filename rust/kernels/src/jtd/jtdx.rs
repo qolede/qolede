@@ -95,7 +95,8 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if let Some(v) = g(13) && v != 0xffff && flags & 0x40 != 0 && (v >> 8) & 15 != 0 { s.strike = Some((v >> 8) & 15); }
     // 【追加 0.12791】id 16 = 下線の色 (00BBGGRR)。0 と FFFFFFFF は指定なし (字の色で引く)。一太郎の PDF で、字の色と違う下線の色が合った
     if let Some(c) = g(16) && s.underline.is_some() && c != 0xffff_ffff && c != 0 { s.ul_color = Some(c); }
-    if let Some(c) = g(15) && c != 0xffff_ffff && c != 0 { s.color = Some(c); }
+    // 【変更 0.18091】属性が有効で id 15 があれば字の指定が勝つ。0 は黒 (段落・文字のスタイルの色を打ち消す)。FFFFFFFF は指定なし
+    if let Some(c) = g(15) && c != 0xffff_ffff { s.color = Some(c); }
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
     if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
@@ -1376,8 +1377,10 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
                         if t == 0x6004 && l >= 7 && b[q + 4] == 3 {
                             let v = b32(q + 7);
                             st.size = if (100..=10000).contains(&v) { Some(v) } else { None };
-                            if l >= 56 && b[q + 52] == 0 && (b[q + 53] != 0 || b[q + 54] != 0 || b[q + 55] != 0) {
-                                let mut s = String::from("#"); hex2(&mut s, b[q + 55] as u32); hex2(&mut s, b[q + 54] as u32); hex2(&mut s, b[q + 53] as u32); st.text_color = Some(s);
+                            // 【変更 0.18091】字の色の 00 BB GG RR は中身の終わりから 27 バイト前 (長さ 75 なら 48。71・73 の記録は固定の位置では隣の値を読んで緑になる)
+                            let c = if l >= 60 { q + 4 + l - 27 } else { 0 };
+                            if c > 0 && c + 4 <= b.len() && b[c] == 0 && (b[c + 1] != 0 || b[c + 2] != 0 || b[c + 3] != 0) {
+                                let mut s = String::from("#"); hex2(&mut s, b[c + 3] as u32); hex2(&mut s, b[c + 2] as u32); hex2(&mut s, b[c + 1] as u32); st.text_color = Some(s);
                             }
                         }
                         let tail = if l >= 4 { be32(b, q + l) } else { None };

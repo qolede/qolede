@@ -267,7 +267,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   const ul = g(13);
   if (ul !== null && ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
   const col = g(15);
-  if (col !== null && col !== 0xffffffff && col !== 0) {
+  if (col !== null && col !== 0xffffffff) {   // 【変更 0.18091】部品に合わせる: 0 は黒
     s.color = colorrefHex(col);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
   }
   const bl = g(19);
@@ -1085,7 +1085,8 @@ function boxStyles(b: Uint8Array): BoxStyle[] {
           if (t === 0x6004 && l >= 7 && b[q + 4] === 3) {
             const v = be32(b, q + 7) ?? 0;
             st.size = v >= 100 && v <= 10000 ? v : null;
-            if (l >= 56 && b[q + 52] === 0 && (b[q + 53] || b[q + 54] || b[q + 55])) st.textColor = '#' + [b[q + 55], b[q + 54], b[q + 53]].map(c => c.toString(16).padStart(2, '0')).join('');
+            const k = l >= 60 ? q + 4 + l - 27 : 0;   // 【変更 0.18091】部品に合わせる
+            if (k > 0 && k + 4 <= b.length && b[k] === 0 && (b[k + 1] || b[k + 2] || b[k + 3])) st.textColor = '#' + [b[k + 3], b[k + 2], b[k + 1]].map(c => c!.toString(16).padStart(2, '0')).join('');
           }
           const tail = l >= 4 ? be32(b, q + l) : null;
           if (t === 0x6009) {
