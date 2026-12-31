@@ -358,14 +358,14 @@ pub(crate) fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
 }
 
 /// サブシート (0x22、9 行) の中身: 2 行目の 4 バイト目が部品の表の番号で、その項の範囲の記録を、2 行目の 16 バイト目の移動量だけ動かして
-/// 図面の本体として描く。部品として置かれる項はそのまま。返り値は (中身の始まりの行、終わりの行、移動量 x、y)
+/// 図面の本体として描く。枠の欄 (0・1 行目) が有限の値の物だけ。枠の無い物 (±DBL_MAX) と部品として置かれる項はそのまま。返り値は (中身の始まりの行、終わりの行、移動量 x、y)
 fn sheets(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>) -> Vec<(usize, usize, f64, f64)> {
     let rows: Vec<usize> = match rows_all { Some(r) => r.clone(), None => defs.iter().map(|d| d.row).collect() };
     let placed: HashSet<i64> = recs.iter().filter(|x| x.t == 0x10 && !x.part && !x.hidden && x.n >= 7).map(|x| {
         let i = rs.u(x.r + 2, 4) as i64 - 1;
         match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i }
     }).collect();
-    let found: Vec<(usize, (f64, f64))> = recs.iter().filter(|x| x.t == 0x22 && !x.part && !x.hidden && x.n == 9)
+    let found: Vec<(usize, (f64, f64))> = recs.iter().filter(|x| x.t == 0x22 && !x.part && !x.hidden && x.n == 9 && rs.pt(x.r).is_some() && rs.pt(x.r + 1).is_some())
         .filter_map(|x| Some((rs.u(x.r + 2, 4) as usize, rs.pt(x.r + 2)?))).collect();
     let mut out = Vec::new();
     for (no, (dx, dy)) in found {

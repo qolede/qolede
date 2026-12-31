@@ -1034,13 +1034,13 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-/** サブシート (0x22、9 行) の中身: 2 行目の番号の項の範囲の記録を、2 行目の 16 バイト目の移動量だけ動かして本体として描く */
+/** サブシート (0x22、9 行) の中身: 枠の欄が有限の物は、2 行目の番号の項の範囲の記録を 2 行目の 16 バイト目の移動量だけ動かして本体として描く */
 function sheets(rows: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, byNo: number[] | null, rowsAll: number[] | null): { from: number; end: number; dx: number; dy: number }[] {
   const { U32, pt, nRows } = rows;
   const list = rowsAll || defs.map(d => d.row!);
   const placed = new Set<number>();
   for (const x of recs) if (x.t === 0x10 && !x.part && !x.hidden && x.n >= 7) { const i = U32(x.r + 2, 4) - 1; placed.add(byNo ? (byNo[i] ?? -1) : i); }
-  const found = recs.filter(x => x.t === 0x22 && !x.part && !x.hidden && x.n === 9).map(x => ({ no: U32(x.r + 2, 4), p: pt(x.r + 2) })).filter(x => x.p);
+  const found = recs.filter(x => x.t === 0x22 && !x.part && !x.hidden && x.n === 9 && pt(x.r) && pt(x.r + 1)).map(x => ({ no: U32(x.r + 2, 4), p: pt(x.r + 2) })).filter(x => x.p);
   const out: { from: number; end: number; dx: number; dy: number }[] = [];
   for (const { no, p } of found) {
     if (no < 1 || no > list.length) continue;
