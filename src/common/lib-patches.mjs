@@ -347,7 +347,19 @@ export const PPTX_EA_FONT = {
   onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加】EMF の窓・表示域の大きさ (EMR_SETWINDOWEXTEX など) は、写像の方式が MM_ISOTROPIC・MM_ANISOTROPIC のときだけ
+// 効く (Windows GDI の SetWindowExtEx の説明)。ライブラリは既定の MM_TEXT でも使うので、SETMAPMODE の無い EMF の図が
+// 1/1000 などの大きさになり、空白に見える
+export const EMF_TEXT_EXT = {
+  id: 'ooxml-emf-text-extent', lib: OOXML, part: 'emf-JA_bWXLY.js',
+  find: 'try{switch(s){case N.HEADER:',
+  replace: 'try{switch((s===N.SETWINDOWEXTEX||s===N.SETVIEWPORTEXTEX||s===N.SCALEWINDOWEXTEX||s===N.SCALEVIEWPORTEXTEX)&&e.mapMode!==z.ISOTROPIC&&e.mapMode!==z.ANISOTROPIC?N.GDICOMMENT:s){case N.HEADER:',
+  expected: 1,
+  onMismatch: '実行時に例外 (EMF を描く部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 export const RUNTIME_PATCHES = [
+  EMF_TEXT_EXT,
   PPTX_EA_FONT,
   PPT_SCRIPT,
   XLS_SMOOTH,
@@ -674,4 +686,16 @@ export function applyChartClip(src, name) {
     src = src.split(e.find).join(e.replace);
   }
   return src;
+}
+
+/**
+ * 【追加】MM_TEXT の EMF では窓・表示域の大きさの記録を読み飛ばす。対象の部品 (EMF_TEXT_EXT.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} name 部品の名前
+ */
+export function applyEmfTextExtent(src, name) {
+  if (name !== EMF_TEXT_EXT.part) return src;
+  const n = src.split(EMF_TEXT_EXT.find).length - 1;
+  if (n !== EMF_TEXT_EXT.expected) throw new Error('EMF の記録を読む所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return src.replace(EMF_TEXT_EXT.find, () => EMF_TEXT_EXT.replace);
 }
