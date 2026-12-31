@@ -415,7 +415,13 @@ impl<'a> B<'a> {
     fn add_para(&mut self, p: Para) -> usize { self.g.paras.push(p); self.g.paras.len() - 1 }   // 段落を足して番号を返す
     fn push_table(&mut self, t: usize) {   // いまの表 t を blocks に出す。行が空なら改ページだけ足し、全行が 1 セル以下なら段落の並びに直し、そうでなければ表のまま出す
         if self.g.tables[t].rows.is_empty() { if self.g.tables[t].pbb { self.page_break += self.g.tables[t].page_breaks.unwrap_or(1); } return; }
-        if self.g.tables[t].rows.iter().all(|&r| self.g.rows[r].cells.len() <= 1) {
+        // 【追加 0.18121】次の用紙へ続く枠: 左端が 0 でない 1 つの欄の行に、字が無く縦罫だけの行があれば、表のまま出す (段落に直すと、字の無い行の罫線が出ない)
+        let framed = self.g.tables[t].rows.len() > 1 && self.g.tables[t].rows.iter().any(|&r| {
+            let row = &self.g.rows[r];
+            row.lines.as_ref().is_some_and(|l| !l.verticals.is_empty()) && row.cells.len() == 1 && row.cells[0].left > 0
+                && row.cells[0].paragraphs.iter().all(|&p| self.g.paras[p].runs.iter().all(|x| x.text.is_empty() && x.anchor.is_none()))
+        });
+        if !framed && self.g.tables[t].rows.iter().all(|&r| self.g.rows[r].cells.len() <= 1) {
             let from = self.g.blocks.len();
             let rows = self.g.tables[t].rows.clone();
             for r in rows {

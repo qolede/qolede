@@ -588,7 +588,10 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   function pushTable(t: JtdxTable) {
     if (!t.rows.length) { if (t.pageBreakBefore) pageBreak += t.pageBreaks || 1; return; }   // 【追加 0.280】空の表なら改ページを次へ
     // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
-    if (t.rows.every((r) => r.cells.length <= 1)) {
+    // 【追加 0.18121】部品に合わせる: 字の無い、縦罫だけの 1 欄の行がある枠は表のまま
+    const framed = t.rows.length > 1 && t.rows.some((r) => !!r.lines?.verticals.length && r.cells.length === 1 && r.cells[0]!.left > 0
+      && r.cells[0]!.paragraphs.every((p) => p.runs.every((x) => !x.text && x.anchor === undefined)));
+    if (!framed && t.rows.every((r) => r.cells.length <= 1)) {
       const from = blocks.length;
       for (const r of t.rows)
         for (const c of r.cells) {
