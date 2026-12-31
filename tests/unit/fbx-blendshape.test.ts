@@ -42,6 +42,21 @@ describe('FBX の形の変化', () => {
   it('2 つのチャンネルは足す', async () => {
     expect(await moved(build([channel(40, 50, [100]), shape(50, 10), channel(41, 100, [100]), shape(51, 7)], [c(40, 30), c(50, 40), c(41, 30), c(51, 41)]))).toBe(12);
   });
+  it('Blender の書き出しは、FullWeights が頂点ごとの重み', async () => {
+    const nodes = (creator: string) => fbxBinary([
+      { name: 'Creator', props: [S(creator)] },
+      { name: 'Objects', kids: [
+        { name: 'Geometry', props: [L(10), S('Geometry::g'), S('Mesh')], kids: [
+          { name: 'Vertices', props: [arr('d', [0, 0, 0, 100, 0, 0, 0, 100, 0])] }, { name: 'PolygonVertexIndex', props: [arr('i', [0, 1, -3])] }] },
+        { name: 'Model', props: [L(20), S('Model::m'), S('Mesh')] },
+        { name: 'Deformer', props: [L(30), S('Deformer::b'), S('BlendShape')] },
+        channel(40, 50, [20]), shape(50, 100),
+      ] },
+      { name: 'Connections', kids: [c(10, 20), c(20, 0), c(30, 10), c(40, 30), c(50, 40)] },
+    ]);
+    expect(await moved(nodes('Blender (stable FBX IO)'))).toBe(10);
+    expect(await moved(nodes('FBX SDK/FBX Plugins'))).toBe(50);
+  });
   it('中間の形は、目標の重みの間を直線でつなぐ', async () => {
     for (const [percent, want] of [[25, 15], [50, 30], [75, 20], [100, 10]] as const)
       expect(await moved(build([channel(40, percent, [50, 100]), shape(50, 30), shape(51, 10)], [c(40, 30), c(50, 40), c(51, 40)]))).toBe(want);

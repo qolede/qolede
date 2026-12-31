@@ -374,7 +374,7 @@ struct Count { mesh_models: f64, hidden: f64, non_mesh: f64, polys: f64, ngons: 
 #[derive(Clone, Copy)]
 struct Placed { m: Mat4, plain: Mat4, pass: [f64; 3], given: [f64; 3] }   // 節の置き方: ワールド行列・親から来た分だけで自分の尺度を含めない行列・子に渡す尺度・自分が受けた尺度の出どころ
 struct St {   // 開いている FBX の作業の状態
-    data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
+    data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, blender: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
     objs: Vec<Obj>, obj_ix: FxMap<Vec<u16>, usize>,
     parents: FxMap<Vec<u16>, Vec<Vec<u16>>>, children: FxMap<Vec<u16>, Vec<(Vec<u16>, Option<Vec<u16>>)>>,
     templates: FxMap<Vec<u16>, Props>, root_m: Mat4, models: Vec<usize>,
@@ -822,12 +822,16 @@ impl St {
                     let t = (w - a.0) / (b.0 - a.0);
                     vec![(a.1, 1.0 - t), (b.1, t)]
                 };
+                // Blender の書き出しは、形が 1 個の時の FullWeights が頂点ごとの重み (%)
+                let per_vertex = if shapes.len() == 1 && self.blender { self.num_arr(self.kid(Some(cn), "FullWeights"))? } else { None };
                 for (node, f) in mix {
                     let Some(node) = node.filter(|_| f != 0.0) else { continue };
                     let ix = self.num_arr(self.kid(Some(node), "Indexes"))?;
                     let d = self.num_arr(self.kid(Some(node), "Vertices"))?;
                     let (Some(ix), Some(d)) = (ix, d) else { continue };
-                    for (&i, d) in ix.iter().zip(d.chunks_exact(3)) {
+                    let per_vertex = per_vertex.as_ref().filter(|w| w.len() == ix.len());
+                    for (k, (&i, d)) in ix.iter().zip(d.chunks_exact(3)).enumerate() {
+                        let f = f * per_vertex.map_or(1.0, |w| if w[k].is_finite() { w[k] / 100.0 } else { 0.0 });
                         if i < 0.0 || i.fract() != 0.0 || i >= (v.len() / 3) as f64 { continue; }
                         for (x, &dx) in v[i as usize * 3..][..3].iter_mut().zip(d) { if dx.is_finite() { *x += f * dx; } }
                     }
@@ -1040,6 +1044,11 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
         && *e != 0.0 { return err_json("m", "encrypted", &xml::u("FBX のファイルが暗号化されています"), true); }
     if version < 3000.0 && version != 0.0 { return err_json("m", "unsupported-version", &xml::u(&format!("FBX の版 {} は読めません", js_num_str(version))), true); }
     s.legacy = version < 7000.0;
+    {
+        let hdr = s.kid(Some(0), "FBXHeaderExtension");
+        let creator = s.str_(hdr, "Creator").or_else(|| s.str_(Some(0), "Creator")).unwrap_or_default();
+        s.blender = has_ci(&creator, "blender");
+    }
     let old = version >= 3000.0 && version < 6000.0;   // Objects・Connections の無い作り (版 6000 より前)
     if old { warns.push(xml::u(&format!("FBX {} (2006 年より前の作り) は、形と色だけを描いています (質感と動きは描きません)", js_to_fixed(version / 1000.0, 1)))); }
     else if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
@@ -1116,7 +1125,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
 
 impl St {
     fn empty(nodes: Vec<Node>) -> St {   // 何も読まない空の作業状態を作る
-        St { data: (std::ptr::null(), 0), nodes, binary: false, legacy: false, version: 0.0, unit: 1.0, up_axis: 1.0, up_sign: 1.0,
+        St { data: (std::ptr::null(), 0), nodes, binary: false, legacy: false, blender: false, version: 0.0, unit: 1.0, up_axis: 1.0, up_sign: 1.0,
              objs: Vec::new(), obj_ix: FxMap::default(), parents: FxMap::default(), children: FxMap::default(), templates: FxMap::default(),
              root_m: ident(), models: Vec::new(), world_cache: FxMap::default(), model_props: FxMap::default(), bucket_cache: FxMap::default(),
              tex_cache: FxMap::default(), texs: Vec::new(), by_name: None, c: Count::default() }
