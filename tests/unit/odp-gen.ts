@@ -120,7 +120,7 @@ export function odpGen(seed0: number, browser = false): OdpGen {
       else if (k === 12) s += `<office:annotation><text:p>${word()}</text:p></office:annotation><text:bookmark${a('text:name', 'b')}/>`;
       else if (k === 13) s += `<text:note><text:note-body><text:p>${word()}</text:p></text:note-body></text:note>`;
       else if (k === 14) s += '<!-- c -->';
-      else s += `<text:page-number>${word()}</text:page-number>`;
+      else s += word();   // 【変更】text:page-number はスライドの番号を出すようにした (前の TS と違う。odf-spec.test.ts で確かめる)
     }
     return s;
   };

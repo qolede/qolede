@@ -443,7 +443,8 @@ pub(crate) fn hidden_para(d: &Doc, p: usize) -> bool {
     hide
 }
 /// 隠す指定の文字の欄 (text:hidden-text の text:is-hidden="true")
-pub(crate) fn hidden_field(d: &Doc, e: usize, name: &str) -> bool { name == "hidden-text" && oas(d, Some(e), "is-hidden").as_deref() == Some("true") }
+/// 画面に出さない欄: 隠した文字と、埋め込まれたスクリプトの中身 (text:script)
+pub(crate) fn hidden_field(d: &Doc, e: usize, name: &str) -> bool { name == "script" || (name == "hidden-text" && oas(d, Some(e), "is-hidden").as_deref() == Some("true")) }
 /// 節を隠す指定 (text:display="none"、または "condition" で text:is-hidden="true")
 fn hidden_section(d: &Doc, e: usize) -> bool {
     match oas(d, Some(e), "display").as_deref() { Some("none") => true, Some("condition") => oas(d, Some(e), "is-hidden").as_deref() == Some("true"), _ => false }

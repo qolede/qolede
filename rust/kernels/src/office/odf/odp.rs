@@ -124,8 +124,19 @@ struct Cx<'a> {   // スライドを読む作業の状態
     d: &'a Doc, st: St, off: usize, sroot: Option<usize>, croot: usize, lim: Lim,
     gradients: HashMap<String, usize>, g_cache: HashMap<String, Props>, text_cache: HashMap<String, Rec>,
     chps: Vec<Chp>, list: Vec<String>, shape_count: f64, cut: bool, masters: HashMap<usize, Vec<usize>>, hidden_layers: Vec<String>,
+    page_no: f64, decl: [String; 3],   // 今のスライドの番号と、フッター・ヘッダー・日付の宣言の文字 (欄に出す)
 }
 const PLACEHOLDER: [&str; 16] = ["title", "outline", "subtitle", "text", "notes", "date-time", "footer", "header", "page-number", "graphic", "object", "chart", "table", "orgchart", "page", "handout"];
+/// 要素の中にページ番号などの欄があるか
+fn has_field(d: &Doc, e: usize, depth: usize) -> bool {
+    depth > 0 && kids(d, Some(e)).into_iter().any(|c| matches!(lname(d, c).as_str(), "page-number" | "footer" | "header" | "date-time") || has_field(d, c, depth - 1))
+}
+/// 要素の中の文字 (宣言の文字)
+fn text_in(d: &Doc, e: usize) -> String {
+    let mut o = Vec::new();
+    for c in &d.els[e].kids { if let Child::T(t) = c { o.extend_from_slice(t); } }
+    String::from_utf16_lossy(&o)
+}
 /// GEOM の表 ({} の上の名前 constructor・toString なども JS と同じ物になるよう、JS に名前を渡す)
 fn geom(t: &str) -> String {
     let k = match t {
@@ -363,6 +374,16 @@ impl<'a> Cx<'a> {
                 "line-break" => { runs.push((vec![10], r)); ws.mark(); word_start = true; }
                 "ruby-text" => {}
                 _ if hidden_field(d, x, &name) => {}
+                // 欄はそのスライドでの値を出す (保存されている中身は "<number>" などの仮の文字のことがある)
+                "page-number" => {
+                    let fmt = us(&oas(d, Some(x), "num-format").filter(|f| !f.is_empty()).unwrap_or_else(|| "1".into()));
+                    let n = self.page_no + or0(Some(parse_float(&oas(d, Some(x), "page-adjust").unwrap_or_default())));
+                    if n >= 1.0 && let Some(t) = level_number(n, &fmt, oas(d, Some(x), "num-letter-sync").as_deref() == Some("true")) { runs.push((transform(t, self.chps[r].tt, word_start), r)); ws.mark(); word_start = false; }
+                }
+                "footer" | "header" | "date-time" => {
+                    let t = us(&self.decl[match name.as_str() { "footer" => 0, "header" => 1, _ => 2 }]);
+                    if !t.is_empty() { runs.push((transform(t, self.chps[r].tt, word_start), r)); ws.mark(); word_start = false; }
+                }
                 "span" => {
                     let mut r2 = r;
                     if let Some(sn) = tr(&oas(d, Some(x), "style-name")).map(|s| s.to_string()) {
@@ -595,7 +616,7 @@ impl<'a> Cx<'a> {
             if lname(self.d, c) == "notes" || PLACEHOLDER.contains(&oas(self.d, Some(c), "class").unwrap_or_default().as_str()) { continue; }
             if let Some(i) = self.shape(c, 0)? { out.push(i); }
         }
-        self.masters.insert(master, out.clone());
+        if !has_field(self.d, master, self.lim.depth) { self.masters.insert(master, out.clone()); }   // 欄のある飾りはスライドごとに読み直す
         Ok(out)
     }
     fn bg_of(&self, style: Option<&str>) -> Option<String> {   // スタイル style の背景の色 (無ければ None)
@@ -666,7 +687,7 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     let image_body = if pres.is_some() { None } else { kid(d, body, "image") };
     if pres.is_none() && image_body.is_none() { set_result(format!("{{\"broken\":{broken}}}").into_bytes()); return -2; }
     let pages: Vec<usize> = match image_body { Some(ib) => vec![ib], None => kids_n(d, pres, "page") };
-    let mut x = Cx { d, st, off, sroot, croot, lim, gradients, g_cache: HashMap::new(), text_cache: HashMap::new(), chps: Vec::new(), list: Vec::new(), shape_count: 0.0, cut: false, masters: HashMap::new(), hidden_layers };
+    let mut x = Cx { d, st, off, sroot, croot, lim, gradients, g_cache: HashMap::new(), text_cache: HashMap::new(), chps: Vec::new(), list: Vec::new(), shape_count: 0.0, cut: false, masters: HashMap::new(), hidden_layers, page_no: 1.0, decl: Default::default() };
     // スライドの大きさ: 最初のスライドのマスターページのページのレイアウト
     let m0 = x.master_of(pages.first().and_then(|&p| oas(d, Some(p), "master-page-name")).as_deref());
     let lay = m0.and_then(|m| x.st.layouts.get(&oas(d, Some(m), "page-layout-name").unwrap_or_default()).copied());
@@ -693,7 +714,21 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
             let bg = x.bg_of(psn.as_deref()).or_else(|| x.bg_of(master.and_then(|m| oas(d, Some(m), "style-name")).as_deref()))
                 .unwrap_or_else(|| "{\"kind\":\"solid\",\"color\":\"#FFFFFF\"}".into());
             let mut shapes: Vec<usize> = Vec::new();
+            x.page_no = si as f64 + 1.0;
+            for (k, (use_name, decl)) in [("use-footer-name", "footer-decl"), ("use-header-name", "header-decl"), ("use-date-time-name", "date-time-decl")].iter().enumerate() {
+                let want = oas(d, Some(pg), use_name);
+                x.decl[k] = kids(d, pres).into_iter().find(|&e| lname(d, e) == *decl && oas(d, Some(e), "name") == want).map(|e| text_in(d, e)).unwrap_or_default();
+            }
             if let Some(m) = master && oas(d, dpp, "background-objects-visible").as_deref() != Some("false") { shapes.extend(x.deco_of(m)?); }
+            // マスターのフッター・ヘッダー・日付・番号の枠は、スライドが「出す」と指定した物だけ出す
+            if let Some(m) = master {
+                for c in kids(d, Some(m)) {
+                    let class = oas(d, Some(c), "class").unwrap_or_default();
+                    if !matches!(class.as_str(), "footer" | "header" | "date-time" | "page-number") { continue; }
+                    if oas(d, dpp, &format!("display-{class}")).as_deref() != Some("true") { continue; }
+                    if let Some(i) = x.shape(c, 0)? { shapes.push(i); }
+                }
+            }
             for c in kids(d, Some(pg)) {
                 let ck = lname(d, c);
                 if ck == "notes" || ck == "forms" || ck == "animations" { continue; }
