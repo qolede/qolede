@@ -256,7 +256,9 @@ pub fn inline_at(input: &str, i: usize, avail: usize) -> Option<(usize, usize, S
     if ps >= i || !b[ps].is_ascii_alphabetic() { return None; }
     let proto = input[ps..i].to_ascii_lowercase();
     if proto != "http" && proto != "https" && proto != "ftp" { return None; }
-    let rest: Vec<char> = input[i + 1..].chars().take(10000).collect();
+    // URL は最初の空白・制御の字より先へは伸びないので、そこまでを写す (毎回 10000 字を写していた)
+    let mut rest: Vec<char> = Vec::new();
+    for c in input[i + 1..].chars().take(10000) { rest.push(c); if zcc(c) { break; } }
     let t = T { c: &rest };
     let mut len = t.http(0);
     if len == 0 { return None; }
