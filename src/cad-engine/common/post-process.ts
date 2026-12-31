@@ -192,6 +192,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (t.halfUpright) nt.halfUpright = true;   // 【追加 0.12871】
         if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【追加 0.3401】
         if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.3403】
+        if (t.jwwKeepSize) nt.jwwKeepSize = true;
         if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;   // 【追加 0.3405】埋め込み文字
         if (t.bold) nt.bold = true;   // 【追加 0.1232】
         entities[i] = nt;
