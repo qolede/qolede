@@ -681,6 +681,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const ownTabs = perLine ? (p.tabs || []).map(v => v / 100) : [];
     const stepCols = perLine ? 8 : tabCols;
     const stopMm = tabPitch && fmTabMm > 0 && !perLine ? fmTabMm / tabCols : (tabPitch || 0) / 2;
+    // 【追加 0.14391】タブ指定のある行は、タブの幅を「指定の位置 − 実際に描く位置」にする。字下げは桁に丸めず mm のまま使い、
+    // 中黒 U+00B7 は描く幅の 1 桁に数える (全角の 2 桁に数えると、タブが約 1.6 mm 手前で止まった。一太郎の PDF と比べた)
+    if (ownTabs.length && tabPitch && ind?.mm && ind.firstLeft) xMm = ind.firstLeft / 100;
     let varied = false;   // 今の字の書体が、字ごとに幅の違うものか
     let west = '', westD = '', runMm = 0;   // 【追加 0.12221】今の字の英字・数字の書体 (font-family。漢字と同じなら空) と、字の大きさ (mm)
     const plain = (s: string, into: Node) => {   // 文字 s を into に足す。半角の続きは箱に入れ、桁 (col) と位置 (xMm) を進める
@@ -714,6 +717,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           else into.appendChild(htmlEl('span', 'jtd-h', y));
         });
       });
+      if (ownTabs.length && tabPitch) extra -= (s.split('\u00B7').length - 1) * tabPitch / 2;   // 【追加 0.14391】
       const n = cols(s);
       col += n;
       if (tabPitch) { xMm += n * tabPitch / 2 + extra; col += extra / (tabPitch / 2); }

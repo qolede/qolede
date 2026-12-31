@@ -66,8 +66,8 @@ describe('上付き (id 20 のビット 10〜11 が 3)', () => {
 });
 
 describe('行のタブ位置 (0x2A)', () => {
-  const sizes = async (tabs: number[] | undefined) => {
-    const blocks: any = [{ type: 'paragraph', tabs, runs: [{ text: 'a\tb\tc', style: {}, ruby: null, inline: true }] }];
+  const sizes = async (tabs: number[] | undefined, text = 'a\tb\tc', indent?: object) => {
+    const blocks: any = [{ type: 'paragraph', tabs, indent, runs: [{ text, style: {}, ruby: null, inline: true }] }];
     blocks.tabMm = 40;
     const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
     const host = document.createElement('div');
@@ -81,6 +81,10 @@ describe('行のタブ位置 (0x2A)', () => {
     const [a, b] = await sizes([3000]);
     expect(half + a).toBeCloseTo(30, 0);
     expect(30 + half + b).toBeCloseTo(half * 24, 0);
+  });
+  test('【0.14391】指定のある行は、字下げを mm のまま、中黒を 1 桁に数えてタブの幅を決める', async () => {
+    const [a] = await sizes([1587], '\u00B7\tb', { mm: true, firstLeft: 953 });
+    expect(9.53 + half + a).toBeCloseTo(15.87, 1);
   });
   test('指定の無い行は文書の指定でなく 4 字ごと', async () => {
     const [a] = await sizes(undefined);
