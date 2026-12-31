@@ -1502,6 +1502,8 @@ export interface SxfRaster {
   embedded?: boolean; data?: Uint8Array; packed?: boolean;
   // 【追加 0.3404】JWW の画像のトリミング (^@BM の 4〜6 番目の値)。left・bottom・width は画像の幅に対する割合、aspect は置く範囲の高さ ÷ 幅
   crop?: { left: number; bottom: number; width: number; aspect: number };
+  // DXF・DWG の反転した切り抜き: 抜く輪 (画像の大きさに対する割合、左上が原点)
+  hole?: number[][];
   // 【追加 0.12991】JWW のトリミングしない画像: 高さは画像の縦横比で決め直す (左下はそのまま)
   fitAspect?: boolean;
 }

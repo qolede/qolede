@@ -64,11 +64,12 @@ async function readWav(read: Read, size: number): Promise<AudioTagInfo | null> {
   let codec = 'WAV', dataLen = -1, byteRate = 0;
   const tech: string[] = [], tags: [string, string][] = [];
   const INFO: Record<string, string> = { INAM: '題名', ICRD: '録音・作成の日付', IART: '作者', ICMT: 'コメント', ISBJ: '件名', IKEY: 'キーワード', ISFT: '作ったソフト', IENG: '技術者', ISRC: '出どころ' };
-  let p = 12;
+  let p = 12, dsData = -1;
   for (let n = 0; n < WAV_CHUNKS && p + 8 <= size; n++) {
     const ch = await read(p, 8);
     if (ch.length < 8) break;
-    const id = ascii(ch, 0, 4), len = u32(ch, 4);
+    const id = ascii(ch, 0, 4);
+    let len = u32(ch, 4);
     const body = p + 8;
     if (id === 'fmt ' && len >= 16) {
       const f = await read(body, Math.min(len, 64));
@@ -78,7 +79,11 @@ async function readWav(read: Read, size: number): Promise<AudioTagInfo | null> {
       byteRate = u32(f, 8);
       tech.push(khz(u32(f, 4)), chName(u16(f, 2)));
       if (u16(f, 14)) tech.push(u16(f, 14) + ' ビット');
+    } else if (id === 'ds64' && len >= 16) {
+      const b = await read(body, 16);
+      if (b.length >= 16) dsData = u32(b, 8) + u32(b, 12) * 4294967296;
     } else if (id === 'data') {
+      if (len === 0xFFFFFFFF && dsData >= 0) len = dsData;
       dataLen = len === 0xFFFFFFFF ? size - body : Math.min(len, size - body);
     } else if (id === 'LIST' && len >= 4 && len <= TAG_BYTES) {
       const b = await read(body, len);
@@ -139,6 +144,12 @@ const id3Comment = (b: Uint8Array) => id3Described(b, true)[1];
 /** TXXX の説明 (小文字) → 項目 (ffmpeg などは comment・date を TXXX に書く) */
 const TXXX_NAMES: Record<string, string> = { comment: 'コメント', description: 'コメント', date: '録音・作成の日付', creation_time: '録音・作成の日付' };
 const syncsafe = (b: Uint8Array, o: number) => ((b[o]! & 0x7f) << 21) | ((b[o + 1]! & 0x7f) << 14) | ((b[o + 2]! & 0x7f) << 7) | (b[o + 3]! & 0x7f);
+/** 非同期化を戻す (FF 00 → FF) */
+function unsync(b: Uint8Array): Uint8Array {
+  const o: number[] = [];
+  for (let i = 0; i < b.length; i++) { o.push(b[i]!); if (b[i] === 0xFF && b[i + 1] === 0) i++; }
+  return Uint8Array.from(o);
+}
 /** ID3v2 の枠を読む。tags に足し、タグの終わり (MPEG の区切りの始まり) を返す */
 async function readId3v2(read: Read, tags: [string, string][]): Promise<number> {
   const h = await read(0, 10);
@@ -146,11 +157,7 @@ async function readId3v2(read: Read, tags: [string, string][]): Promise<number> 
   const ver = h[3]!, flags = h[5]!, size = syncsafe(h, 6);
   const end = 10 + size + (flags & 0x10 ? 10 : 0);
   let b = await read(10, Math.min(size, TAG_BYTES));
-  if (flags & 0x80 && ver < 4) {   // 全体の非同期化 (FF 00 → FF)
-    const o: number[] = [];
-    for (let i = 0; i < b.length; i++) { o.push(b[i]!); if (b[i] === 0xFF && b[i + 1] === 0) i++; }
-    b = Uint8Array.from(o);
-  }
+  if (flags & 0x80 && ver < 4) b = unsync(b);   // 全体の非同期化
   let p = 0;
   if (flags & 0x40 && ver >= 3) p += ver === 4 ? syncsafe(b, 0) : u32be(b, 0) + 4;   // 拡張の見出し
   const idLen = ver === 2 ? 3 : 4, headLen = ver === 2 ? 6 : 10;
@@ -160,9 +167,11 @@ async function readId3v2(read: Read, tags: [string, string][]): Promise<number> 
     if (!/^[A-Z0-9]+$/.test(id)) break;   // 詰め物
     const len = ver === 2 ? (b[p + 3]! << 16 | b[p + 4]! << 8 | b[p + 5]!) : ver === 4 ? syncsafe(b, p + 4) : u32be(b, p + 4);
     const fflags = ver === 2 ? 0 : b[p + 9]!;
-    const body = b.subarray(p + headLen, Math.min(b.length, p + headLen + len));
+    let body = b.subarray(p + headLen, Math.min(b.length, p + headLen + len));
     p += headLen + len;
     if (fflags & (ver === 4 ? 0x0C : 0xC0)) continue;   // 圧縮・暗号の枠は読まない
+    body = body.subarray(ver === 4 ? (fflags & 0x40 ? 1 : 0) + (fflags & 0x01 ? 4 : 0) : ver === 3 && fflags & 0x20 ? 1 : 0);
+    if (ver === 4 && (fflags & 0x02 || flags & 0x80)) body = unsync(body);
     if (id === 'TDAT' || id === 'TDA') { tdat = id3Text(body); continue; }
     if (id === 'TXXX' || id === 'TXX') {
       const [d, v] = id3Described(body, false);
@@ -215,7 +224,7 @@ async function readMp3(read: Read, size: number): Promise<AudioTagInfo | null> {
   }
   if (!tags.length && size >= 128) {   // ID3v1 (末尾 128 バイト)
     const t = await read(size - 128, 128);
-    if (ascii(t, 0, 3) === 'TAG') tags.push(['題名', zstr(t.subarray(3, 33))], ['作者', zstr(t.subarray(33, 63))], ['録音・作成の日付', zstr(t.subarray(93, 97))], ['コメント', zstr(t.subarray(97, 125))]);
+    if (ascii(t, 0, 3) === 'TAG') tags.push(['題名', zstr(t.subarray(3, 33))], ['作者', zstr(t.subarray(33, 63))], ['録音・作成の日付', zstr(t.subarray(93, 97))], ['コメント', zstr(t.subarray(97, 127))]);
   }
   return finish(codec, tech, tags);
 }

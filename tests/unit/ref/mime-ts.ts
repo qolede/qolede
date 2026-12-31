@@ -111,9 +111,19 @@ export function decodeQP(s: string, header = false): Uint8Array {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
+    const wsp = (j: number) => s[j] === ' ' || s[j] === '\t';
+    if (!header && wsp(i)) {   // 【追加】本文の行末の空白は捨てる
+      let j = i + 1;
+      while (wsp(j)) j++;
+      if (j < s.length && s[j] !== '\r' && s[j] !== '\n') for (let q = i; q < j; q++) out[n++] = s.charCodeAt(q);
+      i = j - 1;
+      continue;
+    }
     if (c === '=') {
-      if (s[i + 1] === '\r' && s[i + 2] === '\n') { i += 2; continue; }   // 柔らかい改行
-      if (s[i + 1] === '\n') { i += 1; continue; }
+      let k = i + 1;
+      if (!header) while (wsp(k)) k++;
+      if (s[k] === '\r' && s[k + 1] === '\n') { i = k + 1; continue; }   // 柔らかい改行
+      if (s[k] === '\n') { i = k; continue; }
       // 【変更 0.3791】16 進の 2 字は表で引く (0.3781 までは = ごとに slice・正規表現・parseInt)
       const a = hexVal(s.charCodeAt(i + 1)), b = hexVal(s.charCodeAt(i + 2));
       if (a >= 0 && b >= 0) { out[n++] = a << 4 | b; i += 2; continue; }
@@ -250,13 +260,18 @@ export function parseMime(src: Uint8Array): MimePart {
       body: new Uint8Array(0), children: [],
     };
     const boundary = ct.params.get('boundary');
-    if (type.startsWith('multipart/') && boundary && depth < MIME_DEPTH) {
-      const inner = type === 'multipart/digest' ? 'message/rfc822' : 'text/plain';
-      for (const [s, e] of splitMultipart(u8, bs, to, boundary)) {
-        if (count >= MIME_PARTS) break;
-        part.children.push(parse(u8, s, e, depth + 1, inner));
+    if (type.startsWith('multipart/') && depth < MIME_DEPTH) {
+      const found = boundary ? splitMultipart(u8, bs, to, boundary) : [];
+      if (found.length) {
+        const inner = type === 'multipart/digest' ? 'message/rfc822' : 'text/plain';
+        for (const [s, e] of found) {
+          if (count >= MIME_PARTS) break;
+          part.children.push(parse(u8, s, e, depth + 1, inner));
+        }
+        return part;
       }
-      return part;
+      // 区切りの行が 1 つも無い multipart は、本文を捨てずに文字として読む (RFC 2045 5.2)
+      if (u8.subarray(bs, to).some(c => c !== 9 && c !== 10 && c !== 13 && c !== 32)) part.type = 'text/plain';
     }
     const enc = one('content-transfer-encoding').trim().toLowerCase();
     const raw = u8.subarray(bs, to);

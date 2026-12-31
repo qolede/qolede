@@ -858,7 +858,9 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
     if version > 7700.0 { warns.push(xml::u(&format!("FBX の版 {} は確かめた版 (7300〜7700) より新しいものです", js_num_str(version)))); }
     // 全体の設定
-    let gs = s.props(s.kid(root, "GlobalSettings"), None);
+    // 6 系は全体の設定が一番上でなく Objects の直下にある (公開の ufbx の読み方)
+    let gn = s.kid(root, "GlobalSettings").or_else(|| if s.legacy { s.kid(s.kid(root, "Objects"), "GlobalSettings") } else { None });
+    let gs = s.props(gn, None);
     let (up_axis, up_sign) = (s.num(&gs, "UpAxis", 1.0), s.num(&gs, "UpAxisSign", 1.0));
     let (coord_axis, coord_sign) = (s.num(&gs, "CoordAxis", 0.0), s.num(&gs, "CoordAxisSign", 1.0));
     let unit = s.num(&gs, "UnitScaleFactor", 1.0);
@@ -891,6 +893,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     let d = s.data();
     for &nd in &s.nodes[on as usize].kids.clone() {
         let n = &s.nodes[nd as usize];
+        if eqs(&n.name, "GlobalSettings") { continue; }   // 全体の設定は物に数えない
         let (id, raw, sub) = if s.legacy {
             let raw = str_or_empty(n.props.first(), d);
             (raw.clone(), raw, str_or_empty(n.props.get(1), d))

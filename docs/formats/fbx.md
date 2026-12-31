@@ -60,7 +60,9 @@ FBX の作り手はファイルの並びの仕様を公開していません (�
 
 ## 4. 中身の組み立て (確か〜ほぼ確か)
 
-一番上の区分のうち `GlobalSettings`・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
+一番上の区分のうち `GlobalSettings` (6.x は `Objects` の直下にあるので、一番上に無ければそこを読み、物には数えない。確か)・`Definitions`・`Objects`・`Connections`・`FBXHeaderExtension` を使う。`Objects` が無ければ壊れ。
+
+**6.x (版 6000〜6999) では、`GlobalSettings` の節が一番上でなく `Objects` の直下にあります** (確か。公開の ufbx とその見本で確かめた)。中の値は `Properties60` の `Property` です。一番上に無ければ `Objects` の直下を読み、この節は物 (形など) に数えません。Qolédé は 0.14381 から `Objects` の直下も読みます (前は単位 1・上の軸 Y とみなし、3ds Max の 6.1 の書き出しは大きさと向きが違いました)。
 
 **6.x (版 6000〜6999) では、`GlobalSettings` の節が一番上でなく `Objects` の直下にあります** (確か。公開の ufbx とその見本で確かめた)。中の値は `Properties60` の `Property` です。一番上に無ければ `Objects` の直下を読み、この節は物 (形など) に数えません。Qolédé は一番上だけを読むので、**6.x では単位 1・上の軸 Y とみなします (未修正)**。3ds Max の 6.1 の書き出し (UnitScaleFactor 2.54、UpAxis 2 = Z) は大きさが 1/2.54 になり、Z が上の模型が寝ます。
 

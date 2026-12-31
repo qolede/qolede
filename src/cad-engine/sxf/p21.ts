@@ -1,5 +1,5 @@
 import { FormatError } from '../../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadBlock, CadColor, CadDocument, CadHatch, CadLayer, PaperLayout, Point2D } from '../common/model';
+import { Bounds2D, CadBlock, CadColor, CadDocument, CadHatch, CadLayer, CadText, PaperLayout, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { SxfFeatureParser, sxfFeatDoc, sxfFeatOut, sxfNoteCut } from './sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.10971】sxfFeatDoc【変更 0.10972】sxfFeatOut
@@ -251,8 +251,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const tt = title.filter(r => r[1]);
     if (tt.length) p21Doc._sxfTitle = tt;
     // 【追加 0.1096】図面確認 (要件書 表 2)。ユーザ定義色は名前が $$SXF_ で始まらない COLOUR_RGB、ユーザ定義線種は CURVE_STYLE_FONT
+    // 【追加 0.14381】縦書きフォント (@) で横書きの文字の数 (SFC と同じ確認)
+    const vertHoriz = [expanded, ...Object.values(blocks).map(b => b.entities())].reduce((n, es) => n + es.filter(e => e instanceof CadText && e.style.startsWith('@') && !e.isVert).length, 0);
     p21Doc._sxfCheck = SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
-      layers: Object.keys(layers).filter(nm => nm !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
+      layers: Object.keys(layers).filter(nm => nm !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz, nonJis, version: SxfFeatureParser.headerVersion(text) });
     const bg = SxfCheck.background(text);   // 【追加 0.2544】
     if (bg) { p21Doc._sxfCheck.push(bg.note); p21Doc._sxfBg = bg.color; }
     return p21Doc;

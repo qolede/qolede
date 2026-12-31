@@ -407,7 +407,7 @@ export class DgnV7Reader {
     const prim = dgnReadVax(b, base) * this.scale, sec = dgnReadVax(b, base + 8) * this.scale;
     let ux, uy, vx, vy, cOff;
     if (this.three) {
-      const ax = DgnV7Reader.quatAxes(b, base + 16);
+      const ax = conjugate(DgnV7Reader.quatAxes(b, base + 16));
       ux = prim * ax[0]; uy = prim * ax[1]; vx = sec * ax[2]; vy = sec * ax[3];
       cOff = base + 32;
     } else {
@@ -455,8 +455,8 @@ export class DgnV7Reader {
     let h = hm * this.scale * 6 / 1000;
     let rot, o;
     if (this.three) {
-      const ax = DgnV7Reader.quatAxes(b, 46);
-      rot = Math.atan2(ax[1], ax[0]) * 180 / Math.PI;
+      const ax = conjugate(DgnV7Reader.quatAxes(b, 46));
+      rot = textAngle(ax) * 180 / Math.PI;
       o = this.master(dgnReadI32(b, 62), dgnReadI32(b, 66), xf);
     } else {
       rot = dgnReadI32(b, 46) / ANGLE_UNIT;
@@ -561,3 +561,7 @@ export class DgnV7Reader {
     return out;
   }
 }
+
+// 【追加】円弧・楕円・文字の四元数は共役で読む (前の版の誤りの直し。部品と同じにする)
+function conjugate(a: [number, number, number, number]): [number, number, number, number] { return [a[0], a[2], a[1], a[3]]; }
+function textAngle(a: [number, number, number, number]) { return Math.hypot(a[0], a[1]) > 1e-6 ? Math.atan2(a[1], a[0]) : 0; }

@@ -193,7 +193,8 @@ export const SxfSaf = {
     // 【追加 0.1096】AP202 の P21 は描く側が並びを作らない (定義の順に描くのは SFC だけ) ので、配置をほどいた図形で確かめる。0.1095 までは
     //   P21 では用紙外・重複・文字の大きさの確認が出なかった
     if (!seq && pl && doc._sxfCheck) seq = SxfSaf.flatten(doc);
-    if (seq && pl) { try { notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH)); } catch (e) { void e; } }
+    if (seq && pl) { try { const bg = parseInt((doc._sxfBg || '#ffffff').slice(1), 16);   // 【追加 0.14381】背景同色の確認は図面の背景色 (無ければ白) と比べる
+      notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH, bg, doc.lineTypes() as Record<string, number[]>)); } catch (e) { void e; } }
     if (!notes.length) return '';
     const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');   // 重さに合わせた印
     const bad = notes.filter(n => n.level !== 'info').length;

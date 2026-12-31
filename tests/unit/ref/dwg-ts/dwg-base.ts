@@ -61,7 +61,7 @@ interface DwgPending {
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
-  clipPx?: number[][]; show?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
+  clipPx?: number[][]; show?: boolean; inverted?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number; hook?: Point2D | null };   // 【変更 0.8204】hook: 引っかけ線の向き (単位の X の向きの ±、無ければ null)   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
   ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][]; off?: boolean };   // 【追加 0.1225】下敷き
@@ -1334,7 +1334,7 @@ export class BaseDwgParser {
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DXF と同じ DwgHelpers.imageEntities)
-      const out = DwgHelpers.imageEntities(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, pend.clipPx || null, pend.show !== false, props, (this._rasters ||= []));
+      const out = DwgHelpers.imageEntities(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, pend.clipPx || null, pend.show !== false, props, (this._rasters ||= []), pend.inverted);
       if (pend.clip && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) out[0] = new CadPolyline(pend.clip.map(q => new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)), true, props);   // 【追加 0.1180】
       return out;
     }
@@ -2576,18 +2576,19 @@ export class BaseDwgParser {
       return new CadWipeout(pts, (dp & 2) !== 0, P0());
     }
     // 【追加 0.1180】切り抜いた画像は、枠を切り抜きの輪にする (WIPEOUT と同じ並び。DXF は 0.971 から)。読めなければ今までどおり全体の枠
-    let clip: number[][] | undefined, clipPx: number[][] | undefined, show = true;
+    let clip: number[][] | undefined, clipPx: number[][] | undefined, show = true, inverted = false;
     try {
       const dp = r.readBS();
       show = (dp & 1) !== 0;   // 【追加 0.4162】画像を見せる印 (DXF の 70 の 1)
       const clipping = r.readBit();
       r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();   // 明るさ・コントラスト・淡色
-      if (v >= 24) r.readBit();   // 切り抜きの内外
+      const inv = v >= 24 ? r.readBit() : 0;   // 切り抜きの内外 (1 = 反転)
       const ct = r.readBS();
       const raw: number[][] = [];
       if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
       else { const n = r.readBL(); if (n >= 3 && n <= DWG_POLY_POINTS) for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
       if ((dp & 4) && clipping && raw.length >= 3) {
+        inverted = !!inv;
         clipPx = raw.map(q => [q[0], q[1]]);   // 【追加 0.4162】画素の座標のまま (四角なら画像のその部分を描く)
         const sy = size[1] > 0 ? size[1] : 1;
         clip = raw.map(q => [ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])]);
@@ -2596,7 +2597,7 @@ export class BaseDwgParser {
         if (!clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) clip = undefined;
       }
     } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
-    this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip, clipPx, show };
+    this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip, clipPx, show, inverted };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entMesh(o: DwgEntityHead): DwgEntityBody {

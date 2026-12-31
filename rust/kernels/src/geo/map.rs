@@ -361,23 +361,31 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
     // 描き方
     let mut styles: std::collections::HashMap<Vec<u16>, usize> = std::collections::HashMap::new();   // 0.14101 様式が多い KML で番号ごとの探し直しをしない (同じ id は後の物)
     for st in x.by_local(None, "Style") { if let Some(id) = x.attr_nz(st, "id") { styles.insert(id.to_vec(), st); } }
-    let mut maps: std::collections::HashMap<Vec<u16>, Vec<u16>> = std::collections::HashMap::new();
+    let normal_pair = |sm: usize| x.kids(sm, "Pair").into_iter().find(|&pr| eq(&x.text_of(x.kid(pr, "key")), "normal"));
+    let mut maps: std::collections::HashMap<Vec<u16>, usize> = std::collections::HashMap::new();
     for sm in x.by_local(None, "StyleMap") {
-        let id = x.attr(sm, "id");
-        let normal = x.kids(sm, "Pair").into_iter().find(|&pr| eq(&x.text_of(x.kid(pr, "key")), "normal"));
-        let uu = match normal { Some(nm) => x.text_of(x.kid(nm, "styleUrl")), None => Vec::new() };
-        if let Some(id) = id.filter(|v| !v.is_empty()) && !uu.is_empty() { maps.insert(id.to_vec(), uu); }
+        if let Some(id) = x.attr_nz(sm, "id") && let Some(pr) = normal_pair(sm) { maps.insert(id.to_vec(), pr); }
     }
-    let style_of = |pm: usize| -> Option<usize> {
-        if let Some(i) = x.kid(pm, "Style") { return Some(i); }
-        let mut uu = x.text_of(x.kid(pm, "styleUrl"));
+    // 地物に当たる Style の並び (前ほど強い)。中に書いた指定は共有の指定 (styleUrl) の同じ項目より先 (KML 2.2 の Style)。
+    // StyleMap の normal の組は、中の Style か styleUrl
+    let follow = |mut uu: Vec<u16>, v: &mut Vec<usize>| {
         for _ in 0..3 {
             if uu.first() != Some(&0x23) { break; }
             let id = &uu[1..];
-            if let Some(&e) = styles.get(id) { return Some(e); }
-            uu = maps.get(id).cloned().unwrap_or_default();
+            if let Some(&e) = styles.get(id) { v.push(e); break; }
+            let Some(&pr) = maps.get(id) else { break };
+            if let Some(i) = x.kid(pr, "Style") { v.push(i); }
+            uu = x.text_of(x.kid(pr, "styleUrl"));
         }
-        None
+    };
+    let styles_of = |pm: usize| -> Vec<usize> {
+        let mut v: Vec<usize> = x.kid(pm, "Style").into_iter().collect();
+        if let Some(pr) = x.kid(pm, "StyleMap").and_then(normal_pair) {
+            if let Some(i) = x.kid(pr, "Style") { v.push(i); }
+            follow(x.text_of(x.kid(pr, "styleUrl")), &mut v);
+        }
+        follow(x.text_of(x.kid(pm, "styleUrl")), &mut v);
+        v
     };
     let mut w = W { o: String::from("{\"features\":["), nan: false };
     let mut hidden_n = 0usize;
@@ -396,19 +404,18 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
         nf += 1;
         w.raw("{\"type\":\"Feature\",\"properties\":"); w.props(&props); w.raw(",\"geometry\":"); w.geom(g.as_ref());
         // featStyle
-        if let Some(st) = style_of(pm) {
+        let sts = styles_of(pm);
+        if !sts.is_empty() {
             let mut o = String::new();
             let add = |o: &mut String, k: &str| { if !o.is_empty() { o.push(','); } o.push('"'); o.push_str(k); o.push_str("\":"); };
-            if let Some(ps) = x.kid(st, "PolyStyle") {
-                if let Some(f) = x.kid(ps, "fill") { add(&mut o, "fill"); o.push_str(if zero_or_false(&x.text_of(Some(f))) { "false" } else { "true" }); }
-                if let Some(f) = x.kid(ps, "outline") { add(&mut o, "stroke"); o.push_str(if zero_or_false(&x.text_of(Some(f))) { "false" } else { "true" }); }
-                if let Some(c) = kml_color(&x, x.kid(ps, "color")) { add(&mut o, "fillColor"); xml::json_str(&mut o, &c.css); add(&mut o, "fillOpacity"); crate::base::jsutil::json_num_push(&mut o, c.a); }
-            }
-            if let Some(ls) = x.kid(st, "LineStyle") {
-                if let Some(c) = kml_color(&x, x.kid(ls, "color")) { add(&mut o, "color"); xml::json_str(&mut o, &c.css); add(&mut o, "opacity"); crate::base::jsutil::json_num_push(&mut o, c.a); }
-                let wd = js_number(&x.text_of(x.kid(ls, "width")));
-                if wd > 0.0 { add(&mut o, "weight"); if wd.is_infinite() { o.push_str("1e999"); } else { crate::base::jsutil::json_num_push(&mut o, wd); } }
-            }
+            // 項目ごとに、並びの前の Style から
+            let item = |group: &str, name: &str| sts.iter().find_map(|&st| x.kid(st, group).and_then(|g| x.kid(g, name)));
+            if let Some(f) = item("PolyStyle", "fill") { add(&mut o, "fill"); o.push_str(if zero_or_false(&x.text_of(Some(f))) { "false" } else { "true" }); }
+            if let Some(f) = item("PolyStyle", "outline") { add(&mut o, "stroke"); o.push_str(if zero_or_false(&x.text_of(Some(f))) { "false" } else { "true" }); }
+            if let Some(c) = kml_color(&x, item("PolyStyle", "color")) { add(&mut o, "fillColor"); xml::json_str(&mut o, &c.css); add(&mut o, "fillOpacity"); crate::base::jsutil::json_num_push(&mut o, c.a); }
+            if let Some(c) = kml_color(&x, item("LineStyle", "color")) { add(&mut o, "color"); xml::json_str(&mut o, &c.css); add(&mut o, "opacity"); crate::base::jsutil::json_num_push(&mut o, c.a); }
+            let wd = js_number(&x.text_of(item("LineStyle", "width")));
+            if wd > 0.0 { add(&mut o, "weight"); if wd.is_infinite() { o.push_str("1e999"); } else { crate::base::jsutil::json_num_push(&mut o, wd); } }
             if !o.is_empty() { w.raw(",\"style\":{"); w.raw(&o); w.raw("}"); }
         }
         w.raw("}");

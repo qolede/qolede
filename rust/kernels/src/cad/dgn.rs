@@ -304,7 +304,7 @@ impl<'a> V7<'a> {
         let prim = vax(b, base) * self.scale; let sec = vax(b, base + 8) * self.scale;
         let (mut ux, mut uy, mut vx, mut vy, c_off);
         if self.three {
-            let ax = Self::quat_axes(b, base + 16);
+            let ax = conjugate_axes(Self::quat_axes(b, base + 16));
             ux = prim * ax[0]; uy = prim * ax[1]; vx = sec * ax[2]; vy = sec * ax[3];
             c_off = base + 32;
         } else {
@@ -343,8 +343,8 @@ impl<'a> V7<'a> {
         let mut h = hm * self.scale * 6.0 / 1000.0;
         let (mut rot, o);
         if self.three {
-            let ax = Self::quat_axes(b, 46);
-            rot = atan2(ax[1], ax[0]) * 180.0 / PI;
+            let ax = conjugate_axes(Self::quat_axes(b, 46));
+            rot = text_angle(ax) * 180.0 / PI;
             o = self.master(i32mid(b, 62), i32mid(b, 66), xf);
         } else {
             rot = i32mid(b, 46) / ANGLE_UNIT;
@@ -1159,7 +1159,7 @@ impl<'d> Mr<'d> {
                 if bl < base + if three { 72 } else { 40 } { return er(E_SHORT); }
                 let prim = f64le(b, base)? * self.scale; let sec = f64le(b, base + 8)? * self.scale;
                 let (ax, c_off);
-                if three { ax = quat_axes8(b, base + 16)?; c_off = base + 48; }
+                if three { ax = conjugate_axes(quat_axes8(b, base + 16)?); c_off = base + 48; }
                 else { let r = f64le(b, base + 16)?; ax = [cos(r), sin(r), -sin(r), cos(r)]; c_off = base + 24; }
                 let start = if arc { f64le(b, 0x68)? * 180.0 / PI } else { 0.0 };
                 let mut sweep = if arc { f64le(b, 0x70)? * 180.0 / PI } else { 360.0 };
@@ -1180,7 +1180,7 @@ impl<'d> Mr<'d> {
                 let wm = f64le(b, 0x70)?; let hm = f64le(b, 0x78)?;
                 let k = match &self.xf { Some(m) => hypot(m.b, m.d), None => 1.0 };
                 let h = hm * 6.0 / 1000.0 * self.scale * k;
-                let rot = (if three { atan2(f64le(b, 0x88)?, f64le(b, 0x80)?) } else { f64le(b, 0x90)? }) + match &self.xf { Some(m) => atan2(m.c, m.a), None => 0.0 };
+                let rot = (if three { text_angle(conjugate_axes(quat_axes8(b, 0x90)?)) } else { f64le(b, 0x90)? }) + match &self.xf { Some(m) => atan2(m.c, m.a), None => 0.0 };
                 let p = self.pt(b, if three { 0xb0 } else { 0x98 })?;
                 let pr = self.props(b, None);
                 self.t.n(TEXT); self.t.bytes(&b[start as usize..(start + n) as usize]);
@@ -1540,7 +1540,7 @@ impl<'d> Mr<'d> {
         let p: Xy = (org.0 + off.0, org.1 + off.1);
         let q = [f64le(b, 0x100)?, f64le(b, 0x108)?, f64le(b, 0x110)?, f64le(b, 0x118)?];
         let falsy = |v: f64| v == 0.0 || v.is_nan();
-        let mut rot = if three || (q[0] == -1.0 && falsy(q[1]) && falsy(q[2]) && falsy(q[3])) { let ax = quat_axes8(b, 0x100)?; atan2(ax[1], ax[0]) } else { q[0] };
+        let mut rot = if three || (q[0] == -1.0 && falsy(q[1]) && falsy(q[2]) && falsy(q[3])) { text_angle(conjugate_axes(quat_axes8(b, 0x100)?)) } else { q[0] };
         if let Some(m) = &self.xf { rot += atan2(m.c, m.a); }
         let j = u32le(b, 0x130);
         let (mut ha, mut va, mut has_at) = (0.0, 0.0, 0.0);
@@ -1579,6 +1579,10 @@ impl<'d> Mr<'d> {
         Ok(())
     }
 }
+/// 円弧・楕円・文字の四元数は共役で読む。共役の回転は元の行列の転置なので、長軸の y と短軸の x を入れ替える (円弧は要素の範囲と合うことで確かめた)
+fn conjugate_axes(a: [f64; 4]) -> [f64; 4] { [a[0], a[2], a[1], a[3]] }
+/// 3D の文字の角度 (ラジアン)。文字の向きが XY にほとんど映らない (真横・真下を向く) ときは 0
+fn text_angle(a: [f64; 4]) -> f64 { if hypot(a[0], a[1]) > 1e-6 { atan2(a[1], a[0]) } else { 0.0 } }
 fn quat_axes8(b: &[u8], o: u64) -> R<[f64; 4]> {   // V8 の向きの 4 元数 (f64 4 つ) から x・y 軸の向きの成分を求める (小さすぎれば単位の向き)
     let (mut w, mut x, mut y, mut z) = (f64le(b, o)?, f64le(b, o + 8)?, f64le(b, o + 16)?, f64le(b, o + 24)?);
     let n = hypot4(w, x, y, z);
