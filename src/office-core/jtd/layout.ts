@@ -57,7 +57,21 @@ export function rowLift(el: Element): number {
   const half = (parseFloat(cs.lineHeight) - parseFloat(cs.fontSize)) / 2;
   return half > 0 ? half : 0;
 }
-/** 【追加 0.18161】入れ子の四角で変わる塗り。【変更 0.18161】中心は枠の左上の角 (位置 0) で、右の辺と下の辺 (位置 1) へ向かう。2 つの三角形を直線のグラデーションで塗った SVG を背景にする */
+/** 【追加 0.18121】2 点を結ぶ線の型 2 の道。dir: 0「(」・2「)」(縦向き)、1 上向き・3 下向き (横向き)。form 0 は角の丸いかぎ、ほかは中かっこ。
+ *  直線の部分は始点と終点を結ぶ位置で、両端は開く側へ半径 r だけ曲げ、中かっこの突き出しは反対の側へ r だけ出る。tip は突き出しの位置 (無ければ中央) */
+export function bracketPath(dir: number, form: number, x1: number, y1: number, x2: number, y2: number, r: number, tip?: number): string {
+  const tall = dir === 0 || dir === 2, from = tall ? Math.min(y1, y2) : x1, to = tall ? Math.max(y1, y2) : x2, line = tall ? x1 : y1;
+  const open = dir === 0 || dir === 3 ? (tall ? 1 : -1) : (tall ? -1 : 1);   // 開く側 (縦向きは右が +、横向きは下が +)
+  const q = Math.max(0, Math.min(r, (to - from) / (form ? 4 : 2))), f = (v: number) => v.toFixed(2);
+  const P = (along: number, side: number) => tall ? f(line + side) + ' ' + f(along) : f(along) + ' ' + f(line + side);
+  let d = 'M' + P(from, open * q) + 'Q' + P(from, 0) + ' ' + P(from + q, 0);
+  if (form) {
+    const m = Math.max(from + 2 * q, Math.min(to - 2 * q, tip ?? (from + to) / 2));
+    d += 'L' + P(m - q, 0) + 'Q' + P(m, 0) + ' ' + P(m, -open * q) + 'Q' + P(m, 0) + ' ' + P(m + q, 0);
+  }
+  return d + 'L' + P(to - q, 0) + 'Q' + P(to, 0) + ' ' + P(to, open * q);
+}
+/** 【追加 0.18091】入れ子の四角で変わる塗り。【変更 0.18091】中心は枠の左上の角 (位置 0) で、右の辺と下の辺 (位置 1) へ向かう。2 つの三角形を直線のグラデーションで塗った SVG を背景にする */
 export function squareGradient(fill: [number, string][]): string {
   const stops = fill.map(([p, c]) => '<stop offset="' + p + '" stop-color="' + c + '"/>').join('');
   const sides = [['0,0 100,0 100,100', 100, 0], ['0,0 100,100 0,100', 0, 100]] as const;
@@ -1570,6 +1584,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         else path(seg(0), lineWidth(k));
       };
       const ends: [number, number, number][] = [];   // 【追加 0.14521】引いた行の [左端, 下の端, 横罫を上げた量]
+      const curve = (d: string, k: number, color?: string | null) => {   // 【追加 0.18121】曲がった線 (かぎ・中かっこ)。二重線・波線は 1 本で引く
+        if (k === 255) return;
+        const p = document.createElementNS(SVGNS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('stroke-width', f2(lineWidth(k) * PX));
+        if (color) p.setAttribute('stroke', color);
+        else if (k === 16) p.setAttribute('stroke', '#888');
+        if (LINE_DASH[k]) p.setAttribute('stroke-dasharray', LINE_DASH[k].map(v => f2(v * PX)).join(' '));
+        svg.appendChild(p);
+      };
       for (const el of els) {
         const L = el._jtdRow?.lines, u = el._jtdUnit;
         if (!L || !u) continue;
@@ -1634,9 +1658,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       for (const [i, pair] of found) {
         const ln = fm?.lines?.[i], a = pair[0], b = pair[1];
         if (!ln || !a || !b) continue;
-        const [, , , , h1, h2, c1, c2, dir, k, color] = ln;
+        const [, , , , h1, h2, c1, c2, dir, k, color, form, at] = ln;
         const x1 = a[0] + Math.min(c1, c2) * unit, x2 = a[0] + Math.max(c1, c2) * unit, y1 = h1 === 2 ? a[1] : a[2], y2 = h2 === 2 ? b[1] : b[2];
-        if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
+        if (form !== undefined) {   // 【追加 0.18121】かぎ・中かっこ。丸みの半径は格子 2 つ分
+          // 突き出し位置 (形 2): 横向きは始点からの格子の数、縦向きは始点の行からの字の数とみる (推測)
+          const tip = form === 2 && at !== undefined ? (dir === 1 || dir === 3 ? x1 + at * unit : y1 + at * unit * 4) : undefined;
+          curve(bracketPath(dir, form, x1, y1, x2, y2, 2 * unit, tip), k, color);
+        } else if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
       }
       if (fills.firstChild) pg.el.insertBefore(fills, pg.el.firstChild);
       if (svg.firstChild) pg.el.appendChild(svg);
