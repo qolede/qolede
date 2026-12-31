@@ -727,11 +727,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       s.split('\t').forEach((x, i) => {
         if (i && tabPitch) {
           const own = ownTabs.find(v => v > xMm + 0.05);
-          const next = own !== undefined ? Math.round(own / (tabPitch / 2)) : (Math.floor(col / stepCols) + 1) * stepCols;
+          // 【追加 0.14451】1 行の字数を指定する文書 (字間の割合が無い) の本文で、行にタブの指定が無ければ、字の大きさ × 4 の倍数 (字間を含まない。PDF と照合)
+          const byEm = own === undefined && !ownTabs.length && perLine && !fm?.oldFigs && ps && ps.charPitch === undefined ? ps.fontPt * 25.4 / 72 * 4 : 0;
+          const emTo = byEm ? (Math.floor(xMm / byEm + 0.001) + 1) * byEm : undefined;
+          const next = own !== undefined ? Math.round(own / (tabPitch / 2)) : emTo !== undefined ? Math.round(emTo / (tabPitch / 2)) : (Math.floor(col / stepCols) + 1) * stepCols;
           // 【変更 0.803】箱の中にタブの文字を残す (選んで写すとタブが入る。見た目は CSS で字の大きさ 0)。0.766 までは空の箱で、
           // 選んだ文字からタブが消え、項目名と値がつながった (0.680 のレビューの JTD タブの文字選択)
           const t = htmlEl('span', 'jtd-tab', '\t');
-          const to = own ?? next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
+          const to = own ?? emTo ?? next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
           t.style.inlineSize = Math.max(0, to - xMm).toFixed(2) + 'mm';   // 【変更 0.275】縦書きでは高さ
           f.appendChild(t);
           col = next;
