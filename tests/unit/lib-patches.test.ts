@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -128,6 +128,22 @@ describe('実行時の書き換え', () => {
     expect(f('Arial', '한글')).toBe('Arial');
     expect(f('Arial', '中文', 'zh-CN')).toBe('Arial');
     expect(() => applyPptxEaFont('const a = 1;', PPTX_EA_FONT.part)).toThrow(/0 か所/);
+  });
+  // 【追加】
+  test('書体の種類の情報が無い時は名前から明朝系・等幅を決める', () => {
+    for (const p of [FONT_NAME_CLASS, FONT_NAME_CLASS_XLSX, FONT_NAME_CLASS_PPTX]) {
+      const out = applyFontNameClass(parts[p.part], p.part);
+      for (const [find, replace] of [[p.find, p.replace], [p.find2, p.replace2]]) {
+        if (find === undefined) continue;
+        expect(Object.entries(parts).filter(([, s]) => s.includes(find)).map(([n]) => n), p.id).toEqual([p.part]);
+        expect(out, p.id).toContain(replace);
+      }
+    }
+    const f = new Function(FONT_NAME_CLASS.helpers + 'return qdNameClass;')() as (name: string) => string | null;
+    for (const n of ['Georgia', 'HG明朝B', 'さざなみ明朝', 'Times New Roman', '宋体']) expect(f(n), n).toBe('serif');
+    expect(f('Courier New')).toBe('mono');
+    for (const n of ['Arial', 'Century Gothic', 'ＭＳ ゴシック', 'メイリオ']) expect(f(n), n).toBeNull();
+    expect(() => applyFontNameClass('const a = 1;', FONT_NAME_CLASS.part)).toThrow(/0 か所/);
   });
   // 【追加】
   test('行番号・列の記号の書体を直す所は、対象の部品に 1 か所だけある', () => {
