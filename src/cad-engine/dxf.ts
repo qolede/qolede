@@ -567,7 +567,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * 指させる。名前を *D で始めないのは、どこからも指されない *D のブロックを図面に足す expandOrphanedDimensionBlocks に拾わせないため */
   static buildMissingDimBlocks(lists: CadEntity[][], blocks: Record<string, CadBlock>) {
     const has = (n: string) => !!n && Object.hasOwn(blocks, n);   // その名前のブロックがあるか
-    const hasCi = (n: string) => has(n) || Object.keys(blocks).some(k => k.toUpperCase() === n.toUpperCase());   // その名前のブロックがあるか (大文字小文字を分けない)
+    let upper: Set<string> | null = null;   // 大文字にした元のブロックの名前 (矢じりのブロックが無い図面で、寸法ごとに全部の名前と比べない)。足す *QD_DIM は矢じりにならない
+    const hasCi = (n: string) => has(n) || (upper ??= new Set(Object.keys(blocks).map(k => k.toUpperCase()))).has(n.toUpperCase());
     let n = 0;
     for (const list of lists) for (const e of list) {
       if (!(e instanceof CadDimension)) continue;

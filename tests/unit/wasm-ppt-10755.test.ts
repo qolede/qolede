@@ -110,3 +110,16 @@ describe.skipIf(!has('numbers.ppt'))('自動の番号', () => {
     for (const n of ['>9)</span>', '>C.</span>', '>D.</span>']) expect(s2).toContain(n);
   });
 });
+
+describe('作り物の PICT', () => {
+  const w16 = (v: number) => [v >> 8 & 255, v & 255];
+  const rect = [...w16(0), ...w16(0), ...w16(1), ...w16(8)];   // 高さ 1・幅 8
+  const z = (n: number) => Array(n).fill(0);
+  // 画素を直に置く命令 (0x9A) 1 つだけの絵
+  const pict = (row: number, pack: number, depth: number, data: number[]) => new Uint8Array([...w16(0), ...rect, 0, 0x11, 2, 0xff, 0, 0x9a, ...z(4), ...w16(0x8000 | row), ...rect, ...w16(0), ...w16(pack), ...z(12), ...w16(0), ...w16(depth), ...w16(3), ...w16(8), ...z(12), ...rect, ...rect, ...w16(0), ...data, 0, 0xff]);
+  test('色の表に無い番号・16 ビットで pack 2 でも止まらない', async () => {
+    const { pptPictForTest } = await import('../../src/app/formats/office/ppt-wasm');
+    expect(await pptPictForTest(pict(8, 0, 8, [9, 7, 5, 5, 5, 5, 5, 5, 5, 5]))).toContain('<svg');
+    expect(await pptPictForTest(pict(16, 2, 16, z(32)))).toContain('<svg');
+  });
+});

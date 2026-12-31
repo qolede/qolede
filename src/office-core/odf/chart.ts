@@ -27,6 +27,7 @@ export interface ChartSeries {   // グラフの系列 1 つ
   labels?: { val?: boolean; pct?: boolean; cat?: boolean; ser?: boolean } | null;
   axis2?: boolean;   // 【追加 0.3486】第 2 軸 (右の値の軸) の系列
   sizes?: (number | null)[];   // バブルの大きさ (面積の比)
+  dash?: number;   // 【追加 0.14551】線の形 (1 点線・3 一点鎖線。無ければ実線)
 }
 export interface OdfChart {   // グラフ 1 つ
   kind: string;                 // bar・line・area・circle・ring・scatter (chart: を外したもの)
@@ -78,7 +79,7 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
   const strs: string[] = [c.kind, c.title, c.subtitle, c.xTitle, c.yTitle, c.y2Title || '', ...c.categories];
   for (const s of c.series) {
     const lb = s.labels;
-    nums.push(s.values.length, s.xs ? 1 : 0, s.xs ? s.xs.length : 0, tri(s.marks), tri(s.line), tri(s.stack), s.axis2 ? 1 : 0,
+    nums.push(s.values.length, s.xs ? 1 : 0, s.xs ? s.xs.length : 0, tri(s.marks), s.dash && s.line !== false ? 2 + s.dash : tri(s.line), tri(s.stack), s.axis2 ? 1 : 0,
       lb ? (lb.val ? 1 : 0) | (lb.pct ? 2 : 0) | (lb.cat ? 4 : 0) | (lb.ser ? 8 : 0) : -1);
     for (const v of s.values) nums.push(v === null || v === undefined ? NaN : v);
     if (s.xs) for (const v of s.xs) nums.push(v === null || v === undefined ? NaN : v);

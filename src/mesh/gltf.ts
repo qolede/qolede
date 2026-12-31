@@ -31,6 +31,8 @@ type Op = ['w', string, string | null]   // 部品の返す手順 1 つ (頭の�
   | ['m', number, number, number, number, number, number, number]
   | ['l', number, number] | ['p', Num];
 /* JSON の値そのまま。部品は ±Infinity を {"\u0000n": ±1} で書く */
+// 0, 1, 2, … の番号 (Uint32Array.from に関数を渡すより 15 倍ほど速い)
+const sequence = (n: number) => { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; };
 const jv = (v: Raw): Raw => {
   if (Array.isArray(v)) return v.map(jv);
   if (v && typeof v === 'object') {
@@ -107,7 +109,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
         }
         case 'm': {
           const [, el, p, n, ix, iota, w, uv] = op;
-          const idx = ix >= 0 ? arr(ix) : iota >= 0 ? Uint32Array.from({ length: iota }, (_, i) => i) : null;
+          const idx = ix >= 0 ? arr(ix) : iota >= 0 ? sequence(iota) : null;
           gb.addMesh(els[el], bucket, arr(p), n >= 0 ? arr(n) : null, idx, arr(w) as Float64Array, uv >= 0 ? arr(uv) : null);
           break;
         }

@@ -75,7 +75,7 @@ function readAscii(bytes: Uint8Array, gb: GeomBuilder, onProgress: Progress | un
   for (let i = 0; i < ops.length;) {
     const op = ops[i++];
     if (op === 1) el = gb.element({ name: r.names[ops[i++]], className: 'StlSolid', categoryName: 'STL' });
-    else if (op === 2) { const n = ops[i++]; if (el > 0 && n) gb.addMesh(el, bi, Array.from(ops.subarray(i, i + n)), null, null, null); i += n; }
+    else if (op === 2) { const n = ops[i++]; if (el > 0 && n) gb.addMesh(el, bi, ops.subarray(i, i + n), null, null, null); i += n; }
     else if (op === 3) { if (el < 0) el = gb.element({ name: 'STL solid', className: 'StlSolid', categoryName: 'STL' }); }
     else if (op === 4) { const at = ops[i++]; onProgress?.('facets', at / text.length); }
   }

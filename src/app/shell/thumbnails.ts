@@ -13,6 +13,8 @@ import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.2
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cadParseSlots, cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
+import { withDocHyphen } from '../../office-core/word/hyphen';
+import { DocShare, type DocSlot } from '../base/doc-share';
 import { ThumbHold } from '../base/thumb-hold';   // 【追加 0.12161】
 import { fileOf } from '../base/file-rec';
 import { OoxmlLib } from '../formats/office/ooxml-lib';
@@ -1234,17 +1236,29 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     return !OfficeThumb.isOwnError(e) && !OoxmlLib.isLimit(e);
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
-  async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean, legacy: string | null = null) {
+  async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean, legacy: string | null = null, share: File | null = null) {
     // 【追加 0.244】前の文書が時間切れのまま裏で動いているあいだは作らない (コードレビュー_0241 の R2、案 A)。
     // 同時に残る文書を、時間切れの 1 件と今の 1 件までに抑える。呼び出し元はアイコンにして理由を説明に出す
     if (OfficeThumb.lingering > 0) throw OfficeThumb.ownError('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
-    const m = await OoxmlLib.module(kind);
-    if (stale()) return null;
-    const opts = Object.assign(await OoxmlLib.baseOptions(), legacy ? await OoxmlLib.legacy(legacy) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す   // 【追加 0.485】legacy: 古い形式の読み
+    const prepare = async () => {
+      const m = await OoxmlLib.module(kind);
+      const opts = Object.assign(await OoxmlLib.baseOptions(), legacy ? await OoxmlLib.legacy(legacy) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す   // 【追加 0.485】legacy: 古い形式の読み
+      return { m, opts };
+    };
+    // 分け合う .doc は、部品を広げる前に知らせておく (開いてすぐに押されても受け取れるように)
+    let slot: DocSlot | null = null;
+    const ready = prepare();
+    if (share) {
+      slot = DocShare.offer(share, ready.then(({ m, opts }) => (stale() && !slot?.claimed ? null : m.DocxDocument.load(buf, opts))));
+      slot.load.catch((e) => ignored('失敗は下の await と表示の側で扱う', e));
+    }
+    const { m, opts } = await ready;
+    if (stale() && !slot?.claimed) { if (slot) DocShare.end(slot); return null; }
     let doc: any = null, timer: ReturnType<typeof setTimeout> | number = 0, timedOut = false;   // doc: @silurus/ooxml の文書
     const work = (async () => {   // 文書を読んで描く仕事
       if (kind === 'docx') {
-        doc = await m.DocxDocument.load(buf, opts);
+        doc = await (slot ? slot.load : m.DocxDocument.load(buf, opts));
+        if (!doc) return null;
         if (stale() || timedOut) return null;
         const sz = doc.pageSize(0);
         const portrait = !(sz && sz.widthPt > sz.heightPt);
@@ -1272,7 +1286,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     } finally {
       clearTimeout(timer);
       // 打ち切ったときも、描き終わるのを待ってから閉じる (描画中に壊さない)
-      const close = () => { if (doc) { try { doc.destroy(); } catch {} doc = null; } };
+      const close = () => { const mine = !slot || DocShare.end(slot); if (doc) { if (mine) { try { doc.destroy(); } catch {} } doc = null; } };   // 表示が受け取った文書は壊さない
       if (timedOut) {
         OfficeThumb.lingering++;   // 【追加 0.244】終わるまで数えておく (R2)
         work.then(b => { if (b && b.close) b.close(); close(); }, close)
@@ -1525,7 +1539,9 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     const legacy = sn && !sn.zip && !OfficeThumb.libMissing ? OoxmlLib.legacyKind(file.name, buf) : null;
     if (legacy) {
       try {
-        bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy);
+        // .doc は、開いた表示と読み込みを分け合えるようにする。区切らないハイフンを置き換えて渡す文書は、表示と中身が違うので分け合わない
+        const share = legacy === 'doc' && withDocHyphen(buf) === buf ? file : null;
+        bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy, share);
       } catch (e) {
         if (/見つかりません/.test(String(errMessage(e)))) OfficeThumb.libMissing = true;
         console.warn('Office の縮小画像 (旧形式の読み):', file.name, e);

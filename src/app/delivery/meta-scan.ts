@@ -148,7 +148,7 @@ export function metaScan(names: string[], skimChars: number) {
     /* 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
     folders(): Record<string, { order: number; jpName: string }> {
       if (k.scan_folders(id) !== 0) throw new Error('scan_folders');
-      const out: Record<string, { order: number; jpName: string }> = {};
+      const out: Record<string, { order: number; jpName: string }> = Object.create(null);   // 名前が constructor などのフォルダを、書かれていないのに有ると読まない
       (JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]).forEach(([key, jpName], i) => { out[key] = { order: i + 1, jpName }; });
       return out;
     },

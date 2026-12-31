@@ -43,7 +43,7 @@ function part<T>(root: Element | null | undefined, kind: number, count = 0, limi
 
 interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }   // 読む間に持ち回るもの (書庫・関係・図形の数・知らせ)
 /* 図形の部品 (マスター・ページの中身) を読む。数が VISIO_SHAPES を超えたら止める */
-async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
+export async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
   const [r, bytes] = part<{ n: number; s: ShapeRow[] }>(root, 2, ctx.count.n, VISIO_SHAPES);
   ctx.count.n = r.n;
   const make = async (row: ShapeRow): Promise<VShape> => {   // 部品の行から図形と、その子を作る
@@ -77,6 +77,17 @@ function indexShapes(shapes: VShape[], m: Map<number, VShape>) {   // 図形を 
   for (const s of shapes) { if (s.id >= 0 && !m.has(s.id)) m.set(s.id, s); indexShapes(s.children, m); }
 }
 
+/* 本体の部品 (スタイル・色・書体) を文書に読み込む */
+export function readDocumentPart(doc: VDoc, root: Element | null) {
+  const [d] = part<{ st: [number, number | null, number | null, number | null, Cells, Secs][]; co: [number, string][]; fo: [number, string][] }>(root, 0);
+  for (const [id, lineStyle, fillStyle, textStyle, cells, secs] of d.st) {
+    const s: VStyle = { id, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs) };
+    doc.styles.set(id, s);
+  }
+  for (const [ix, rgb] of d.co) doc.colors[ix] = rgb;
+  for (const [id, nm] of d.fo) doc.fonts.set(id, nm);
+}
+
 export interface VsdxResult { doc: VDoc; notes: string[]; cut: boolean; }   // .vsdx を読んだ結果
 /* ZIP の中の Visio の図面を読む */
 export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
@@ -88,13 +99,7 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const count = { n: 0 };
   // スタイル・色・書体
   const dx = await z.xml(docPart);
-  const [d] = part<{ st: [number, number | null, number | null, number | null, Cells, Secs][]; co: [number, string][]; fo: [number, string][] }>(dx?.documentElement, 0);
-  for (const [id, lineStyle, fillStyle, textStyle, cells, secs] of d.st) {
-    const s: VStyle = { id, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs) };
-    doc.styles.set(id, s);
-  }
-  for (const [ix, rgb] of d.co) doc.colors[ix] = rgb;
-  for (const [id, nm] of d.fo) doc.fonts.set(id, nm);
+  readDocumentPart(doc, dx?.documentElement ?? null);
   const drels = await readRels(z, docPart);
   // テーマ
   const tRel = [...drels.values()].find(r => r.type === 'theme');

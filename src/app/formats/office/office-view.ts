@@ -14,6 +14,7 @@ import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 �
 import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
+import { DocShare } from '../../base/doc-share';
 import { withDocHyphen } from '../../../office-core/word/hyphen';   // 【追加】
 import { withXlsAxes } from '../../../office-core/excel/axes';
 import { isWord6BoxOnly } from '../../../office-core/word/w6box';
@@ -69,7 +70,7 @@ const OfficeView_ = {
   // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
   get el() { return pageEl('view-office'); },
   doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
-  lib: null as { kind: string; viewer: any; legacy?: string | null; odf?: string | null } | null,          // ライブラリの表示 { kind, viewer, legacy (古い形式 doc・xls・ppt のとき) }
+  lib: null as { kind: string; viewer: any; legacy?: string | null; odf?: string | null; own?: any } | null,          // ライブラリの表示 { kind, viewer, legacy (古い形式 doc・xls・ppt のとき) }
   file: null as File | null,
   // 【追加 0.394】表示用ライブラリを待つ長さ (ms)。過ぎたら内蔵の表示にする (書いていない種類は終わるまで待つ)
   // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
@@ -118,7 +119,7 @@ const OfficeView_ = {
     ++OfficeView.seq;
     if (OfficeView.sheet) { try { OfficeView.sheet.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
     if (OfficeView.doc) { try { OfficeView.doc.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
-    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
+    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); OfficeView.lib.own?.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
     OfficeView.sheet = null;
     OfficeView.sheetTarget = -1;   // 【追加 0.463】
     OfficeView.doc = null;
@@ -426,7 +427,7 @@ const OfficeView_ = {
   isLibLimit(e: unknown) { return OoxmlLib.isLimit(e); },
   // 【追加 0.904】表示用ライブラリの表示を片付ける (内蔵の読み取りへ切り替える前)
   dropLib() {
-    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) { ignored('片付けの失敗は次の表示に影響しない', x); } OfficeView.lib = null; }
+    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); OfficeView.lib.own?.destroy(); } catch (x) { ignored('片付けの失敗は次の表示に影響しない', x); } OfficeView.lib = null; }
     OfficeView.el.classList.remove('oc-libview');
   },
   // 【変更 0.904】内蔵の読み取りで開く所を load から分けた (ライブラリが後から上限を知らせたときにも使う。中身は変えていない)
@@ -505,10 +506,13 @@ const OfficeView_ = {
   // 外部ライブラリで表示する
   async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean, legacy: string | null = null, onLimit?: (e: unknown) => void, odf: string | null = null) {
     const el = OfficeView.el;
+    // 縮小画像が同じ .doc を読み込み中なら、その結果を受け取る (この先で表示しないときは、読み終わりを待って壊す)
+    const shared = legacy === 'doc' && OfficeView.file ? DocShare.claim(OfficeView.file) : null;
+    const drop = () => { shared?.then((d) => d?.destroy(), (e) => ignored('縮小画像の読み込みの失敗は、表示をやめた後は使わない', e)); };
     const m = await OoxmlLib.module(kind);
     const lg = legacy ? await OoxmlLib.legacy(legacy) : odf ? await OoxmlLib.odf(odf) : {};   // 【追加 0.485】古い形式の読み。【追加 0.1115】OpenDocument の読み
     const libOpts = await OoxmlLib.baseOptions();   // 【追加 0.1106】画面を片付ける前に読んでおく
-    if (stale()) return;
+    if (stale()) { drop(); return; }
     el.textContent = '';
     el.classList.add('oc-libview');
     const host = document.createElement('div');
@@ -528,17 +532,24 @@ const OfficeView_ = {
     };
     const base = { ...libOpts, enableHyperlinks: true, onError, ...lg };   // 【変更 0.1106】数式 (math)・Excel 2016 からのグラフ (chartEx)・3-D のグラフ・地図のグラフ・貼った TIFF の部品と、地域の書式 (ja-JP) を渡す
     let v: any;   // @silurus/ooxml の表示
+    let own: any = null;   // 縮小画像から受け取った文書 (表示を片付けるときにこちらで壊す)
     if (kind === 'docx') {
-      v = new m.DocxScrollViewer(host, { ...base, enableTextSelection: true, background: 'transparent', onVisiblePageChange: (_top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } });
+      const opts = { ...base, enableTextSelection: true, background: 'transparent', onVisiblePageChange: (_top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } };
+      if (shared) {
+        try { own = await shared; } catch (e) { ignored('縮小画像の読み込みが失敗したら、ここで読み直す', e); }
+        if (stale()) { own?.destroy(); return; }
+      }
+      v = own ? m.DocxScrollViewer.fromDocument(host, own, opts) : new m.DocxScrollViewer(host, opts);
     } else if (kind === 'pptx') {
       v = new m.PptxScrollViewer(host, { ...base, enableTextSelection: true, background: 'transparent', onVisibleSlideChange: (_top: number, total: number) => { if (cache) cache.pages = total; } });
     } else {
       v = new m.XlsxViewer(host, { ...base, hiddenSheetMode: 'dim', onSheetChange: (i: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } });
     }
-    OfficeView.lib = { kind, viewer: v, legacy, odf };
+    OfficeView.lib = { kind, viewer: v, legacy, odf, own };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
-    if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : legacy === 'doc' ? withDocHyphen(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
+    if (own) { /* 読み込み済みの文書を渡してある */ }
+    else if (legacy !== 'ppt') await v.load(legacy === 'xls' ? withXlsAxes(buf.slice(0)) : legacy === 'doc' ? withDocHyphen(buf.slice(0)) : kind === 'xlsx' && !legacy ? await withXlsxAxes(buf.slice(0)) : buf.slice(0));   // 【追加 0.13711】.xls の散布図の横軸の指定
     else {
       try { await v.load(await pptRepair(buf)); }   // 【変更 0.13011】.ppt は手直ししてから
       catch (e) {

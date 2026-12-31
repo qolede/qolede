@@ -184,7 +184,7 @@ pub fn latin(name: &str) -> Latin {   // 欧文の字体の名前から、使う
         ("sl", "cmsl", false), ("tt", "cmtt", false), ("st", "cmtt", true), ("it", "cmtt", true), ("tc", "cmtt", false), ("ss", "cmss", false), ("si", "cmss", true),
         ("sx", "cmssbx", false), ("so", "cmssbx", true), ("cc", "cmcsc", false), ("sc", "cmcsc", true), ("xc", "cmcsc", false), ("oc", "cmcsc", true), ("ui", "cmti", false),
         ("ci", "cmti", false), ("dh", "cmr", false), ("vt", "cmtt", false), ("vi", "cmtt", true), ("lt", "cmss", false), ("li", "cmss", true)];
-    if n.len() == 8 && z.is_some() && (n.starts_with("ec") || n.starts_with("tc") || n.starts_with("sf")) && let Some(m) = ec.iter().find(|m| m.0 == &n[2..4]) {
+    if n.len() == 8 && z.is_some() && (n.starts_with("ec") || n.starts_with("tc") || n.starts_with("sf")) && let Some(m) = ec.iter().find(|m| n.get(2..4) == Some(m.0)) {
         return own(m.1, z, if n.starts_with("tc") { Enc::Ts1 } else { Enc::T1 }, m.2, true);
     }
     // Latin Modern
