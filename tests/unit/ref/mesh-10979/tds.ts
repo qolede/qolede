@@ -148,6 +148,16 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       }
       o = e;
     }
+    // 部品 (tds_read.rs) と同じ: 行列式が負の物は、頂点を物の 1 番目の軸の向きで裏返す
+    const m = obj.matrix, v = obj.verts;
+    if (!m || !v) return;
+    const n = [m[4] * m[8] - m[5] * m[7], m[5] * m[6] - m[3] * m[8], m[3] * m[7] - m[4] * m[6]];
+    const det = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
+    if (!(det < 0) || !m.every(Number.isFinite)) return;
+    for (let p = 0; p + 2 < v.length; p += 3) {
+      const t = 2 * (n[0] * (v[p] - m[9]) + n[1] * (v[p + 1] - m[10]) + n[2] * (v[p + 2] - m[11])) / det;
+      for (let k = 0; k < 3; k++) v[p + k] = v[p + k] - m[k] * t;
+    }
   };
 
   const parseEditor = (o: number, lim: number) => {
