@@ -31,7 +31,7 @@ impl<'a> Cfb<'a> {
         let mut difat: Vec<u32> = (0..109).map(|i| u32le(d, 76 + i * 4)).filter(|&s| (s as usize) < n_sectors).collect();
         let mut next = u32le(d, 68);
         let mut guard = 0;
-        while (next as usize) < n_sectors && guard < n_sectors {
+        while (next as usize) < n_sectors && guard < n_sectors && difat.len() <= n_sectors {   // 自分を指す続きの鎖で表が膨らまないように
             guard += 1;
             let Some(sec) = sector(next) else { break };
             let k = ssz / 4 - 1;
