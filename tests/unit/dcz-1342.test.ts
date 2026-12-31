@@ -1073,6 +1073,36 @@ test('DczReader: どこからも指されていない部品の中身は、部品
   }
 });
 
+test('DczReader: 図形より前にある部分図 (0x22) が指す部品は描く (rust と ref)', () => {
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  nextId = 1;
+  const max = Number.MAX_VALUE;
+  const sheet = [...head(0x22, 9, 1, 1, [max, max], [-max, -max]), bytes(u32(P(0x22, 0, 0), 4, 1), 0, [0x22]), P(0x22, 1, 1), ...Array.from({ length: 5 }, () => row())];
+  const span = [u32(row(), 4, 1), ...line([1, 1], [9, 1])];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...sheet, ...entry(0, span.length, '1:1'), ...span]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[1, 1]]);
+  }
+});
+
+test('DczReader: 削除の印の 0x22 だけが指す部品は、中の参照のまとまりも描かない (rust と ref)', () => {
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  nextId = 1;
+  const max = Number.MAX_VALUE;
+  const sheet = [...head(0x22, 9, 1, 1, [max, max], [-max, -max]), bytes(u32(P(0x22, 0, 0), 4, 1), 0, [0x22]), P(0x22, 1, 1), ...Array.from({ length: 5 }, () => row())];
+  sheet[0]![3] = 0x88;
+  const span = [u32(row(), 4, 1), ...[...head(0x90, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [0x90]), 4, 1)], ...line([1, 1], [9, 1])];
+  const body = line([0, 50], [1, 50]), inGroup = line([2, 2], [3, 2]);
+  const other = line([3, 3], [4, 3]), n = inGroup.length;
+  const table = [u32(u32(row(), 4, 3), 8, n + other.length), u32(u32(u32(row(), 0, 0x200), 4, 0), 8, n), u32(u32(u32(row(), 0, 0x200), 4, n), 8, other.length), ...inGroup, ...other];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...body, ...sheet, ...entry(0, span.length, '1:1'), ...span, ...table]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50]]);
+  }
+});
+
 test('DczReader: 枠のあるサブシート (0x22) だけ、番号の項の中身を移動量だけ動かして描く (rust と ref)', () => {
   const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const max = Number.MAX_VALUE;
