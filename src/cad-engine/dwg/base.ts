@@ -603,8 +603,10 @@ export class BaseDwgParser {
         if (ltName) { layerLineType = ltName; break; }
       }
       if (hst && !layerLineType) ParseWarn.skip("BaseDwgParser.parseLayerObject", DwgWasm.error(hst));
-      return new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
+      const layer = new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
         on && !frozen, plottable, layerLineType, lwMm);
+      if (frozen) layer.frozen = true;
+      return layer;
     } catch {
       return null;
     }

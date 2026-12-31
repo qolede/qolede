@@ -633,6 +633,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       xApp = '', ltr: number | null = null;   // 【追加 0.1182】画層の透明度 (拡張データ 1001 AcCmTransparency の 1071)
     const mk = (n: string) => {
       const ly = new CadLayer(n, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && n.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+      if (frozen) ly.frozen = true;
       const a = EntityProperties.alphaOf(ltr);
       if (a !== undefined && a >= 0 && a < 1) ly.alpha = a;
       layers[n] = ly;
