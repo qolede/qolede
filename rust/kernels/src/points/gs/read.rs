@@ -510,7 +510,7 @@ pub(crate) fn transform(a: &[[f32; 3]; 3], t: [f32; 3]) {   // 読んだ点を�
     if *a == [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] && t == [0.0; 3] { return; }
     let g = st();
     let mul = |p: [f32; 3]| -> [f32; 3] { std::array::from_fn(|r| a[r][0] * p[0] + a[r][1] * p[1] + a[r][2] * p[2]) };
-    for o in g.out.chunks_exact_mut(16) {
+    for o in g.out.as_chunks_mut::<16>().0 {
         let p = mul([o[0], o[1], o[2]]);
         for c in 0..3 { o[c] = p[c] + t[c]; }
         let s = [[o[7], o[8], o[9]], [o[8], o[10], o[11]], [o[9], o[11], o[12]]];
