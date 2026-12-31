@@ -3,7 +3,7 @@
 import { readCfb } from '../common/cfb';
 
 /** 流れのバイトの位置を、ファイルの位置にする表。通常の区画に入っている流れだけ (小さな流れは null) */
-function sectorsOf(u8: Uint8Array, name: string, size: number): number[] | null {
+export function sectorsOf(u8: Uint8Array, name: string, size: number): number[] | null {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const shift = dv.getUint16(30, true), sec = 1 << shift;
   if (shift < 9 || shift > 16 || size < 4096) return null;
