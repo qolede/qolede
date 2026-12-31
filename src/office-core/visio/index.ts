@@ -43,8 +43,8 @@ function stencilDoc(format: string, info: DocProps, doc: VDoc, notes: string[], 
   return visioDoc(format, info, { pages: s.pages.length, masters: doc.masters.size, thumbOnly: false }, s.names, s.pages, notes, urls, destroy);
 }
 /* Visio 2003〜2010 の XML の図形集 (.vsx) */
-export function openVsx(text: string, urls: OfficeUrls, destroy: () => void) {
-  const { doc, notes } = readVsx(text);
+export async function openVsx(text: string, urls: OfficeUrls, destroy: () => void) {
+  const { doc, notes } = await readVsx(text);
   const d = stencilDoc('vsx', {}, doc, notes, urls, destroy);
   if (!d) throw new OfficeError('この図形集には、出せる図形の見本がありません。');
   return d;

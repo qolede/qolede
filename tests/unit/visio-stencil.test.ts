@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // Visio の図形集の一覧の試験。中身は架空の最小の物。
+import { readVsx } from '../../src/office-core/visio/vsx';
 import { openOfficeFile } from '../../src/office-core/office-open';
 import { describe, expect, test } from 'vitest';
 import type { VDoc, VMaster, VShape } from '../../src/office-core/visio/model';
@@ -68,6 +69,15 @@ describe('Visio の XML の図形集 (.vsx)', () => {
     expect(host.textContent).toContain('Only');
     expect(host.textContent).not.toContain('隠す');
     expect(host.querySelectorAll('image').length).toBe(1);
+  });
+  test('要素で書いた図形を描く', async () => {
+    const line = (t: string, ix: number, x: number, y: number) => `<${t} IX="${ix}"><X>${x}</X><Y>${y}</Y></${t}>`;
+    const shape = `<Shape ID="5" Type="Shape"><XForm><PinX>0.5</PinX><PinY>0.5</PinY><Width>1</Width><Height>1</Height><LocPinX>0.5</LocPinX><LocPinY>0.5</LocPinY></XForm>`
+      + `<Geom IX="0"><NoFill>0</NoFill>${line('MoveTo', 1, 0, 0)}${line('LineTo', 2, 1, 0)}${line('LineTo', 3, 1, 1)}${line('LineTo', 4, 0, 0)}</Geom></Shape>`;
+    const { doc } = await readVsx(`<VisioDocument xmlns="http://schemas.microsoft.com/visio/2003/core"><Masters><Master ID="2" Name="三角"><Shapes>${shape}</Shapes></Master></Masters></VisioDocument>`);
+    const p = stencilPages(doc, { maxItems: 100 }).pages[0]();
+    const group = p.items.find(x => x.kind === 'group');
+    expect(group?.kind === 'group' && group.items.some(x => x.kind === 'path')).toBe(true);
   });
   test('図面の .vdx は読まない', async () => {
     await expect(openOfficeFile(new File([xml], 'a.vdx'))).rejects.toThrow();
