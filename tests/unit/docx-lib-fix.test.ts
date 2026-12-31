@@ -46,4 +46,27 @@ describe('ライブラリへ渡す前の docx の手直し', () => {
   it('直す所が無ければ元のまま', async () => {
     expect(await docxLibFixZip(docx(para(run('X')), styles))).toBeNull();
   });
+  it('部品が算用数字にする番号の形式 (イロハ・⑶ など) は、番号の字を持つ番号に付け替える', async () => {
+    const lvl = (i: number, fmt: string, text: string) => `<lvl ilvl="${i}"><start val="1"/><numFmt val="${fmt}"/><lvlText val="${text}"/></lvl>`;
+    const num = `<numbering ${W}><abstractNum abstractNumId="0">${lvl(0, 'decimal', '%1.')}${lvl(1, 'iroha', '%2)')}</abstractNum>`
+      + `<abstractNum abstractNumId="1">${lvl(0, 'decimalEnclosedCircle', '%1')}</abstractNum>`
+      + '<num numId="1"><abstractNumId val="0"/></num><num numId="2"><abstractNumId val="1"/></num></numbering>';
+    const np = (n: number, i: number) => `<p><pPr><numPr><ilvl val="${i}"/><numId val="${n}"/></numPr></pPr><r><t>x</t></r></p>`;
+    const zip = (body: string) => {
+      const z = buildZip([
+        { name: 'word/document.xml', data: B(`<document ${W}><body>${body}</body></document>`) },
+        { name: 'word/numbering.xml', data: B(num) },
+      ]);
+      return z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer;
+    };
+    const out = (await docxLibFixZip(zip(np(1, 0) + np(1, 1) + np(1, 1) + np(1, 0) + np(1, 1))))!;
+    const z = await openZip(out.buffer as ArrayBuffer);
+    const n = (await z.text('word/numbering.xml'))!;
+    const texts = [...n.matchAll(/numFmt[^>]*val="bullet"[^>]*\/><(?:\w+:)?lvlText[^>]*val="([^"]*)"/g)].map(m => m[1]);
+    expect(texts).toEqual(['1.', 'ｲ)', 'ﾛ)', '2.']);
+    expect([...(await z.text('word/document.xml'))!.matchAll(/numId[^>]*val="(\d+)"/g)].map(m => +m[1])).toEqual([3, 4, 5, 6, 4]);
+    // 丸数字は 20 までは部品が出せるので手を入れない
+    expect(await docxLibFixZip(zip(np(2, 0).repeat(20)))).toBeNull();
+    expect(await docxLibFixZip(zip(np(2, 0).repeat(21)))).not.toBeNull();
+  });
 });
