@@ -101,8 +101,9 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   return out;
 }
 /* 【追加 0.12801】2 点を結ぶ線 1 本: [始点のブロック, 行 (段落は -1), 終点のブロック, 行, 始点の高さ, 終点の高さ, 始点の横, 終点の横, 向き, 線の種類, 色]。
- *  高さは 1 = 行の中央・2 = 行の上端。横は罫線の格子の単位。向きは 0・2 が左上から右下、1・3 が左下から右上 */
-export type JtdxLine = [number, number, number, number, number, number, number, number, number, number, string | null];
+ *  高さは 1 = 行の中央・2 = 行の上端。横は罫線の格子の単位。型 1 (直線) の向きは 0・2 が左上から右下、1・3 が左下から右上。
+ *  【追加 0.18121】型 2 (かぎ・中かっこ) は後ろに [形 (0 角の丸いかぎ・1 中かっこ・2 突き出し位置の指定), 突き出し位置] が付き、向きは 0「(」・2「)」・1 上向き・3 下向き */
+export type JtdxLine = [number, number, number, number, number, number, number, number, number, number, string | null, number?, number?];
 /* /DocumentText と /DocumentTextPositionTables → 2 点を結ぶ線の一覧 */
 function lines(dt: Uint8Array, tables: Uint8Array): JtdxLine[] {
   return (jtdxJson(11, dt, tables) as JtdxLine[] | null) ?? [];
