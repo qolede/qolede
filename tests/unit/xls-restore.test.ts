@@ -59,8 +59,14 @@ describe('.xls のコメントと開くシートを戻す', () => {
     expect(await v.workbook.getOrLoadWorksheet(0)).toMatchObject({ commentRefs: ['B3'], comments: [{ cellRef: 'B3', text: 'memo' }] });
     expect(await v.workbook.getOrLoadWorksheet(1)).toEqual({});
   });
+  it('初めて出すシートを描く先読みの写しにも付ける', async () => {
+    const preview: any = { worksheet: {} };
+    const v: any = { sheetNames: ['S1', 'S2'], sheetIndex: 0, workbook: { getOrLoadWorksheet: async () => ({}), acquireWorksheetPreviewLease: async () => preview }, goToSheet: async () => {} };
+    await restoreXlsNotes(v, xls());
+    expect((await v.workbook.acquireWorksheetPreviewLease(0)).worksheet).toMatchObject({ commentRefs: ['B3'] });
+  });
   it('埋め込みのライブラリに、包む先の名前がある (更新で無くなったら気づけるように)', () => {
     const all = Buffer.from(decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'))).toString();
-    for (const name of ['async getOrLoadWorksheet(', 'this.sheetViews.get(', 'async goToSheet(', 'commentRefs']) expect(all).toContain(name);
+    for (const name of ['async getOrLoadWorksheet(', 'async acquireWorksheetPreviewLease(', 'this.sheetViews.get(', 'async goToSheet(', 'commentRefs']) expect(all).toContain(name);
   });
 });
