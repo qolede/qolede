@@ -918,6 +918,23 @@ describe('DczReader 0.6733', () => {
   };
   const ref = (t: number, g: number) => [...head(t, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [t]), 4, g)];
 
+  test('部品の中の印のある参照も、置いた所にだけ描く。置かれない部品の参照は描かない (rust と ref)', () => {
+    nextId = 1;
+    const marked = (g: number) => [...head(0x20, 3, 0, 1, [0, 0], [1, 1], true), u32(bytes(row(), 0, [0x20]), 4, g)];
+    const a = marked(1), b = marked(2);
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(1, [100, 0]),
+      ...table([0, 0], [10, 10], 0, 3 + a.length, 1), ...table([0, 0], [10, 10], 3 + a.length, 3 + b.length, 0),
+      ...block(a), ...block(b),
+      ...groupTable([line([1, 1], [5, 1]), line([1, 3], [5, 3])]),
+    ];
+    for (const R of [DczReader, Ref.DczReader]) {
+      const es = R.parse(build(rows)).entities().filter(e => e instanceof CadLine) as CadLine[];
+      expect(es.map(l => [l.start().x, l.start().y]).sort((p, q) => p[0]! - q[0]!)).toEqual([[0, 50], [101, 1]]);
+    }
+  });
+
   test('部品の中のまとまりへの参照を、部品を置いた所に描く', () => {
     nextId = 1;
     ParseWarn.reset();
