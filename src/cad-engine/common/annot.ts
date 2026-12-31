@@ -220,7 +220,7 @@ export function buildUnderlay(type: string, ins: Point2D, sx: number, sy: number
 /* 【追加 0.3434】【変更 0.8205 DxfReader から移し、DWG の拡張データでも使う】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
  * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
  * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
-/* 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。読みは rust/kernels の cad_annot.rs の
+/* 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。読みは rust/kernels の cad/common/annot.rs の
  *  mtext_cols。DXF は DxfReader.mtextOf が組の中の位置で、DWG の拡張データ (dwg-base.ts) はここ (【変更 0.11142】cad_mtext_cols。
  *  0.11141 までの TypeScript の読み readMtextColumns は凍結した tests/unit/ref/annot-ts.ts) */
 export interface MtextColRead { seen: boolean; c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean }; defH: number; links: string[] }

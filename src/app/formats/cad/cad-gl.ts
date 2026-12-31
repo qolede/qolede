@@ -16,7 +16,6 @@ import { DASH_ROW, MAX_DASH, webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
-/* 線種の模様の値の上限の数 */
 /* 1 つの図面で GPU に送るかけらの上限 (およそ 64 MB) */
 const MAX_INST = 1 << 20;
 
