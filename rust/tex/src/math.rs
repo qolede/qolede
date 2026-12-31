@@ -202,20 +202,20 @@ pub fn tidy(s: &[char], depth: usize) -> String {
                     "flalign" | "flalign*" => "align*", "tabular" => "array", "displaymath" | "math" | "subequations" | "small" | "center" => { continue; } v => v };
                 if n == "begin" && matches!(to, "array" | "aligned" | "gathered") { i = opt_end(s, i); }
                 o.push_str(&format!("\\{n}{{{to}}}"));
-                if n == "begin" && to == "array" { let (a, z) = arg(i); o.push_str(&format!("{{{}}}", colspec(a))); i = z; }
+                if n == "begin" && to == "array" { let (a, z) = arg(i); o.push_str(&format!("{{{}}}", colspec(a, 0))); i = z; }
             }
             _ => { o.push('\\'); o.push_str(&n); }
         }
     }
     o
 }
-fn colspec(s: &[char]) -> String {   // array の列の指定: @{} などを外し、p{…} は l に
+fn colspec(s: &[char], d: u32) -> String {   // array の列の指定: @{} などを外し、p{…} は l に
     let (mut o, mut i) = (String::new(), 0);
     while i < s.len() {
         match s[i] {
             '@' | '!' | '>' | '<' => i = arg_end(s, i + 1),
             'p' | 'm' | 'b' => { o.push('l'); i = arg_end(s, i + 1); }
-            '*' => { let a = arg_end(s, i + 1); let b = arg_end(s, a); let k: usize = text(inner(&s[i + 1..a])).trim().parse().unwrap_or(1); let r = colspec(inner(&s[a..b])); for _ in 0..k.min(100) { o.push_str(&r); } i = b; }
+            '*' if d < 5 => { let a = arg_end(s, i + 1); let b = arg_end(s, a); let k: usize = text(inner(&s[i + 1..a])).trim().parse().unwrap_or(1); let r = colspec(inner(&s[a..b]), d + 1); for _ in 0..k.min(100) { if o.len() >= 10_000 { break; } o.push_str(&r); } i = b; }   // 重ねた繰り返しは 5 段・1 万字まで (メモリーを使い果たさない)
             c @ ('l' | 'c' | 'r' | '|') => { o.push(c); i += 1; }
             _ => i += 1,
         }

@@ -138,3 +138,17 @@ test('字体の許諾の文を HTML に入れてある', () => {
   expect(s).toContain('SIL OPEN FONT LICENSE');
   expect(s).toContain('Hiromu Sugiura');
 });
+
+describe('作り込んだ指定で止まらない', () => {
+  const R = (s: string, n: number) => s.repeat(n);
+  const cases: [string, string][] = [
+    ['重ねた列の指定 (表)', `\\begin{tabular}{${R('*{200}{', 4)}cccc${R('}', 4)}}a\\end{tabular}`],
+    ['重ねた列の指定 (数式)', `$\\begin{array}{${R('*{200}{', 5)}cccc${R('}', 5)}}a\\end{array}$`],
+    ['深い列の指定', `$\\begin{array}{${R('*{1}{', 30000)}c${R('}', 30000)}}a\\end{array}$`],
+    ['plus の並ぶ長さ', `\\hskip 1pt ${R('plus 1pt ', 30000)}`],
+  ];
+  test.each(cases)('%s', async (_, s) => {
+    const { html } = await latexToHtml(`\\begin{document}${s}\\end{document}`, new Map());
+    expect(html.length).toBeGreaterThan(0);
+  });
+});
