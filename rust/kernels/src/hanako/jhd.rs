@@ -101,6 +101,25 @@ fn rows_end(b: &B, n: i64) -> i64 {
     }
     last
 }
+/// 行の表の無い短い文字の枠 (まとめた図形の中に多い)。+0x24 が 0x02 の横書き 1 行で、+0x48 に 0D・字 (n − 1 個)・0D・0D、字の大きさは +0x37 (0 なら枠の高さ)。
+/// 字は黒で、枠の左から右まで、枠の下の端にそろえる
+fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
+    let b = B(d);
+    let at = |i: i64| b.be16(0x48 + 2 * i);
+    if d.get(0x24) != Some(&2) || [0, n, n + 1].iter().any(|&i| at(i) != Some(13)) { return None; }
+    let units: Vec<u16> = (1..n).map_while(at).map(|c| c as u16).collect();
+    if units.contains(&13) { return None; }
+    let text = String::from_utf16_lossy(&units.iter().copied().filter(|&c| c >= 0x20).collect::<Vec<_>>());
+    if text.trim().is_empty() { return None; }
+    let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);
+    let (w, h) = (x1 - x0, y1 - y0);
+    let size = b.be16(0x37).filter(|&v| v > 0).unwrap_or(h);
+    let mut o = String::new();
+    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{w},\"h\":{h},\"r\":{},\"v\":0,\"l\":[[0,0,{w},{h},[[", b.be16(0x26)? % 360);
+    json_str(&mut o, &text);
+    let _ = write!(o, ",{size},0,{}]]]]}}", font_no(String::new(), fonts));
+    Some(o)
+}
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None
 fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let b = B(d);
@@ -110,11 +129,18 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let find = |ok: &dyn Fn(&dyn Fn(i64) -> bool) -> bool| (0xC4..d.len() as i64 - 2 * n - 2).step_by(2).find(|&p| ok(&|i| b.be16(p + 2 * i) == Some(13)));
     // ふつうは位置 0・n・n + 1 が 0D。見つからなければ、行の表の終わりの値で形を選ぶ:
     // n + 2 なら位置 n も字 (0 と n + 1 が 0D)、n + 1 なら位置 0 が 0D でない (n と n + 1 が 0D)
-    let p = find(&|cr| cr(0) && cr(n) && cr(n + 1)).or_else(|| match rows_end(&b, n) - n {
-        2 => find(&|cr| cr(0) && cr(n + 1)),
-        1 => find(&|cr| cr(n) && cr(n + 1)),
-        _ => None,
-    })?;
+    // ふつうの形で無ければ、先に行の表の無い短い枠 (+0x48) を見る
+    let p = match find(&|cr| cr(0) && cr(n) && cr(n + 1)) {
+        Some(p) => p,
+        None => {
+            if let Some(s) = short_rec(d, n, fonts) { return Some(s); }
+            match rows_end(&b, n) - n {
+                2 => find(&|cr| cr(0) && cr(n + 1)),
+                1 => find(&|cr| cr(n) && cr(n + 1)),
+                _ => None,
+            }?
+        }
+    };
     let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
     let vertical = d.get(0x24).is_some_and(|&k| k & 3 == 0 || k & 4 != 0);
     // 行の表
