@@ -638,7 +638,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     if !infos.is_empty() {
         let mut inner: Vec<(f64, usize, u32)> = Vec::new();   // 部分図の中の物 (番号・ブロック・図形)
         for &(e, iid) in &ent_inst {
-            match ref_info.get(iid) { Some(&x) => inner.push((iid, infos[x].block, e)), None => {} }
+            if let Some(&x) = ref_info.get(iid) { inner.push((iid, infos[x].block, e)) }
         }
         // 【追加 0.14371】図形と配置を定義の順 (インスタンスの番号の順) に並べる (実装規約 2-1。塗りが後の文字を隠さないように)。0.14361 までは配置が後ろにまとまった
         let mut ordered: Vec<(f64, u32)> = Vec::new();
@@ -685,7 +685,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
         // drawing_number は「図面番号$$図面総数」(図面総数は省略できる)
         let raw = strp(Some(def), 0);
         let dd: Vec<&[u16]> = crate::cad::sxf::feat::split_dd(&raw);
-        let mut no = dd.first().map(|s| s.to_vec()).unwrap_or_default();
+        let mut no = dd.first().map_or_default(|s| s.to_vec());
         if let Some(total) = dd.get(1).filter(|t| !t.is_empty()) { no.extend(us(" / ")); no.extend(total.iter()); }
         title.push(("図面番号", no));
         title.push(("図面種別", strp(Some(def), 1)));
