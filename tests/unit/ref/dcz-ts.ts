@@ -1572,7 +1572,7 @@ function dczEmitter(c: {
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
         const paper = meta.version !== '7';   // 【追加 0.13051】
-        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
+        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96, ...(icon && { px: [icon[0] * 96 / 25.4, icon[1] * 96 / 25.4] as [number, number] }) });
         (paper && t === 0x96 ? pushPasted : push)(new CadPolyline((icon ? centerIcon(quad, icon) : quad).map(p => new CadPolyline.Vertex(p)), true, pr));
         meta.images++; count('画像'); return true;
       }

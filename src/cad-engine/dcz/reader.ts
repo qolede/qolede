@@ -510,6 +510,8 @@ function oleImagesAt(res: Uint8Array): { data: Map<number, Uint8Array>; icons: M
   }
   return { data, icons };
 }
+/* 元の大きさ (mm) → 画面の画素 (1 インチ 96 画素) */
+const iconPx = ([w, h]: [number, number]): [number, number] => [w * 96 / 25.4, h * 96 / 25.4];
 /* アイコンで貼った物の図の 4 隅 (ops の at から左下・左上・右上・右下の x, y) を、枠の中央の元の大きさ (枠より大きければ収まる大きさ) にする */
 function centerIcon(ops: Float64Array, at: number, [w, h]: [number, number]): void {
   const [blx, bly, tlx, tly, trx, try_, brx, bry] = ops.subarray(at, at + 8);
@@ -706,7 +708,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
-        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96 });
+        rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false, paper: paper && t !== 0x96, ...(icon && { px: iconPx(icon) }) });
         if (ops[i + 1] === 1) (paper && t === 0x96 ? pasted : ents).push(new CadPolyline(vertices(i + 4, 4), true, pr));
         meta.images++;
         i += 12; break;

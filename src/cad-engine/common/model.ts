@@ -1508,6 +1508,8 @@ export interface SxfRaster {
   hole?: number[][];
   // 【追加 0.12991】JWW のトリミングしない画像: 高さは画像の縦横比で決め直す (左下はそのまま)
   fitAspect?: boolean;
+  // DynaCAD のアイコンで貼った物: 画面では倍率に関係なくこの大きさ (幅・高さ、画面の画素) で枠の中央に描く。印刷は枠のまま
+  px?: [number, number];
 }
 /* 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
 export type SxfTitle = Array<[string, string]>;
