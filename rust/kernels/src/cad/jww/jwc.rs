@@ -289,8 +289,7 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         let x1 = b.f32(at, "text.start")?; let y1 = b.f32(at + 4, "text.start")?;
         let x2 = b.f32(at + 8, "text.end")?; let y2 = b.f32(at + 12, "text.end")?;
         let preset = b.u8at(at + 20, "text.preset")? as usize;
-        if preset > 10 { return Err(unsupported(at + 20, "text.preset", "知らない文字の大きさの番号")); }
-        if preset == 0 { continue; }   // 【追加 0.12991】文字種 0 は描かない (仕様書 4.3)
+        if preset == 0 || preset > 10 { continue; }   // 文字種が 1〜10 でない文字は描かない (JWC 仕様書 6.3)
         let rel = linear(b.u32(at + 16, "text.string_reference")?).wrapping_sub(h.ref_base) as usize;
         let s_at = h.pool_at + rel;
         let lim = (s_at + (h.pool_len - rel).min(text_bytes + 1)).min(u8.len());

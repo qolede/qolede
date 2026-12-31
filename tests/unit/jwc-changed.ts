@@ -31,7 +31,7 @@ export function jwcChanged(u8: Uint8Array): boolean {
     const first = (u8[at + 18] | (u8[at + 19] << 8)) * 16 + (u8[at + 16] | (u8[at + 17] << 8));
     if (first !== 0 && first !== (s0 ?? 0) * 16 + (o0 ?? 0)) return true;
   }
-  if (each(at, 24, n[2], a => u8[a + 20] === 0 || pen(u8[1709 + 2 * u8[a + 20]]) || (u8[a + 18] | (u8[a + 19] << 8)) !== s0)) return true;
+  if (each(at, 24, n[2], a => u8[a + 20] === 0 || u8[a + 20] > 10 || pen(u8[1709 + 2 * u8[a + 20]]) || (u8[a + 18] | (u8[a + 19] << 8)) !== s0)) return true;
   at += n[2] * 24 + pool;
   return each(at, 12, n[3], a => pen(u8[a + 9]));
 }
