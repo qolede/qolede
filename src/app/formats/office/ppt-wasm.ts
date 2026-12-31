@@ -45,7 +45,7 @@ export interface PptSlideRef { id: number; persist: number; master: number; pos:
 /* ppt_open の結果。w・h はマスター単位 (576 で 1 インチ、6 で 1 px) */
 export type PptOpenResult =
   | { ok: 1; w: number; h: number; mode: string; encrypted: 0 | 1; notes: number; masters: PptSlideRef[]; slides: PptSlideRef[]; diag: string[] }
-  | { ok: 0; err: 'not_cfb' | 'no_stream' | 'no_slides' | 'password' | 'wrong_password' | 'bad_crypt' };
+  | { ok: 0; err: 'not_cfb' | 'no_stream' | 'no_slides' | 'empty_template' | 'password' | 'wrong_password' | 'bad_crypt' };
 
 /* 段落の書式 (TextPFException、[MS-PPT] 2.9.18)。m は印、ほかは有るものだけ (bf 箇条書きの印・bc 文字・bfont 書体・bs 大きさ %・bcol 色・
  *  al 揃え・ls 行間・sb/sa 前後の間・lm 左の余白・ind 1 行目・tab・fa・wr・dir・tabs [位置, 種類]) */

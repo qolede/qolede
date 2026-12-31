@@ -72,3 +72,16 @@ test('曲がるコネクタの矢じりは、端の線分の向き', async () =>
   expect(Number(m[3])).toBeLessThan(Number(m[1]));
   expect(Number(m[2])).toBeCloseTo(500, 0);
 });
+
+// マスターの並びだけがあり、スライドの並びが無いひな形 (.pot) は、古い形式とは言わない
+test('スライドの無いひな形', async () => {
+  const master = rec(0x0F, 0x03F8, []);
+  const list = rec(0x1F, 0x0FF0, rec(0, 0x03F3, [...u32(2), ...u32(0), ...u32(0), ...u32(0x80000000), ...u32(0)]));
+  const doc = rec(0x0F, 0x03E8, [...rec(1, 0x03E9, [...u32(5760), ...u32(4320), ...new Array(32).fill(0)]), ...list]);
+  const dirAt = doc.length + master.length;
+  const dir = rec(0, 0x1772, [...u32(2 << 20 | 1), ...u32(0), ...u32(doc.length)]);
+  const edit = rec(0, 0x0FF5, [...u32(0), ...u16(0), 0, 3, ...u32(0), ...u32(dirAt), ...u32(1), ...u32(3), ...u16(0), ...u16(0)]);
+  const cu = rec(0, 0x0FF6, [...u32(0x14), ...u32(0xE391C05F), ...u32(dirAt + dir.length)]);
+  const file = buildCfb({ 'PowerPoint Document': Buffer.from([...doc, ...master, ...dir, ...edit]), 'Current User': Buffer.from(cu) }) as Buffer;
+  expect(await pptOpen(new Uint8Array(file))).toMatchObject({ ok: 0, err: 'empty_template' });
+});
