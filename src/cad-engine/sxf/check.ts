@@ -94,7 +94,7 @@ export const SxfCheck = {
    * 用紙に並べた後で分かる確認 (表 2 の 2・3・4・7・8・13)。ents は用紙の座標 (mm) の図形
    *  用紙外図形: 用紙の外にはみ出す図形 / 重複図形: 同じ形・同じ属性の線・円・円弧 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm / 輪郭線・余白
    */
-  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}, defs: CadEntity[][] = []): SxfCheckNote[] {
+  afterLayout(ents: CadEntity[], sheetW: number, sheetH: number, bg = 0xffffff, patterns: Record<string, number[]> = {}, defs: CadEntity[][] = [], dupFigures?: number): SxfCheckNote[] {
     return withKernels(k => {
       k.sxf_sheet_begin(sheetW, sheetH, bg);
       const b = new FlatBuf(), ids = new Map<string, number>();
@@ -143,13 +143,20 @@ export const SxfCheck = {
       for (const e of ents) add(e, false);
       b.send(k, (q, n) => k.sxf_sheet_add(q, n));
       // 重複図形は、用紙と複合図形の定義ごとに判定する (要件書 5-2 (3))
-      for (const g of defs) {
+      // 【追加 0.14571】仕様の要素で数えた数 (dupFigures) があれば、描く形では数えずにそれを出す
+      for (const g of dupFigures === undefined ? defs : []) {
         k.sxf_sheet_group();
         for (const e of g) add(e, true);
         b.send(k, (q, n) => k.sxf_sheet_add(q, n));
       }
       k.sxf_sheet_end();
-      return notes(k);
+      const out = notes(k);
+      if (dupFigures !== undefined) {
+        const i = out.findIndex(n => n.item === '重複図形');
+        const dup: SxfCheckNote[] = dupFigures > 0 ? [{ level: 'warn', item: '重複図形', text: '同じ位置・同じ属性の図形が ' + dupFigures + ' 個あります' }] : [];
+        out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...dup);
+      }
+      return out;
     });
   },
 };

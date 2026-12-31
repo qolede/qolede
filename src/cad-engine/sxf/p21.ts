@@ -1,3 +1,4 @@
+import { p21Duplicates, sfcDuplicates } from './dup';
 import { FormatError } from '../../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadBlock, CadColor, CadDocument, CadHatch, CadLayer, CadText, PaperLayout, Point2D } from '../common/model';
 import type { CadEntity } from '../common/model';
@@ -37,7 +38,9 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     // Java版 P21Reader.java に準拠したモード判定
     // AP202 の形か、フィーチャの形かを見分ける
     if (text.includes("AP202_mode")) {
-      return P21Ap202Parser.parse(text, headerVars);
+      const doc = await P21Ap202Parser.parse(text, headerVars);
+      doc._sxfDup = p21Duplicates(text);   // 【追加 0.14571】重複図形は仕様の要素 1 つずつで数える
+      return doc;
     } else {
       // 【統一 v0.89】mathacad は SFC も P21(フィーチャーモード)も同一の
       // SxfFeatureParser に委譲している。JS版は SxfFeatureParser と
@@ -50,6 +53,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       const doc = sxfFeatDoc(text.substring(dataStart + 5), 1, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
       const bg = SxfCheck.background(text);   // 【追加 0.2544】
       if (bg && doc._sxfCheck) { doc._sxfCheck.push(bg.note); doc._sxfBg = bg.color; }
+      if (text.includes('/*SXF')) doc._sxfDup = sfcDuplicates(text);   // 【追加 0.14571】素のインスタンスだけのものは描く形で数える
       return doc;
     }
   }
