@@ -508,7 +508,7 @@ const OfficeView_ = {
     const el = OfficeView.el;
     // 縮小画像が同じ .doc を読み込み中なら、その結果を受け取る (この先で表示しないときは、読み終わりを待って壊す)
     const shared = legacy === 'doc' && OfficeView.file ? DocShare.claim(OfficeView.file) : null;
-    const drop = () => { shared?.then((d) => d.destroy(), () => {}); };
+    const drop = () => { shared?.then((d) => d?.destroy(), (e) => ignored('縮小画像の読み込みの失敗は、表示をやめた後は使わない', e)); };
     const m = await OoxmlLib.module(kind);
     const lg = legacy ? await OoxmlLib.legacy(legacy) : odf ? await OoxmlLib.odf(odf) : {};   // 【追加 0.485】古い形式の読み。【追加 0.1115】OpenDocument の読み
     const libOpts = await OoxmlLib.baseOptions();   // 【追加 0.1106】画面を片付ける前に読んでおく
