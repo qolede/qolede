@@ -472,7 +472,7 @@ export const FileInfo = {
           const ymd = (v: Date | null) => v ? v.getUTCFullYear() + '/' + (v.getUTCMonth() + 1) + '/' + v.getUTCDate() : '';   // 計画の日時は時差なしの時計の時刻を UTC に入れてある
           html += FileInfo.row('作業・リソース', c.project.tasks.toLocaleString('ja-JP') + ' 個・' + c.project.resources.toLocaleString('ja-JP') + ' 個');
           if (c.project.start || c.project.finish) html += FileInfo.row('期間', ymd(c.project.start) + ' 〜 ' + ymd(c.project.finish));
-          html += FileInfo.row('表示の範囲', '作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダー・メモの印) とガントチャート (横棒・進み具合・サマリー・マイルストーン・基準計画・同じページの中の依存の線)、リソースの一覧、メモ、カレンダー。費用・イナズマ線・ほかのビューは表示しない');
+          html += FileInfo.row('表示の範囲', '作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダー・メモの印) とガントチャート (横棒・進み具合・サマリー・マイルストーン・基準計画・同じページの中の依存の線)、リソースの一覧、実績と費用 (作業時間・費用・基準。値のあるものだけ)、メモ、カレンダー。イナズマ線・ほかのビューは表示しない');
         }
         if (c.format === 'mdb') html += FileInfo.row('表示の範囲', 'テーブルの一覧 (行数・列の名前と型) と、テーブルごとの中身 (1 つのテーブルは ' + MDB_TABLE_CELLS.toLocaleString('ja-JP') + ' セルまで)。リンク テーブル・クエリは名前だけ。フォーム・レポート・マクロ・モジュール・クエリの結果・リレーションシップは表示しない');   // 【追加 0.3501】
         if (/^f?od[tm]$/.test(c.format)) html += FileInfo.row('表示の範囲', '段落と見出し、文字の書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・蛍光ペン・上付き・下付き)、段落の揃え・字下げ・前後の間隔・行間・改ページ、箇条書きと番号、表 (罫線・塗り・結合)、画像、脚注、用紙と余白・段数 (ヘッダー・フッター・注釈・図形は再現しない。テキストボックスの文字は末尾にまとめる)');   // 【追加 0.684】

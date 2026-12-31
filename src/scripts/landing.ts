@@ -34,7 +34,7 @@
         n.id = 'qd-old-browser';
         n.setAttribute('role', 'alert');
         n.style.cssText = 'margin: 12px auto; max-width: 46em; padding: 12px 16px; border: 2px solid #c62828; border-radius: 8px; background: #fff3f3; color: #b71c1c; font-weight: bold; line-height: 1.6;';
-        n.textContent = 'このブラウザーは古いため、Qolédé を動かせません。Microsoft Edge または Google Chrome を 134 以降 (2025 年 3 月以降の版) に更新してから開き直してください。';
+        n.textContent = 'このブラウザーは古いため、Qolédé を動かせません。Microsoft Edge または Google Chrome を 134 以降 (2025 年 3 月以降の版) に更新してから開き直してください (Firefox は 141 以降、Safari は 27.3 以降)。';
         ss.insertBefore(n, ss.firstChild);
       })();
       // 【追加 0.214】起動画面のライセンスと謝辞は畳んであるので、印刷するときだけ開き、終わったら戻す

@@ -36,7 +36,7 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 | odp, otp, fodp | OpenDocument プレゼンテーション | LibreOffice Impress 等のプレゼンテーション形式。XML を ZIP にまとめた構造で、fodp は ZIP でない単一 XML（フラット形式）。otp はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html https://github.com/yukiyokotani/office-open-xml-viewer https://github.com/Spuds0588/OpenDocument-Engine-Suite |
 | odg, otg, fodg | OpenDocument 図形描画 | LibreOffice Draw 等の図形描画形式。XML を ZIP にまとめた構造で、fodg は ZIP でない単一 XML（フラット形式）。otg はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument https://docs.oasis-open.org/office/OpenDocument/v1.4/OpenDocument-v1.4.html |
 | vsdx, vsdm, vssx, vssm, vstx, vstm | Visio 図面 (2013 以降) | Microsoft Visio の図面・ステンシル・テンプレート。ページごとに図形・線・文字・画像・テーマの色を描く。塗りのグラデーションと模様（斜線など）も描く。テーマの影と 3D の効果は描かない。 | [MS-VSDX] Visio Graphics Service VSDX File Format（Microsoft Open Specifications） | https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/ |
-| vsd, vss, vst | Visio 図面 (2010 以前) | Microsoft Visio の古い形式の図面・ステンシル・テンプレート (OLE の入れ物)。Visio 5〜2010 の図面はページごとに図形・線・文字・画像を描く。それより前の図面は、読めなければ中の縮小画像を出す。 | 非公開（OLE の中の Visio の内部形式。読み方は libvisio を参考にした） | https://ja.wikipedia.org/wiki/Microsoft_Visio https://github.com/LibreOffice/libvisio |
+| vsd, vss, vst | Visio 図面 (2010 以前) | Microsoft Visio の古い形式の図面・ステンシル・テンプレート (OLE の入れ物)。Visio 4〜2010 の図面はページごとに図形・線・文字・画像を描く。それより前の図面は、読めなければ中の縮小画像を出す。 | 非公開（OLE の中の Visio の内部形式。読み方は libvisio を参考にした） | https://ja.wikipedia.org/wiki/Microsoft_Visio https://github.com/LibreOffice/libvisio |
 | jhd, jhdc, jhtc | 花子の図面 | ジャストシステムの図形ソフト「花子」（9 以降）の図面。頁ごとに図形・文字・貼った画像を出す（文字は色・書体・太字・斜体・下線・囲み線・取消線・網掛け・中抜き・反転・回転・横と縦の倍率まで。影・半透明は出さない。隠してある画層も出さない）。圧縮した図面 (jhdc) とひな形 (jhtc) も同じ。花子 8 までの形式は次の行。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E8%8A%B1%E5%AD%90_%28%E3%82%B0%E3%83%A9%E3%83%95%E3%82%A3%E3%83%83%E3%82%AF%E3%82%BD%E3%83%95%E3%83%88%29 |
 | jbh, jah, jsh | 花子の図面（古い形） | 花子 8 までの図面のうち、jbh・jah・jsh。図形と文字を出す（文字の色は jbh だけ。jsh の色は赤と黒だけで、線の太さ・種類は出さない。書体は出さない。画像・複数の頁は扱わない）。dra は表示できない。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E8%8A%B1%E5%AD%90_%28%E3%82%B0%E3%83%A9%E3%83%95%E3%82%A3%E3%83%83%E3%82%AF%E3%82%BD%E3%83%95%E3%83%88%29 |
 
@@ -99,7 +99,7 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| mpp, mpt | MS Project の計画 | Microsoft Project の計画・テンプレート。作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダーとメモの印) とガントチャート、リソースの一覧、メモ、カレンダーを出す。Project 98 以降の形式を読む。XML (MSPDI) で保存したものも同じく見る。 | 非公開（OLE の中の Project の内部形式。読み方は mppwriter (MIT) と MPXJ (LGPL-2.1 以降) を参考にした）。XML は Microsoft Project XML Schema (MSPDI) | https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference https://github.com/kevinmcaleer/pymppwriter https://github.com/joniles/mpxj |
+| mpp, mpt | MS Project の計画 | Microsoft Project の計画・テンプレート。作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダーとメモの印) とガントチャート、リソースの一覧、実績と費用 (値があるもの)、メモ、カレンダーを出す。Project 98 以降の形式を読む。XML (MSPDI) で保存したものも同じく見る。 | 非公開（OLE の中の Project の内部形式。読み方は mppwriter (MIT) と MPXJ (LGPL-2.1 以降) を参考にした）。XML は Microsoft Project XML Schema (MSPDI) | https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference https://github.com/kevinmcaleer/pymppwriter https://github.com/joniles/mpxj |
 
 ## 3. 画像
 
