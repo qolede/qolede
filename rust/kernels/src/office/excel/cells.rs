@@ -231,6 +231,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
             // セルのメモ。BIFF8 は OBJ (ftCmo の種類 0x19) の後の TXO の続き (CONTINUE) に本文、NOTE がセルと作者と OBJ の番号を持つ。
             // BIFF5 は NOTE が本文を持つ (2048 字ごとに行 0xFFFF の NOTE に続く)
             0x005D => {                                                                   // OBJ
+                if b5 { let o = put_bytes(&mut blob, d); ev(21.0, o, 0.0, 0.0, 0.0, 0.0); }   // BIFF5 の図形 (中身は JS が読む)
                 note_obj = if !b5 && n >= 8 && w(0) == 0x15 as f64 && w(4) == 0x19 as f64 { w(6) as i64 } else { -1 };
             },
             0x01B6 => {                                                                   // TXO

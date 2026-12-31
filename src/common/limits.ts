@@ -102,6 +102,7 @@ export const SHEET_WINDOW_CELLS = 6000;              // 仮想化した表で一
 export const SHEET_MERGE_PULL_ROWS = 300;            // 作る範囲の上端にかかる結合は、ここまでなら結合の始まりの行から作る (それより高い結合は上端で切る)
 export const SHEET_PRINT_CELLS = 300000;             // 仮想化した表を印刷するときに作るセルの数の上限 (先頭から)
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
+export const BIFF5_DRAWINGS = 2000;                   // BIFF5 のシートの図形の数
 export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
 export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
 // 【追加 0.900】結合に隠れるセルの持ち方 (0.877 のレビュー R4)
