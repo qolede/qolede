@@ -384,10 +384,31 @@ impl Book {
 
     /// 行の中の注記を t に当てる。open は範囲の注記 (［＃傍点］… の始まり) の積み重ね
     fn inline(&mut self, n: &str, t: &mut Vec<Tok>, open: &mut Vec<(String, usize)>, plain_only: bool) {
+        // 長い注記・左のルビ (［＃注記付き］…［＃「Y」の注記付き終わり］・［＃左にルビ付き］…［＃左に「Y」のルビ付き終わり］) と割り注の中の改行
+        if !plain_only {
+            if matches!(n, "注記付き" | "左に注記付き" | "（左に）注記付き" | "左にルビ付き") { open.push((n.to_string(), t.len())); return; }
+            if n == "改行" { t.push(Tok::X("<br>".into())); return; }
+            let (side, r) = ["左に", "（左に）"].iter().find_map(|p| n.strip_prefix(p).map(|r| (*p, r))).unwrap_or(("", n));
+            if let Some((y, z)) = quoted(r) && matches!(z, "の注記付き終わり" | "のルビ付き終わり") {
+                let name = format!("{side}{}", z.trim_start_matches('の').trim_end_matches("終わり"));
+                if let Some(i) = open.iter().rposition(|o| o.0 == name) {
+                    let a = open.remove(i).1;
+                    let (a, b) = balance(t, a.min(t.len()), t.len());
+                    let y = html(&self.line(y, true));
+                    if a < b {
+                        if !side.is_empty() { t.insert(b, Tok::X(format!("<sub class=\"az-side\">{y}</sub>"))); }
+                        else if t[a..b].iter().any(|k| matches!(k, Tok::O(s) if s == "<ruby>")) { t.insert(b, Tok::X(format!("<sup class=\"az-side\">{y}</sup>"))); }
+                        else { t.insert(b, Tok::E("</ruby>")); t.insert(b, Tok::X(format!("<rt>{y}</rt>"))); t.insert(a, Tok::O("<ruby>".into())); }
+                    }
+                    return;
+                }
+            }
+        }
         // 「X」… (前の字に付ける)
         if let Some((x, r)) = quoted(n) {
             let want = plain(&self.line(x, true));
-            if let Some(w) = r.strip_prefix('は').or_else(|| r.strip_prefix('に')) {
+            // 「X」に傍点・「X」の左に傍線
+            if let Some(w) = r.strip_prefix('は').or_else(|| r.strip_prefix('に')).or_else(|| r.strip_prefix('の').filter(|w| w.starts_with("左に") && decor(w).is_some())) {
                 let w = w.trim_end_matches("の注記つき");
                 if let Some(d) = heading(w) {
                     if let Some((a, b)) = find_back(t, &want) { let id = self.new_head(d, &want); wrap(t, a, b, format!("<span class=\"az-h{}\" id=\"{id}\">", d + 1), "</span>"); }
