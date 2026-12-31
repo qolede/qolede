@@ -1,4 +1,5 @@
 import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, readRels, relOfType } from '../common/prelude';
+import { RE_EMPTY_FIELDS, fillEmptyFields } from './docx-fields';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from '../common/prelude';
 import { TWIPS_PER_PT } from '../common/units';
 import { takeResult, utf16Bytes, withKernels, u16String } from '../../common/wasm/kernels';
@@ -361,6 +362,8 @@ export class DocxDoc {
     const t = await this.z.text(name);
     if (t === null) return null;
     const doc = parseXml(t, name);
+    // 【追加 0.14481】結果の字を持たない欄 (MACROBUTTON・チェック欄・選択欄など) に字を足す
+    if (RE_EMPTY_FIELDS.test(t)) fillEmptyFields(doc, true);
     docxPropsOf(doc, t);
     return doc;
   }
