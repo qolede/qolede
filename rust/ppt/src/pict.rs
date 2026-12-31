@@ -254,7 +254,8 @@ fn pixels(r: &mut R, pm: &Pm, packed: bool, bg_clear: Option<u32>) -> Option<Vec
     if pm.row < 8 || !packed { pack = 1; }
     if pm.depth == 32 && pack == 3 { pack = 4; }
     let mut rgba = vec![0u8; w * h * 4];
-    let expect = match pack { 2 => pm.row / 4 * 3, 4 if pm.depth == 32 => pm.row / 4 * pm.cmp.max(3) as usize, _ => pm.row };
+    // pack 2 (詰め物を省いた 3 バイト) は 32 ビットだけ。面の数は使う 4 面まで (壊れた値で 1 行に大きな場所を取らない)
+    let expect = match pack { 2 if pm.depth == 32 => pm.row / 4 * 3, 4 if pm.depth == 32 => pm.row / 4 * pm.cmp.clamp(3, 4) as usize, _ => pm.row };
     for y in 0..h {
         // 途中で切れた絵は、そこまでの行を描く (残りは透明)
         let row: Vec<u8> = if pack == 1 || pack == 2 {
@@ -269,7 +270,7 @@ fn pixels(r: &mut R, pm: &Pm, packed: bool, bg_clear: Option<u32>) -> Option<Vec
             let c = match pm.depth {
                 32 => {
                     if pack == 4 {
-                        let span = expect / pm.cmp.max(3) as usize;
+                        let span = expect / pm.cmp.clamp(3, 4) as usize;
                         let off = if pm.cmp >= 4 { span } else { 0 };
                         (row[off + x] as u32) << 16 | (row[off + span + x] as u32) << 8 | row[off + 2 * span + x] as u32
                     } else if pack == 2 {
@@ -286,7 +287,7 @@ fn pixels(r: &mut R, pm: &Pm, packed: bool, bg_clear: Option<u32>) -> Option<Vec
                 d => {
                     let bit = x * d as usize;
                     let v = (row[bit >> 3] >> (8 - d as usize - (bit & 7))) as usize & ((1 << d) - 1);
-                    if pm.pixmap { pm.pal[v] } else if v == 1 { pm.pal[1] } else { pm.pal[0] }
+                    if pm.pixmap { pm.pal.get(v).copied().unwrap_or(0) } else if v == 1 { pm.pal[1] } else { pm.pal[0] }
                 }
             };
             rgba[q] = (c >> 16) as u8;
