@@ -19,6 +19,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   /* 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
   static _textUnmirrored = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)
+  static ownerFilter: ((layer: string) => boolean) | null = null;   // 控える配置のレイヤを絞る (DXF・DWG は凍結した画層だけ)。null は全部
   static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
   /* 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
    *  null なら写さない、図形 (印) を返したらその印を代わりに置く。seen は「見分けずに写した図形がある」を知らせる。
@@ -529,6 +530,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           for (const x of xs) {
             const n0 = result.length;
             emit(x);
+            const own = this.owners;   // 写した先の図形に、中の配置と自分の配置のレイヤを引き継ぐ (凍結した画層。SXF はここでは控えない)
+            if (own && this.ownerFilter) {
+              const ol = e.properties().layerName, ls = (own.get(x) || []).concat(this.ownerFilter(ol) ? [ol] : []);
+              if (ls.length) for (let i = n0; i < result.length; i++) own.set(result[i], ls);
+            }
             if (pl) for (let i = n0; i < result.length; i++) { const a = pl.get(x) || []; pl.set(result[i], a.concat([child])); }
             const xc = this.clips.get(x);   // 【追加 0.1185】子の切り抜きも親の置き方で
             if (xc) for (let i = n0; i < result.length; i++) this.clips.set(result[i], xc.map(poly => this.mapClip(poly, tp)));
@@ -541,7 +547,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; if (e.clipFrame) child.clipFrame = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
           if (pc) { const r = pc.cull(child, child, blocks[e.blockName()]); if (r !== undefined) { if (r) result.push(r); continue; } }   // 【追加 0.8361】
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
-            if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
+            if (own && (!this.ownerFilter || this.ownerFilter(ol))) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
             if (pl) { const a = pl.get(x); if (a) a.push(child); else pl.set(x, [child]); }
             result.push(x);
           }

@@ -228,6 +228,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const [n, c, tcRaw, plot, lt, lwRaw, frozen, ltrRaw] of t.layers) {
       const color = num(c), tc = num(tcRaw), lw = num(lwRaw), ltr = ltrRaw === 'none' ? null : num(ltrRaw);
       const ly = new CadLayer(n, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), color >= 0 && !frozen, !!plot && n.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+      if (frozen) ly.frozen = true;
       const a = EntityProperties.alphaOf(ltr);
       if (a !== undefined && a >= 0 && a < 1) ly.alpha = a;
       layers[n] = ly;

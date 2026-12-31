@@ -695,8 +695,10 @@ export class BaseDwgParser {
           }
         }
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayerObject", e); }
-      return new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
+      const layer = new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
         on && !frozen, plottable, layerLineType, lwMm);
+      if (frozen) layer.frozen = true;
+      return layer;
     } catch {
       return null;
     }

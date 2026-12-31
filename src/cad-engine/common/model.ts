@@ -297,6 +297,7 @@ export class CadLayer { // mathacad/model/CadLayer.java
   declare plottable: boolean;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare frozen?: boolean;   // DXF・DWG の凍結した画層。そこに置いたブロックは、中身 (別の画層の図形) も出さない (非表示の画層は中身を出す)
   declare alpha?: number;   // 【追加 0.1182】画層の不透明度 (0〜1。DXF の画層の拡張データ AcCmTransparency の 1071)。無ければ不透明
   constructor(name: string, color: CadColor, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
     this.name = name;

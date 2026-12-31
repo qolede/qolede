@@ -497,11 +497,17 @@ export class CadRenderer {
     // 部分図・作図部品の配置のレイヤを隠したときは、中身 (別のレイヤの図形) も隠すので、展開した図形ごとに配置のレイヤを控える
     // 【変更 0.977】WIPEOUT (背景の色で塗って下を隠す) のある図面も定義の順に描く。レイヤごとにまとめると、後ろにある別のレイヤの文字を
     // 隠し、前にある後回しのレイヤの図形を隠さなかった。ビューポートの中 (仕分け先が別) もその仕分け先の中の順に描く
-    this._seqOf = doc._sxfOrder || doc._drawOrder || doc._jww?.order || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;   // 【変更 0.1184】描く順 (SORTENTSTABLE) のある図面も列の順に
+    const frozenLayer = doc._sxfOrder ? null : CadRenderer.frozenLayerFilter(doc);
+    this._seqOf = doc._sxfOrder || doc._drawOrder || doc._jww?.order || frozenLayer || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;   // 【変更 0.1184】描く順 (SORTENTSTABLE) のある図面も列の順に
     this._sxfSeq = this._seqOf ? [] : null;
     if (this._sxfSeq) this._seqOf!.set(this._byLayerCache, this._sxfSeq);
-    this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
-    this._ownerCount = doc._sxfOrder ? new Map() : null;
+    // DXF・DWG: 凍結した画層に置いたブロックは中身ごと出さない (AutoCAD の印刷で確かめた)。SXF の配置のレイヤと同じ仕組みで控える
+    this._sxfOwners = doc._sxfOrder || frozenLayer ? new WeakMap() : null;
+    this._ownerCount = doc._sxfOrder || frozenLayer ? new Map() : null;
+    const compose = (ents: CadEntity[], xf: CoordinateTransform) => {   // モデルの図形を用紙へ写す (凍結した画層の配置を控えながら)
+      if (frozenLayer) { DocumentPostProcessor.owners = this._sxfOwners; DocumentPostProcessor.ownerFilter = frozenLayer; }
+      try { return CadRenderer.composeModelEntities(ents, xf, doc.blocks()); } finally { DocumentPostProcessor.owners = null; DocumentPostProcessor.ownerFilter = null; }
+    };
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
     this._fromBlock = new BlockRuns();   // 【追加 0.1352】【変更 0.12243】
     this._insertPts = [];   // 【追加 0.1354】
@@ -531,15 +537,17 @@ export class CadRenderer {
         if (block) {
           const own = this._sxfOwners;
           DocumentPostProcessor.owners = own;
+          DocumentPostProcessor.ownerFilter = frozenLayer;
           let transformed: CadEntity[];
-          try { transformed = expand(ent, block, doc.blocks()); } finally { DocumentPostProcessor.owners = null; }
+          try { transformed = expand(ent, block, doc.blocks()); } finally { DocumentPostProcessor.owners = null; DocumentPostProcessor.ownerFilter = null; }
           const ol = ent.properties().layerName;
-          if (own && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
+          const owned = !!own && (!frozenLayer || frozenLayer(ol));
+          if (owned && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
           const xs = Math.abs(ent.sx || 1);   // 【追加 0.1064】部分図の倍率 (用紙の mm ÷ 実寸の mm)
           if (cache === this._byLayerCache && this._insertPts.length < CAD_SNAP_POINTS) this._insertPts.push({ x: ent.pos.x, y: ent.pos.y });   // 【追加 0.1354】
           if (this._fromBlock) this._fromBlock.add(ent.blockName(), transformed);   // 【追加 0.1352】【変更 0.12243】図形ごとでなく、展開 1 回ごとに控える
           for (const t of transformed) {
-            if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
+            if (owned) { const a = own!.get(t); if (a) a.push(ol); else own!.set(t, [ol]); }
             if (this._expScale && xs !== 1 && !this._expScale.has(t)) this._expScale.set(t, xs);
             pushEntity(cache, t);
           }
@@ -616,8 +624,8 @@ export class CadRenderer {
         if (pw) {
           if (!flags.includes(false)) { const seenLn = new Set<string>(); for (const e of all) for (const ln of layersOf(e)) if (!seenLn.has(ln)) { seenLn.add(ln); order.push(ln); } }
           DocumentPostProcessor.placedCull = CadRenderer.viewportPlacedCull(pw, ranges, gapProps, layersOf, e => { this._culledWeight = (this._culledWeight || 0) + weigh(e); });
-          try { transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks()); } finally { DocumentPostProcessor.placedCull = null; }
-        } else transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
+          try { transformed = compose(kept, xf); } finally { DocumentPostProcessor.placedCull = null; }
+        } else transformed = compose(kept, xf);
         textScale = xf.scale;
         for (const ln of order) if (!frz || !frz.has(ln.toUpperCase())) vpCache[ln] = [];
         // 【追加 0.13901】$PSLTSCALE が 1 (既定) の図面は、ビューポートの中の線種も用紙の上の長さで描く (模様はビューポートの尺度で縮まない)。
@@ -660,7 +668,7 @@ export class CadRenderer {
         const modelBounds = doc.effectiveBounds();
         if (modelBounds.width() > 0.001 && modelBounds.height() > 0.001) {
           const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea() || modelBounds, NEUTRAL_BOUNDS, 0);
-          const transformed = CadRenderer.composeModelEntities(doc.entities(), xf, doc.blocks());
+          const transformed = compose(doc.entities(), xf);
           textScale = xf.scale;
           for (const t of transformed) pushEntity(this._byLayerCache, t);
           this._compositionScale = xf.scale;
@@ -2294,6 +2302,14 @@ export class CadRenderer {
       }
       e._props = q;
     }
+  }
+  /* DXF・DWG の凍結した画層かを見分ける関数。凍結した画層に置いた挿入が無ければ null (描き方を変えない) */
+  static frozenLayerFilter(doc: CadDocument): ((layer: string) => boolean) | null {
+    const names = new Set(Object.values(doc.layers()).filter(l => l.frozen).map(l => l.name));
+    if (!names.size) return null;
+    const hit = (ents: CadEntity[]) => ents.some(e => e instanceof CadInsert && names.has(e.properties().layerName));
+    const used = hit(doc.entities()) || doc.paperLayouts().some(p => hit(p.entities())) || Object.values(doc.blocks()).some(b => hit(b.entities()));
+    return used ? n => names.has(n) : null;
   }
   static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {   // モデルの図形を、紙に置く位置と倍率へ写す
     const dummyBlock = new CadBlock("__compose__", new Point2D(0, 0), entities);
