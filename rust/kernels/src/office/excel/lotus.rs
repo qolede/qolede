@@ -176,7 +176,7 @@ struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)>, defh: u32, shapes: Vec<Shape>, lines: Vec<[f64; 4]> }   // lines: .123 の直線の両端 (pt、A1 の左上から)。defh: 指定の無い行の高さ (pt × 256、0 は指定なし)。wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 図形 1 つ (.wk4・.wt4)。at は [行 1, 列 1, x 1, y 1, 行 2, 列 2, x 2, y 2] (x は 1/100 文字、y は pt)。kind は形の番号、text はボタン・文字の箱の字 (元のバイト列の位置と長さ)
-struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32 }
+struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32, pts: Option<(usize, usize)> }   // pts: 折れ線の点の位置と数
 const SHAPES: usize = 4000;      // 図形の数の上限
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
@@ -685,7 +685,14 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
                 0x01 => break,
                 0xC9 if len >= 1 => { sheet = b[p] as usize; pending = None; }
                 0xCA if len >= 43 => {
-                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: if b[p + 1] == 1 && len >= 55 { line_ends(b, p) } else { -1 } });
+                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: -1, pts: None });
+                    let s = pending.as_mut().unwrap();
+                    if s.kind == 1 && len >= 55 { s.ends = line_ends(b, p); }
+                    // 折れ線 (形 2): 43 に点の数、45 に矢印の旗、47 から x, y
+                    if s.kind == 2 && len >= 47 {
+                        let n = u16_at(b, p + 43);
+                        if (2..=2000).contains(&n) && 47 + 4 * n <= len { s.pts = Some((p + 47, n)); s.ends = (u16_at(b, p + 45) & 3) as i32; }
+                    }
                 }
                 0xCC if len >= 19 => if let Some(mut s) = pending.take() && count < SHAPES {
                     count += 1;
@@ -910,7 +917,14 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&b[a..a + l]))).sep().num(sh.ends as f64).raw("]");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&b[a..a + l]))).sep().num(sh.ends as f64).sep().raw("[");
+            // 折れ線の点は、x・y の最大値が四角の右端・下端になる割合
+            if let Some((at, n)) = sh.pts {
+                let xy = |k: usize| (u16_at(b, at + 4 * k), u16_at(b, at + 4 * k + 2));
+                let (mx, my) = (0..n).map(xy).fold((1, 1), |m, v| (m.0.max(v.0), m.1.max(v.1)));
+                for (x, y) in (0..n).map(xy) { j.sep().num(x as f64 / mx as f64).sep().num(y as f64 / my as f64); }
+            }
+            j.raw("]]");
         }
         j.raw("]").k("lines").raw("[");
         for l in &s.lines { j.sep().raw("["); for &v in l { j.sep().num(v); } j.raw("]"); }
