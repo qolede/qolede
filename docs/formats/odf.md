@@ -42,7 +42,7 @@ ODF 1.4 との突き合わせ (0.13951〜0.14161) は、小さな試しの文書
 
 | 対象 | 直し |
 |---|---|
-| 全部 | `text:hidden-text`・`text:hidden-paragraph` で `text:is-hidden="true"` のものを除く |
+| 全部 | `text:hidden-text`・`text:hidden-paragraph` で `text:is-hidden="true"` のものを除く。埋め込まれたスクリプトの中身 (`text:script`) を除く (0.14391) |
 | ods・odp | 文字の書式が `text:display="none"` の区切りを除く |
 | ods | セルの中の `text:list` の段落を、セルの直下に移す (そのままだと中身が空になる) |
 | odt | `table:visibility` が `collapse`・`filter` の行を除く |
@@ -55,7 +55,7 @@ ODF 1.4 との突き合わせ (0.13951〜0.14161) は、小さな試しの文書
 ### 4.1 文字と段落
 
 - 空白は Part 3 の 6.1.2 のとおりに数えます。ふりがな (`text:ruby-text`) は本文に混ぜません。
-- 変更の記録で消した文字は出しません。注釈 (コメント)・ヘッダー・フッターは簡易表示では出しません。
+- 変更の記録で消した文字は出しません。注釈 (コメント) は簡易表示では出しません。ヘッダー・フッターは、文章の文書では出しません (発表は 4.3)。埋め込まれたスクリプトの中身 (`text:script`) は本文に出しません (0.14391)。
 - 目次・索引は、保存された本文を出します (作り直しません)。条件 (`text:condition`) は計算し直さず、保存された文字を出します。
 - `fo:text-transform` (大文字・小文字・単語の頭を大文字) と、`style:num-letter-sync="true"` の番号 (27 番目から aa・bb) を扱います。
 - 文字の大きさは日本語用の指定 (`style:font-size-asian`) をすべての字に使います (文字ごとに書体の大きさを 2 つ持てないため)。
@@ -71,6 +71,7 @@ ODF 1.4 との突き合わせ (0.13951〜0.14161) は、小さな試しの文書
 
 - `draw:transform` は**書いた順に**掛けます。`rotate` と `skewX`・`skewY` の角はラジアンで、画面の座標とは逆向きです (LibreOffice の描き方で確かめた)。`translate` と `matrix` の移動の値には単位が付きます。
 - グラデーションの角度に単位が無いとき、文書の `office:version` が 1.3 より前なら 1/10 度、1.3 以上なら度として読みます (ほぼ確か)。
+- 発表のページ番号の欄 (`text:page-number`。`style:num-format` の書き方、`text:page-adjust` を足す) はそのスライドの番号を出し、`presentation:footer`・`header`・`date-time` の欄は、スライドの `presentation:use-footer-name`・`use-header-name`・`use-date-time-name` が指す宣言 (`presentation:footer-decl` など) の文字を出します。マスターページの `presentation:class` が footer・header・date-time・page-number の枠は、スライドの drawing-page のスタイルで `presentation:display-footer`・`display-header`・`display-date-time`・`display-page-number` が true のものだけ出します (0.14391)。
 - 出さない層の図形は描きません。発表の注記 (`presentation:notes`)、アニメーション、フォームは出しません。
 - 透明度 (`draw:opacity` と線の透明度) は色に不透明度を足して描きます。
 - 自由な図形 (`draw:custom-shape` の `draw:enhanced-geometry`) は、型の名前から近い図形にします。吹き出しの引き出し線は一部だけです。
@@ -98,9 +99,10 @@ ODF 1.4 との突き合わせ (0.13951〜0.14161) は、小さな試しの文書
 
 実装していないこと:
 
-1. 簡易表示のヘッダー・フッター・注釈・フォーム・アニメーション。
+1. 簡易表示の文章の文書のヘッダー・フッター、注釈・フォーム・アニメーション。
 2. 式の再計算、式の条件つき書式。
 3. 電子署名、OpenPGP の暗号。
 4. レーダー・株価・等高線・ガントのグラフの本来の形。
 5. 自由な図形の厳密な形。
 6. データベース (.odb)、Web 用のひな形 (.oth)。
+7. 簡易表示の図形の線の矢印 (`draw:marker-start`・`draw:marker-end`) と網掛けの塗り (`draw:fill="hatch"`)。

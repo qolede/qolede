@@ -30,7 +30,7 @@ Office Open XML は ECMA-376 (ISO/IEC 29500) として仕様書が公開され�
 ## 2. 入れ物 (Part 2・Part 3) (確か)
 
 - 部品の名前は大文字小文字を区別しません。文書の属性は関係 (rels) をたどって探します。関係の行き先の `%` の書き方と、外部の行き先を扱います。
-- **代わりの中身 (mc:AlternateContent)**: 仕様では `Requires` の名前空間を理解できるときだけ `Choice` を使います。Qolédé の簡易表示 (docx) は、ふつうは先頭の `Choice` を使い、ランの中の読めない拡張 (w16se の絵文字など) は `Fallback` の文字を出します (0.13911)。段落や図のまとまりの単位では `Requires` を見ていません。
+- **代わりの中身 (mc:AlternateContent)**: 仕様では `Requires` の名前空間を理解できるときだけ `Choice` を使います。Qolédé の簡易表示 (docx) は、ふつうは先頭の `Choice` を使い、ランの中の読めない拡張 (w16se の絵文字など) は `Fallback` の文字を出します (0.13911)。`Requires` が cx・am3d・aink で `Fallback` があるときは、段落や図のまとまりの単位でも `Fallback` を使います (0.14381)。それ以外は `Requires` の名前空間を見ていません。
 
 ## 3. WordprocessingML (docx)
 
@@ -56,6 +56,8 @@ Office Open XML は ECMA-376 (ISO/IEC 29500) として仕様書が公開され�
 | 17.13.5 | 移動先の段落のまとまり (`w:moveTo`) をほどく |
 | 17.4.22 | `hMerge` を `gridSpan` にする |
 | 17.16.4.3 | `\*` の `ROMAN`・`ARABIC` を `Roman`・`Arabic` にする |
+
+簡易表示は、ページの罫線 (17.6.10 `pgBorders`。絵柄は実線)、本文の上下中央と下寄せ (17.6.23 `vAlign`)、番号の形式の numberInDash・hex・chicago・ideographEnclosedCircle・ganada・chosung も出します (0.14381)。
 
 ## 4. SpreadsheetML (xlsx)
 
@@ -101,7 +103,7 @@ Office Open XML は ECMA-376 (ISO/IEC 29500) として仕様書が公開され�
 
 実装していないこと (簡易表示):
 
-1. Word: 枠 (`framePr`)、右から左 (`bidi`・`rtl`・`bidiVisual`)、浮動する表 (`tblpPr`)、`noWrap`、`tblCellSpacing`、脚注の番号の振り直し (`numRestart`)、字の outline・shadow・emboss・imprint、幅の違う段組と 7 段以上、ページの罫線 (`pgBorders`)、本文の上下の揃え (`vAlign`)、番号の形式の一部 (chicago・hex など。算用数字になる)。
+1. Word: 枠 (`framePr`)、右から左 (`bidi`・`rtl`・`bidiVisual`)、浮動する表 (`tblpPr`)、`noWrap`、`tblCellSpacing`、脚注の番号の振り直し (`numRestart`)、字の outline・shadow・emboss・imprint、幅の違う段組と 7 段以上、本文の上下の両端揃え (`vAlign` の both)、番号の形式の一部 (cardinalText・ordinalText、ヘブライ・アラビア・タイ・ヒンディーなど。算用数字になる)。
 2. Excel: 右から左のシート、条件付き書式の COUNTIF・VLOOKUP などの関数・定義した名前・ほかのシートを使う式、拡張 (x14) だけの条件、データバーの軸と負の向き。
 3. PowerPoint: 簡易表示そのもの。
 4. SmartArt の配置の計算。
