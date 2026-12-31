@@ -92,7 +92,8 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if let Some(v) = g(13) && v != 0xffff && flags & 0x40 != 0 && (v >> 8) & 15 != 0 { s.strike = Some((v >> 8) & 15); }
     // 【追加 0.12791】id 16 = 下線の色 (00BBGGRR)。0 と FFFFFFFF は指定なし (字の色で引く)。一太郎の PDF で、字の色と違う下線の色が合った
     if let Some(c) = g(16) && s.underline.is_some() && c != 0xffff_ffff && c != 0 { s.ul_color = Some(c); }
-    if let Some(c) = g(15) && c != 0xffff_ffff && c != 0 { s.color = Some(c); }
+    // 【変更 0.18181】属性が有効で id 15 があれば字の指定が勝つ。0 は黒 (段落・文字のスタイルの色を打ち消す)。FFFFFFFF は指定なし
+    if let Some(c) = g(15) && c != 0xffff_ffff { s.color = Some(c & 0xff_ffff); }   // 上の 1 バイトは色に出ないので落とす (同じ色の続きを 1 つにする)
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
     if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
@@ -1580,6 +1581,14 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 let mut k = 3usize;
                 if m & 1 != 0 { if let (Some(hi), Some(lo)) = (h(k), h(k + 2)) { let v = ((hi as u32) << 16) | lo as u32; if (35..=35278).contains(&v) { j.s(",\"sizePt\":"); j.num(pt_of(v as f64)); } } k += 4; }
                 for bit in [2u8, 4, 8, 16] { if m & bit != 0 { if bit == 2 && let Some(f) = h(k) && f < 0xff00 { j.s(",\"font\":"); j.int(f as i64); } k += 2; } }
+                // 【追加 0.18181】字の色: 80 00、印 2 とその値、80 00 80 00、印 3。印 3 の 0x10 が立てば、印 3 の 3 バイト後から 00 BB GG RR
+                if m & 0xa0 == 0 && h(k) == Some(0x8000) && let Some(&m2) = d.get(k + 2) {
+                    let k3 = k + 3 + (m2 & 1) as usize + 2 * (m2 & 0x0e).count_ones() as usize;
+                    if h(k3) == Some(0x8000) && h(k3 + 2) == Some(0x8000) && let Some(&m3) = d.get(k3 + 4) && m3 & 0x10 != 0 && let (Some(hi), Some(lo)) = (h(k3 + 7), h(k3 + 9)) {
+                        let v = ((hi as u32) << 16) | lo as u32;
+                        if v != 0 && v <= 0xff_ffff { j.s(",\"color\":"); j.str(&rgb(v)); }
+                    }
+                }
                 if m & 0xe0 == 0x40 && h(k) == Some(0x8000) && let Some(&m2) = d.get(k + 2) {
                     let k2 = k + 3 + (m2 & 1) as usize;
                     if m2 & 2 != 0 && let Some(v) = h(k2) { let v = s16(v); if v.abs() <= 2048 { j.s(",\"pitch\":"); j.num(v as f64 / 1024.0); } }

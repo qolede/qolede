@@ -267,7 +267,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   const ul = g(13);
   if (ul !== null && ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
   const col = g(15);
-  if (col !== null && col !== 0xffffffff && col !== 0) {
+  if (col !== null && col !== 0xffffffff) {   // 【変更 0.18181】部品に合わせる: 0 は黒
     s.color = colorrefHex(col);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
   }
   const bl = g(19);

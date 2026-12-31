@@ -34,6 +34,8 @@ export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>,
     for (const r of p.runs) {
       if (s.sizePt !== undefined && r.style.sizePt === undefined) r.style.sizePt = s.sizePt;
       if (s.font !== undefined && r.style.font === undefined) r.style.font = s.font;
+      // 【追加 0.18181】段落スタイルの字の色は、字が自分の色を持たないときに使う
+      if (s.color !== undefined && r.style.color === undefined) r.style.color = s.color;
     }
   };
   for (const b of blocks) {
