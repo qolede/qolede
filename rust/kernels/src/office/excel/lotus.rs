@@ -95,6 +95,8 @@ fn shape_text(b: &[u8]) -> String {
         if b[i..i + 4] == [1, 13, 1, 10] { out.push_str(&text(&b[from..i], true)); out.push('\n'); i += 4; from = i; } else { i += 1; }
     }
     out.push_str(&text(&b[from..], true));
+    // 末尾の改行は表示に使わない (残すと小さい枠で字が枠の外へ出る)
+    out.truncate(out.trim_end_matches('\n').len());
     out
 }
 /// 組の印を除いた 0x80 以上のバイトが Shift_JIS として読めるか (Some(読めるか)。0x80 以上が無ければ None)
