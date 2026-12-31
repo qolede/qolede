@@ -74,7 +74,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 
 /// 文字の書式の見た目 (charStyle)
 #[derive(Clone, PartialEq, Default)]
-struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32>, spacing_rel: Option<i32>, shift_pct: Option<i32>, shift_mm: Option<i32>, strike: Option<u32>, ul_color: Option<u32> }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)   // 【追加 0.12681】spacing_rel: 字間 (字の大きさの 1/1024)、shift_pct・shift_mm: 上下の位置 (字の大きさの %・1/100 mm。正が下)
+struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32>, spacing_rel: Option<i32>, shift_pct: Option<i32>, shift_mm: Option<i32>, strike: Option<u32>, ul_color: Option<u32>, reverse: bool }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)   // 【追加 0.12681】spacing_rel: 字間 (字の大きさの 1/1024)、shift_pct・shift_mm: 上下の位置 (字の大きさの %・1/100 mm。正が下)
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線・圏点・縦横の倍率) を作る。属性が有効の印 (ATTR_ON) が無ければ何も読まない
@@ -83,6 +83,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     let flags = get(Some(raw), 20).unwrap_or(0);
     let on = flags & ATTR_ON != 0;
     let g = |k: u32| if on { get(Some(raw), k) } else { None };
+    if on && flags & 8 != 0 { s.reverse = true; }   // 【追加 0.18041】反転 (字の後ろを字の色で塗り、字を白で描く)
     if flag_on(flags, 26) { s.bold = true; }
     if flag_on(flags, 28) { s.italic = true; }
     if let Some(size) = g(2) && size > 0 { s.size_pt = Some(pt_of(size as f64)); }
@@ -130,6 +131,7 @@ fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は�
     if let Some(v) = s.shift_mm { key(j, "shiftMm"); j.int(v as i64); }
     if let Some(v) = s.strike { key(j, "strike"); j.int(v as i64); }
     if let Some(v) = s.ul_color { key(j, "ulColor"); j.str(&rgb(v)); }
+    if s.reverse { key(j, "reverse"); j.s("true"); }
     j.s("}");
 }
 /// セルの網掛け (cellShade)
@@ -232,14 +234,16 @@ fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の
 }
 /// 【追加 0.14351】一太郎 7 の行の書式 0x90: 格子の 1 目盛りに 1 語。下の 4 ビットが 1 上半分の縦線・2 下半分の縦線・4 右の目盛りへの横線・8 行の下の横線。
 /// 続く横線は 1 本にする。線が 1 つも無ければ None
-fn grid_lines(v: &[u16]) -> Option<Lines> {
+fn grid_lines(v: &[u16], at: &At, v0: i64) -> Option<Lines> {
     let mut out = Lines { verticals: Vec::new(), below: Vec::new(), middle: Vec::new() };
-    let push = |list: &mut Vec<(i64, i64, u32, Option<String>)>, x: i64| match list.last_mut() { Some(p) if p.1 == x => p.1 = x + 1, _ => list.push((x, x + 1, 0, None)) };
+    let push = |list: &mut Vec<(i64, i64, u32, Option<String>)>, x: i64, k: u32| match list.last_mut() { Some(p) if p.1 == x && p.2 == k => p.1 = x + 1, _ => list.push((x, x + 1, k, None)) };
     for (i, &w) in v.iter().enumerate() {
         let x = i as i64;
-        if w & 3 != 0 { out.verticals.push((x, w & 1 != 0, w & 2 != 0, 0, 0, None, None)); }
-        if w & 4 != 0 { push(&mut out.middle, x); }
-        if w & 8 != 0 { push(&mut out.below, x); }
+        // 【追加 0.18041】線の種類は 8F と同じく、その位置の字の書式の番号 1 (縦の上半分)・2 (下半分)・3 (中央の横線)・8 (下の横線)。2〜16 のほかは細線
+        let kind = |id: u32| match get(at.at(v0 + i as i64), id) { Some(k) if (2..=16).contains(&k) => k, _ => 0 };
+        if w & 3 != 0 { out.verticals.push((x, w & 1 != 0, w & 2 != 0, kind(1), kind(2), None, None)); }
+        if w & 4 != 0 { push(&mut out.middle, x, kind(3)); }
+        if w & 8 != 0 { push(&mut out.below, x, kind(8)); }
     }
     (!out.verticals.is_empty() || !out.middle.is_empty() || !out.below.is_empty()).then_some(out)
 }
@@ -557,7 +561,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x26 { ind = indent_from(values); }
                 else if tag == 0x24 { a = ALIGNS.get(values.first().copied().unwrap_or(0) as usize).copied().unwrap_or("other"); }
                 else if tag == 0x8f { row_spec = Some(values.first().map(|&v| v as u32)); rr = Some(parse_rules(values)); kinds = Some(rule_kinds(&b.at, start + 3 + va as i64, values.len())); }
-                else if tag == 0x90 { grid_rule = grid_lines(values).map(|l| (values.len() as u32, l)); }
+                else if tag == 0x90 { grid_rule = grid_lines(values, &b.at, start + 3 + va as i64).map(|l| (values.len() as u32, l)); }
                 else if tag == 0x2a && values.first() == Some(&1) && let Some(&n) = values.get(1) {
                     tabs = (0..n as usize).map_while(|k| values.get(3 + 2 * k).map(|&v| v as u32)).filter(|&v| v > 0).collect();
                     if tab_mm.is_none() && n > 0 && let Some(&v) = values.get(3) && v > 0 { tab_mm = Some(v as f64 / 100.0); }
@@ -1339,7 +1343,7 @@ pub(crate) fn background(b: &[u8], j: &mut J) {
 
 /// /LayoutBox の枠のスタイル (boxStyles)
 struct BoxStyle { pad: [u32; 4], pad_bits: [Option<u32>; 4], vertical: bool, size: Option<u32>, line: Option<u32>, gap: Option<u32>, half_chars: Option<u32>, text_color: Option<String>,
-    end6009: Option<u32>, line_u8: bool, kind: u32, shape: Option<(u32, u32, String, u32, u32, String)>, tail: Option<Vec<u8>>, fill_type: u32, fill_color: String, stops: Vec<(f64, String)>, angle: u32 }
+    end6009: Option<u32>, line_u8: bool, kind: u32, shape: Option<(u32, u32, String, u32, u32, String)>, tail: Option<Vec<u8>>, fill_type: u32, fill_color: String, stops: Vec<(f64, String)>, angle: u32, grad_kind: u32 }
 fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201 と中の 0x6668 の下位記録) を読んで BoxStyle の一覧にする (余白・縦書き・大きさ・線・塗り・影など)
     let mut out: Vec<BoxStyle> = Vec::new();
     let mut o = 8usize;
@@ -1349,7 +1353,7 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
         let len = be16(b, o + 2).unwrap_or(0) as usize;
         if tag == 0x0201 {
             out.push(BoxStyle { pad: [0; 4], pad_bits: [None; 4], vertical: false, size: None, line: None, gap: None, half_chars: None, text_color: None, end6009: None,
-                line_u8: false, kind: 0, shape: None, tail: None, fill_type: 0, fill_color: "#000000".into(), stops: Vec::new(), angle: 0 });
+                line_u8: false, kind: 0, shape: None, tail: None, fill_type: 0, fill_color: "#000000".into(), stops: Vec::new(), angle: 0, grad_kind: 0 });
             o += 4 + len;
         } else if tag == 0x6668 && o + 6 <= b.len() {
             let end = (o + 6 + be16(b, o + 4).unwrap_or(0) as usize).min(b.len());
@@ -1406,6 +1410,7 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
                 if tag == 0x0403 && len >= 8 && o + 12 <= b.len() { st.fill_type = b32(o + 4); st.fill_color = rgb(b32(o + 8)); }
                 if tag == 0x0404 && len >= 20 && o + 24 <= b.len() {
                     st.angle = b32(o + 8);
+                    st.grad_kind = b32(o + 4);   // 【追加 0.18041】グラデーションの形 (1 = 直線、4 = 中心から広がる四角)
                     let n = b32(o + 20).min(16) as usize;
                     for k in 0..n {
                         if let (Some(p), Some(c)) = (be32(b, o + 24 + 8 * k), be32(b, o + 28 + 8 * k)) { st.stops.push(((p as f64 / 100.0).min(1.0).max(0.0), rgb(c))); }
@@ -1426,7 +1431,7 @@ fn w_border(j: &mut J, s: &BoxStyle) {   // BoxStyle を囲みの罫線の JSON 
         j.s("{\"color\":"); j.str(color); j.s(",\"widthMm\":"); j.num(width); j.s(",\"radiusMm\":"); j.num(radius);
         j.s(",\"dotted\":"); j.b(dotted); j.s(",\"double\":"); j.b(double); j.s(",\"line\":"); j.b(line); j.s(",\"fill\":[");
         for (k, (p, c)) in fill.iter().enumerate() { if k > 0 { j.s(","); } j.s("["); j.num(*p); j.s(","); j.str(c); j.s("]"); }
-        j.s("],\"angle\":"); j.int(s.angle as i64); j.s(",\"shadow\":");
+        j.s("],\"angle\":"); j.int(s.angle as i64); if s.grad_kind == 4 && fill.len() > 1 { j.s(",\"square\":true"); } j.s(",\"shadow\":");
         match shadow { Some((a, b)) => { j.s("["); j.num(a); j.s(","); j.num(b); j.s(","); j.str(sc); j.s("]"); } None => j.s("null") }
         j.s("}");
     };
@@ -1578,9 +1583,25 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 let mut k = 3usize;
                 if m & 1 != 0 { if let (Some(hi), Some(lo)) = (h(k), h(k + 2)) { let v = ((hi as u32) << 16) | lo as u32; if (35..=35278).contains(&v) { j.s(",\"sizePt\":"); j.num(pt_of(v as f64)); } } k += 4; }
                 for bit in [2u8, 4, 8, 16] { if m & bit != 0 { if bit == 2 && let Some(f) = h(k) && f < 0xff00 { j.s(",\"font\":"); j.int(f as i64); } k += 2; } }
+                // 【追加 0.18041】字の色: 80 00、印 2 とその値、80 00 80 00、印 3。印 3 の 0x10 が立てば、印 3 の 3 バイト後から 00 BB GG RR
+                if m & 0xa0 == 0 && h(k) == Some(0x8000) && let Some(&m2) = d.get(k + 2) {
+                    let k3 = k + 3 + (m2 & 1) as usize + 2 * (m2 & 0x0e).count_ones() as usize;
+                    if h(k3) == Some(0x8000) && h(k3 + 2) == Some(0x8000) && let Some(&m3) = d.get(k3 + 4) && m3 & 0x10 != 0 && let (Some(hi), Some(lo)) = (h(k3 + 7), h(k3 + 9)) {
+                        let v = ((hi as u32) << 16) | lo as u32;
+                        if v != 0 && v <= 0xff_ffff { j.s(",\"color\":"); j.str(&rgb(v)); }
+                    }
+                }
                 if m & 0xe0 == 0x40 && h(k) == Some(0x8000) && let Some(&m2) = d.get(k + 2) {
                     let k2 = k + 3 + (m2 & 1) as usize;
                     if m2 & 2 != 0 && let Some(v) = h(k2) { let v = s16(v); if v.abs() <= 2048 { j.s(",\"pitch\":"); j.num(v as f64 / 1024.0); } }
+                }
+            } else if tag == 11 {
+                // 【追加 0.18041】背景の色: 「u16 番号、u16 語数、値」の並び (ここだけ下の桁が先)。番号 0x0C の 4 バイトが R・G・B・0
+                let le = |i: usize| d.get(i..i + 2).map(|v| v[0] as usize | (v[1] as usize) << 8);
+                let mut k = 0usize;
+                while let (Some(no), Some(n)) = (le(k), le(k + 2)) {
+                    if no == 0x0c && n == 2 && let Some(c) = d.get(k + 4..k + 8) { j.s(",\"bg\":"); j.str(&rgb(c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16)); break; }
+                    k += 4 + 2 * n;
                 }
             } else if tag == 6 && d.len() > 2 {
                 let m = d[2];

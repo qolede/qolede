@@ -49,7 +49,7 @@ export interface XlFont { name: string | null; nameEa?: string | null; sz: numbe
 export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
 /* 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; span?: number; }   // セルの文字の配置
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; across?: boolean; span?: number; lh?: number; padL?: number; padT?: number; }   // セルの文字の配置
 /* セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /* 書式付き文字の 1 区切り */

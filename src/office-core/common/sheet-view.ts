@@ -101,6 +101,17 @@ export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderS
 }
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 /* 【追加 0.3483】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
+/* 【追加 0.18041】画面の組版での漢字 1 字の送り (px)。canvas で測る値は画素に丸められないので、要素を置いて測る。測れない所では 0 */
+function advancePx(font: string): number {
+  const s = document.createElement('span');
+  s.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre';
+  s.style.font = font;
+  s.textContent = '漢'.repeat(20);
+  document.body.appendChild(s);
+  const w = s.getBoundingClientRect().width / 20;
+  s.remove();
+  return w;
+}
 function textWidthPx(txt: string, font: string): number | null {
   if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; } }
   if (!measureCtx) return null;
@@ -904,6 +915,10 @@ export class SheetView {
       const ip = Math.round(al.indent * this.mdw * 1.3);
       if (ha === 'right') span.style.paddingRight = ip + 'px'; else span.style.paddingLeft = ip + 'px';
     }
+    // 【追加 0.18041】三四郎: セルの行間と、内側の左・上の余白
+    if (al.lh) span.style.lineHeight = String(+(1 + al.lh / 100).toFixed(2));
+    if (al.padL) span.style.paddingLeft = (al.padL * 96 / 2540).toFixed(2) + 'px';
+    if (al.padT) span.style.paddingTop = (al.padT * 96 / 2540).toFixed(2) + 'px';
     // 文字の向き
     const rot = al.rot || 0;
     if (rot === 255) {
@@ -1040,13 +1055,12 @@ export class SheetView {
           // 【追加 0.14351】行の送りと、途中で見た目の変わる字 (三四郎の文字の枠)
           const lineOf = typeof t.line === 'object' ? 'calc(1em + ' + t.line.add.toFixed(2) + 'px)' : t.line;
           if (lineOf) e.style.lineHeight = lineOf;
-          // 【追加 0.18031】三四郎の文字の枠: 画面の字の幅が画素に丸められて広くなると、行が増えて枠からはみ出す。
-          // 丸めない幅で組むように指定し、それでも漢字 1 字が字の大きさより広い時は、その分だけ字の送りを詰める
+          // 【変更 0.18041】三四郎の文字の枠: 画面の字の送りが画素に切り上がると、元より早く折り返す。
+          // 漢字の送りを画面の組版で測り、字の大きさより広い分だけ字の送りを詰める
           if (this.wb.format === 'jsd') {
-            e.style.textRendering = 'geometricPrecision';
             const px = (t.sz || this.wb.defaultFont.sz!) * 96 / 72;
-            const wide = textWidthPx('漢'.repeat(20), (t.b ? 'bold ' : '') + px + 'px ' + (t.font ? JSON.stringify(t.font) + ', ' : '') + 'sans-serif');
-            if (wide && wide / 20 - px > 0.1) e.style.letterSpacing = (px - wide / 20).toFixed(2) + 'px';
+            const wide = advancePx((t.b ? 'bold ' : '') + px + 'px ' + (t.font ? JSON.stringify(t.font) + ', ' : '') + 'sans-serif');
+            if (wide - px > 0.1) e.style.letterSpacing = (px - wide).toFixed(2) + 'px';
           }
           if (t.runs) e.replaceChildren(...t.runs.map(run => {
             const s = htmlEl('span', null, run.text);
