@@ -918,6 +918,22 @@ describe('DczReader 0.6733', () => {
   };
   const ref = (t: number, g: number) => [...head(t, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [t]), 4, g)];
 
+  test('置く部品の中の参照は印の有無によらず置いた所にだけ描き、部品の無い図面の印のある参照は描く (rust と ref)', () => {
+    const at = (rows: Row[]) => [DczReader, Ref.DczReader].map(R => (R.parse(build(rows)).entities().filter(e => e instanceof CadLine) as CadLine[])
+      .map(l => [l.start().x, l.start().y]).sort((p, q) => p[0]! - q[0]!));
+    const groups = [line([1, 1], [5, 1]), line([1, 3], [5, 3])];
+    for (const mark of [false, true]) {
+      nextId = 1;
+      const content = [...head(0x20, 3, 0, 1, [0, 0], [1, 1], mark), u32(bytes(row(), 0, [0x20]), 4, 1)];
+      const placed: Row[] = [...layers(['テスト']), ...line([0, 50], [1, 50]), ...insert(1, [100, 0]),
+        ...table([0, 0], [10, 10], 0, 3 + content.length, 1), ...block(content), ...groupTable(groups)];
+      for (const got of at(placed)) expect(got).toEqual([[0, 50], [101, 1]]);
+    }
+    nextId = 1;
+    const marked = [...head(0x20, 3, 0, 1, [0, 0], [1, 1], true), u32(bytes(row(), 0, [0x20]), 4, 1)];
+    for (const got of at([...layers(['テスト']), ...line([0, 50], [1, 50]), ...marked, ...groupTable(groups)])) expect(got).toEqual([[0, 50], [1, 1]]);
+  });
+
   test('部品の中のまとまりへの参照を、部品を置いた所に描く', () => {
     nextId = 1;
     ParseWarn.reset();
