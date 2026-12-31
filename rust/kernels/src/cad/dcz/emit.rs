@@ -566,7 +566,7 @@ impl Em<'_> {
         self.count(C::Leader); Ok(true)
     }
     /// 部品の配置 (drawInsert)
-    fn draw_insert(&mut self, h0: usize, n: usize) -> R<()> {
+    fn draw_insert(&mut self, h0: usize, n: usize, mv: Option<(f64, f64)>) -> R<()> {
         self.out.push(INSERT);
         if n < 7 { return err("部品の配置の記録が短い"); }
         let (k, at) = (self.u(h0 + 2, 4)?, self.pt(h0 + 2)?);
@@ -578,6 +578,7 @@ impl Em<'_> {
         if d.1.is_empty() { return Err(E::Msg(format!("部品 {k} の中身が見つからない"))); }
         let (a, b, c, e) = (self.x(h0 + 5)?, self.y(h0 + 5)?, self.x(h0 + 6)?, self.y(h0 + 6)?);
         if ![a, b, c, e].iter().all(|&v| okv(v)) { return err("部品の配置の行列が読めない"); }
+        let at = mv.map_or(at, |(x, y)| P { x: at.x + x, y: at.y + y });
         let xf = Xf { at, base: P { x: d.0 .0, y: d.0 .1 }, a, b, c, e };
         let sx = { let v = (a * e - b * c).abs().sqrt(); if v == 0.0 || v.is_nan() { 1.0 } else { v } };
         let rot_deg = atan2(c, a) * 180.0 / PI;
@@ -643,7 +644,10 @@ pub extern "C" fn dcz_emit(budget: f64) -> u32 {
         if rec.hidden { em.out.push(HIDDEN); continue; }
         let g = em.group(rec.r);
         if g != 0 && !st.reached.contains(&g) { continue; }
-        let r = if rec.t == 0x10 { em.draw_insert(rec.r, rec.n).map(|_| true) } else { em.emit(rec.t, rec.r, rec.n, None, 1.0, 0.0) };
+        // サブシートの中身は移動量だけ動かす
+        let mv = st.shift.iter().find(|s| rec.r >= s.0 && rec.r < s.1).map(|s| (s.2, s.3));
+        let move_xf = mv.map(|(x, y)| Xf { at: P { x, y }, base: P { x: 0.0, y: 0.0 }, a: 1.0, b: 0.0, c: 0.0, e: 1.0 });
+        let r = if rec.t == 0x10 { em.draw_insert(rec.r, rec.n, mv).map(|_| true) } else { em.emit(rec.t, rec.r, rec.n, move_xf.as_ref(), 1.0, 0.0) };
         match r {
             Ok(true) => {}
             Ok(false) => em.out.extend_from_slice(&[IGNORED, rec.t as f64]),

@@ -359,7 +359,13 @@ fn mpf_end(s: &[u8], st: usize) -> Option<usize> {
     }
     None
 }
-/// 【DczReader.images】本体の後ろの JPEG・WMF・TIFF (0.12891)。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF・2 = TIFF、始まり、長さ、幅、高さ)、位置の順に max 件まで
+/// 位置 k が Windows の BMP (BM、ファイル長、0 が 4 バイト、画素の始まり、40 バイトの見出し) なら、ファイル長
+fn bmp_len(s: &[u8], k: usize) -> Option<usize> {
+    if k + 54 > s.len() || s[k] != b'B' || s[k + 1] != b'M' || rd32(s, k + 6) != 0 || rd32(s, k + 14) != 40 { return None; }
+    let (size, off) = (rd32(s, k + 2) as usize, rd32(s, k + 10) as usize);
+    (size >= 54 && size <= s.len() - k && off >= 54 && off < size).then_some(size)
+}
+/// 【DczReader.images】本体の後ろの JPEG・WMF・TIFF・BMP。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF・2 = TIFF・3 = BMP、始まり、長さ、幅、高さ)、位置の順に max 件まで
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
@@ -370,14 +376,17 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
     while found.len() < max {
         let mut st = None;
         let mut tif = None;
+        let mut bmp = None;
         let mut k = i;
         while k + 3 <= n {
             if s[k] == 0xff && s[k + 1] == 0xd8 && s[k + 2] == 0xff { st = Some(k); break; }
             // 【追加 0.12891】TIFF は JPEG・WMF と同じ番号の列に入る (JPEG の中の Exif は、JPEG を先に飛ばすので数えない)
             if k + 8 <= n && s[k..k + 4] == [0x49, 0x49, 0x2a, 0] && let Some(l) = tiff_len(s, k) { st = Some(k); tif = Some(l); break; }
+            if let Some(l) = bmp_len(s, k) { st = Some(k); bmp = Some(l); break; }
             k += 1;
         }
         let Some(st) = st else { break };
+        if let Some(l) = bmp { found.push([st as u64, 3, st as u64, l as u64, 0, 0]); i = st + l; continue; }
         if let Some(l) = tif { found.push([st as u64, 2, st as u64, l as u64, 0, 0]); i = st + l; continue; }
         // 【変更 0.13051】画像が間を空けずに続く図面があるので、区分をたどって終わりを決める。たどれないときだけ、今までの見分け (FF D9 の後に 0 が続く所)
         let walked = jpeg_end(s, st);
