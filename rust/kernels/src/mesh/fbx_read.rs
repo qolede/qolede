@@ -26,7 +26,7 @@ const DEFAULT_GREY: [f64; 3] = [0.72, 0.72, 0.72];
 
 /// 節の値 (JS の number・bigint・string・boolean・配列の参照・数の並び・Uint8Array)
 #[derive(Clone)]
-enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
+enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, big_end: bool, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
 struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }   // 節 1 つ (名前・値・子の節の番号)
 enum Er { Mesh(&'static str, Vec<u16>), Range }
 fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }   // メッシュ読み取りのエラー (符号 code と文 m) を作る
@@ -178,12 +178,14 @@ fn sniff(head: &[u8], total: usize) -> bool {   // FBX かを見分ける。バ�
 pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) -> u32 { unsafe { sniff(crate::bytes(head, len), total) as u32 }}
 
 // ------------------------------------------------------------------ 2 進の読み
-struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }   // バイナリの FBX の読み手 (32 ビットと 64 ビットの見出しの違いを hdr に持つ)
+/// N バイトの数の並びを、リトルエンディアンの順にする (be なら逆順)
+fn le<const N: usize>(q: &[u8], be: bool) -> [u8; N] { let mut a: [u8; N] = q.try_into().unwrap(); if be { a.reverse(); } a }
+struct Bin<'a> { b: &'a [u8], be: bool, big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }   // バイナリの FBX の読み手 (32 ビットと 64 ビットの見出しの違いを hdr に持つ)
 impl Bin<'_> {
     fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).is_none_or(|e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
-    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
+    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(le(&self.b[p..p + 4], self.be))) }   // 位置 p の 32 ビット整数
     fn rd(&self, o: usize) -> f64 {   // 節の記録の長さ・個数などの値を読む (big なら 64 ビット、そうでなければ 32 ビット)
-        if self.big { u64::from_le_bytes(self.b[o..o + 8].try_into().unwrap()) as f64 } else { u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64 }
+        if self.big { u64::from_le_bytes(le(&self.b[o..o + 8], self.be)) as f64 } else { u32::from_le_bytes(le(&self.b[o..o + 4], self.be)) as f64 }
     }
     fn node(&mut self, o: usize, lim: usize, depth: u32) -> Result<(Option<u32>, usize), Er> {   // バイナリ FBX の節 (end・数・長さ・名前・性質・子) を位置 o から読み、(節の番号, 次の位置) を返す。範囲を越える・深さが DEPTH_MAX を超えるなら例外、終端の印なら None
         if depth > DEPTH_MAX { return Err(er("corrupt", "節の入れ子が深すぎます")); }
@@ -204,14 +206,14 @@ impl Bin<'_> {
             let t = if p < len { b[p] } else { 0 };
             p = p.saturating_add(1);
             match t {
-                b'Y' => { self.need(p, 2)?; props.push(PV::Num(i16::from_le_bytes([b[p], b[p + 1]]) as f64)); p += 2; }
+                b'Y' => { self.need(p, 2)?; props.push(PV::Num(i16::from_le_bytes(le(&b[p..p + 2], self.be)) as f64)); p += 2; }
                 b'C' => { props.push(PV::Bool(p >= len || b[p] != 0)); p += 1; }
-                b'I' => { self.need(p, 4)?; props.push(PV::Num(i32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as f64)); p += 4; }
-                b'F' => { self.need(p, 4)?; props.push(PV::Num(f32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as f64)); p += 4; }
-                b'D' => { self.need(p, 8)?; props.push(PV::Num(f64::from_le_bytes(b[p..p + 8].try_into().unwrap()))); p += 8; }
+                b'I' => { self.need(p, 4)?; props.push(PV::Num(i32::from_le_bytes(le(&b[p..p + 4], self.be)) as f64)); p += 4; }
+                b'F' => { self.need(p, 4)?; props.push(PV::Num(f32::from_le_bytes(le(&b[p..p + 4], self.be)) as f64)); p += 4; }
+                b'D' => { self.need(p, 8)?; props.push(PV::Num(f64::from_le_bytes(le(&b[p..p + 8], self.be)))); p += 8; }
                 b'L' => {
                     self.need(p, 8)?;
-                    let v = i64::from_le_bytes(b[p..p + 8].try_into().unwrap());
+                    let v = i64::from_le_bytes(le(&b[p..p + 8], self.be));
                     props.push(if (-9007199254740991..=9007199254740991).contains(&v) { PV::Num(v as f64) } else { PV::Big(v.to_string()) });
                     p += 8;
                 }
@@ -223,7 +225,7 @@ impl Bin<'_> {
                         return Err(Er::Mesh("corrupt", m));
                     }
                     let (s, e) = (p.min(len), p.saturating_add(cl as usize).min(len));
-                    props.push(PV::Arr { ty: t, count, enc, off: s, len: e - s });
+                    props.push(PV::Arr { ty: t, big_end: self.be, count, enc, off: s, len: e - s });
                     p = p.saturating_add(cl as usize);
                 }
                 b'S' | b'R' => {
@@ -632,7 +634,7 @@ impl St {
             let nums: Vec<f64> = props.iter().filter_map(|p| if let PV::Num(x) = p { Some(*x) } else { None }).collect();
             return Ok(if nums.is_empty() { None } else { Some(nums) });
         };
-        let (ty, count, enc, off, len) = match v { PV::List(a) => return Ok(Some(a.clone())), PV::Arr { ty, count, enc, off, len } => (*ty, *count, *enc, *off, *len), _ => unreachable!() };
+        let (ty, be, count, enc, off, len) = match v { PV::List(a) => return Ok(Some(a.clone())), PV::Arr { ty, big_end, count, enc, off, len } => (*ty, *big_end, *count, *enc, *off, *len), _ => unreachable!() };
         let size = match ty { b'f' | b'i' => 4usize, b'd' | b'l' => 8, _ => 1 };
         if count as f64 * size as f64 > ARRAY_BYTES { return Err(er("corrupt", &format!("配列が大きすぎます ({} 個)", ja_int(count as u64)))); }
         let src = &self.data()[off..off + len];
@@ -646,11 +648,11 @@ impl St {
         for k in 0..cnt {
             let q = &raw[k * size..k * size + size];
             out.push(match ty {
-                b'i' => i32::from_le_bytes(q.try_into().unwrap()) as f64,
+                b'i' => i32::from_le_bytes(le(q, be)) as f64,
                 b'b' => q[0] as f64,
-                b'd' => f64::from_le_bytes(q.try_into().unwrap()),
-                b'f' => f32::from_le_bytes(q.try_into().unwrap()) as f64,
-                _ => i64::from_le_bytes(q.try_into().unwrap()) as f64,
+                b'd' => f64::from_le_bytes(le(q, be)),
+                b'f' => f32::from_le_bytes(le(q, be)) as f64,
+                _ => i64::from_le_bytes(le(q, be)) as f64,
             });
         }
         Ok(Some(out))
@@ -941,12 +943,13 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     let mut warns: Vec<Vec<u16>> = Vec::new();
     let version;
     if binary {
-        version = u32::from_le_bytes(data[23..27].try_into().unwrap()) as f64;
+        let be = data[22] != 0;   // 0 でなければ、数は全部ビッグエンディアン
+        version = u32::from_le_bytes(le(&data[23..27], be)) as f64;
         let big = version >= 7500.0;
         let hdr = if big { 25 } else { 13 };
         let mut top = Vec::new();
         {
-            let mut b = Bin { b: data, big, hdr, nodes: &mut nodes, guard: 0, warns: Vec::new() };
+            let mut b = Bin { b: data, be, big, hdr, nodes: &mut nodes, guard: 0, warns: Vec::new() };
             let mut o = 27usize;
             while o + hdr <= data.len() {
                 match b.node(o, data.len(), 0) {
