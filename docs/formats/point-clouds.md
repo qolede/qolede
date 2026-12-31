@@ -131,6 +131,31 @@ OBJ は頂点の行 (v x y z [r g b]) だけを点にし、面 (f) は数えて�
 - 読み終わったら原点を範囲の中心 (整数に丸める) へ寄せる。強度はファイル内の最小〜最大を 0〜1 にそろえる (全点同じなら 0.5)。
 - 座標が有限でない点、原点からの差が Float32 に収まらない点は捨てる。
 
+## 6.3 3DGS (ガウスの点群)
+
+公開の形式です。仕様は PlayCanvas の SOG (<https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/sog/>)、SPZ (<https://github.com/nianticlabs/spz>)、splat (<https://github.com/antimatter15/splat>)、読み方の手がかりは splat-transform (<https://github.com/playcanvas/splat-transform>) を見てください。PLY・圧縮 PLY・splat・sog・spz・ksplat・glTF (GLB) と、LCC・LCC2 を開きます。
+
+Qolédé の扱いと、仕様の外で気を付ける所:
+
+- PLY は、大きさが `scale_0`・`scale_1` の 2 つだけのもの (2D Gaussian) は 3 つ目を 0 にします。`opacity_linear` があれば `opacity` より優先し、そのままの値 (1 を超えてよい) を使います。色の範囲の無い古い圧縮 PLY は色の範囲を 0〜1 とします (0.14401)。
+- PLY の見出しの注記 `SplatRenderMode: mip` (Brush) や `postshot.anti_aliasing=1` (Postshot) は、にじみ止めを掛けて学習した印です。描くときに 0.1 画素² のぼかしを掛け、広がった分だけ薄くします (0.14401)。
+- SPZ は、座標系の拡張 (型 0xADBE0003) があればその座標系、無ければ RUB として読みます。
+
+### LCC・LCC2 (XGRIDS。ほぼ確か)
+
+XGRIDS の LCC Whitepaper と splat-transform の読み取りに合わせたものです (数は小さい端から)。目録と同じフォルダのファイルを読みます。どちらも段階 (LOD) を持ち、0 が一番細かい段階です。
+
+`.lcc` は JSON です。`totalLevel` (段階の数)、`splats`、`fileType` (`Quality` は高次の係数あり、`Portable` は無し)、`attributes` の `scale`・`shcoef` の `min`・`max` (背景は `envscale`・`envshcoef`) を使います。
+
+- `index.bin`: 升目ごとに [x i16][y i16] と、段階の数だけ [点の数 i32][data.bin の位置 i64][バイト数 i32]。
+- `data.bin`: 1 点 32 バイト。+0 位置 f32 × 3、+12 色 RGB と不透明度 u8 × 4、+16 大きさ u16 × 3 (min と max の間を 0〜65535 で割る)、+22 回転 u32、+26 法線 u16 × 3。
+- 回転: 10 ビットずつの 3 値 a (下位)・b・c を −√2/2〜√2/2 に直し、上の 2 ビットが省いた成分です。0 = x (a,b,c = y,z,w)、1 = y (x,z,w)、2 = z (x,y,w)、3 = w (x,y,z)。省いた成分は長さ 1 から求めます。
+- `shcoef.bin`: 1 点 64 バイトで、位置は data.bin の 2 倍。先頭の u32 × 15 が係数 15 個で、各 u32 の下位 11 ビットが R、次の 10 ビットが G、上の 11 ビットが B (min と max の間)。
+- `environment.bin` (背景): 1 点 96 バイト (32 バイトの記録と 64 バイトの係数)。係数が無い組は 32 バイト。
+- 座標は Z が上です。
+
+`.lcc2` も JSON で、`totalLevels` (古い書き方は `lod_level`)、`splatType` (`.sog` か `.spz`)、`root.splatFiles` (古い書き方は `root.files`) の塊の名前の並びと、`root` から `child` をたどる木を持ちます。節の `data.3dgs` の `name` は塊の番号、`count` は点の数で、根の子が一番粗い段階 (段階の数 − 1) です。`root.data.env.name` は背景の塊です。座標は Z が上です。
+
 ## 7. まだ分からないこと・実装していないこと
 
 - 波形の欄 (波形のデータそのもの) は読まない。LAS の追加の欄 (Extra Bytes) も使わない。実装していない。
