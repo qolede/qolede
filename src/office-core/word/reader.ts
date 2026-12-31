@@ -716,6 +716,25 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
+  // 【追加】Word 6.0 / 95 で本文に字も図も無い (文字の箱の錨だけの) 文書は、箱の中の段落と図を本文の所に出す (箱の位置と大きさは再現しない)。
+  // 段落の書式を当てて読むので、末尾にまとめる文字 (txbx) は出さない
+  if (w6 && ccp(6) > 0 && !blocks.some(b => b.row || b.para!.items.some(it => it.pic !== undefined || !!it.text?.trim()))) {
+    fldStack.length = 0; fldInstr.length = 0; fldR.length = 0; instrDepth = 0; eqDepth = 0;
+    const paras: DocPara[] = [];
+    const end = Math.min(allText.length, tbStart + ccp(6));
+    for (let cp = tbStart, s0 = tbStart; cp < end && paras.length < 500; cp++) {
+      const ch = allText.charCodeAt(cp);
+      if (ch !== 0x0D && ch !== 0x07) continue;
+      paras.push(buildPara(s0, cp));
+      s0 = cp + 1;
+    }
+    const shown = (pa: DocPara) => pa.items.some(it => it.pic !== undefined || !!it.text?.trim());
+    while (paras.length && !shown(paras[paras.length - 1])) paras.pop();
+    if (paras.length) {
+      for (const para of paras) blocks.push({ para, cpEnd: mainLen - 1 });
+      txbx = [];
+    }
+  }
   // 【追加 0.1084】Word 6.0 / 95: バイトのままの文字を、コードページで読む
   // 【追加 0.3530】fExtChar の文書の 1 バイトの文字は、文字ごとの書体の文字セットで読む (分からなければ 1252)
   // 【追加 0.8513】ヘッダー・フッターの段落 (前のセクションのものを引き継ぐと同じ段落が並ぶので 1 度ずつ)

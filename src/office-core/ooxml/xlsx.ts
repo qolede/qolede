@@ -60,7 +60,7 @@ export interface XlRow { ht: number | null; hidden: boolean; s: number | null; c
 export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }   // 列の設定 1 つ (min〜max の列)
 /* 範囲 (1 始まりの行・列) */
 export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
-interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }   // 図を留める位置 (列・行と、そこからのずれ)
+interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; cFrac?: number; rFrac?: number; }   // cFrac・rFrac: ずれを列の幅・行の高さに対する割合で持つ (BIFF5 の図形)   // 図を留める位置 (列・行と、そこからのずれ)
 /* シートの図 (位置はセルの番地 + EMU のずれ。tree は描く図の要素の木の字 [prelude.ts の elTree と同じ形]、ctx は Dml.renderTree に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
