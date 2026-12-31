@@ -114,8 +114,11 @@ fn face_table(tail: &[u8], take: usize, fonts: &mut Vec<String>) -> Vec<(i64, us
 fn short_rec(d: &[u8], n: i64, fonts: &mut Vec<String>) -> Option<String> {
     let b = B(d);
     let at = |i: i64| b.be16(0x48 + 2 * i);
-    if d.get(0x24) != Some(&2) || [0, n, n + 1].iter().any(|&i| at(i) != Some(13)) { return None; }
-    let units: Vec<u16> = (1..n).map_while(at).map(|c| c as u16).collect();
+    let cr = |list: [i64; 3]| list.iter().all(|&i| at(i) == Some(13));
+    // 字は 1 から end の手前まで。ふつうは 0D が 0・n・n + 1。0D が 0・n − 1・n の枠もある (字は n − 2 個)
+    let end = if cr([0, n, n + 1]) { n } else if n >= 3 && cr([0, n - 1, n]) { n - 1 } else { return None };
+    if d.get(0x24) != Some(&2) { return None; }
+    let units: Vec<u16> = (1..end).map_while(at).map(|c| c as u16).collect();
     if units.contains(&13) { return None; }
     let text = String::from_utf16_lossy(&units.iter().copied().filter(|&c| c >= 0x20).collect::<Vec<_>>());
     if text.trim().is_empty() { return None; }

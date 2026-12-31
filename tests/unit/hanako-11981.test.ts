@@ -226,6 +226,12 @@ describe('花子の図面', () => {
     expect(textsOf(read([[group([{ ...short('丙'), type: 11 }])]]))).toEqual(['丙']);
     expect(read([[short('色')]]).pages[0][0]).toMatchObject({ l: [[0, 0, 600, 100, [['色', 90, '#996633', 0]]]] });
     expect(textsOf(read([[short('  '), short('甲', 0x61)]]))).toEqual([]);
+    // 000D が 0・n − 1・n の枠 (+0x22 が 1 つ大きい)
+    const odd = short('パッキン');
+    odd.bytes[0x23]!++;
+    odd.bytes.splice(odd.bytes.length, 0, 0, 0);
+    b32(odd.bytes.length).forEach((v, i) => { odd.bytes[4 + i] = v; });
+    expect(textsOf(read([[odd]]))).toEqual(['パッキン']);
     // 書体: 字の後ろの表の 2 つのうち、番号が +0x28 の物
     const f = read([[short('甲', 2, [[1, '仮ゴシック'], [3, '仮明朝']])]]), fb = f.pages[0][0];
     expect(typeof fb !== 'string' && 't' in fb && f.fonts[fb.l[0]![4][0]![3]]).toBe('仮明朝');
