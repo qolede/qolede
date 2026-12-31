@@ -1544,6 +1544,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfGroupNames?: Record<string, string>;   // 【追加 0.1100】P21: ブロック名 ('*SXF_MAP n') → 属性付加機構の作図グループの名前
   declare _sxfAtrf?: string[];     // 【追加 0.1099】属性付加機構 $$ATRF$$ の図形識別番号 (SAF の Figure と照らす)
   declare _sxfOrder?: boolean;     // 【追加 0.974】SXF (SFC): 定義の順に描く (実装規約 2-1)。配置のレイヤを隠すと中身も隠す
+  declare _sxfDup?: number;   // 【追加 0.14571】SXF: 重複図形の数 (仕様の要素で比べたもの。無ければ描く形で数える)
   declare _sxfCheck?: import('../sxf/check').SxfCheckNote[];   // 【追加 0.974】SXF: 読み取りで分かった、仕様に合わない所・確かめる所
   declare _shp?: import('../geo/shapefile').ShpMeta;   // 【追加 0.947】Shapefile の図形の数・範囲 (ShpReader)
   declare _sima?: import('../geo/sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)
