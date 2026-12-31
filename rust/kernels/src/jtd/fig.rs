@@ -802,3 +802,75 @@ pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, 
     out
 }
 
+
+/// 【追加 0.18071】/FigureData/ExpandData の図形の中の字 (6016。長さは +4 の u32、数は BE、単位は 1/40 mm)。+8 外形、+38 回転 (度、時計回り)、+52 字の大きさ。
+/// 字の並びは 000D + UTF-16BE の字 + 000D 000D。1 字の記録 (長さ 600) は +204 が色。字は外形の中央に置く
+fn expand_text(b: &B, o: i64, ln: i64, out: &mut Out) {
+    if ln < 60 || o + ln > b.len() { return; }
+    let (Some(x1), Some(y1), Some(x2), Some(y2), Some(rot), Some(size)) = (b.bei(o + 8), b.bei(o + 12), b.bei(o + 16), b.bei(o + 20), b.be16(o + 38), b.be16(o + 52)) else { return };
+    if size == 0 { return; }
+    let mut p = (ln - 4) & !1;
+    while p >= 56 && !(b.be16(o + p) == Some(0x0d) && b.be16(o + p + 2) == Some(0x0d)) { p -= 2; }
+    let mut q = p - 2;
+    while q >= 54 && b.be16(o + q) != Some(0x0d) { q -= 2; }
+    if p < 56 || q < 54 || p - q - 2 > 2000 { return; }
+    let units: Vec<u16> = (q + 2..p).step_by(2).filter_map(|k| b.be16(o + k).map(|v| v as u16)).collect();
+    let mut body = String::new();
+    for c in char::decode_utf16(units).filter_map(|c| c.ok()) { if (c as u32) >= 0x20 { let _ = write!(body, "&#x{:x};", c as u32); } }
+    if body.is_empty() { return; }
+    let (cx, cy) = (js_to_fixed((x1 + x2) as f64 / 2.0, 1), js_to_fixed((y1 + y2) as f64 / 2.0, 1));
+    let turn = if rot % 360 != 0 { format!(" transform=\"rotate({} {cx} {cy})\"", rot % 360) } else { String::new() };
+    let color = if ln == 600 { b.bgr(o + 204) } else { "#000000".to_string() };
+    let _ = write!(out.s, "<text x=\"{cx}\" y=\"{cy}\" font-size=\"{size}\" font-family=\"'MS Mincho','Yu Mincho','Hiragino Mincho ProN',serif\" fill=\"{color}\" text-anchor=\"middle\" dominant-baseline=\"central\" xml:space=\"preserve\"{turn}>{body}</text>");
+    out.cmds += 1;
+}
+
+/// 【追加 0.18071】ExpandData の組 (600b) 1 つを描く。子の字 (6016) はここで、ほかの子は図形と同じに描く
+fn expand_group(b: &B, o: i64, out: &mut Out) {
+    let (Some(ln), Some(n)) = (b.be16(o + 4), b.be16(o + 6)) else { return };
+    if ln < 8 || o + ln > b.len() || b.le16(o + 2).map(|t| t & 0xfcff) != Some(0x600b) { return; }
+    for k in 0..n & 0x7fff {
+        let Some(c) = b.be16(o + 52 + 2 * k) else { break };
+        if out.full() { break; }
+        if c == 0 || o + c + 8 > o + ln { continue; }
+        if b.le16(o + c + 2).map(|t| t & 0xfcff) == Some(0x6016) { expand_text(b, o + c, b.bei(o + c + 4).unwrap_or(0).min(ln - c), out); } else { figure_rec(b, o + c, 1, out); }
+    }
+}
+
+/// 【jtd_expand_figs】/FigureData/ExpandData の FDMVector (data) と FDMIndex (index) → [[用紙 (0 から), x, y, 幅, 高さ (mm、本文の左上から), svg], …] の JSON。
+/// FDMIndex は本文の図形と同じ (BE): +4 用紙の数 M、+8 から 6 バイト × M (用紙の始まり u32・図形の数 u16)、続けて 22 バイト × 図形の数 (+0 記録の位置 (用紙の始まりから))。
+/// 座標は 1/40 mm で、本文の左上が (-16384, -16384)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_expand_figs(data: *const u8, len: usize, index: *const u8, il: usize, lim: *const u8) -> u32 { unsafe {
+    let (b, x, lim) = (B(bytes(data, len)), B(bytes(index, il)), lim_of(&lims(lim)));
+    let mut o = String::from("[");
+    let m = x.be16(4).unwrap_or(0);
+    let (mut item, mut count, mut chars) = (8 + 6 * m, 0, 0);
+    'pages: for page in 0..m {
+        let (Some(start), Some(n)) = (x.bei(8 + 6 * page), x.be16(12 + 6 * page)) else { break };
+        for _ in 0..n {
+            let Some(rel) = x.bei(item) else { break 'pages };
+            item += 22;
+            let at = start + rel;
+            if start < 0 || rel < 0 || at + 8 > b.len() { continue; }
+            if count >= lim.figures || chars > lim.chars { break 'pages; }
+            let Some([x1, y1, x2, y2]) = figure_box(&b, at) else { continue };
+            let (w, h) = (1.max(x2 - x1), 1.max(y2 - y1));
+            if w >= lim.side || h >= lim.side { continue; }
+            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm: &[], lim, hana: false, scale: 1.0 };
+            expand_group(&b, at, &mut out);
+            if out.s.is_empty() { continue; }
+            let (vx, vy, vw, vh) = (x1 - 20, y1 - 20, w + 40, h + 40);
+            let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{vx} {vy} {vw} {vh}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\">{}</svg>", 1.max(vw / 4), 1.max(vh / 4), out.s);
+            chars += svg.len();
+            if count > 0 { o.push(','); }
+            count += 1;
+            let _ = write!(o, "[{page},{},{},{},{},", (vx + 16384) as f64 / 40.0, (vy + 16384) as f64 / 40.0, vw as f64 / 40.0, vh as f64 / 40.0);
+            json_str(&mut o, &svg);
+            o.push(']');
+        }
+    }
+    o.push(']');
+    set_result(o.into_bytes());
+    1
+}}

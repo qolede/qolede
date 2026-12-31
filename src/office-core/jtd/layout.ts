@@ -1,3 +1,4 @@
+import type { JtdExpandFig } from './wasm';
 import { fontStack } from '../common/prelude';
 import { JtdAdvance } from './advance';   // 【追加 0.12111】
 import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
@@ -11,7 +12,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[]; docByCount?: boolean } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[]; docByCount?: boolean; expand?: JtdExpandFig[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -1869,6 +1870,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   newPage();
   // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
   if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
+  // 【追加 0.18071】ExpandData の図形は、k 番目の用紙の本文の左上を原点にそのまま置く
+  for (const [k, x, y, w, h, svg] of fm?.expand || []) {
+    const pg = pages[k]?.el;
+    if (!pg || urls?.closed) continue;
+    const img = htmlEl('img', 'jtd-expand');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = imageUrl({ svg } as JtdVector);
+    Object.assign(img.style, { position: 'absolute', left: ((pg.dataset.mirror ? padR : padL) + x * MM).toFixed(1) + 'px', top: (padT + y * MM).toFixed(1) + 'px', width: (w * MM).toFixed(1) + 'px', height: (h * MM).toFixed(1) + 'px', pointerEvents: 'none' });
+    pg.appendChild(img);
+  }
   // 【追加 0.13151】組み終えた所より後ろに残った、本文が空白と空の段落だけの用紙を取り除く (絵・線・表のある用紙は残す)
   const keepAt = fm?.blocks.tailKeep ? pages.length - 1 : -1;   // 【追加 0.13211】最後の切り替えの後ろに段落の記録がある文書は、末尾の 1 枚を残す
   for (let i = pages.length - 1; i >= 0 && latePages.size; i--) {

@@ -170,6 +170,12 @@ export function jtdFigures(data: Uint8Array, bm: Uint8Array | null | undefined):
   const r = withKernels((k, put) => { const d = put(data), b = put(bm || new Uint8Array(0)), l = put(FIG_LIMITS); k.jtd_figures(d.ptr, d.len, b.ptr, b.len, l.ptr); return takeResult(k); });
   return JSON.parse(utf8.decode(r));
 }
+// 【追加 0.18071】/FigureData/ExpandData の図形: [用紙 (0 から), x, y, 幅, 高さ (mm、本文の左上から), svg] (fig.rs の jtd_expand_figs)
+export type JtdExpandFig = [number, number, number, number, number, string];
+export function jtdExpandFigs(data: Uint8Array, index: Uint8Array): JtdExpandFig[] {
+  const r = withKernels((k, put) => { const d = put(data), x = put(index), l = put(FIG_LIMITS); k.jtd_expand_figs(d.ptr, d.len, x.ptr, x.len, l.ptr); return takeResult(k); });
+  return JSON.parse(utf8.decode(r));
+}
 /* 【追加 0.10651】種類 4 の枠に図形を結ぶ (jtd_fig.rs の jtd_frame_figures)。frames は枠ごとに [kind, item, id, w, h]、
  *  stores は FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]、boxAnchors は文字枠ごとに [文字枠の番号, 目印の枠の番号]。
  *  結果は [枠の番号 (frames の何番目), svg, layout] の並び */

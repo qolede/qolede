@@ -600,6 +600,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jtd_read_embed(n: number, data: number, len: number): number;
   jtd_read_press(n: number, data: number, len: number): number;
   jtd_read_figs(nums: number, nl: number, data: number, dl: number, lim: number): number;
+  jtd_expand_figs(data: number, len: number, index: number, il: number, lim: number): number;
   jtd_read_end(): number;
   jtd_read_drawn(n: number, was: number): void;   // 【追加 0.12002】埋め込み n を花子の元データから描けた (jtd_read.rs)
   jtd_link_match(info: number, il: number, frame: number, fl: number, maxFrames: number, nums: number, nl: number): number;   // 【追加 0.10731】画像・図と本文の目印 (Jtd.linkAnchors)
