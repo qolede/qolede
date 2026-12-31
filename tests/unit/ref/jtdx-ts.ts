@@ -244,8 +244,8 @@ const rgbOf = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex 
 //   学校便りの土曜の行が 10%、週末の列が 50%、灰色の列が 100%)
 function cellShade(m: JtdxRawStyle | null): string | null {
   if (!m || !(((m.get(20) ?? 0) >>> 0) & 0x80000000)) return null;
-  const pct = m.get(12), c = m.get(16);
-  if (pct === undefined || c === undefined || pct <= 0 || pct > 100 || c < 0 || c > 0xffffff) return null;
+  const pct = m.get(12), c = m.get(16) ?? 0;   // 【変更 0.18091】部品に合わせる
+  if (pct === undefined || pct <= 0 || pct > 100 || c < 0 || c > 0xffffff) return null;
   const mix = (v: number) => 255 - Math.floor(((255 - v) * pct + 50) / 100);
   return '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(v => mix(v).toString(16).padStart(2, '0')).join('');
 }
@@ -296,6 +296,8 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   if (st !== null && st !== 0xffff && flags & 0x40 && (st >>> 8) & 15) (s as JtdxCharStyle & { strike?: number }).strike = (st >>> 8) & 15;
   const ulc = g(16);   // 【追加 0.12791】下線の色 (rust/kernels の jtdx.rs と同じ)
   if (ulc !== null && s.underline !== undefined && ulc !== 0xffffffff && ulc !== 0) (s as JtdxCharStyle & { ulColor?: string }).ulColor = colorrefHex(ulc);
+  const sh = (flags & ATTR_ON) !== 0 ? cellShade(raw) : null;   // 【追加 0.18091】部品に合わせる: 字の網かけ
+  if (sh) (s as JtdxCharStyle & { shade?: string }).shade = sh;
   return s;
 }
 const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&

@@ -13,8 +13,8 @@ test('囲み線の字の続きは 1 つの四角にし、区切り線は段落�
   const host = document.createElement('div');
   document.body.appendChild(host);
   await renderJtd(model, host, null, null, '');
-  const boxes = [...host.querySelectorAll('.jtd-box')];
-  expect(boxes.map(b => [b.className, b.textContent])).toEqual([['jtd-box jtd-box-1', 'あい'], ['jtd-box jtd-box-2', 'え']]);
+  const boxes = [...host.querySelectorAll('.jtd-charbox')];
+  expect(boxes.map(b => [b.className, b.textContent])).toEqual([['jtd-charbox jtd-charbox-1', 'あい'], ['jtd-charbox jtd-charbox-2', 'え']]);
   expect(host.querySelector('.jtd-ldr-203')).not.toBeNull();
   host.remove();
 });

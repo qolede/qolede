@@ -844,7 +844,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const stMm = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10.5)) * 25.4 / 72;
       const csMm = st.spacing ? st.spacing / 100 : st.spacingRel ? st.spacingRel / 1024 * stMm : 0;
       const shiftMm = st.shiftMm ? st.shiftMm / 100 : st.shiftPct ? st.shiftPct / 100 * stMm : 0;
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || st.reverse || st.back || ownPt) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || st.reverse || st.back || st.shade || ownPt) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -860,7 +860,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.color) sp.style.color = st.color;
         // 【追加 0.18091】反転の字は字の色 (指定が無ければ黒) で後ろを塗り、字を白に。段落の背景の色は後ろに塗る
         if (st.reverse) { sp.style.backgroundColor = st.color || '#000000'; sp.style.color = '#ffffff'; }
-        else if (st.back) sp.style.backgroundColor = st.back;
+        else if (st.shade || st.back) sp.style.backgroundColor = st.shade || st.back!;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
         if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (st.ulColor) sp.style.textDecorationColor = st.ulColor; if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
@@ -898,7 +898,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
       // 【追加 0.18071】囲み線の字の続きは 1 つの四角で囲む
       if (st.boxed) {
-        const cls = 'jtd-box jtd-box-' + (st.boxed === 1 || st.boxed === 7 ? 1 : st.boxed === 3 ? 3 : 2), last = dest.lastChild;
+        const cls = 'jtd-charbox jtd-charbox-' + (st.boxed === 1 || st.boxed === 7 ? 1 : st.boxed === 3 ? 3 : 2), last = dest.lastChild;
         if (last instanceof HTMLElement && last.className === cls) { last.appendChild(node); continue; }
         const box = htmlEl('span', cls); box.appendChild(node); node = box;
       }
@@ -1531,6 +1531,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       svg.setAttribute('height', String(H));
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       svg.setAttribute('aria-hidden', 'true');
+      const fills = svg.cloneNode() as SVGSVGElement;   // 【追加 0.18091】欄の塗り (字の後ろになるように、用紙の先頭へ入れる)
+      fills.setAttribute('class', 'jtd-fills');
       const f2 = (v: number) => v.toFixed(2);   // 小数 2 桁の文字に
       const add = (x1: number, y1: number, x2: number, y2: number, k: number, color?: string | null) => {   // 【変更 0.1021】color: 罫線の色 (無ければ自動)
         if (k === 255) return;   // 【追加 0.12881】線なし
@@ -1576,6 +1578,22 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const mid = (top0 + bottom) / 2;
         const x = (g: number) => ox + g * u;   // 格子の位置を用紙の横の位置に
         const add2 = (g1: number, r1: number, g2: number, r2: number, k: number, c?: string | null) => (vb ? add(r1, g1, r2, g2, k, c) : add(g1, r1, g2, r2, k, c));   // 線を引く (縦書きなら縦横を入れ替える)
+        // 【追加 0.18091】表の欄の塗りは、欄の要素の箱ではなく、罫線と同じ計算で、囲む縦罫から縦罫まで、行の上端から下端まで塗る (横書きだけ)
+        if (!vb && el.nodeName === 'TR') {
+          const xs = L.verticals.map(v => x(v[0]));
+          const snap = (v: number) => xs.reduce((best, c) => (Math.abs(c - v) < Math.abs(best - v) ? c : best), v + 1.5 * MM), edge = (v: number) => { const c = snap(v); return Math.abs(c - v) < 1.5 * MM ? c : v; };
+          for (const td of el.children as HTMLCollectionOf<JtdCellEl>) {
+            const shade = td._jtdCell?.shade;
+            if (!shade) continue;
+            let tx = 0;
+            for (let e: HTMLElement = td; e && e !== pg.el; e = e.offsetParent as HTMLElement) tx += e.offsetLeft;
+            const a = edge(tx), b = edge(tx + td.offsetWidth), r = document.createElementNS(SVGNS, 'rect');
+            r.setAttribute('x', f2(a)); r.setAttribute('y', f2(top0)); r.setAttribute('width', f2(Math.max(0, b - a)));
+            r.setAttribute('height', f2(Math.max(bottom - top0, td.offsetHeight + (L.join ? 1 : 0)))); r.setAttribute('fill', shade);
+            fills.appendChild(r);
+            td.style.backgroundColor = '';
+          }
+        }
         for (const [g, up, down, ku, kd, cu, cd] of L.verticals) {
           if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add2(x(g), top0, x(g), mid, ku, cu); add2(x(g), mid, x(g), bottom, kd, cd); }
           else add2(x(g), up ? top0 : mid, x(g), down ? bottom : mid, up ? ku : kd, up ? cu : cd);
@@ -1604,6 +1622,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const x1 = a[0] + Math.min(c1, c2) * unit, x2 = a[0] + Math.max(c1, c2) * unit, y1 = h1 === 2 ? a[1] : a[2], y2 = h2 === 2 ? b[1] : b[2];
         if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
       }
+      if (fills.firstChild) pg.el.insertBefore(fills, pg.el.firstChild);
       if (svg.firstChild) pg.el.appendChild(svg);
     }
   };
