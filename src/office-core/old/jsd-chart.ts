@@ -39,9 +39,9 @@ export function jsdRanges(b: Uint8Array): { at: string; values: Value[] }[] {
   return out;
 }
 
-/* 「Form」の種類 (0x1035)・並べ方 (0x1033) と、系列ごとの色 */
-export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; colors: Map<number, string> } {
-  const colors = new Map<number, string>(), out = { type: 0, arrange: 0, colors };
+/* 「Form」の種類 (0x1035)・並べ方 (0x1033) と、系列ごとの色。colors は塗り (棒・面)、lines は線の色、dashes は線の形 (1 点線・3 一点鎖線) */
+export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; colors: Map<number, string>; lines: Map<number, string>; dashes: Map<number, number> } {
+  const colors = new Map<number, string>(), lines = new Map<number, string>(), dashes = new Map<number, number>(), out = { type: 0, arrange: 0, colors, lines, dashes };
   if (!b) return out;
   const find = (from: number, lo: number, hi: number) => { for (let p = from; p + 4 <= b.length; p++) if (b[p] === lo && b[p + 1] === hi) return p; return -1; };
   const type = find(20, 0x35, 0x10), arrange = find(20, 0x33, 0x10);
@@ -54,6 +54,10 @@ export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; 
     const color = (lo: number) => { for (let q = 0; q + 6 <= part.length; q++) if (part[q] === lo && part[q + 1] === 0x20 && part[q + 5] === 0) return '#' + [2, 3, 4].map(k => part[q + k]!.toString(16).padStart(2, '0')).join('').toUpperCase(); return null; };
     const c = color(0x05) ?? color(0x04);   // 塗りの色、無ければ線の色
     if (c && !colors.has(no)) colors.set(no, c);
+    // 【追加 0.18131】線の色 (0x2004) と線の形 (0x1005。0 = 実線、1 = 点線、3 = 一点鎖線)
+    const l = color(0x04);
+    if (l && !lines.has(no)) lines.set(no, l);
+    for (let q = 0; q + 4 <= part.length; q++) if (part[q] === 0x05 && part[q + 1] === 0x10) { const v = part[q + 2]! | part[q + 3]! << 8; if ((v === 1 || v === 3) && !dashes.has(no)) dashes.set(no, v); break; }
   });
   return out;
 }
@@ -73,7 +77,7 @@ export function jsdSeries(ranges: { values: Value[] }[]): { categories: string[]
 
 /* グラフの模型。描けない種類 (箱ひげ・3D の降下線・不明) は null */
 export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChart | null {
-  const { type, arrange, colors } = jsdForm(form);
+  const { type, arrange, colors, lines, dashes } = jsdForm(form);
   const kind = ({ 0: 'bar', 1: 'bar', 2: 'line', 3: 'line', 4: 'area', 5: 'line', 6: 'bar', 7: 'circle', 10: 'scatter', 13: 'bar', 14: 'line' } as Record<number, string>)[type];
   const data = jsdSeries(jsdRanges(cel));
   if (!kind || !data.series.length) return null;
@@ -83,9 +87,12 @@ export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChar
     ? list.slice(1).map(s => ({ ...s, xs: list[0]!.values }))
     : Array.from({ length: list.length / 2 }, (_, i) => ({ ...list[2 * i + 1]!, xs: list[2 * i]!.values }));
   const long = Math.max(...list.map(s => s.values.length));
-  const series: ChartSeries[] = list.map((s, i) => ({ name: s.name, values: s.values, xs: s.xs, color: colors.get(i) ?? COLORS[i] ?? null, kind: null }));
+  // 【変更 0.18131】折れ線と散布図は、塗りの色ではなく線の色と線の形を使い、点の印は付けない
+  const stroked = kind === 'line' || kind === 'scatter';
+  const series: ChartSeries[] = list.map((s, i) => ({ name: s.name, values: s.values, xs: s.xs, color: (stroked ? lines : colors).get(i) ?? COLORS[i] ?? null, kind: null,
+    ...(stroked ? { marks: false, ...(dashes.has(i) ? { dash: dashes.get(i)! } : {}) } : {}) }));
   const band = type === 1;   // 帯グラフは横向きの 100% 積み上げ
-  return { kind, horizontal: band, stacked: band || arrange === 4, percent: band, lines: true, symbols: kind === 'line' || kind === 'scatter',
+  return { kind, horizontal: band, stacked: band || arrange === 4, percent: band, lines: true, symbols: false,
     title: '', subtitle: '', xTitle: '', yTitle: '', legend: series.some(s => s.name) || kind === 'circle' ? 'top' : null,
     categories: data.categories.length ? data.categories : Array.from({ length: long }, (_, i) => String(i + 1)), series, w: 0, h: 0 };
 }
