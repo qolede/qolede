@@ -311,7 +311,8 @@ const OfficeView_ = {
           console.warn('ooxml library:', e);
         };
         // 【追加 0.14181】docx の、ライブラリが仕様どおりに扱わない形は直して渡す (office-core/docx-lib-fix)。内蔵の読み取りには元のまま
-        const fixed = libKind === 'docx' && !legacy && !odf ? await OfficeCore.docxLibFixZip(buf) : null;
+        // 【追加 0.18401】xlsx も同じ (office-core/xlsx-lib-fix)
+        const fixed = legacy || odf ? null : libKind === 'docx' ? await OfficeCore.docxLibFixZip(buf) : libKind === 'xlsx' ? await OfficeCore.xlsxLibFixZip(buf) : null;
         if (libStale()) return;
         const lib = OfficeView.loadLib(libKind, fixed ? fixed.buffer as ArrayBuffer : buf, libStale, legacy, onLimit, odf);
         const wait = OfficeView.LIB_WAIT_MS[libKind];

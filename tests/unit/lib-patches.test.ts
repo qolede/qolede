@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, PPTX_SMALL_CAPS, applyPptxSmallCaps, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -128,6 +128,16 @@ describe('実行時の書き換え', () => {
     expect(f('Arial', '한글')).toBe('Arial');
     expect(f('Arial', '中文', 'zh-CN')).toBe('Arial');
     expect(() => applyPptxEaFont('const a = 1;', PPTX_EA_FONT.part)).toThrow(/0 か所/);
+  });
+  // 【追加 0.18401】
+  test('PowerPoint の小型英大文字は小文字の並びだけ字を小さくする', () => {
+    const out = applyPptxSmallCaps(parts[PPTX_SMALL_CAPS.part], PPTX_SMALL_CAPS.part);
+    expect(out).toContain(PPTX_SMALL_CAPS.replace);
+    expect(out).toContain(PPTX_SMALL_CAPS.replace2);
+    const f = new Function(PPTX_SMALL_CAPS.helpers + 'return qdSmallCaps;')() as (p: unknown) => { runs: { text: string; qdScale?: number }[] };
+    const p = { runs: [{ type: 'text', text: 'Small Caps', caps: 'small' }, { type: 'text', text: 'all', caps: 'all' }] };
+    expect(f(p).runs.map(r => [r.text, r.qdScale])).toEqual([['S', undefined], ['mall', 0.8], [' C', undefined], ['aps', 0.8], ['all', undefined]]);
+    expect(() => applyPptxSmallCaps('const a = 1;', PPTX_SMALL_CAPS.part)).toThrow(/0 か所/);
   });
   // 【追加】
   test('書体の種類の情報が無い時は名前から明朝系・等幅を決める', () => {
