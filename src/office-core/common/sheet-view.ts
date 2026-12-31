@@ -956,8 +956,11 @@ export class SheetView {
         div.style.width = (wPx + across) + 'px';
       }
     }
+    // 【追加 0.18081】三四郎は、折り返しの指定の無いセルの数や日付も折り返さず、左寄せなら文字と同じように空いた右へはみ出す
+    const jsdNumber = this.wb.format === 'jsd' && typeof cell.v === 'number' && !wrap && !rot;
+    if (jsdNumber) span.style.whiteSpace = 'nowrap';
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
-    if (!across && !wrap && (!merge || this.wb.format === 'jsd') && cell.t === 's' && !rot) {   // 【変更 0.13321】三四郎は結合したセルもはみ出す
+    if (!across && !wrap && (!merge || this.wb.format === 'jsd') && (cell.t === 's' || jsdNumber && ha === 'left') && !rot) {   // 【変更 0.13321】三四郎は結合したセルもはみ出す
       const avail = (dir: number) => {   // dir の側に続く空きのセルの幅の合計
         let w = 0, cc = merge && dir > 0 ? merge.cl : c;
         for (let k = 0; k < 64; k++) {
