@@ -655,7 +655,7 @@ fn starts_ci(s: &str, p: &str) -> bool { s.len() >= p.len() && s.as_bytes()[..p.
 
 // 画像の代わりの文字 (markdown-it の子のトークンを平文にしたものと同じ)
 fn plain<'a>(n: N<'a>, out: &mut String) {
-    for c in n.children() {
+    for c in n.descendants().skip(1) {   // 再帰で降りると、画像が 1 万段入れ子の文書で止まる
         match c.data().value {
             NodeValue::Text(ref t) => out.push_str(t),
             NodeValue::Raw(ref t) => out.push_str(t),
@@ -663,8 +663,7 @@ fn plain<'a>(n: N<'a>, out: &mut String) {
             NodeValue::SoftBreak => out.push(' '),
             NodeValue::LineBreak => out.push('\n'),
             NodeValue::HtmlInline(ref h) => { if !h.starts_with("<!--") { out.push('\n'); } }
-            NodeValue::FootnoteReference(_) => {}
-            _ => plain(c, out),
+            _ => {}   // 子のある物は descendants が続けてたどる
         }
     }
 }
