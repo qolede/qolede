@@ -515,7 +515,7 @@ fn mline_styles(d: &Doc, s: usize, e: usize, j: &mut Json) {
 }
 
 /// HEADER [hs, he)・TABLES [ts, te)・OBJECTS [os, oe) を読む (無い節は 0, 0)。max_dashes は線種の要素の上限 (DXF_LTYPE_DASHES)。
-/// 結果の JSON: {"header":…, "layers":…, "ltypes":…, "layerHandles":…, "styles":…, "blockRecords":…}
+/// 結果の JSON: {"header":…, "layers":…, "ltypes":…, "layerHandles":…, "styles":…, "blockRecords":…, "dimDefault"・"dimStyles"・"wipeoutFrame"・"rasterFrame"・"imageDefs"・"underlays"・"mlineStyles"}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usize, os: usize, oe: usize, max_dashes: usize) -> u32 { unsafe {
     let d = doc();

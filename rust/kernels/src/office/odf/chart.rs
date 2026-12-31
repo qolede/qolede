@@ -29,7 +29,7 @@ fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {   // 要素 e の�
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) if eq(lname(d, *k), name) => Some(*k), _ => None }).collect()
 }
 fn ch1(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { ch(d, e, name).first().copied() }   // 要素 e の子のうち名前 name の最初のもの
-fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {   // 要素 e の子孫すべて
+fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {   // 要素 e の子要素すべて (直下だけ)
     let Some(e) = e else { return Vec::new() };
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) => Some(*k), _ => None }).collect()
 }

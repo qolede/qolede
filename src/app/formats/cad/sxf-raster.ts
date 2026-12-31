@@ -63,7 +63,7 @@ export const SxfRasterView = {
     return null;
   },
   // RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。縮めたときの灰色は半透明になる
-  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_mask (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の view_px_mask (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   maskFrom(d: Uint8ClampedArray) {
     for (let i = 0; i < d.length; i += 1 << 20) withKernels((k, put) => {   // 1 MB ずつ (部品のメモリーを膨らませない)
       const part = d.subarray(i, i + (1 << 20)), p = put(new Uint8Array(part.buffer, part.byteOffset, part.length));

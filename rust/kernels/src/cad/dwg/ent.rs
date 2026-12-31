@@ -86,7 +86,6 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
     match st { Ok(()) => 0, Err(e) => e }
 }
 
-/// LINE (仕様書 20.4.20): REC 2〜5 = 始点 X・Y、終点 X・Y。R14 までは 3BD を 2 つ、R2000 からは Z の有無と RD・DD
 
 /// 【追加 0.11113】文字の斜体の角度 (ラジアン) を度で -180〜180 にし、描くもの (0 より大きく 85° 未満) だけ返す。描かないものは NaN
 /// (0.11112 までは annot.ts の obliqueDeg と dwg-base.ts の _entText。左へ傾けた文字は 360° から引いた角度で書かれる)
@@ -96,6 +95,7 @@ fn oblique_deg(rad: f64) -> f64 {
     if d.is_finite() && d.abs() > 1e-6 && d.abs() < 85.0 { d } else { f64::NAN }
 }
 
+/// LINE (仕様書 20.4.20): REC 2〜5 = 始点 X・Y、終点 X・Y。R14 までは 3BD を 2 つ、R2000 からは Z の有無と RD・DD
 fn line(r: &mut Bits, v: i32) -> R<()> {   // LINE の端点を読む (版 14 以前は 3 次元の 2 点、以降は終点を始点との差で持つ短い形)
     let (sx, sy, ex, ey);
     if v <= 14 {
@@ -856,7 +856,7 @@ fn hatch_pattern(r: &mut Bits, out: &mut Vec<f64>, hdr: usize) -> R<()> {
 /// 【追加 0.10723】MPOLYGON (並びは 0.10722 までの dwg-hatch.ts の readDwgMPolygon と同じ)。グラデーションは読み進めるだけ。
 /// REC 2〜4 = 押し出し、5〜7 = 模様の名前 (ent_t)、8 = 塗りの印、9 = 後ろの欄の進み (0 なし・1 模様の種類・2 模様・3 塗りの色・4 ずらしまで)、
 /// 10・11 = 塗りの色 (種類 0 無し・1 番号・2 RGB と値)、12・13 = ずらし。文字のバイトは RESULT。
-/// OUT_F64: 境界の数、境界ごとに 閉じ・点の数・点 X・Y (【変更 0.11002】ふくらみは cad_geom.rs で点に)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
+/// OUT_F64: 境界の数、境界ごとに 閉じ・点の数・点 X・Y (【変更 0.11002】ふくらみは common/geom.rs で点に)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
 fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
@@ -885,7 +885,7 @@ fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         let mut pts: Vec<f64> = Vec::with_capacity(2 * n as usize);
         let mut bs: Vec<f64> = Vec::new();
         for _ in 0..n { let a = r.rd2()?; pts.extend_from_slice(&a); if hb { let b = r.bd()?; bs.push(b); } }
-        // 【変更 0.11002】ふくらみを点の列にするのも部品 (cad_geom.rs)。閉じていない境界も塗りは終わりから始めへまっすぐ閉じる
+        // 【変更 0.11002】ふくらみを点の列にするのも部品 (common/geom.rs)。閉じていない境界も塗りは終わりから始めへまっすぐ閉じる
         lp.clear();
         if hb { e.clear(); bulge_points(&pts, &bs, cl, &mut e); append_edge(&mut lp, &e); } else { append_edge(&mut lp, &pts); }
         out.push(if cl { 1.0 } else { 0.0 }); out.push((lp.len() / 2) as f64); out.extend_from_slice(&lp);

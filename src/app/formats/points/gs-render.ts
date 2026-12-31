@@ -34,7 +34,7 @@ export interface GsRenderer {   // 描く側の共通の口
 /* canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
 export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array;
 
-// 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
+// 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs/read.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
 //   色の表 (WebGL2 はテクスチャー、WebGPU はバッファー) に書く。0.12011 までは CPU で作っていたので、止まってからしか色を替えられなかった。
 //   SH_SUM は、見る向き x y z と 0 次の色 rgb を用意した後に続ける文 (sh(k) は k 番目の係数。R・G・B の順に並ぶ)。GLSL と WGSL で同じ文を使う
 const shBasis = (deg: number): string[] => [   // 係数ごとに掛ける、向き x y z の式 (次数 deg まで)

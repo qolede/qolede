@@ -1,4 +1,4 @@
-// 【追加 0.11201】SPZ (Niantic の 3DGS の形式。gzip で固めた 1 つの流れ。version 2・3) から、gs.rs と同じ 1 つ 16 個の f32 のガウスを作る。
+// 【追加 0.11201】SPZ (Niantic の 3DGS の形式。gzip で固めた 1 つの流れ。version 2・3) から、gs/read.rs と同じ 1 つ 16 個の f32 のガウスを作る。
 // 仕様は https://github.com/nianticlabs/spz (load-spz.cc・splat-utils.h)。gzip の展開は TS 側 (DecompressionStream)、ここは展開した後のバイト列を読む。
 //   16 バイトの見出し: magic "NGSP" (0x5053474e)・version・点の数 (u32)・SH の次数 (u8)・小数のビット数 (u8)・flags (u8)・予約 (u8)。
 //   つづく並び: 位置 (点 × 3 × 24 ビット符号つき固定小数、下位から)・不透明度 (u8)・色 (u8 × 3)・大きさ (u8 × 3)・回転・SH (次数 1〜4 で 9・24・45・72 バイト / 点)。

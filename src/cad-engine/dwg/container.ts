@@ -42,13 +42,13 @@ export class DwgR2004Container extends BaseDwgParser {
     } catch (e) { ParseWarn.skip("DwgParser.infoSections", e); }
   }
   // -------------------------------------------------------------------------------------------------
-  // 【削除 0.11461】pageById。ページの表で位置を引くのは rust/kernels の dwg_r2004.rs (dwg_r2004_secs)
+  // 【削除 0.11461】pageById。ページの表で位置を引くのは rust/kernels の dwg/r2004.rs (dwg_r2004_secs)
   // -------------------------------------------------------------------------------------------------
   /* 【追加 0.11361】ファイルの頭 (dwg_r2004_head): [文字コード (足りなければ NaN), 暗号の印, ページの表の位置, 区画の表のページの番号] */
   containerHead(): Float64Array {
     return withKernels((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
   }
-  // 【変更 0.11361】区画の頭 (種類・展開後と圧縮後の大きさ) の読みは rust/kernels の dwg_maps.rs (dwg_r2004_sys)
+  // 【変更 0.11361】区画の頭 (種類・展開後と圧縮後の大きさ) の読みは rust/kernels の dwg/maps.rs (dwg_r2004_sys)
   readSystemSection(offset: number, expectedType: number) {
     const H = withKernels((k, put) => { const d = put(offset >= 0 ? this.data.subarray(offset, offset + 12) : new Uint8Array(0)); k.dwg_r2004_sys(d.ptr, d.len, expectedType); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
     if (H[0] === 1) throw new RangeError('Offset is outside the bounds of the DataView');

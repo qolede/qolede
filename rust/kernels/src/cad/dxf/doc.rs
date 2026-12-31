@@ -304,8 +304,8 @@ pub unsafe extern "C" fn dxf_doc_split() -> u32 {
 
 // ---- 図形の記録の切り分け (parseEntitiesSplit) ----
 //   計画 (OUT_F64) の記録:
-//   ・1 = 図形: [1, 種類の組, 用紙空間 (67 が 1), 範囲の数, (始め, 終わり)…]
-//   ・2 = POLYLINE: [2, 用紙空間, 70 (parseInt || 0), 71, 72, 隠す (60 が 1), 見出しの範囲の数, (始め, 終わり)…, 頂点の数, (範囲の数, (始め, 終わり)…)…]
+//   ・1 = 図形: [1, 種類の組, 用紙空間 (67 が 1), 共通の値 14 個 (put_props), 図形の値の数と値 (put_geom), 範囲の数, (始め, 終わり)…]
+//   ・2 = POLYLINE: [2, 用紙空間, 70 (parseInt || 0), 71, 72, 隠す (60 が 1), 共通の値 14 個, 見出しの範囲の数, (始め, 終わり)…, 40, 41, 頂点の数, 頂点の読んだ値 (put_vertex)…]
 //   102 の「{名前」から「}」までの組は範囲から外す。範囲は続いた組をまとめたもの
 
 /// 並べた組の番号を範囲にまとめる
@@ -510,7 +510,7 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         out.push(0.0);
         for (j, &k) in idx.iter().enumerate() { if d.toks[k as usize].code == c { out.push(j as f64); } }
         out[at] = (out.len() - at - 1) as f64;
-    }    // 【追加 0.10855】段組み (cad_annot.rs の mtext_cols。位置はこの組の中の番号)
+    }    // 【追加 0.10855】段組み (common/annot.rs の mtext_cols。位置はこの組の中の番号)
     let pairs: Vec<(i32, &[u8])> = idx.iter().map(|&k| (d.toks[k as usize].code, d.val(k as usize))).collect();
     crate::cad::common::annot::mtext_cols(&pairs, f64::NAN, out);
 }

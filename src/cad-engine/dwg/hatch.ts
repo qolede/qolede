@@ -62,7 +62,7 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
 }
 /* 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
-// 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg_ent.rs の hatch_pattern。
+// 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg/ent.rs の hatch_pattern。
 // 【変更 0.11222】間隔・角度 (度) の計算と、線の組を使えるか (数がすべて有限か) の見分けも hatch_pattern。ここは F[at] からの頭 5 つ
 // (既定の角度・既定の間隔・線の組の数・1 本目の間隔と角度) と線の組から pat を作るだけ。読み終えていれば (done)、間隔が無いとき既定
 function patternFrom(F: ArrayLike<number>, at: number, done: boolean, pat: DwgPattern) {
@@ -92,14 +92,14 @@ function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPat
  *  版 BS・(R2004 から) グラデーション・高さ BD・押し出し 3BD・模様の名前 T・塗りの印 B (自動調整の印は無い)・境界の数 BL、
  *  境界ごとに 閉じの印 B・ふくらみの印 B・頂点の数 BL・頂点 2RD (とふくらみ BD) (辺の境界・元の図形の数は無い)、
  *  模様の種類 BS (方式の BS は無い)・塗りでなければ模様の定義、塗りの色 CMC・x 方向 2RD・つぶれた境界の数 BL。
- *  【変更 0.10723】読みは rust/kernels の dwg_ent.rs (mpolygon)。ここは部品が返した数 (R は REC、F は OUT_F64) から境界・模様を作るだけ。
+ *  【変更 0.10723】読みは rust/kernels の dwg/ent.rs (mpolygon)。ここは部品が返した数 (R は REC、F は OUT_F64) から境界・模様を作るだけ。
  *  塗りの色は fill に返す (番号 0・256 なら null で、図形の色で塗る) */
 export function buildDwgMPolygon(R: ArrayLike<number>, F: ArrayLike<number>, name: string, props: EntityProperties, out: MPolygonTail): CadHatch {
   const extrusion = [R[2], R[3], R[4]], solid = R[8] !== 0, stage = R[9];
   let at = 0;
   const nPaths = F[at++];
   const loops: Point2D[][] = [], closedList: boolean[] = [];
-  // 【変更 0.11002】ふくらみは部品が点の列にして返す (cad_geom.rs)。閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
+  // 【変更 0.11002】ふくらみは部品が点の列にして返す (common/geom.rs)。閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
   for (let i = 0; i < nPaths; i++) {
     const closed = F[at] !== 0, n = F[at + 1];
     at += 2;

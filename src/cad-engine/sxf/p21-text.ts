@@ -42,13 +42,13 @@ export interface SxfCutHandlers {
    */
   feat?(f: SxfFeat, comment: boolean): void;
 }
-/* 【追加 0.6951】複合インスタンスの中身 (部品の sxf_text.rs の complex が読む)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
+/* 【追加 0.6951】複合インスタンスの中身 (部品の sxf/text.rs の complex が読む)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
 export interface SxfComplex {
   types: string[]; calloutRefs: number[]; mappedItem: [number, number] | null; textStyle: number; textSpacing: number; textSlant: number; termOf: number;
   repeat: [string, string] | null; styled: string[] | null;
 }
 /*
- * 【追加 0.9691】【変更 0.9692】フィーチャの引数の読み方。数は部品 (rust/kernels/src/sxf_sfc.rs) が JS の parseInt・parseFloat と同じ決まりで読んだもの。
+ * 【追加 0.9691】【変更 0.9692】フィーチャの引数の読み方。数は部品 (rust/kernels/src/cad/sxf/sfc.rs) が JS の parseInt・parseFloat と同じ決まりで読んだもの。
  * 0.9691 までは SxfFeatureParser.parseInt(引数の文字) などを JS が読んでいた (0.9691 の写しは tests/unit/ref/sxf-sfc-ts.ts)
  */
 export interface SxfArgs {
@@ -127,7 +127,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 4 | 5, h: SxfCutHandlers)
  */
 export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
 /*
- * 【追加 0.10971】mode 6 = SFC、7 = P21 のフィーチャの形を部品に蓄える (rust/kernels/src/sxf_feat.rs)。h.skip のほかは呼ばない。
+ * 【追加 0.10971】mode 6 = SFC、7 = P21 のフィーチャの形を部品に蓄える (rust/kernels/src/cad/sxf/feat.rs)。h.skip のほかは呼ばない。
  * 部品は放さずに返す (sxf_feat_convert で図面の並びにしてから sxf_feat_free・sxf_cut_free で放す。sxf-sfc.ts の sxfFeatDoc)
  */
 export function sxfCut(text: string, mode: 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
