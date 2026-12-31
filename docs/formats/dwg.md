@@ -356,7 +356,7 @@ CMC (オブジェクト内): BS 番号。R2004 から BL 値・RC 旗 (1 = 色�
 | 45 | LEADER | 12.5 | 注記 → 寸法スタイル |
 | 47 | MLINE | 尺度 BD、揃え RC、基点 3BD、押し出し 3BD、閉じの旗 BS (2 = 閉じる)、線の数 RC、頂点数 BS。頂点ごとに 位置 3BD・向き 3BD・留め 3BD、線ごとに 媒介変数の数 BS と BD、面の媒介変数の数 BS と BD | 多重線スタイル |
 | 78 | HATCH | 12.6 | — |
-| 1001 / 1002 | IMAGE / WIPEOUT | BL 版、挿入点 3BD、u 3BD、v 3BD、大きさ 2RD、BS 表示の印、B 切り抜き、RC × 3、R2010 から B、BS 切り抜きの種類 (1 = 2RD × 2 の四角、他 = BL 点数と 2RD)。画素座標の点 q は `挿入点 + u×(q.x + 0.5) + v×(高さ − 0.5 − q.y)` | 画像の定義 |
+| 1001 / 1002 | IMAGE / WIPEOUT | BL 版、挿入点 3BD、u 3BD、v 3BD、大きさ 2RD、BS 表示の印、B 切り抜き、RC × 3、R2010 から B (切り抜きの向き。1 = 反転で輪の外を見せる。0.14381)、BS 切り抜きの種類 (1 = 2RD × 2 の四角、他 = BL 点数と 2RD)。画素座標の点 q は `挿入点 + u×(q.x + 0.5) + v×(高さ − 0.5 − q.y)` | 画像の定義 |
 | 1007〜1009 | PDF・DWF・DGN の下敷き | 3BD、挿入点 3BD、回転 BD、尺度 X・Y BD、BD、RC × 3、BL 点数、2RD × 数 (libdxfrw の DRW_Underlay の並び) | 下敷きの定義 (名前 T、ファイル名) |
 | 1011 | MESH (細分割) | BS 版、B 水密、BL、BL 頂点数、3BD × 数、BL 面の並びの長さ、BL × 数、BL 辺の数、BL × 2 × 数 (LibreDWG dwg2.spec) | — |
 | 74 / 43 | OLE2FRAME / OLEFRAME | BS 種類、R2000 から BS 空間、BL データ長。128 バイト以上なら RS の後に 左上・右上・右下 (OLEFRAME は左下も) の 3RD。OLEFRAME は 4 隅が軸に沿う長方形のときだけ枠を描く | — |
