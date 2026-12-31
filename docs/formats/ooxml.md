@@ -59,6 +59,8 @@ Office Open XML は ECMA-376 (ISO/IEC 29500) として仕様書が公開され�
 
 簡易表示は、ページの罫線 (17.6.10 `pgBorders`。絵柄は実線)、本文の上下中央と下寄せ (17.6.23 `vAlign`)、番号の形式の numberInDash・hex・chicago・ideographEnclosedCircle・ganada・chosung も出します (0.14381)。
 
+結果の文字が保存されない欄 (17.16) は、そのままでは何も出ません。0.14481 から、MACROBUTTON・GOTOBUTTON は命令の後ろの表示の字、FORMDROPDOWN は `w:ffData` の選んだ項目 (`w:ddList` の result、無ければ default、無ければ最初)、FORMCHECKBOX は ☒・☐、SYMBOL は指定の字 (`\f` の書体があれば `w:sym`) を出します。
+
 ## 4. SpreadsheetML (xlsx)
 
 - 行・セルは番地 (`r`) を省略できます。省略したときは前の次です (確か)。
