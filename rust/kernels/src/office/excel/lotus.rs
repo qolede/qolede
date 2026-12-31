@@ -109,8 +109,8 @@ enum Val { Num(f64), Err, Na, Blank, Text(usize, usize) }   // Text: 元のバ�
 struct Cell { sheet: usize, row: usize, col: usize, fmt: u8, align: u8, val: Val, look: usize }   // look: 書式 (Book.looks) の番号
 /// 【追加 0.11961】セルの罫線 (左・右・上・下。0 なし、1 細線、2 二重線、3 太線、4〜 点線・破線) と、書体の番号 (0xFF なし)、下線
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8, st: Style, ink: [u8; 4], across: bool }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)。ink: 【追加 0.12931】罫線の色の番号 (左・右・上・下)
-const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0, st: NO_STYLE, ink: [239; 4], across: false };
+struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8, st: Style, ink: [u8; 4], across: bool, neg: u8 }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)。ink: 【追加 0.12931】罫線の色の番号 (左・右・上・下)
+const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0, st: NO_STYLE, ink: [239; 4], across: false, neg: 0 };
 /// 【追加 0.12931】.123 のセルの書式 (0x001B の 0x0fd2)。fill・color は色の番号 (0xFFFF 指定なし)、size は pt (0 指定なし)、
 /// h は横 (1 左・2 右・3 中央・6 両端)、v は縦 (1 上・2 中央・3 下)
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -453,17 +453,38 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
             }
         }
     }
-    let mut keys: Vec<(usize, usize, usize)> = bk.cells.iter().map(|c| (c.sheet, c.row, c.col)).chain(chosen.keys().copied()).chain(lines.keys().copied()).collect();
+    // 表示形式 (長さ 4) の 2 バイト目の飾り: ビット 0 負の値を赤、ビット 1 負の値をかっこ、ビット 4 右の空のセルにまたがって寄せる。後の項目が勝つ
+    let mut deco: HashMap<(usize, usize, usize), u8> = HashMap::new();
+    let formats = || entries.iter().filter(|e| e.sect == Sect::Cells && e.data.len() == 4);
+    if formats().any(|e| e.data[1] & 0x13 != 0) {
+        for e in formats() {
+            for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
+                let Some(&u) = used.get(&(sh as usize)) else { continue; };
+                if e.at[1].0.max(0) > e.at[1].1.min(u.1.min(255)) { continue; }
+                for r in e.at[2].0.max(0)..=e.at[2].1.min(u.0) {
+                    for c in e.at[1].0.max(0)..=e.at[1].1.min(u.1.min(255)) {
+                        if room == 0 { bk.cut = true; return; }
+                        room -= 1;
+                        deco.insert((sh as usize, r as usize, c as usize), e.data[1] & 0x13);
+                    }
+                }
+            }
+        }
+        deco.retain(|_, d| *d != 0);
+    }
+    let mut keys: Vec<(usize, usize, usize)> = bk.cells.iter().map(|c| (c.sheet, c.row, c.col)).chain(chosen.keys().copied()).chain(lines.keys().copied()).chain(deco.keys().copied()).collect();
     keys.sort_unstable();
     keys.dedup();
     for k in keys {
         let st = chosen.get(&k).or_else(|| base.get(&k.0)).copied();
         let line = lines.get(&k);
-        if st.is_none() && line.is_none() { continue; }
+        let d = deco.get(&k);
+        if st.is_none() && line.is_none() && d.is_none() { continue; }
         let old = bk.map.get(&k).map_or(PLAIN, |&i| bk.looks[bk.cells[i].look]);
         let mut l = old;
         if let Some(s) = st { l.st = s; }
         if let Some(&(kind, ink)) = line { l.line = kind; l.ink = ink; }
+        if let Some(&d) = d { l.across = d & 0x10 != 0; l.neg = d & 3; }
         bk.dress(k, l);
     }
 }
@@ -784,6 +805,13 @@ fn code(f: u8, ja: bool, r2: bool) -> String {
     }
 }
 
+/// 負の値の飾り (neg: 1 赤、2 かっこ) を数の表示形式 (種類 0〜4) の 2 つ目の区切りにする
+fn negative(code: String, f: u8, neg: u8) -> String {
+    if neg == 0 || f >> 4 & 7 > 4 { return code; }
+    let red = if neg & 1 != 0 { "[Red]" } else { "" };
+    if neg & 2 != 0 { format!("{code};{red}({code})") } else { format!("{code};{red}-{code}") }
+}
+
 /// 先頭の記録の長さと版だけを見る。2 = Release 2 まで、3 = Release 3 から、0 = この形ではない
 pub(crate) fn release(b: &[u8]) -> u8 {
     if b.len() < 8 || u16_at(b, 0) != 0 { return 0; }
@@ -912,7 +940,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             let align = if c.align == 4 { 4 } else { side };
             let align = if bk.looks[c.look].across && align != 4 { align | 8 } else { align };
             let x = *seen.entry((c.fmt, align, c.look)).or_insert_with(|| {
-                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja, release(b) == 2) }, align, c.look);
+                let v = (if c.fmt == 0xFF { "General".into() } else { negative(code(c.fmt, ja, release(b) == 2), c.fmt, bk.looks[c.look].neg) }, align, c.look);
                 xfs.iter().position(|o| *o == v).unwrap_or_else(|| { xfs.push(v); xfs.len() - 1 })
             });
             j.sep().raw("[").num(c.row as f64).sep().num(c.col as f64).sep().num(x as f64).sep();
