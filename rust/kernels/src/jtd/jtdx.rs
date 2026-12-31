@@ -1373,8 +1373,10 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
                         if t == 0x6004 && l >= 7 && b[q + 4] == 3 {
                             let v = b32(q + 7);
                             st.size = if (100..=10000).contains(&v) { Some(v) } else { None };
-                            if l >= 56 && b[q + 52] == 0 && (b[q + 53] != 0 || b[q + 54] != 0 || b[q + 55] != 0) {
-                                let mut s = String::from("#"); hex2(&mut s, b[q + 55] as u32); hex2(&mut s, b[q + 54] as u32); hex2(&mut s, b[q + 53] as u32); st.text_color = Some(s);
+                            // 【変更 0.18181】字の色の 00 BB GG RR は中身の終わりから 27 バイト前 (長さ 75 なら 48。71・73 の記録は固定の位置では隣の値を読んで緑になる)
+                            let c = if l >= 60 { q + 4 + l - 27 } else { 0 };
+                            if c > 0 && c + 4 <= b.len() && b[c] == 0 && (b[c + 1] != 0 || b[c + 2] != 0 || b[c + 3] != 0) {
+                                let mut s = String::from("#"); hex2(&mut s, b[c + 3] as u32); hex2(&mut s, b[c + 2] as u32); hex2(&mut s, b[c + 1] as u32); st.text_color = Some(s);
                             }
                         }
                         let tail = if l >= 4 { be32(b, q + l) } else { None };
