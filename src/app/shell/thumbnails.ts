@@ -6,7 +6,7 @@ import { DjvuPage } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/common/thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { DOCX_LIB_PARA_LOAD, CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, DOCX_THUMB_LIB_MAIN_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOC_THUMB_LIB_FILE_BYTES, DOCX_LIB_PARA_LOAD, CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, DOCX_THUMB_LIB_MAIN_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -1523,7 +1523,13 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     const isNew = sn && ['docx', 'xlsx', 'pptx'].includes(sn.kind);
     // 【追加 0.485】古い形式 (doc・xls・ppt) は旧形式の読みで試し、断られたら内蔵の読み取りに戻る (ppt は断られたらアイコン)
     const legacy = sn && !sn.zip && !OfficeThumb.libMissing ? OoxmlLib.legacyKind(file.name, buf) : null;
-    if (legacy) {
+    // 大きな .doc は、まず内蔵の読み取りで作る (大きな docx と同じ)。読めなければ下の旧形式の読みへ
+    if (legacy === 'doc' && file.size > DOC_THUMB_LIB_FILE_BYTES) {
+      try { bmp = await OfficeThumb.builtin(file, buf, size, stale); }
+      catch (e) { console.warn('Office の縮小画像 (内蔵の読み取りで作れず、旧形式の読みで作ります):', file.name, e); }
+      if (stale()) return;
+    }
+    if (legacy && !bmp) {
       try {
         bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy);
       } catch (e) {
