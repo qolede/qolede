@@ -466,7 +466,7 @@ function rowLines(x0: number, rules: JtdxRule[], kinds: JtdxRuleKind[] | null): 
       if (bits & 4) out.middle.push([x1, x2, km, cm ?? null]);
     };
     if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below, k.cMid, k.cBelow);
-    if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow, k.cNextMid, k.cNextBelow);
+    if (toNext) push(toNext, r.a > 0 ? c + r.a + 1 : c, next, k.nextMid, k.nextBelow, k.cNextMid, k.cNextBelow);
     else if (own && r.a === 0) push(own, c, next, k.mid, k.below, k.cMid, k.cBelow);
     c = next;
   });
