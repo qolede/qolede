@@ -8,6 +8,7 @@
 //   ・ods: セルの中の箇条書き (text:list。中の段落が出ないので、段落をセルの直下に移す)
 //   ・odt: 畳んだ・絞り込みで隠れた表の行 (table:visibility)
 //   ・odp (odg を組み直したものも): 出さない層 (draw:layer の draw:display が none・printer) の図形
+//   ・全部: レーダーのグラフは反時計回りになるように控えの表を作り直す (lib-radar)
 // どれも無ければ元のバイト列のまま渡す。内蔵の読み取り (rust/kernels の odt・ods・odp) は自分で同じに扱う
 // =================================================================================================
 import { ODS_LIB_NUMFMT_BYTES } from '../../common/limits';
@@ -15,6 +16,7 @@ import { ignored } from '../../common/ignore';
 import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from '../ooxml/flat-opc';
 import { openZip, parseXml } from '../common/prelude';
+import { looksRadar, radarXml } from './lib-radar';
 
 export type OdfLibKind = 'odt' | 'ods' | 'odp';
 const URN = 'urn:oasis:names:tc:opendocument:xmlns:';
@@ -78,13 +80,25 @@ export async function odfLibHiddenZip(buf: ArrayBuffer, kind: OdfLibKind): Promi
     if (z.size('content.xml') > ODS_LIB_NUMFMT_BYTES || z.size('styles.xml') > ODS_LIB_NUMFMT_BYTES) return null;
     const content = await z.text('content.xml');
     const styles = (await z.text('styles.xml')) || '';
-    if (!content || !probe(kind, content, styles)) return null;
-    const cd = parseXml(content, 'content.xml'), sd = styles ? parseXml(styles, 'styles.xml') : null;
-    const { layers, texts } = collect(sd ? [sd, cd] : [cd]);
+    if (!content) return null;
     const enc = new TextEncoder();
     const out = new Map<string, Uint8Array>();
-    for (const [name, doc] of [['content.xml', cd], ['styles.xml', sd]] as const) {
-      if (doc && fix(kind, doc, layers, texts)) out.set(name, enc.encode(new XMLSerializer().serializeToString(doc)));
+    if (probe(kind, content, styles)) {
+      const cd = parseXml(content, 'content.xml'), sd = styles ? parseXml(styles, 'styles.xml') : null;
+      const { layers, texts } = collect(sd ? [sd, cd] : [cd]);
+      for (const [name, doc] of [['content.xml', cd], ['styles.xml', sd]] as const) {
+        if (doc && fix(kind, doc, layers, texts)) out.set(name, enc.encode(new XMLSerializer().serializeToString(doc)));
+      }
+    }
+    // 埋め込みのグラフの部品 (<名前>/content.xml) のうち、レーダーだけを直す
+    for (const e of ZipReader.listEntries(buf)) {
+      const name = e.name.replaceAll('\\', '/').replace(/^\/+/, '');
+      if (!/\/content\.xml$/i.test(name) || z.size(name) > ODS_LIB_NUMFMT_BYTES) continue;
+      try {
+        const x = await z.text(name);
+        const fixed = x && looksRadar(x) ? radarXml(x) : null;
+        if (fixed) out.set(name.toLowerCase(), enc.encode(fixed));
+      } catch (err) { ignored('読めないグラフの部品はそのまま渡す', err); }
     }
     if (!out.size) return null;
     const files: { name: string; data: Uint8Array }[] = [];
