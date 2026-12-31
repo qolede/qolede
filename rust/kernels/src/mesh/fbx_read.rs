@@ -830,7 +830,7 @@ impl St {
                     let d = self.num_arr(self.kid(Some(node), "Vertices"))?;
                     let (Some(ix), Some(d)) = (ix, d) else { continue };
                     let per_vertex = per_vertex.as_ref().filter(|w| w.len() == ix.len());
-                    for (k, (&i, d)) in ix.iter().zip(d.chunks_exact(3)).enumerate() {
+                    for (k, (&i, d)) in ix.iter().zip(d.as_chunks::<3>().0).enumerate() {
                         let f = f * per_vertex.map_or(1.0, |w| if w[k].is_finite() { w[k] / 100.0 } else { 0.0 });
                         if i < 0.0 || i.fract() != 0.0 || i >= (v.len() / 3) as f64 { continue; }
                         for (x, &dx) in v[i as usize * 3..][..3].iter_mut().zip(d) { if dx.is_finite() { *x += f * dx; } }

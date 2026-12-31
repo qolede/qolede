@@ -605,7 +605,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
     let mut seen: HashMap<u32, usize> = HashMap::new();   // UID → cals の位置
     // 記録の区切りは FixedMeta の位置 (頭の 16 バイトの記録は UID が 0 以下なので下で飛ぶ)
     let crecs = match (st[S_CAL], st[S_CAL + 1]) { (Some(m), Some(d)) => parse_fixed_meta(m, 10).map_or_default(|m| split_fixed(&m, d, 0, 0)), _ => Vec::new() };
-    for r in crecs.iter().flat_map(|r| r.d.chunks_exact(12)).take(20000) {
+    for r in crecs.iter().flat_map(|r| r.d.as_chunks::<12>().0).take(20000) {
         let v = [u32_at(r, 0) as i32, u32_at(r, 4) as i32, u32_at(r, 8) as i32];
         let [uid, base, rsc_uid] = if old { v } else { [v[2], v[0], v[1]] };
         // 元のカレンダー UID が 0 の組には使い残しがあるので、同じ UID の 0 でない組があればそちらを採る
