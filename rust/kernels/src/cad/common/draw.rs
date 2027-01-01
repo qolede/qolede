@@ -143,6 +143,8 @@ struct Run {   // 描いている 1 コマの状態 (画面の尺度と位置・
     lw_force: f64,
     /// 【追加 0.10842】文字の最小の大きさ (px。_minFontPx(4))
     min_font: f64,
+    /// 【追加 0.14701】本来の大きさがこれ (px) に満たない字は大きくしない (0 はすべて min_font まで大きくする)。SXF だけ
+    true_below: f64,
     /// 【追加 0.10841】仮の画面の中心の図面の座標と、仮の画面の対角線の長さ (XLINE を伸ばす長さ)
     vc_x: f64, vc_y: f64, vdiag: f64,
     cull: Option<[f64; 4]>,
@@ -240,15 +242,15 @@ pub extern "C" fn cad_draw_free(id: usize) {
 }
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
-/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10791】決めた線の太さ (mm、0 は使わない), 【追加 0.10841】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10842】文字の最小の大きさ, 破線の描く区間の最小の画素 (0 は使わない)]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10791】決めた線の太さ (mm、0 は使わない), 【追加 0.10841】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10842】文字の最小の大きさ, 破線の描く区間の最小の画素 (0 は使わない), 【追加 0.14701】大きくしない字の大きさの上限 (px、0 は使わない)]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 { unsafe {
     let ok = scenes().get(id).is_some_and(|s| s.is_some());
     if !ok { return -1; }
-    let p = std::slice::from_raw_parts(p, 22);
+    let p = std::slice::from_raw_parts(p, 23);
     let r = Run {
         scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
-        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, min_on: p[21], lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20],
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, min_on: p[21], lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20], true_below: p[22],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
         layer: 0, ent: 0, layer_started: false, last_ln: -1, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
@@ -641,7 +643,8 @@ fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
 
 fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする 【追加 0.10842】1 行の文字 (_paintText と同じ手順。字の幅を測る所は JS が測る)。g は [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
     let (sx, sy) = to_screen(r, g[0], g[1]);
-    let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
+    let true_px = (g[2] * r.scale).abs() * g[3];
+    let fs = jmax(if true_px < r.true_below { 0.05 } else { r.min_font }, true_px);
     // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も
     let n0 = g[16] as usize;
     let tail = &g[17 + n0..17 + n0 + 8];

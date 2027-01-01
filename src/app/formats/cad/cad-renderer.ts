@@ -21,7 +21,7 @@ import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../ba
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
-import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-wasm';   // 【追加 0.10741】
+import { canDraw as canDrawByKernel, drawGen as drawByKernel, SXF_TRUE_TEXT_PX } from './cad-draw-wasm';   // 【追加 0.10741】
 import { glDraw } from './cad-gl';   // 【追加 0.10742】
 /* 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
 const POLY_SKIP_PX = 0.4;
@@ -1213,6 +1213,10 @@ export class CadRenderer {
     // 【変更 0.209】印刷では画面の最小の大きさ (画素) を使わない (紙では 0.8〜1.6 mm の下限になっていた)
     return (this.isThumbnail || (this as any)._printing) ? 0.05 : base;
   }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.14701】文字の画面での最小の大きさ (画素)。読めるように 4 画素まで大きくするが、SXF で本来の大きさが 2 画素に満たない
+   *  字は大きくしない (縮小した部分図の 0.4 mm の字が 10 倍ほどに膨らみ、重なって図を隠す) */
+  _textMinPx(truePx: number) { return this.doc?._sxfCheck && truePx < SXF_TRUE_TEXT_PX ? 0.05 : this._minFontPx(4); }
   // -------------------------------------------------------------------------------------------------
   _resizeCanvas() {
     if (this.isThumbnail) return;
@@ -3189,7 +3193,7 @@ export class CadRenderer {
       const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (t1 && dist > 0.01) {
         const face = this._textFace(ent);   // 【追加 0.4062】【変更 0.4101】JWW は書体名
-        const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+        const px = Math.abs(ent.height() * this.view.scale) * face.k, fs = Math.max(this._textMinPx(px), px);
         ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px ${face.css}`;
         const mw = ctx.measureText(t1).width;
         ctx.save();
@@ -3210,7 +3214,7 @@ export class CadRenderer {
     const [sx, sy] = this.toScreen(pos.x, pos.y);
     // 【変更 0.4062】TrueType の文字スタイルは、その書体で大文字の高さを文字の高さに (cadFace)
     const face = this._textFace(ent);   // 【変更 0.4101】JWW・JWC は図面の書体名
-    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+    const truePx = Math.abs(ent.height() * this.view.scale) * face.k, fontSize = Math.max(this._textMinPx(truePx), truePx);
     ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px ${face.css}`;
     // SvgRendererに準拠したテキストのアライメント処理
     const ha = ent.ha || 0;
