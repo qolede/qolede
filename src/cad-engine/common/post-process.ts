@@ -411,11 +411,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す。
             // 【修正 0.103】文字列長 (fitW・fitSp) も部分図の縮尺を受ける。式は common/geom.rs の place_text (【変更 0.11053】)
             const al = e.alignPt;
-            // 【追加】JWW の部分図の文字 (仕様書 8A.1): 1 = ［文字も倍率］ (符号ごと移す)、2 = 大きさを変えない
-            const mode = !DocumentPostProcessor._textUnmirrored ? 0 : e.jwwKeepSize ? 2 : insert.jwwTextMirror ? 1 : 0;
+            // 【追加】JWW の部分図の文字 (仕様書 8A.1): 1 = ［文字も倍率］ (符号ごと移す)、2 = 大きさを変えない、3 = 大きさを変えない文字で［文字も倍率］もある
+            const mode = !DocumentPostProcessor._textUnmirrored ? 0 : e.jwwKeepSize ? (insert.jwwTextMirror ? 3 : 2) : insert.jwwTextMirror ? 1 : 0;
             const F = place(6, PL, [e.rot, e.h, e.wf, e.fitW, e.fitSp, DocumentPostProcessor._textUnmirrored ? 1 : 0, e.pos.x, e.pos.y, al ? al.x : NaN, al ? al.y : NaN,
               // 【追加 0.12901】縦書きか、文字の長さ (等幅の幅を持たない字は、半角を半分に数えて高さと幅係数から)
-              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1), e.jwwEnd ?? NaN, mode]);
+              e.isVert ? 1 : 0, [...String(e.txt)].reduce((n: number, c: string) => n + (/[\x20-\x7e\uff61-\uff9f]/.test(c) ? 0.5 : 1), 0) * e.h * (e.wf || 1), e.jwwEnd ?? NaN, mode, [...String(e.txt)].length]);
             const nt = new CadText(pt2(F, 8), F[1], e.txt, F[0], F[2] ? F[3] : e.wf, e.style, e.ha, e.va, al ? pt2(F, 10) : null, e.isVert, resolveByBlock(e._props));
             if (F[4]) nt.fitW = F[5];
             if (F[6]) nt.fitSp = F[7];
