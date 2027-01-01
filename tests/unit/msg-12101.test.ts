@@ -64,6 +64,32 @@ describe('.msg を .eml に (0.12101)', () => {
     expect(body(pack(0x75465A4C, 5, rtf))).toBeUndefined();   // CRC が違う。件名などは出る
     expect(body(Buffer.alloc(10))).toBeUndefined();
   });
+  // [MS-OXRTFEX]: HTML の本文が RTF の中だけにあるメール
+  test('RTF に包まれた HTML・文字の本文を取り出す。差出人は代理の本人', () => {
+    const pack = (text: string) => {
+      const body = Buffer.from(text, 'latin1'), h = Buffer.alloc(16);
+      h.writeUInt32LE(body.length + 12, 0); h.writeUInt32LE(body.length, 4); h.writeUInt32LE(0x414c454d, 8);
+      return Buffer.concat([h, body]);
+    };
+    const open = (rtf: string, extra: Record<string, unknown> = {}) => parse({ [PROPS]: props(32), ...uni('0037', '件名'), ...bin('1009', pack(rtf)), ...extra });
+    const sjis = (b: number[]) => b.map(x => "\\'" + x.toString(16).padStart(2, '0')).join('');
+    const html = '{\\rtf1\\ansi\\ansicpg932\\fromhtml1 \\deff0{\\fonttbl{\\f0\\fswiss\\fcharset0 Arial;}{\\f1\\fmodern\\fcharset128 MS Gothic;}}{\\colortbl;\\red0\\green0\\blue0;}\r\n'
+      + '{\\*\\htmltag64}{\\*\\htmltag64 <html>}{\\*\\htmltag64 <body>}\\htmlrtf {\\f0 \\htmlrtf0 {\\*\\htmltag64 <p>}\\htmlrtf \\b \\htmlrtf0 '
+      + `\\f1 ${sjis([0x8c, 0x8f, 0x96, 0xbc])}\\f0  \\{a\\}\\u9733 ?\\u-10179 ?\\u-8704 ?\\htmlrtf \\par\r\n hidden\\htmlrtf0 {\\*\\htmltag64 </p>}\\htmlrtf }\\htmlrtf0 {\\*\\mhtmltag64 <img>}{\\*\\htmltag64 </body></html>}}`;
+    const m = open(html, uni('1000', '文字の本文'));
+    const got = parts(m).find(p => p.type === 'text/html');
+    expect(got && partText(got)).toBe('<html><body><p>件名 {a}\u2605\u{1F600}</p></body></html>');
+    expect(parts(m).some(p => p.filename === '本文.rtf')).toBe(false);
+    // HTML のプロパティがあるときはそちらを使う
+    expect(parts(open(html, bin('1013', '<p>P</p>'))).filter(p => p.type === 'text/html').map(p => partText(p))).toEqual(['<p>P</p>']);
+    const text = open('{\\rtf1\\ansi\\ansicpg1252\\fromtext \\deff0{\\fonttbl{\\f0 Courier;}}\\pard\\f0 line1\\par\r\nline2\\tab x\\par}');
+    expect(parts(text).filter(p => p.type === 'text/plain').map(p => partText(p))).toEqual(['line1\r\nline2\tx\r\n']);
+    // 途中で切れたもの・深い入れ子でも止まらない
+    for (let k = 0; k < html.length; k += 7) expect(() => open(html.slice(0, k))).not.toThrow();
+    expect(() => open('{\\rtf1\\fromhtml1 ' + '{'.repeat(5000) + '\\u')).not.toThrow();
+    const from = open(html, { ...uni('0042', '本人'), ...uni('5D02', 'boss@example.jp'), ...uni('0C1A', '代理'), ...uni('5D01', 'sec@example.jp') });
+    expect(headerText(from, 'from')).toBe('本人 <boss@example.jp>');
+  });
   test('読めないもの', () => {
     expect(() => msgToEml(new TextEncoder().encode('not a compound file'))).toThrow(/形式ではありません/);
     expect(() => msgToEml(new Uint8Array(buildCfb({ WordDocument: Buffer.from('x') })))).toThrow(/中身がありません/);
