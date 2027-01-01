@@ -291,12 +291,14 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   }
   const units = [...per[pick.i].keys()].sort((a, b) => a - b);
   if (env) units.push(files.length - 1);
+  const step = Math.max(1, Math.ceil((pick.n + env) / Math.max(1, MAX_SPLATS - units.length)));   // 段階が上限より大きければ間引く
   k.gs_accum_begin();
   try {
     for (let u = 0; u < units.length; u++) {
       if (!alive()) throw new UserError('中止しました');
       const part = (f: number, s: string) => progress((u + f) / units.length, '段階 ' + pick.i + ' の ' + (u + 1) + ' / ' + units.length + ' 組目: ' + s);   // 何組目を読んでいるかを進み具合に出す
       await readUnit(units[u], part, k);
+      k.gs_thin(step);
       k.gs_accum_push();
     }
   } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
