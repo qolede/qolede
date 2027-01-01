@@ -1935,6 +1935,8 @@ export class BaseDwgParser {
       const twDeg = twistRad * 180 / Math.PI;
       if (Math.abs(twDeg % 360) > 1e-9) { (ent as CadViewport).twist = twDeg; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     }
+    const tilt = CadViewport.tiltOf(R[17], R[18], R[19], viewTarget[2]);   // 見る向きの傾き (DXF の 16・26・36)
+    if (tilt) { (ent as CadViewport).tilt = tilt; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     return ent;
   }
   _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg/ent.rs
