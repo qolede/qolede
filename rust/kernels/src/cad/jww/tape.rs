@@ -267,21 +267,32 @@ fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) ->
     if let Err(e) = header_body(&mut r, &mut info) { warn(warns, "JwwReader.readHeader", &e, false); }
     info
 }
+/// 見出しのグループ 1 つぶんのバイト数 (プロテクトの欄は版 212 以上。仕様書 1B.2)
+fn group_size(ver: i32) -> i64 { if ver >= 212 { 148 } else { 80 } }
 fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を読む (位置 8 から)
     r.pos = 8;
     let ver = r.i32()?;
     r.cstring(true)?;
     r.i32()?; r.i32()?;
-    r.pos += 16 * 148;
-    for _ in 0..20 { r.i32()?; }
-    let max_draw = r.i32()?;
+    r.pos += 16 * group_size(ver);
+    if ver >= 212 { for _ in 0..20 { r.i32()?; } }
+    // 版 65 の図面には線描画の最大幅の欄が無い (仕様書 1B.2)。無いときは単位の指定なしと同じ
+    let max_draw = if ver == 65 { 0 } else { r.i32()? };
     let width100 = max_draw < 0;
     let width_div = if max_draw < 0 { if max_draw >= -100 { -(max_draw as f64) } else { 100.0 } } else { 0.0 };
-    for _ in 0..3 { r.f64()?; }
-    r.i32()?; r.i32()?;
+    for _ in 0..2 { r.f64()?; }
+    if ver >= 202 { r.f64()?; r.i32()?; }
+    r.i32()?;
     for _ in 0..5 { r.f64()?; }
     let mut names: Vec<Vec<u16>> = Vec::with_capacity(272);
     for _ in 0..(16 * 16 + 16) { names.push(r.cstring(false)?); }
+    // 版 2.00 より前は、この先の日影・画面の表示・線種などの欄が無いか並びが違うので、レイヤ名まで使う
+    if ver < 200 {
+        info.layer_names = names[..256].to_vec();
+        info.group_names = names[256..].to_vec();
+        info.ev = r.ev;
+        return Ok(());
+    }
     r.f64()?; r.f64()?; r.i32()?; r.f64()?;
     if ver >= 300 { r.f64()?; r.f64()?; }
     info.d25mm = Some(r.i32()? != 0);
@@ -1031,7 +1042,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let magic = d.r.bytes(8)?;
         if magic != b"JwwData." { return Err(E::Fmt("JWW ファイルではありません (頭が JwwData. ではない)".into())); }
         let version = d.r.i32()?;
-        if version < 200 { return Err(E::User("JWW の版が古すぎて読めません (版 2.00 より前)".into())); }
+        if version < 65 { return Err(E::User("JWW の版が古すぎて読めません (版 65 より前)".into())); }
         let memo = d.r.cstring(false)?;
         let paper = d.r.i32()?;
         let write_group = d.r.i32()?;
@@ -1044,13 +1055,14 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let mut hidden: Vec<u32> = Vec::new();
         let mut disp_only: Vec<u32> = Vec::new();
         for g in 0..16u32 {
-            let gp = base + g as i64 * 148;
+            let gp = base + g as i64 * group_size(version);
+            let (lay_at, lay_step) = if version >= 212 { (20, 8) } else { (16, 4) };
             if let Ok(s) = d.r.peek_f64(gp + 8) { scales[g as usize] = if s > 0.0 && s < 1_000_000.0 && !s.is_nan() { s } else { 1.0 }; }
             let st: R<()> = (|| {
                 let g_state = d.r.peek_u32(gp)?;
                 let write_lay = d.r.peek_u32(gp + 4)?;
                 for l in 0..16u32 {
-                    let l_state = d.r.peek_u32(gp + 20 + l as i64 * 8)?;
+                    let l_state = d.r.peek_u32(gp + lay_at + l as i64 * lay_step)?;
                     let is_write = g as i32 == write_group && l == write_lay;
                     if (g_state == 0 && g as i32 != write_group) || (l_state == 0 && !is_write) { let k = d.layer_key(g, l); if !hidden.contains(&k) { hidden.push(k); } }
                     else if !is_write && ((g_state == 1 && g as i32 != write_group) || l_state == 1) { let k = d.layer_key(g, l); disp_only.push(k); }
@@ -1062,7 +1074,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         meta.k("scales").raw("["); for s in &scales { meta.sep().num(*s); } meta.raw("]");
         meta.k("hidden"); json_keys(&mut meta, &d, &hidden);
         meta.k("dispOnly"); json_keys(&mut meta, &d, &disp_only);
-        d.r.pos = base + 16 * 148;
+        d.r.pos = base + 16 * group_size(version);
         let entity_start = jww_first_class_of(b);
         let mut entity_count: i64 = -1;
         let len = d.r.len();
