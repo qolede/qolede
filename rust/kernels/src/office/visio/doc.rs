@@ -573,7 +573,7 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
 /// Math.max(0, v)
 fn js_max0(v: f64) -> f64 { if v.is_nan() { v } else if v > 0.0 { v } else { 0.0 } }
 
-/// 版 5 以前の文字の書式の行 (色は表の番号)
+/// 文字の書式の行の、版に共通するセルを入れる
 fn char_look(rw: &mut Row, case: u8, pos: u8, width: u16) {   // 大文字化 (1 すべて・2 語頭)、上付き (1)・下付き (2)、字幅 (1 万分率) のセル
     let case = if case & 1 != 0 { 1 } else if case & 2 != 0 { 2 } else { 0 };
     let pos = if pos & 1 != 0 { 1 } else if pos & 2 != 0 { 2 } else { 0 };
@@ -581,7 +581,7 @@ fn char_look(rw: &mut Row, case: u8, pos: u8, width: u16) {   // 大文字化 (1
     rw.cells.set(u("Pos"), u(&pos.to_string()));
     if width > 0 { rw.cells.set(u("FontScale"), fmt(width as f64 / 10000.0)); }
 }
-fn char_row5(d: &[u8], s: &mut Sec, key: &str, ctx: &Ctx) -> f64 {
+fn char_row5(d: &[u8], s: &mut Sec, key: &str, ctx: &Ctx) -> f64 {   // 版 5 以前の文字の書式の行 (色は表の番号)。返りは字数
     let mut r = R::new(d, 0);
     let res = (|| -> Result<f64, E> {
         let count = r.u16()?; let font = r.u16()?;

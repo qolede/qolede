@@ -581,7 +581,7 @@ const OfficeView_ = {
     if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   },
-  // 【追加】.xls をライブラリに渡す。図形の記録で断られたら、まずグラフシートの図形、次に全部の図形を除いた写しを渡し直す。
+  // 【追加】.xls をライブラリに渡す。図形の記録で断られたら、全部の図形を除いた写しを渡し直す。
   // どれも開かなければ、元の断りを返す (呼んだ側が内蔵の読み取りにする)
   async loadXls(v: any, buf: ArrayBuffer, stale: () => boolean) {
     try { await v.load(withXlsAxes(buf.slice(0))); return; }

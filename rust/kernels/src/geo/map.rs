@@ -468,7 +468,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML �
 }}
 
 // ---- GML ----------------------------------------------------------------------------------------
-const GEOMS: [&str; 13] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon", "CompositeCurve", "OrientableCurve"];
+const GEOMS: [&str; 13] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon", "CompositeCurve", "OrientableCurve"];   // GML の図形の要素の名前
 const XLINK: &str = "http://www.w3.org/1999/xlink";
 const REF_DEPTH: u32 = 8;   // 参照をたどる深さの上限 (互いに指し合う壊れた文書で止まる)
 struct Gml<'a, 'b> {   // GML の図形を読む作業 (座標系・座標の順・知らせに出す数)

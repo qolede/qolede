@@ -1274,9 +1274,9 @@ impl<'a> Tex<'a> {
         self.expand(b)
     }
 }
-// 表の列: (寄せ, 左の線, 右の線)
+// 表の列の数の上限
 const MAX_COLS: usize = 10_000;   // *{200}{*{200}{…}} を重ねた指定で、メモリーを使い果たさないように
-fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {
+fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {   // 表の列の指定を読む。返りは列ごとの (寄せ, 左の線, 右の線)
     let s: Vec<char> = s.chars().collect();
     let (mut o, mut i, mut bar): (Vec<(char, bool, bool)>, usize, bool) = (Vec::new(), 0, false);
     while i < s.len() && o.len() < 1000 {
