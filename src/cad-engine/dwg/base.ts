@@ -111,6 +111,7 @@ export class BaseDwgParser {
   declare rasterVarsHandle: bigint | undefined;   // 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES) のハンドル
   declare dictVarHandles: bigint[];   // DICTIONARYVAR のハンドル (MSLTSCALE・CANNOSCALE を探す)
   declare scaleHandles: bigint[];     // 尺度 (SCALE) のハンドル
+  declare styleHandles: bigint[];     // 文字スタイル (STYLE) のハンドル
   declare wipeoutVarsHandle: bigint | undefined;   // 【追加 0.1341】WIPEOUT の枠の表示 (WIPEOUTVARIABLES) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
@@ -175,7 +176,12 @@ export class BaseDwgParser {
     const doc = DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
       this.parseLayers(), this._lineTypesDrawn(), this.headerVars);   // 【変更 0.1212】ヘッダーの変数も渡す
-    if (this._lineTextsOut) doc._lineTexts = this._lineTextsOut;
+    if (this._lineTextsOut) {
+      doc._lineTexts = this._lineTextsOut;
+      // 線の中の字はスタイル名を持たず STANDARD の書体で描くので、図形が使っていないスタイルの書体も覚える
+      for (const h of this.styleHandles) this.resolveTextStyle(h);
+      if (this._textFonts) (doc as { _textFonts?: Record<string, string> })._textFonts = this._textFonts;
+    }
     const msLt = this.modelLtScale();
     if (msLt !== 1) doc._msLtScale = msLt;
     return this.withFileInfo(this.attachGeoData(doc, drawOrder));   // 【変更 0.1215】図面のプロパティを付ける
@@ -1637,6 +1643,7 @@ export class BaseDwgParser {
     this.xclipHandles = [];
     this.dictVarHandles = [];
     this.scaleHandles = [];
+    this.styleHandles = [];
     this.wipeoutVarsHandle = undefined;
     this.rasterVarsHandle = undefined;
     for (const [h, off] of this.objectMap.entries()) {
@@ -1645,6 +1652,7 @@ export class BaseDwgParser {
       try { t = this.getObjectReaderAndType(off).type; } catch { continue; }
       if (t === 48) this.blockCtrl = h;
       else if (t === 50) this.layerCtrl = h;
+      else if (t === 53) this.styleHandles.push(h);
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
       else if (t === 65) this.vportHandles.push(h);   // 【追加 0.4402】

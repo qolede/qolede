@@ -1996,7 +1996,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const obl = obliqueDeg(this.getNum(head, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
     if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
     // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
-    if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
+    if (this._verticalStyles?.has((t.style || 'STANDARD').toUpperCase())) t.isVert = true;
     return t;
   }
   /** 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
@@ -2385,6 +2385,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.971】R12 のビューポートは、ビューの値を拡張データ (1001 ACAD・1000 MVIEW) に持つ (R12 の仕様書 Table 23〜25:
     // 1010/1020/1030 ビューの目標点、1010/1020/1030 ビューの向き、1040 ねじれ角・ビューの高さ・中心 X・中心 Y …)。
     // 0.970 までは 2000 以降の 12・17・45・51 だけを見て、R12 の DXF の用紙のビューポートはすべて捨てていた
+    let vx = 0, vy = 0, vz = 1, tz = 0;
     let xMview = false, xApp = '', x1010 = 0, x1020 = 0;
     const x1040: number[] = [], frozen: string[] = [];
     let clipH = '';
@@ -2416,6 +2417,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (gc.code === 27) ty = parseFloat(gc.value);
       else if (gc.code === 45) mh = parseFloat(gc.value);
       else if (gc.code === 51) tw = parseFloat(gc.value);   // 【追加 0.706】ビューの傾き (度)
+      else if (gc.code === 16) vx = parseFloat(gc.value) || 0;   // 見る向き (本体の直しに合わせた)
+      else if (gc.code === 26) vy = parseFloat(gc.value) || 0;
+      else if (gc.code === 36) vz = parseFloat(gc.value) || 0;
+      else if (gc.code === 37) tz = parseFloat(gc.value) || 0;
     }
     // 【追加 0.971】R12 の拡張データから (2000 以降の値が無いときだけ)。中心は 12・22 と同じく DCS (目標点からのずれ)
     if (mh <= 0 && xMview && x1040.length >= 4 && x1040.every(Number.isFinite)) {
@@ -2430,6 +2435,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
     // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
     if (Number.isFinite(tw) && Math.abs(tw % 360) > 1e-9) { vp.twist = tw; vp.target = new Point2D(tx, ty); }
+    const tilt = CadViewport.tiltOf(vx, vy, vz, tz);
+    if (tilt) { vp.tilt = tilt; vp.target = new Point2D(tx, ty); }
     // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)。0.970 までは読まず、
     // ビューポートごとに隠した画層もすべての窓に出た
     if (frozen.length) vp.frozen = frozen;
