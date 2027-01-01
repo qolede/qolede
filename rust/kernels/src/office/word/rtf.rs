@@ -71,7 +71,7 @@ const DOC_TABLE_CELLS: f64 = 200000.0;
 const ODT_DEPTH: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Dest { Body, Note, Shptxt, Skip, Pict, Fonttbl, Colortbl, Info(u8), SkipInfo, Upr, Sn, Sv, Shpinst }   // 今の文字の行き先 (本文・注・図形の文字・画像・書体の表など)
+enum Dest { Body, Note, Shptxt, Skip, Pict, Fonttbl, Colortbl, Info(u8), SkipInfo, Upr, Sn, Sv, Shpinst, Inst }   // 今の文字の行き先 (本文・注・図形の文字・画像・書体の表など)
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Pap { istd: f64, jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>, ind_f: Option<f64>, sp_b: Option<f64>, sp_a: Option<f64>,   // 段落の書式 (無い欄は None = 既定)
@@ -155,6 +155,8 @@ struct Rd<'a> {   // RTF を読む作業の状態
     shapes: Vec<Shape>, shape_stack: Vec<(usize, usize)>, shp_inst: Vec<bool>,
     sn: Vec<u8>, sv: Vec<u8>, sv_name: Vec<u8>, sv_start: isize,
     skip: f64, imgs: usize,
+    // 欄の命令 (\fldinst): 集めている文字の置き場・始まりの深さ。結果が空の欄は欄の終わりで命令から出す (欄の深さ, 置き場, 書式, その時の文字・図・図形の数)
+    inst_buf: usize, inst_start: usize, fields: Vec<(usize, usize, usize, (usize, usize, usize))>, body_puts: usize,
 }
 
 impl Rd<'_> {
@@ -298,6 +300,7 @@ impl Rd<'_> {
             Dest::Body => {
                 let id = self.st.r;
                 if self.rs[id].vanish { return; }
+                self.body_puts += 1;
                 if self.last_r == Some(id) {
                     self.ops.extend_from_slice(&[1.0, 1.0, id as f64]);
                 } else {
@@ -322,6 +325,7 @@ impl Rd<'_> {
                 self.ops.extend_from_slice(&pc);
             }
             Dest::Note => { let s = self.note_buf; self.strings[s].push(pc); }
+            Dest::Inst => { let s = self.inst_buf; self.strings[s].push(pc); }
             Dest::Shptxt => {
                 if self.box_sz == 0.0 { self.box_sz = self.rs[self.st.r].sz; }
                 let s = self.box_buf;
@@ -461,6 +465,8 @@ impl Rd<'_> {
             return Ok(());
         }
         match self.st.dest { Dest::Skip | Dest::Shpinst | Dest::Sn | Dest::Sv | Dest::Upr => return Ok(()), _ => {} }
+        // 欄の命令の中は、文字に関わる制御語だけを読む (段落・表・区切りは動かさない)
+        if self.st.dest == Dest::Inst && !matches!(word, "u" | "uc" | "f" | "af" | "loch" | "hich" | "dbch" | "rtlch" | "ltrch" | "plain") { return Ok(()); }
         if self.st.dest == Dest::Pict
             && let Some(p) = self.pict.as_mut() {
                 match word {
@@ -653,6 +659,12 @@ impl Rd<'_> {
     }
     /// 組の頭の制御語 (行き先)。false なら普通の制御語として読む
     fn destination(&mut self, word: &str, starred: bool) -> bool {
+        // 欄の命令の中: 入れ子の欄は結果の文字だけを命令の続きにする (前に空白を置く)。図形・脚注などは読まない
+        if self.st.dest == Dest::Inst {
+            if word == "field" { self.put_char(32); return false; }
+            if starred || SKIP.contains(&word) || matches!(word, "pict" | "footnote" | "shp" | "shpgrp" | "shptxt") { self.st.dest = Dest::Skip; return true; }
+            return false;
+        }
         if word == "fonttbl" { self.st.dest = Dest::Fonttbl; return true; }
         if word == "colortbl" { self.st.dest = Dest::Colortbl; return true; }
         if word == "info" { self.st.dest = Dest::SkipInfo; return true; }
@@ -691,6 +703,10 @@ impl Rd<'_> {
         if word == "shpinst" { if let Some(s) = self.st.shp { self.shp_inst[s] = true; } self.st.dest = Dest::Shpinst; return true; }
         if word == "shptxt" { self.st.dest = Dest::Shptxt; self.box_buf = self.new_string(); self.box_sz = 0.0; self.box_start = self.stack.len() as isize; return true; }
         if word == "shprslt" { if self.st.shp.is_some_and(|s| self.shp_inst[s]) { self.st.dest = Dest::Skip; } return true; }
+        // 本文の欄の命令は集める (結果が空の欄の文字を作るため)。ほかの所の命令は読み飛ばす
+        if word == "fldinst" && self.st.dest == Dest::Body {
+            self.flush(); self.inst_buf = self.new_string(); self.inst_start = self.stack.len(); self.st.dest = Dest::Inst; return true;
+        }
         if word == "shppict" { return true; }   // \* だが、図はここにある (\nonshppict が古い読み手への代わり)
         if SKIP.contains(&word) || starred { self.st.dest = Dest::Skip; return true; }
         false
@@ -743,6 +759,19 @@ impl Rd<'_> {
                         let props = &mut self.shapes[c].props;
                         if let Some(e) = props.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { props.push((k, v)); }
                         self.sv_start = -1;
+                    }
+                let made = (self.body_puts, self.imgs, self.shapes.len());
+                if was.dest == Dest::Inst && self.stack.len() == self.inst_start {
+                    self.fields.push((self.stack.len().saturating_sub(1), self.inst_buf, was.r, made));
+                } else if let Some(&(d, buf, r, n)) = self.fields.last()
+                    && self.stack.len() <= d {
+                        self.fields.pop();
+                        if made == n && self.st.dest == Dest::Body {   // 結果の文字も図も無かった
+                            let keep = self.st.r;
+                            self.st.r = r; self.last_r = None;
+                            self.put([9.0, buf as f64, 0.0, 0.0]);
+                            self.st.r = keep; self.last_r = None;
+                        }
                     }
                 let shape_end = match self.shape_stack.last() { Some(&(c, d)) if d == self.stack.len() => { self.shape_stack.pop(); Some(c) } _ => None };
                 if was.dest == Dest::Fonttbl && self.font_no >= 0.0 && !self.font_name.is_empty() { let no = self.font_no; self.font_set(no, true); }
@@ -885,7 +914,7 @@ pub unsafe extern "C" fn rtf_read(ptr: *const u8, len: usize) -> i32 { unsafe {
         last_r: None, row: RowDef::default(), cell: CellDef::default(), brc: BrcRef::None, loose: new_brc(), tap_cells: 0.0,
         note_no: 0.0, note_buf: 0, box_buf: 0, box_sz: 0.0, bytes: Vec::new(), bytes_cp: W1252, trail: false,
         pict: None, pict_owner: -1, note_start: -1, box_start: -1, shapes: Vec::new(), shape_stack: Vec::new(), shp_inst: Vec::new(),
-        sn: Vec::new(), sv: Vec::new(), sv_name: Vec::new(), sv_start: -1, skip: 0.0, imgs: 0,
+        sn: Vec::new(), sv: Vec::new(), sv_name: Vec::new(), sv_start: -1, skip: 0.0, imgs: 0, inst_buf: 0, inst_start: 0, fields: Vec::new(), body_puts: 0,
     };
     rd.strings.push(Vec::new());   // 0: 使わない (脚注・テキストボックスの始めの前)
     if let Err(e) = rd.run() { return e; }
