@@ -1611,7 +1611,7 @@ export class CadRenderer {
    * 2: ソリッド → 画像 → ほか (分け方と順は JwwReader.stages)。ブロックから展開した図形は「ほか」(ブロックの中の順は読むときに直してある)。
    * textLast なら文字は全部その後 (同じ並びのまま)
    */
-  static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean }): CadEntity[] {
+  static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean; byLayer?: number; byColor?: number }): CadEntity[] {
     const all: CadEntity[] = [];
     for (const ln in cache) for (const e of cache[ln]) all.push(e);
     const { head, rest } = JwwReader.stages(all, jo, e => !!e.properties().jwwInBlock);
@@ -2690,6 +2690,7 @@ export class CadRenderer {
       finalDashPattern = (base > 0 && base < MIN_VISIBLE) ?
         scaled.map((d: number) => d * (MIN_VISIBLE / base)) :
         scaled.map((d: number) => Math.max(0.3, d));
+      if ((this.doc as { _dcz?: unknown } | null)?._dcz && !printing) finalDashPattern = finalDashPattern.map((d: number, i: number) => i % 2 ? d : Math.max(1, d));   // DynaCAD の画面の点は 1 画素より短くしない (ぼけて見えない)
       dashKey = finalDashPattern.join(',');
       this._dashMemo.set(dashPattern, { scale: effectiveScale, lts: lts0, arr: finalDashPattern, key: dashKey });
     }

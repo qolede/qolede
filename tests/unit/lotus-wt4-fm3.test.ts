@@ -133,3 +133,50 @@ test('.wk4 の文字の枠の中の改行 (01 0D 01 0A) を改行にする', asy
   const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), rec(0xD1, [...w(body.length + 1), ...body, 0, 0]), place, rec(1, [])));
   expect(sh.drawings[0]!.text).toBe('ab\ncd');
 });
+
+test('.wk4 の折れ線 (形 2): 点を四角に合わせ、矢印の旗も読む', async () => {
+  const place = rec(0xCC, [...w(1), 0, ...w(0, 0), ...w(3), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const b = new Array(47).fill(0); b[1] = 2; b[6] = 1; b.splice(43, 4, ...w(3, 3));
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, [...b, ...w(0, 0, 0, 100, 200, 100)]), place, rec(1, [])));
+  expect(sh.drawings[0]!.diag).toMatchObject({ pts: [[0, 0], [0, 1], [1, 1]], arrow: 3 });
+});
+
+test('.wk4 の分かれた図形の流れを、入れ物の目次でつなぐ', async () => {
+  const place = (r: number) => rec(0xCC, [...w(r), 0, ...w(0, 0), ...w(r + 1), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const box = () => { const b = new Array(43).fill(0); b[1] = 6; b[6] = 1; return rec(0xCA, b); };
+  const main = wk4();
+  const first = [...bof(0x8007), ...rec(0xC9, [0]), ...box(), ...place(1)], gap = new Array(37).fill(0xEE), second = [...box(), ...place(5), ...rec(1, [])];
+  const at = main.length, at2 = at + first.length + gap.length;
+  const toc = [1, ...u32(1), ...u32(2), ...u32(3), 6, ...u32(at), ...u32(first.length), 0x18, 5, ...u32(at2), ...u32(second.length)];
+  const head = [0xA4, 0x43, 0x4D, 0xA5, 0x48, 0x64, 0x72, 0xD7, ...new Array(8).fill(0), ...u32(at2 + second.length), ...u32(toc.length)];
+  const whole = new Uint8Array([...main, ...first, ...gap, ...second, ...toc, ...head]);
+  expect((await open(whole)).sh.drawings.map(d => d.from!.r)).toEqual([1, 5]);
+  // 目次の位置が壊れていれば、先頭から読める所まで
+  whole[whole.length - 8] = 0xFF; whole[whole.length - 5] = 0xFF;
+  expect((await open(whole)).sh.drawings.map(d => d.from!.r)).toEqual([1]);
+});
+
+test('.wk4 の地図の図 (形 17): 埋め込みの物の後ろの絵を、左上のセルと幅・高さで置く', async () => {
+  const str = (t: string) => [...u32(t.length + 1), ...z(t)];
+  // WMF: 頭 18 バイト、窓の大きさ、四角、終わり
+  const wr = (fn: number, ...v: number[]) => [...u32(3 + v.length), ...w(fn, ...v)];
+  const wmf = [...w(1, 9, 0x300, 0, 0, 0), ...u32(0), ...w(0), ...wr(0x20C, 100, 200), ...wr(0x41B, 90, 90, 10, 10), ...wr(0)];
+  const obj = [...u32(0x501), ...u32(2), ...str('TvMap.Document'), ...u32(0), ...u32(0), ...u32(4), 1, 2, 3, 4, ...u32(0x501), ...u32(5), ...str('METAFILEPICT'), ...u32(0), ...u32(0), ...u32(wmf.length + 8), ...w(8, 0, 0, 0), ...wmf];
+  const b = new Array(67).fill(0); b[1] = 17; b.splice(47, 7, ...w(200, 100), ...z('MAP').slice(0, 3));
+  const place = rec(0xCC, [...w(2), 1, ...w(0, 0), ...w(0), 0, ...w(50, 6), ...w(0, 0), 0]);
+  const file = new Uint8Array([...wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), place, rec(1, [])), ...obj]);
+  const d = (await open(file)).sh.drawings[0]!;
+  expect(d).toMatchObject({ kind: 'oneCellAnchor', from: { r: 2, c: 1 }, ext: { cx: 200 * 12700, cy: 100 * 12700 }, pic: { kind: 'wmf' } });
+});
+
+test('.wk4 のグラフの形 (形 9): 名前の合うグラフを表の上の場所に置く', async () => {
+  const name = (n: string) => { const b = new Array(45).fill(0); z(n).forEach((c, i) => b[i] = c); return rec(0xB7, b); };
+  const def = new Array(178).fill(0); def[0] = 1; z('G1').forEach((c, i) => def[1 + i] = c); def[44] = 1;
+  const range = rec(0x0A, [0, 0, 0x19, 1, 0x47, 0x39, ...new Array(12).fill(0), ...w(0), 0, 0, ...w(1), 0, 0]);
+  const place = (r: number) => rec(0xCC, [...w(r), 0, ...w(0, 0), ...w(r + 4), 3, ...w(50, 6), ...w(0, 0), 0]);
+  const shape = () => { const b = new Array(47).fill(0); b[1] = 9; return rec(0xCA, b); };
+  const file = bytes(bof(0x1002), num(0, 0, 1), num(1, 0, 2), rec(0x11, def), range, rec(1, []), bof(0x8007), rec(0xC9, [0]), shape(), name('G1'), place(1), shape(), name('<BITMAP>'), place(8), rec(1, []));
+  const d = (await open(file)).sh.drawings;
+  expect(d.length).toBe(1);
+  expect(d[0]).toMatchObject({ from: { r: 1 }, chart: { series: [{ values: [1, 2] }] } });
+});

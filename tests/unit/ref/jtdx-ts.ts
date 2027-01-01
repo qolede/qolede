@@ -244,8 +244,8 @@ const rgbOf = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex 
 //   学校便りの土曜の行が 10%、週末の列が 50%、灰色の列が 100%)
 function cellShade(m: JtdxRawStyle | null): string | null {
   if (!m || !(((m.get(20) ?? 0) >>> 0) & 0x80000000)) return null;
-  const pct = m.get(12), c = m.get(16);
-  if (pct === undefined || c === undefined || pct <= 0 || pct > 100 || c < 0 || c > 0xffffff) return null;
+  const pct = m.get(12), c = m.get(16) ?? 0;   // 【変更 0.18161】部品に合わせる
+  if (pct === undefined || pct <= 0 || pct > 100 || c < 0 || c > 0xffffff) return null;
   const mix = (v: number) => 255 - Math.floor(((255 - v) * pct + 50) / 100);
   return '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(v => mix(v).toString(16).padStart(2, '0')).join('');
 }
@@ -267,7 +267,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   const ul = g(13);
   if (ul !== null && ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
   const col = g(15);
-  if (col !== null && col !== 0xffffffff && col !== 0) {
+  if (col !== null && col !== 0xffffffff) {   // 【変更 0.18161】部品に合わせる: 0 は黒
     s.color = colorrefHex(col);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
   }
   const bl = g(19);
@@ -296,11 +296,13 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   if (st !== null && st !== 0xffff && flags & 0x40 && (st >>> 8) & 15) (s as JtdxCharStyle & { strike?: number }).strike = (st >>> 8) & 15;
   const ulc = g(16);   // 【追加 0.12791】下線の色 (rust/kernels の jtdx.rs と同じ)
   if (ulc !== null && s.underline !== undefined && ulc !== 0xffffffff && ulc !== 0) (s as JtdxCharStyle & { ulColor?: string }).ulColor = colorrefHex(ulc);
+  const shd = (flags & ATTR_ON) !== 0 ? cellShade(raw) : null;   // 【追加 0.18161】部品に合わせる: 字の網かけ
+  if (shd) (s as JtdxCharStyle & { shade?: string }).shade = shd;
   return s;
 }
 const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
   a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font &&   // 【変更 0.261】書体も
-  a.scaleX === b.scaleX && a.scaleY === b.scaleY && (a as { cst?: number }).cst === (b as { cst?: number }).cst && ['spacing', 'spacingRel', 'shiftPct', 'shiftMm', 'strike', 'ulColor'].every(k => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);   // 【変更 0.12681】字間・上下の位置も   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
+  a.scaleX === b.scaleX && a.scaleY === b.scaleY && (a as { cst?: number }).cst === (b as { cst?: number }).cst && ['spacing', 'spacingRel', 'shiftPct', 'shiftMm', 'strike', 'ulColor', 'shade'].every(k => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);   // 【変更 0.12681】字間・上下の位置も   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
 // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
 //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
 const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
@@ -464,7 +466,7 @@ function rowLines(x0: number, rules: JtdxRule[], kinds: JtdxRuleKind[] | null): 
       if (bits & 4) out.middle.push([x1, x2, km, cm ?? null]);
     };
     if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below, k.cMid, k.cBelow);
-    if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow, k.cNextMid, k.cNextBelow);
+    if (toNext) push(toNext, r.a > 0 ? c + r.a + 1 : c, next, k.nextMid, k.nextBelow, k.cNextMid, k.cNextBelow);
     else if (own && r.a === 0) push(own, c, next, k.mid, k.below, k.cMid, k.cBelow);
     c = next;
   });
@@ -586,7 +588,10 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   function pushTable(t: JtdxTable) {
     if (!t.rows.length) { if (t.pageBreakBefore) pageBreak += t.pageBreaks || 1; return; }   // 【追加 0.280】空の表なら改ページを次へ
     // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
-    if (t.rows.every((r) => r.cells.length <= 1)) {
+    // 【追加 0.18171】部品に合わせる: 字の無い、縦罫だけの 1 欄の行がある枠は表のまま
+    const framed = t.rows.length > 1 && t.rows.some((r) => !!r.lines?.verticals.length && r.cells.length === 1 && r.cells[0]!.left > 0
+      && r.cells[0]!.paragraphs.every((p) => p.runs.every((x) => !x.text && x.anchor === undefined)));
+    if (!framed && t.rows.every((r) => r.cells.length <= 1)) {
       const from = blocks.length;
       for (const r of t.rows)
         for (const c of r.cells) {
@@ -1085,7 +1090,8 @@ function boxStyles(b: Uint8Array): BoxStyle[] {
           if (t === 0x6004 && l >= 7 && b[q + 4] === 3) {
             const v = be32(b, q + 7) ?? 0;
             st.size = v >= 100 && v <= 10000 ? v : null;
-            if (l >= 56 && b[q + 52] === 0 && (b[q + 53] || b[q + 54] || b[q + 55])) st.textColor = '#' + [b[q + 55], b[q + 54], b[q + 53]].map(c => c.toString(16).padStart(2, '0')).join('');
+            const k = l >= 60 ? q + 4 + l - 27 : 0;   // 【変更 0.18161】部品に合わせる
+            if (k > 0 && k + 4 <= b.length && b[k] === 0 && (b[k + 1] || b[k + 2] || b[k + 3])) st.textColor = '#' + [b[k + 3], b[k + 2], b[k + 1]].map(c => c!.toString(16).padStart(2, '0')).join('');
           }
           const tail = l >= 4 ? be32(b, q + l) : null;
           if (t === 0x6009) {

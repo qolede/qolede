@@ -205,7 +205,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     }
     // 【追加 0.11921】Lotus 1-2-3 のワークシート
     if (isLotus(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)))) {
-      const { wb, cut } = readLotus(new Uint8Array(buf), opt?.fm3);
+      const { wb, cut } = readLotus(new Uint8Array(buf), opt?.fm3, urls);
       const d = sheetDoc('lotus', wb, {}, destroy);
       return cut ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
     }

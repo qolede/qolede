@@ -71,8 +71,8 @@ fn palette(n: u8) -> u32 {
         _ => 0,
     }
 }
-/// 罫線 1 本の値: 線の種類 (1 細・2 中・3 太・4 破線・7 二重。ほかは細) << 24 | 色
-fn line_value(style: u8, color: u32) -> u32 { (if matches!(style, 1..=4 | 7) { style as u32 } else { 1 }) << 24 | color }
+/// 罫線 1 本の値: 線の種類 (1 細・2 中・3 太・4 破線・7 二重・13 波線・15 斜線の帯。ほかは細) << 24 | 色
+fn line_value(style: u8, color: u32) -> u32 { (if matches!(style, 1..=4 | 7 | 13 | 15) { style as u32 } else { 1 }) << 24 | color }
 /// 罫線の記録 (0x30 横・0x31 縦) → (境目, 始め, 終わり, 線の値, 続く境目に引く本数)。横の 8 バイトと縦の 9 バイトの形は、色を番号で持つ
 fn line_rec(d: &[u8], up: bool) -> Option<(usize, usize, usize, u32, usize)> {
     Some(match (up, d.len()) {

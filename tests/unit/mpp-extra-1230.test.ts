@@ -62,4 +62,17 @@ describe('計画の追加の項目', () => {
     expect(host.innerHTML).toContain('line-through');
     for (const s of ['ユーザー設定の列', '工区', '甲区', 'Number1', 'Flag1']) expect(host.textContent).toContain(s);
   });
+  test('ファイルの表の列があれば、その並びと見出しにする (無い列は後ろに足す)', async () => {
+    const doc = fromMspdi(new DOMParser().parseFromString('<Project><Tasks><Task><UID>1</UID><ID>1</ID><Name>掘削</Name></Task></Tasks></Project>', 'application/xml'));
+    doc.tasks[0].user = [[1, '甲区']];
+    const col = (field: number, title = '') => ({ field, width: 10, align: 0, title });
+    doc.tables = { tasks: [col(23), col(14, '工種'), col(-1, '工区'), col(35)], resources: [] };
+    const host = document.createElement('div');
+    await renderProject(doc, host, []);
+    const t = host.querySelector('svg')!.textContent!;
+    expect(t.indexOf('工種')).toBeLessThan(t.indexOf('工区'));
+    expect(t.indexOf('工区')).toBeLessThan(t.indexOf('開始日'));
+    expect(t.indexOf('開始日')).toBeLessThan(t.indexOf('期間'));
+    expect(t).toContain('甲区');
+  });
 });

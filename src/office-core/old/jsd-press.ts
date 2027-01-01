@@ -33,7 +33,8 @@ export function jsdPress(b: Uint8Array): Uint8Array | null {
       } else fill = color(q + 8);
     } else if (type === 0x70 && n >= 16) {
       const width = dv.getUint32(q + 12, true);
-      stroke = width ? ' stroke="' + color(q + 8) + '" stroke-width="' + width + '"' : '';
+      // 【変更 0.18191】画面の 1 画素 (約 0.26 mm。幅の単位は 0.01 mm) より細い縁は、1 画素で描く (薄くにじんで見えなかった)
+      stroke = width ? ' stroke="' + color(q + 8) + (width < 26 ? '" stroke-width="1" vector-effect="non-scaling-stroke"' : '" stroke-width="' + width + '"') : '';
     } else if (type === 0x4c) d = '';
     else if (type === 0xd0 && n >= 8) d += 'M' + dv.getInt32(q, true) + ' ' + dv.getInt32(q + 4, true);
     else if (type === 0xd7 && n >= 8) {   // 3 次ベジェ (3 点で 1 区間)

@@ -152,7 +152,9 @@ export async function readLcc2(file: Blob, deps: LccDeps): Promise<LccResult> {
   const envName = envAt !== undefined && names[envAt] && find(names[envAt]) ? names[envAt] : null;
   if (envName) files.push(envName);
   const k = openKernels();
-  let total = 0, env = 0;
+  // 段階が上限より大きければ間引く (塊ごとの端数は files.length 個まで)
+  const step = Math.max(1, Math.ceil(pick.n / Math.max(1, MAX_SPLATS - files.length)));
+  let total = 0, env = 0, kept = 0;
   k.gs_accum_begin();
   try {
     for (let i = 0; i < files.length; i++) {
@@ -161,10 +163,11 @@ export async function readLcc2(file: Blob, deps: LccDeps): Promise<LccResult> {
       const b = find(files[i]);
       if (!b) throw new FormatError('同じフォルダに ' + files[i] + ' がありません');
       await deps.chunk(b, type === '.spz', k);
-      const n = k.gs_count();
-      total += n;
+      total += k.gs_count();
+      const n = k.gs_thin(step);
+      kept += n;
       if (envName && i === files.length - 1) env = n;
-      if (total > MAX_SPLATS) throw new FormatError('この段階はガウスが多すぎます (' + MAX_SPLATS.toLocaleString('ja-JP') + ' 個まで)');
+      if (kept > MAX_SPLATS) throw new FormatError('この段階はガウスが多すぎます (' + MAX_SPLATS.toLocaleString('ja-JP') + ' 個まで)');
       const p = k.alloc8(48) >>> 0;
       new Float32Array(k.memory.buffer, p, 12).set(Z_UP);
       k.gs_transform(p);

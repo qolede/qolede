@@ -23,7 +23,7 @@ import { jtdxJson, jtdxNormalize } from './wasm';   // 【変更 0.9861】読み
 /* 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /* 文字の書式の見た目 */
-export interface JtdxCharStyle { cst?: number; bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; ulColor?: string; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; spacing?: number /* 【追加 0.12631】字間 (1/100 mm) */; spacingRel?: number /* 【追加 0.12681】字間 (字の大きさの 1/1024) */; shiftPct?: number; shiftMm?: number /* 【追加 0.12681】上下の位置 (字の大きさの %・1/100 mm。正が下) */; strike?: number /* 【追加 0.12751】取り消し線の種類 (1 実線、2・3 太線、7 二重線) */; old?: { strike: boolean; box: boolean; upright: boolean; tone: number }; }   // 【変更 0.12151】old: 古い一太郎だけの飾り (取消線・囲み・縦書き用の字形・網掛けの模様)   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
+export interface JtdxCharStyle { cst?: number; bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; ulColor?: string; color?: string; reverse?: boolean /* 【追加 0.18161】反転 (白抜き) */; boxed?: number /* 【追加 0.18161】字の囲み線の種類 */; shade?: string /* 【追加 0.18161】字の網かけの色 */; back?: string /* 【追加 0.18161】段落の背景の色 */; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; spacing?: number /* 【追加 0.12631】字間 (1/100 mm) */; spacingRel?: number /* 【追加 0.12681】字間 (字の大きさの 1/1024) */; shiftPct?: number; shiftMm?: number /* 【追加 0.12681】上下の位置 (字の大きさの %・1/100 mm。正が下) */; strike?: number /* 【追加 0.12751】取り消し線の種類 (1 実線、2・3 太線、7 二重線) */; old?: { strike: boolean; box: boolean; upright: boolean; tone: number }; }   // 【変更 0.12151】old: 古い一太郎だけの飾り (取消線・囲み・縦書き用の字形・網掛けの模様)   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /* 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; hard?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; page?: number; sq?: number; tail?: boolean; }   // 【追加 0.12421】sq: 行に入れるために詰める幅 (字の大きさに対する割合。負なら前を詰める)   // 【追加 0.12201】page: ここから次の用紙 (/PageMark。行の区切りに付く。段落・表の行の page も同じで、2 以上なら間に空の用紙がある)   // 【変更 0.3141】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.3142】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; emPt?: number; }   // 段落の字下げ
@@ -40,7 +40,7 @@ export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; wid
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; inCell?: boolean /* 【追加 0.13211】表の欄の段落 (組むときに付ける) */; }
 export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; grid?: [number, number]; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; page?: number; brPt?: number; sp?: [number, number]; tabs?: number[] /* 【追加 0.14351】行のタブ位置 (1/100 mm、左の余白から) */; }   // 【追加 0.12201】sp: 段落の前と後のあき (1/100 mm)、brPt: 段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0 = 標準)。【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 /* 【追加 0.12111】段落スタイル 1 つ (/TextLayoutStyle)。pitch: 字の幅に対する字間の割合 (0.15 = 15%) */
-export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; indent?: JtdxIndent; hAlign?: string; sp?: [number, number, number, number]; }   // 【追加 0.12441】sp = 段落の前の空きの [単位, 値]、後ろの [単位, 値] (単位 0 = 1/1024 字、1 = 1/100 mm)   // 【追加 0.12431】indent・hAlign (字下げの記録の中の揃え)
+export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; indent?: JtdxIndent; hAlign?: string; sp?: [number, number, number, number]; color?: string; bg?: string; }   // 【追加 0.12441】sp = 段落の前の空きの [単位, 値]、後ろの [単位, 値] (単位 0 = 1/1024 字、1 = 1/100 mm)   // 【追加 0.12431】indent・hAlign (字下げの記録の中の揃え)
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /* buildBlocks の結果 (tabMm: タブの間隔 mm) */
@@ -70,9 +70,9 @@ export interface JtdxHeader { place: number; align: number; distMm: number; belo
  *  onText: 本文の領域から測る (語 5 = 1)。wrap: 語 25 (回り込みの印) */
 export interface JtdxFrame { id: number; kind: number; item: number; x: number; y: number; w: number; h: number; fixed: boolean; onText: boolean; wrap: number; hAlign?: number; }   // 【変更 0.3145】hAlign: 語 9 (2 = 右寄せ)
 /* 【追加 0.1020】文字枠の線・塗り・影。fill: [位置 0〜1, 色] (1 つなら単色、2 つ以上なら angle 度のグラデーション)。shadow: [右 mm, 下 mm, 色] */
-export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; shadow: [number, number, string] | null; }
+export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; square?: boolean; shadow: [number, number, string] | null; }
 /* 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
-export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
+export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; next?: number /* 【追加 0.18231】つながった次の枠の番号 */; whole?: JtdxBlocks /* 【追加 0.18231】流す前の文章 (先頭の枠だけ) */; chain?: number[] /* 【追加 0.18231】流れた先の枠の番号 (先頭の枠だけ) */; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
 
 /* 【追加 0.1024】ページの背景。color: '#rrggbb'、pic: 用紙いっぱいに伸ばす絵 */
 export interface JtdxBackground { color: string | null; pic: { mime: string; data: Uint8Array } | null; }
@@ -101,8 +101,9 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   return out;
 }
 /* 【追加 0.12801】2 点を結ぶ線 1 本: [始点のブロック, 行 (段落は -1), 終点のブロック, 行, 始点の高さ, 終点の高さ, 始点の横, 終点の横, 向き, 線の種類, 色]。
- *  高さは 1 = 行の中央・2 = 行の上端。横は罫線の格子の単位。向きは 0・2 が左上から右下、1・3 が左下から右上 */
-export type JtdxLine = [number, number, number, number, number, number, number, number, number, number, string | null];
+ *  高さは 1 = 行の中央・2 = 行の上端。横は罫線の格子の単位。型 1 (直線) の向きは 0・2 が左上から右下、1・3 が左下から右上。
+ *  【追加 0.18121】型 2 (かぎ・中かっこ) は後ろに [形 (0 角の丸いかぎ・1 中かっこ・2 突き出し位置の指定), 突き出し位置] が付き、向きは 0「(」・2「)」・1 上向き・3 下向き */
+export type JtdxLine = [number, number, number, number, number, number, number, number, number, number, string | null, number?, number?];
 /* /DocumentText と /DocumentTextPositionTables → 2 点を結ぶ線の一覧 */
 function lines(dt: Uint8Array, tables: Uint8Array): JtdxLine[] {
   return (jtdxJson(11, dt, tables) as JtdxLine[] | null) ?? [];

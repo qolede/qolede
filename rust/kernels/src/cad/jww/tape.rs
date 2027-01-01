@@ -248,6 +248,7 @@ struct Hdr {
     pen_ext_mm: Option<Vec<f64>>,
     line_types: BTreeMap<u32, Vec<f64>>,
     order: Option<(i32, i32, bool)>,
+    order_keys: (i32, i32),   // レイヤ順・線色順の印刷 (1 順・-1 逆順・0 無)。ソリッドの順 6 で使う
     text_bg: Option<(i32, f64)>,
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
@@ -267,21 +268,33 @@ fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) ->
     if let Err(e) = header_body(&mut r, &mut info) { warn(warns, "JwwReader.readHeader", &e, false); }
     info
 }
+/// 見出しのグループ 1 つぶんのバイト数 (プロテクトの欄は版 212 以上。仕様書 1B.2)
+fn group_size(ver: i32) -> i64 { if ver >= 212 { 148 } else { 80 } }
 fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を読む (位置 8 から)
     r.pos = 8;
     let ver = r.i32()?;
-    r.cstring(true)?;
+    // 「版 N 以上だけの欄」は仕様書 1B のとおり。65 より古い版は見本が無い
+    if ver >= 65 { r.cstring(true)?; }
     r.i32()?; r.i32()?;
-    r.pos += 16 * 148;
-    for _ in 0..20 { r.i32()?; }
-    let max_draw = r.i32()?;
+    r.pos += 16 * group_size(ver);
+    if ver >= 212 { for _ in 0..20 { r.i32()?; } }
+    // 線描画の最大幅の欄は版 212 以上だけ (仕様書 1B.2)。無いときは単位の指定なしと同じ
+    let max_draw = if ver >= 212 { r.i32()? } else { 0 };
     let width100 = max_draw < 0;
     let width_div = if max_draw < 0 { if max_draw >= -100 { -(max_draw as f64) } else { 100.0 } } else { 0.0 };
-    for _ in 0..3 { r.f64()?; }
-    r.i32()?; r.i32()?;
-    for _ in 0..5 { r.f64()?; }
+    if ver >= 60 { for _ in 0..2 { r.f64()?; } }
+    if ver >= 202 { r.f64()?; r.i32()?; }
+    if ver >= 62 { r.i32()?; for _ in 0..5 { r.f64()?; } }
+    if ver < 64 { info.ev = r.ev; return Ok(()); }   // レイヤ名も無い
     let mut names: Vec<Vec<u16>> = Vec::with_capacity(272);
     for _ in 0..(16 * 16 + 16) { names.push(r.cstring(false)?); }
+    // 版 2.00 より前は、この先の日影・画面の表示・線種などの欄が無いか並びが違うので、レイヤ名まで使う
+    if ver < 200 {
+        info.layer_names = names[..256].to_vec();
+        info.group_names = names[256..].to_vec();
+        info.ev = r.ev;
+        return Ok(());
+    }
     r.f64()?; r.f64()?; r.i32()?; r.f64()?;
     if ver >= 300 { r.f64()?; r.f64()?; }
     info.d25mm = Some(r.i32()? != 0);
@@ -341,6 +354,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             //   (1 = 字の輪郭、2 = 文字の範囲)。増寸法は −1〜10 mm の外なら 0。textBg の mode は今までの値 (2 = 輪郭、3 = 範囲)
             let v = if moji_bg > 0 { (moji_bg - 1) % 100 } else { 0 };
             info.order = Some((flags[2] % 10, flags[2] / 10, v >= 10));
+            let key = |f: i32| if f == 1 || f == -1 { f } else { 0 };
+            info.order_keys = (key(flags[6]), key(flags[7]));
             let way = v % 10;
             if way == 1 || way == 2 { info.text_bg = Some((way + 1, if (-1.0..=10.0).contains(&moji_pad) { moji_pad } else { 0.0 })); }
             // 【変更 0.13871】画面は 0 番、印刷は 1 番 (前は 1 番を画面にも使っていた。Jw_cad の画面で確かめた)
@@ -529,14 +544,14 @@ impl<'a> Doc<'a> {
     }
     /// readCDataBase。属性の表の番号と (線種の BYTE, 線色の番号)
     fn base(&mut self, version: i32, is_text: bool) -> R<(u32, u32, u32)> {
-        self.r.i32()?;
+        if version >= 20 { self.r.i32()?; }
         let line_style = self.r.u8()?;
         let color_num = self.r.u16()?;
         let mut width = if version >= 351 { self.r.u16()? } else { 0 };
         if self.keep_flag { self.wide_bit = width & 0x8000 != 0; width &= 0x7FFF; }   // 【追加】0x8000 は線幅でない
         let layer_num = self.r.u16()?;
         let group_num = self.r.u16()?;
-        self.r.flag = self.r.u16()?;
+        self.r.flag = if version >= 20 { self.r.u16()? } else { 0 };
         let pen = if color_num >= 100 { color_num - 100 } else { color_num };
         let mut lw = PEN_MM.get(pen as usize).copied().unwrap_or(0.18);
         if let Some(h) = &self.hdr {
@@ -602,13 +617,15 @@ impl<'a> Doc<'a> {
         let flag = self.r.flag;
         let mut nums = [0f64; 9];
         for i in 0..4 { nums[i] = self.r.f64()?; }
-        nums[4] = self.r.i32()? as f64;
-        for i in 5..9 { nums[i] = self.r.f64()?; }
-        let mut font = self.r.cstring(true)?;
+        if v >= 20 { nums[4] = self.r.i32()? as f64; }
+        for i in 5..7 { nums[i] = self.r.f64()?; }
+        if v >= 20 { nums[7] = self.r.f64()?; }
+        nums[8] = self.r.f64()?;
+        let mut font = if v >= 40 { self.r.cstring(true)? } else { Vec::new() };
         let text = self.r.cstring(false)?;
         // 【追加 0.13681】読み直した文字は、記録の終点 (化けた字の長さに合っている) まで広げず、字の自然な長さで描く
         let reread = self.r.reread;
-        let [sx, sy, ex, ey, kind, size_x, size_y, spacing, rot] = nums;
+        let [mut sx, mut sy, mut ex, mut ey, kind, size_x, size_y, spacing, rot] = nums;
         // 縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱い、書体名からは外す)
         let vert = flag & 0x20 != 0 || font.first() == Some(&0x40);
         let by_flag = flag & 0x20 != 0 && font.first() != Some(&0x40);   // 【追加 0.12871】書体名の「@」の縦字は今までどおり
@@ -619,6 +636,12 @@ impl<'a> Doc<'a> {
         let mut h = size_y.abs();
         if !(h > 0.0) { h = ax; }
         if !(h > 0.0) { h = 2.5; }
+        // 版 20 より古い図面は始点と終点が字の上の線。字の高さだけ下へ移して基準線にする (仕様書 1B.5)
+        if v < 20 {
+            let a = rot * PI / 180.0;
+            let (dx, dy) = (crate::cad::common::acis::sin(a) * h, -crate::cad::common::acis::cos(a) * h);
+            sx += dx; ex += dx; sy += dy; ey += dy;
+        }
         // 斜体 +10000・太字 +20000
         let st = ((kind as i32 as u32) / 10000) as f64;
         let style = if (1.0..=3.0).contains(&st) { st } else { 0.0 };
@@ -667,16 +690,15 @@ impl<'a> Doc<'a> {
     fn ten(&mut self, v: i32, only_marker: bool) -> R<()> {
         let (p, style, pen) = self.base(v, false)?;
         let x = self.r.f64()?; let y = self.r.f64()?;
-        let kariten = self.r.i32()?;
+        let kariten = if v >= 22 { self.r.i32()? } else { 0 };
         let mut pmm = 0.0;
         if let Some(h) = &self.hdr && let Some(pm) = &h.point_mm {
             let mm = if pen >= 100 { h.point_ext_mm.as_ref().and_then(|v| v.get((pen - 100) as usize)).copied() } else { pm.get(pen as usize).copied() };
             if let Some(mm) = mm && mm > 0.0 { pmm = mm; }
         }
-        if style == 100 {
-            let code = self.r.i32()?;
-            let rad = self.r.f64()?;
-            let scale = self.r.f64()?;
+        // 点コードの欄は、版 252 ではすべての点に、版 300 以上では線種 100 の点にだけある (仕様書 1B.5)
+        let extra = if v == 252 || (v >= 300 && style == 100) { Some((self.r.i32()?, self.r.f64()?, self.r.f64()?)) } else { None };
+        if style == 100 && let Some((code, rad, scale)) = extra {
             if kariten != 0 { return Ok(()); }
             // 点コードの付いた点 (tenMarker): 矢印 1〜11 は向きの cos・sin、点マーカー −1〜−7 は角度 (度)。ほかは点
             let a = if rad.is_finite() { rad } else { 0.0 };
@@ -693,6 +715,7 @@ impl<'a> Doc<'a> {
         match name {
             b"CDataSunpou" => {
                 self.base(v, false)?;
+                if v < 22 { return Ok(()); }   // 版 22 より古い寸法は共通の先頭だけ
                 let l = self.sen(v)?;
                 self.ops.push(OP_LINE); self.ops.extend_from_slice(&l);
                 self.moji(v, true)?;
@@ -734,7 +757,7 @@ impl<'a> Doc<'a> {
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 // 線色 10 (任意色) の RGB (COLORREF)。jw_cad の画面の色にしたときに使う
                 if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { p = self.prop_screen(p, format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255)); } }
-                self.solid(p, style, &a);
+                self.solid(p, if v < 226 { 1 } else { style }, &a);   // 版 226 より古いソリッドは線種 1 として扱う
                 Ok(())
             }
             _ => Err(E::Fmt(format!("JWW の知らない図形の種類です: {}", self.class_name(name)))),
@@ -857,6 +880,7 @@ impl<'a> Doc<'a> {
         images
     }
     fn blocks(&mut self, version: i32) -> bool {   // ブロックの表を読む (読めたか)
+        if version < 20 { return true; }   // 部分図の一覧は版 20 以上
         if self.r.remaining() < 2 { return false; }
         match self.blocks_body(version) { Ok(d) => d, Err(e) => { self.skip("JwwReader.parseBlockDefinitions", &e); false } }
     }
@@ -872,7 +896,7 @@ impl<'a> Doc<'a> {
             // 作った時刻 (CTime)。【修正 0.12451】64 ビットの時刻で書く図面は DWORD 0x8000000A の印に続けて 8 バイト。0.12421 までは印だけを時刻と読み、
             //   続く 8 バイトの分ずれて部分図を全部落としていた
             if self.r.i32()? as u32 == TIME64_MARK { self.r.bytes(8)?; }
-            let name = self.r.cstring(false)?;
+            let name = if version >= 61 { self.r.cstring(false)? } else { Vec::new() };
             let n_cnt = self.r.count()?;
             let (np, nl) = self.text(&name);
             let mark = self.ops.len();
@@ -947,7 +971,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
         d.r.pos = 200;
         let hv = d.r.i32()?;
-        if ![230, 351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }   // 【変更 0.12901】230 を足した
+        if hv < 200 { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }   // Jw_cad は版の範囲を調べず、この値の版の規則で本体を読む (JWS 仕様書)。200 より小さい値は読まない
         let ox = d.r.f64()?; let oy = d.r.f64()?;
         let mut scales = [0f64; 16];
         for s in scales.iter_mut() { *s = d.r.f64()?; }
@@ -1000,7 +1024,9 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
             for c in pc { meta.sep().str(c); }
             meta.raw("]}");
         }
-        if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" }).raw("}"); }
+        if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" });
+            if s == 6 { meta.k("byLayer").num(hdr.order_keys.0 as f64).k("byColor").num(hdr.order_keys.1 as f64); }
+            meta.raw("}"); }
         if let Some((m, p)) = hdr.text_bg { meta.k("textBg").raw("{").k("mode").num(m as f64).k("pad").num(p).raw("}"); }
         if let Some(rl) = &hdr.random {
             meta.k("randomLines").raw("[");
@@ -1031,8 +1057,8 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let magic = d.r.bytes(8)?;
         if magic != b"JwwData." { return Err(E::Fmt("JWW ファイルではありません (頭が JwwData. ではない)".into())); }
         let version = d.r.i32()?;
-        if version < 200 { return Err(E::User("JWW の版が古すぎて読めません (版 2.00 より前)".into())); }
-        let memo = d.r.cstring(false)?;
+        if version < 1 { return Err(E::Fmt("JWW の版の番号が正しくありません".into())); }
+        let memo = if version >= 65 { d.r.cstring(false)? } else { Vec::new() };
         let paper = d.r.i32()?;
         let write_group = d.r.i32()?;
         meta.k("version").num(version as f64).k("paper").num(paper as f64).k("memo").str(&String::from_utf16_lossy(&memo));
@@ -1044,13 +1070,14 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let mut hidden: Vec<u32> = Vec::new();
         let mut disp_only: Vec<u32> = Vec::new();
         for g in 0..16u32 {
-            let gp = base + g as i64 * 148;
+            let gp = base + g as i64 * group_size(version);
+            let (lay_at, lay_step) = if version >= 212 { (20, 8) } else { (16, 4) };
             if let Ok(s) = d.r.peek_f64(gp + 8) { scales[g as usize] = if s > 0.0 && s < 1_000_000.0 && !s.is_nan() { s } else { 1.0 }; }
             let st: R<()> = (|| {
                 let g_state = d.r.peek_u32(gp)?;
                 let write_lay = d.r.peek_u32(gp + 4)?;
                 for l in 0..16u32 {
-                    let l_state = d.r.peek_u32(gp + 20 + l as i64 * 8)?;
+                    let l_state = d.r.peek_u32(gp + lay_at + l as i64 * lay_step)?;
                     let is_write = g as i32 == write_group && l == write_lay;
                     if (g_state == 0 && g as i32 != write_group) || (l_state == 0 && !is_write) { let k = d.layer_key(g, l); if !hidden.contains(&k) { hidden.push(k); } }
                     else if !is_write && ((g_state == 1 && g as i32 != write_group) || l_state == 1) { let k = d.layer_key(g, l); disp_only.push(k); }
@@ -1062,7 +1089,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         meta.k("scales").raw("["); for s in &scales { meta.sep().num(*s); } meta.raw("]");
         meta.k("hidden"); json_keys(&mut meta, &d, &hidden);
         meta.k("dispOnly"); json_keys(&mut meta, &d, &disp_only);
-        d.r.pos = base + 16 * 148;
+        d.r.pos = base + 16 * group_size(version);
         let entity_start = jww_first_class_of(b);
         let mut entity_count: i64 = -1;
         let len = d.r.len();

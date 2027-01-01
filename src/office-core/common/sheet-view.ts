@@ -1,4 +1,5 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { chartSvg } from '../odf/chart';
 import { makeCondFormat } from '../ooxml/xlsx-cf';
 import type { XlCfHit } from '../ooxml/xlsx-cf';
 import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
@@ -35,8 +36,27 @@ function defaultRowPt(name: string | null | undefined, sz: number) {   // 標準
 const BORDER_CSS: Record<string, [number, string]> = {
   thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
-  mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
+  mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed'],
+  wavy: [4, 'solid'], hatched: [4, 'solid']   // 【追加 0.18191】三四郎の波線と斜線の帯。線は透明にして、背景の模様で描く (edgeArtCss)
 };
+/* 【追加 0.18191】波線・斜線の帯を、セルの辺に沿った背景で描く。側: 0 左・1 右・2 上・3 下。形は三四郎の印刷の絵に合わせた目安 */
+function edgeArtCss(td: HTMLElement, sides: (XlBorderSide | null | undefined)[]) {
+  const layers: string[][] = [];
+  sides.forEach((s, i) => {
+    if (!s || (s.style !== 'wavy' && s.style !== 'hatched')) return;
+    const up = i < 2, color = s.color || '#000000';
+    const shape = s.style === 'wavy' ? '<path d="M1 0Q4.4 1.5 2 3T1 6" fill="none" stroke="' + color + '"/>'
+      : '<path d="M0 0h1v1H0zM2 0h1v1H2zM1 1h1v1H1zM3 1h1v1H3zM0 2h1v1H0zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3z" fill="' + color + '"/><path d="M0 8L4 4M0 11L4 7" stroke="' + color + '"/>';
+    const len = s.style === 'wavy' ? 6 : 12, w = up ? 4 : len, h = up ? len : 4;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><g' + (up ? '' : ' transform="matrix(0 1 1 0 0 0)"') + '>' + shape + '</g></svg>';
+    layers.push(['url("data:image/svg+xml,' + encodeURIComponent(svg) + '")', ['left top', 'right top', 'left top', 'left bottom'][i]!, up ? 'repeat-y' : 'repeat-x']);
+  });
+  if (!layers.length) return;
+  td.style.backgroundImage = layers.map(l => l[0]).join(',');
+  td.style.backgroundPosition = layers.map(l => l[1]).join(',');
+  td.style.backgroundRepeat = layers.map(l => l[2]).join(',');
+  td.style.backgroundOrigin = 'border-box';
+}
 /* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
 function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pick<XlLine, 'style' | 'color'>, arrow = 0) {   // arrow: 矢じり (1 = a の側、2 = b の側)
   const NS = 'http://www.w3.org/2000/svg';
@@ -91,7 +111,7 @@ function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: nu
 }
 function borderCss(b: XlBorderSide) {   // 罫線 1 本の CSS
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
-  return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
+  return s[0] + 'px ' + s[1] + ' ' + (b.style === 'wavy' || b.style === 'hatched' ? 'transparent' : b.color || '#000000');
 }
 /* 【追加 0.3483】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
 export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderSide | null | undefined): string {
@@ -203,6 +223,7 @@ export class SheetView {
   // 【追加 0.962】行の仮想化 (見える行 × 列が SHEET_VIRTUAL_CELLS を超える表)。win は今作ってある行の範囲 (vr の添字、a 以上 b 未満)。
   // clipAt は、作る範囲の上端で切った結合 (左上のセルの番号 → 上端から始まる結合)
   declare virtual: boolean;
+  declare countCols: number;   // 行数を決めるときに数える列の数 (グラフを置くためだけに広げた列は数えない)
   declare win: { a: number; b: number; f?: number } | null;   // 【変更 0.4881】f: 作ったときの固定した行の数
   declare clipAt: Map<number, SvMerge>;
   declare printing: boolean;
@@ -296,9 +317,10 @@ export class SheetView {
       if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;
       maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2);
     }
+    let dataC = maxC;   // グラフの他の物までの右端
     for (const d of sh.drawings) {
       const e = d.to || d.from;
-      if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); }
+      if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); if (!d.chart) dataC = Math.max(dataC, e.c + 1); }
     }
     this.cut = maxC > 1024;
     maxC = Math.min(maxC, 1024);
@@ -331,8 +353,9 @@ export class SheetView {
     rowTop[maxR + 1] = y;
     this.totalH = y;
     this.vc = vc;
+    this.countCols = Math.max(1, vc.filter(c => c <= dataC).length);
     this.vr = vr;
-    this.virtual = vr.length * Math.max(1, vc.length) > SHEET_VIRTUAL_CELLS;   // 【追加 0.962】
+    this.virtual = vr.length * this.countCols > SHEET_VIRTUAL_CELLS;   // 【追加 0.962】
     this.colLeft = colLeft;
     this.rowTop = rowTop;
     this.vcIdx = new Map(vc.map((c, i) => [c, i]));
@@ -625,17 +648,15 @@ export class SheetView {
     const total = this.vr.length;
     if (!this.virtual || this.dead) return { rows: Math.min(this.next, total), total, end: () => {} };
     this.printing = true;
-    const n = Math.min(total, Math.max(1, Math.floor(cells / Math.max(1, this.vc.length))));
+    const n = Math.min(total, Math.max(1, Math.floor(cells / this.countCols)));
     this.clipAt = new Map();
     this._renderRange(0, 0, n);
     return { rows: n, total, end: () => { this.printing = false; if (!this.dead) this._window(true); } };
   }
   // 続きの行をひとまとまり (セルの数でおよそ 6,000〜12,000) 作って足す
   _renderChunk(firstChunk: boolean) {
-    const vc = this.vc;
     const budget = firstChunk ? 6000 : 12000;
-    const perRow = Math.max(1, vc.length);
-    let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / perRow));
+    let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / this.countCols));
     const frag = document.createDocumentFragment();
     let end = Math.min(this.vr.length, this.next + n);
     if (firstChunk && this.thumbPx > 0) end = this._thumbEnd(end);
@@ -804,6 +825,7 @@ export class SheetView {
       if (b?.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
       if (b?.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
       if (b?.up || b?.down) td.style.backgroundImage = diagonalCss(b.up, b.down);   // 【追加 0.3483】斜線
+      edgeArtCss(td, [c === this.vc[0] ? b?.l : null, re, r === this.vr[0] ? b?.t : null, be]);   // 【追加 0.18191】
       // 固定
       const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
       if (fzr || fzc) {
@@ -1046,7 +1068,9 @@ export class SheetView {
       }
       if (d.diag && box) {   // 1-2-3 の直線 (幅か高さが 0 の横線・縦線もある)
         const [x0, y0, x1, y1] = d.diag.ends || (d.diag.up ? [0, 1, 1, 0] : [0, 0, 1, 1]), at = (x: number, y: number) => ({ x: box.x + box.w * x, y: box.y + box.h * y });
-        this.draw.appendChild(lineSvg(at(x0!, y0!), at(x1!, y1!), d.diag, d.diag.arrow));
+        const pts = d.diag.pts || [[x0!, y0!], [x1!, y1!]], arrow = d.diag.arrow || 0;
+        // 折れ線は区切りごとの直線。矢じりは始めと終わりの区切りだけ
+        for (let i = 1; i < pts.length; i++) this.draw.appendChild(lineSvg(at(...pts[i - 1]!), at(...pts[i]!), d.diag, (i === 1 ? arrow & 1 : 0) | (i === pts.length - 1 ? arrow & 2 : 0)));
         continue;
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
@@ -1088,6 +1112,7 @@ export class SheetView {
         layer.appendChild(e);
         continue;
       }
+      if (d.chart) { layer.appendChild(picBox({ url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(d.chart, Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)))), kind: 'svg' }, box)); continue; }
       if (d.pic) { layer.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
         if (d.tree === undefined || !d.ctx) continue;

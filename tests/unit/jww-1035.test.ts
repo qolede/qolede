@@ -42,8 +42,8 @@ describe('JWS (図形登録)', () => {
     const doc: any = await JwwReader.parse(buf(b), 'a.jws');
     expect(doc._entities[0]).toBeInstanceOf(CadText);
   });
-  test('知らない版と、見出しの途中で切れたものは開けない', async () => {
-    await expect(JwwReader.parse(buf([...jwsHeader(500), ...w(0), ...w(0)]), 'a.jws')).rejects.toThrow(/版/);
+  test('200 より前の版の番号と、見出しの途中で切れたものは開けない', async () => {
+    await expect(JwwReader.parse(buf([...jwsHeader(100), ...w(0), ...w(0)]), 'a.jws')).rejects.toThrow(/版/);
     await expect(JwwReader.parse(buf(jwsHeader().slice(0, 300)), 'a.jws')).rejects.toThrow(/452/);
   });
   test('UTF-8 の文字列 (Wine の Jw_cad) も見分ける', async () => {

@@ -138,7 +138,7 @@ struct Run {   // 描いている 1 コマの状態 (画面の尺度と位置・
     scene: usize,
     // 1 コマの値
     scale: f64, tx: f64, ty: f64, comp: f64,
-    thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool,
+    thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool, min_on: f64,
     /// 【追加 0.10791】印刷の「すべて細線」の線の太さ (mm)。0 は図形ごとの太さ
     lw_force: f64,
     /// 【追加 0.10842】文字の最小の大きさ (px。_minFontPx(4))
@@ -240,15 +240,15 @@ pub extern "C" fn cad_draw_free(id: usize) {
 }
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
-/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10791】決めた線の太さ (mm、0 は使わない), 【追加 0.10841】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10842】文字の最小の大きさ]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10791】決めた線の太さ (mm、0 は使わない), 【追加 0.10841】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10842】文字の最小の大きさ, 破線の描く区間の最小の画素 (0 は使わない)]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 { unsafe {
     let ok = scenes().get(id).is_some_and(|s| s.is_some());
     if !ok { return -1; }
-    let p = std::slice::from_raw_parts(p, 21);
+    let p = std::slice::from_raw_parts(p, 22);
     let r = Run {
         scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
-        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20],
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, min_on: p[21], lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
         layer: 0, ent: 0, layer_started: false, last_ln: -1, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
@@ -374,7 +374,9 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             let mut min_seg = max_seg;
             for &d in &scaled { if d > 0.0 && d < min_seg { min_seg = d; } }
             let base = if jww_screen { min_seg } else { max_seg };
-            let arr: Vec<f64> = if lts <= 0.0 { scaled } else if base > 0.0 && base < 1.0 { scaled.iter().map(|d| d * (1.0 / base)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
+            let mut arr: Vec<f64> = if lts <= 0.0 { scaled } else if base > 0.0 && base < 1.0 { scaled.iter().map(|d| d * (1.0 / base)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
+            // DynaCAD の画面: 破線の描く区間は 1 画素より短くしない (短い点がぼけて点線が見えなくなる)
+            if r.min_on > 0.0 { for d in arr.iter_mut().step_by(2) { *d = jmax(r.min_on, *d); } }
             unsafe { MEMO_VER += 1; m.ver = MEMO_VER; }
             m.scale = eff; m.lts = lts0; m.arr = arr; m.valid = true;
         }

@@ -3,6 +3,7 @@ import { JtdAdvance } from './advance';   // 【追加 0.12111】
 import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './entry';
 import type { JtdxLine, JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import { flowTextBoxes } from './box-flow';   // 【追加 0.18231】
 import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
@@ -16,7 +17,7 @@ export interface JtdModel {
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 /* 組んでいる用紙 1 枚 */
-interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; }   // 【追加 0.12211】style: 用紙のスタイルの番号
+interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; base?: HTMLElement; outer?: { cols: HTMLElement[]; ci: number } /* 【追加 0.18161】区間の段組を開いている間の、上下 2 段の段 */; }   // 【追加 0.12211】style: 用紙のスタイルの番号
 /* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
 /* 【追加 0.12801】2 点を結ぶ線の端になる行。_jtdEnds: 本文の段落・表の行に付ける [線の番号, 0 始点・1 終点] */
@@ -56,6 +57,34 @@ export function rowLift(el: Element): number {
   const cs = getComputedStyle(el.nodeName === 'P' ? el : el.querySelector('p') || el);
   const half = (parseFloat(cs.lineHeight) - parseFloat(cs.fontSize)) / 2;
   return half > 0 ? half : 0;
+}
+/** 【追加 0.18171】矢印 (塗らない V 形、片側 30 度) の道。先端 (x, y) と、線のもう一方の端 (fx, fy)、腕の長さ len */
+export function arrowPath(x: number, y: number, fx: number, fy: number, len: number): string {
+  const a = Math.atan2(fy - y, fx - x), f = (v: number) => v.toFixed(2), arm = (d: number) => f(x + len * Math.cos(a + d)) + ' ' + f(y + len * Math.sin(a + d));
+  return 'M' + arm(Math.PI / 6) + 'L' + f(x) + ' ' + f(y) + 'L' + arm(-Math.PI / 6);
+}
+/** 【追加 0.18121】2 点を結ぶ線の型 2 の道。dir: 0「(」・2「)」(縦向き)、1 上向き・3 下向き (横向き)。form 0 は角の丸いかぎ、ほかは中かっこ。
+ *  直線の部分は始点と終点を結ぶ位置で、両端は開く側へ半径 r だけ曲げ、中かっこの突き出しは反対の側へ r だけ出る。tip は突き出しの位置 (無ければ中央) */
+export function bracketPath(dir: number, form: number, x1: number, y1: number, x2: number, y2: number, r: number, tip?: number): string {
+  const tall = dir === 0 || dir === 2, from = tall ? Math.min(y1, y2) : x1, to = tall ? Math.max(y1, y2) : x2, line = tall ? x1 : y1;
+  const open = dir === 0 || dir === 3 ? (tall ? 1 : -1) : (tall ? -1 : 1);   // 開く側 (縦向きは右が +、横向きは下が +)
+  const q = Math.max(0, Math.min(r, (to - from) / (form ? 4 : 2))), f = (v: number) => v.toFixed(2);
+  const P = (along: number, side: number) => tall ? f(line + side) + ' ' + f(along) : f(along) + ' ' + f(line + side);
+  let d = 'M' + P(from, open * q) + 'Q' + P(from, 0) + ' ' + P(from + q, 0);
+  if (form) {
+    const m = Math.max(from + 2 * q, Math.min(to - 2 * q, tip ?? (from + to) / 2));
+    d += 'L' + P(m - q, 0) + 'Q' + P(m, 0) + ' ' + P(m, -open * q) + 'Q' + P(m, 0) + ' ' + P(m + q, 0);
+  }
+  return d + 'L' + P(to - q, 0) + 'Q' + P(to, 0) + ' ' + P(to, open * q);
+}
+/** 【追加 0.18091】入れ子の四角で変わる塗り。【変更 0.18091】中心は枠の左上の角 (位置 0) で、右の辺と下の辺 (位置 1) へ向かう。2 つの三角形を直線のグラデーションで塗った SVG を背景にする */
+export function squareGradient(fill: [number, string][]): string {
+  const stops = fill.map(([p, c]) => '<stop offset="' + p + '" stop-color="' + c + '"/>').join('');
+  const sides = [['0,0 100,0 100,100', 100, 0], ['0,0 100,100 0,100', 0, 100]] as const;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">' + sides.map(([pts, x, y], i) =>
+    '<linearGradient id="g' + i + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + x + '" y2="' + y + '">' + stops + '</linearGradient>'
+    + '<polygon points="' + pts + '" fill="url(#g' + i + ')" stroke="url(#g' + i + ')" stroke-width="0.3"/>').join('') + '</svg>';
+  return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 0 0 / 100% 100% no-repeat';
 }
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
 /* 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
@@ -131,7 +160,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 上下 2 段だった (一太郎の PDF。見本 2,000 件のうち 5 件で、すべて。/PageMark で 1 枚に 3 段以上あるときだけ左右 3 段にする)
   // 【追加 0.12851】横書きで、本文の段組の始まりと終わりの記録 (0020) で区切った区間を段組にする。段数の記録があっても一太郎が 1 段にする
   // 文書があるので、/PageMark が段の記録を持つ文書 (続く 2 段目以降が段の数に収まるもの) に限る
-  const secCols = !vert && ps && ps.columns <= 1 && fm?.blocks.pageMark === -1 ? fm.blocks.secCols : undefined;
+  // 【追加 0.18161】上下 2 段の文書 (段の値 2) の中の区間の段組も使う。上下の 1 段の中を、区間の段の数で左右に分ける
+  const secCols = !vert && ps && (ps.columns <= 1 || ps.columns === 3) && fm?.blocks.pageMark === -1 ? fm.blocks.secCols : undefined;
   let segRun = 0, segMax = 0;
   for (const v of fm?.blocks.pageSegs || []) { segRun = v ? segRun + 1 : 0; segMax = Math.max(segMax, segRun); }
   const hSec = !!secCols && segMax > 0 && secCols.every(s => s[1] === 1 || segMax < s[1]);
@@ -341,13 +371,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     wrap.style.gap = secGapPx().toFixed(1) + 'px';
     const cols: HTMLElement[] = [];
     for (let k = 0; k < secN; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = secColW().toFixed(1) + 'px'; wrap.appendChild(c); cols.push(c); }
+    if (stack && page.cols) page.outer = { cols: page.cols, ci: page.ci };
     page.base = page.body;
     page.body.appendChild(wrap);
     page.cols = cols; page.ci = 0; page.body = cols[0];
   };
   const setSection = (n: number) => {   // 区間の段の数を n にする (1 は本文の幅に戻す)
     if (n === secN) return;
-    if (page.base) { page.body = page.base; page.base = undefined; page.cols = null; page.ci = 0; page.n = page.body.childElementCount; }
+    if (page.base) { page.body = page.base; page.base = undefined; page.cols = page.outer?.cols ?? null; page.ci = page.outer?.ci ?? 0; page.outer = undefined; page.n = page.body.childElementCount; }
     secN = n; keep = [];
     colW = secColW(); lineW = lineWOf(); spare = secN > 1 ? 0 : spareOf();
     if (secN > 1) openSection();
@@ -355,7 +386,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.273】次の段へ。最後の段なら次の用紙
   const nextColumn = () => {
     if (page.cols && page.ci + 1 < page.cols.length) { page.ci++; page.body = page.cols[page.ci]; page.n = 0; }
-    else newPage();
+    else if (page.outer && page.outer.ci + 1 < page.outer.cols.length) {   // 【追加 0.18161】区間の段の最後からは、下の段へ移って開き直す
+      const o = page.outer; page.cols = o.cols; page.ci = o.ci + 1; page.body = o.cols[page.ci]; page.base = page.outer = undefined; page.n = 0; openSection();
+    } else newPage();
   };
   // 段の中の要素の、用紙の左端からの位置 (段組でないときは左の余白)
   const leftOf = (el: Element, pe: Element) => { const bx = el.closest<HTMLElement>('.jtd-tbox'); if (bx) return bx.offsetLeft + bx.clientLeft + parseFloat(getComputedStyle(bx).paddingLeft); const c = el.closest<HTMLElement>('.jtd-col'); if (!c) return el.closest<HTMLElement>('.jtd-page')?.dataset.mirror ? padR : padL; let x = 0; for (let e = c; e && e !== pe; e = e.offsetParent as HTMLElement) x += e.offsetLeft; return x; };
@@ -847,7 +880,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const stMm = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10.5)) * 25.4 / 72;
       const csMm = st.spacing ? st.spacing / 100 : st.spacingRel ? st.spacingRel / 1024 * stMm : 0;
       const shiftMm = st.shiftMm ? st.shiftMm / 100 : st.shiftPct ? st.shiftPct / 100 * stMm : 0;
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.strike || st.emphasis || csMm || (shiftMm && !fm?.oldFigs) || face || (fm?.oldFigs && st.baseline) || st.old || st.reverse || st.back || st.shade || ownPt) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -861,6 +894,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
         if (st.sizePt && ps && lh === null && !ownPt && st.sizePt > ps.fontPt + 0.01 && !oneLine(st.sizePt)) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
+        // 【追加 0.18161】反転の字は字の色 (指定が無ければ黒) で後ろを塗り、字を白に。段落の背景の色は後ろに塗る
+        if (st.reverse) { sp.style.backgroundColor = st.color || '#000000'; sp.style.color = '#ffffff'; }
+        else if (st.shade || st.back) sp.style.backgroundColor = st.shade || st.back!;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
         if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (st.ulColor) sp.style.textDecorationColor = st.ulColor; if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
@@ -1046,7 +1082,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   中は白)。塗りは単色かグラデーション (角度 0 が左から右)。文字は枠の余白の内側に、枠の文字の大きさ (無ければ本文の大きさ) で、
   //   行送りは文字の大きさ + 枠の行間 (無ければ 1.25 字)、1 行の字数があればその字数の字送りで (文字の大きさを超えない)、行の中央に組む。
   //   縦書きの枠は右から左へ縦に組む。枠からはみ出た文字は出さない。表は組まない (枠の中の表は見本に無かった)
-  const textBoxes: JtdxTextBox[] = (fm && fm.textBoxes) || [];
+  // 【変更 0.18231】つながった文字枠は、先頭の文章を枠ごとに分けてから置く
+  const textBoxes: JtdxTextBox[] = flowTextBoxes((fm && fm.textBoxes) || [], ps ? ps.fontPt : 10.5, pitchMm);
   const fixedFrames = new Set<number>((fm && fm.fixedFrames) || []);
   const textFrames = new Set<number>((fm && fm.textFrames) || []);   // 【追加 0.1204】本文の領域から測る枠 (語 5 = 1)
   // 【追加 0.1022】回り込み (文字が枠をよけて流れる)。/Frame の語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い枠 (ezpzfile-jtd 0.5.14)。
@@ -1231,6 +1268,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (bd.line) d.style.border = lw.toFixed(2) + 'mm ' + (bd.double ? 'double' : bd.dotted ? 'dotted' : 'solid') + ' ' + bd.color;
       if (bd.radiusMm) d.style.borderRadius = Math.min(bd.radiusMm, bw / 2, bh / 2) + 'mm';
       if (bd.fill.length === 1) d.style.background = bd.fill[0][1];
+      else if (bd.square) d.style.background = squareGradient(bd.fill);   // 【追加 0.18161】中心から広がる四角
       else if (bd.fill.length > 1) d.style.background = 'linear-gradient(' + (bd.angle + 90) + 'deg, ' + bd.fill.map(([p, c]) => c + ' ' + (p * 100).toFixed(1) + '%').join(', ') + ')';
       else if (bd.shadow) d.style.background = '#fff';
       if (bd.shadow) d.style.boxShadow = sx + 'mm ' + sy + 'mm 0 0 ' + bd.shadow[2];
@@ -1464,7 +1502,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const late = lateTurn();
       lateFresh = late;
       if (late && !k && blankPage()) remakePage();
-      else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
+      else if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length || (page.outer && page.outer.ci + 1 < page.outer.cols.length)) nextColumn(); keep = []; }   // 【追加 0.12251】段の替わり目
       else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
       turning = false;
@@ -1524,6 +1562,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       svg.setAttribute('height', String(H));
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       svg.setAttribute('aria-hidden', 'true');
+      const fills = svg.cloneNode() as SVGSVGElement;   // 【追加 0.18161】欄の塗り (字の後ろになるように、用紙の先頭へ入れる)
+      fills.setAttribute('class', 'jtd-fills');
       const f2 = (v: number) => v.toFixed(2);   // 小数 2 桁の文字に
       const add = (x1: number, y1: number, x2: number, y2: number, k: number, color?: string | null) => {   // 【変更 0.1021】color: 罫線の色 (無ければ自動)
         if (k === 255) return;   // 【追加 0.12881】線なし
@@ -1553,6 +1593,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         else path(seg(0), lineWidth(k));
       };
       const ends: [number, number, number][] = [];   // 【追加 0.14521】引いた行の [左端, 下の端, 横罫を上げた量]
+      const curve = (d: string, k: number, color?: string | null, solid = false) => {   // 【追加 0.18171】曲がった線 (かぎ・中かっこ)。二重線・波線は 1 本で引く
+        if (k === 255) return;
+        const p = document.createElementNS(SVGNS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('stroke-width', f2(lineWidth(k) * PX));
+        if (color) p.setAttribute('stroke', color);
+        else if (k === 16) p.setAttribute('stroke', '#888');
+        if (LINE_DASH[k] && !solid) p.setAttribute('stroke-dasharray', LINE_DASH[k].map(v => f2(v * PX)).join(' '));
+        if (solid) p.setAttribute('fill', 'none');
+        svg.appendChild(p);
+      };
       for (const el of els) {
         const L = el._jtdRow?.lines, u = el._jtdUnit;
         if (!L || !u) continue;
@@ -1577,6 +1628,22 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         ends.push([ox, bottom, lift]);
         const x = (g: number) => ox + g * u;   // 格子の位置を用紙の横の位置に
         const add2 = (g1: number, r1: number, g2: number, r2: number, k: number, c?: string | null) => (vb ? add(r1, g1, r2, g2, k, c) : add(g1, r1, g2, r2, k, c));   // 線を引く (縦書きなら縦横を入れ替える)
+        // 【追加 0.18161】表の欄の塗りは、欄の要素の箱ではなく、罫線と同じ計算で、囲む縦罫から縦罫まで、行の上端から下端まで塗る (横書きだけ)
+        if (!vb && el.nodeName === 'TR') {
+          const xs = L.verticals.map(v => x(v[0]));
+          const snap = (v: number) => xs.reduce((best, c) => (Math.abs(c - v) < Math.abs(best - v) ? c : best), v + 1.5 * MM), edge = (v: number) => { const c = snap(v); return Math.abs(c - v) < 1.5 * MM ? c : v; };
+          for (const td of el.children as HTMLCollectionOf<JtdCellEl>) {
+            const shade = td._jtdCell?.shade;
+            if (!shade) continue;
+            let tx = 0;
+            for (let e: HTMLElement = td; e && e !== pg.el; e = e.offsetParent as HTMLElement) tx += e.offsetLeft;
+            const a = edge(tx), b = edge(tx + td.offsetWidth), r = document.createElementNS(SVGNS, 'rect');
+            r.setAttribute('x', f2(a)); r.setAttribute('y', f2(top0)); r.setAttribute('width', f2(Math.max(0, b - a)));
+            r.setAttribute('height', f2(Math.max(bottom - top0, td.offsetHeight + (L.join ? 1 : 0)))); r.setAttribute('fill', shade);
+            fills.appendChild(r);
+            td.style.backgroundColor = '';
+          }
+        }
         for (const [g, up, down, ku, kd, cu, cd] of L.verticals) {
           if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add2(x(g), top0 - liftUp, x(g), mid, ku, cu); add2(x(g), mid, x(g), bottom - lift, kd, cd); }
           else add2(x(g), up ? top0 - liftUp : mid, x(g), down ? bottom - lift : mid, up ? ku : kd, up ? cu : cd);
@@ -1601,10 +1668,25 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       for (const [i, pair] of found) {
         const ln = fm?.lines?.[i], a = pair[0], b = pair[1];
         if (!ln || !a || !b) continue;
-        const [, , , , h1, h2, c1, c2, dir, k, color] = ln;
+        const [, , , , h1, h2, c1, c2, dir, k, color, form, at] = ln;
         const x1 = a[0] + Math.min(c1, c2) * unit, x2 = a[0] + Math.max(c1, c2) * unit, y1 = h1 === 2 ? a[1] : a[2], y2 = h2 === 2 ? b[1] : b[2];
-        if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
+        if (form !== undefined && form >= 0) {   // 【追加 0.18171】かぎ・中かっこ。丸みの半径は格子 2 つ分
+          // 突き出し位置 (形 2): 横向きは始点からの格子の数、縦向きは始点の行からの字の数とみる (推測)
+          const tip = form === 2 && at !== undefined ? (dir === 1 || dir === 3 ? x1 + at * unit : y1 + at * unit * 4) : undefined;
+          curve(bracketPath(dir, form, x1, y1, x2, y2, 2 * unit, tip), k, color);
+        } else {
+          if (dir === 1 || dir === 3) add(x1, y2, x2, y1, k, color); else add(x1, y1, x2, y2, k, color);
+          // 【追加 0.18171】矢印。向きは 1 つ目の端がある角 (0 左上・1 右上・2 右下・3 左下)。腕は線の種類 3・6 で 2.5 mm、ほかは 1.75 mm (線は破線でも矢印は実線)
+          if (form === -1 && at) {
+            const left = dir === 0 || dir === 3, up = dir === 0 || dir === 1;
+            const ax = left ? x1 : x2, bx = left ? x2 : x1, ay = up ? Math.min(y1, y2) : Math.max(y1, y2), by = up ? Math.max(y1, y2) : Math.min(y1, y2);
+            const len = (k === 3 || k === 6 ? 2.5 : 1.75) * MM;
+            if (at & 1) curve(arrowPath(ax, ay, bx, by, len), k, color, true);
+            if (at & 2) curve(arrowPath(bx, by, ax, ay, len), k, color, true);
+          }
+        }
       }
+      if (fills.firstChild) pg.el.insertBefore(fills, pg.el.firstChild);
       if (svg.firstChild) pg.el.appendChild(svg);
     }
   };
@@ -1881,6 +1963,18 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (i !== keepAt && pages.length > 1 && latePages.has(el) && !el.querySelector('table,svg,canvas,img:not(.jtd-bg)') && !el.textContent?.replace(/[\s\u200b]/g, '')) { pages.splice(i, 1); el.remove(); }
   }
   if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
+  // 【追加 0.14641】柱の「?/*」の「*」は最後のページの番号 (PDF では「2/5」のように出る)。「?/」と「*」が別の文字の組でも当たる
+  const pageTotal = <T extends { text: string }>(runs: T[], last: number): T[] => {
+    const all = runs.map(r => r.text).join('');
+    if (!all.includes('?/*')) return runs;
+    let at = 0;
+    return runs.map(r => {
+      const from = at;
+      at += r.text.length;
+      const text = r.text.replace(/\*/g, (c: string, i: number) => (all.startsWith('?/', from + i - 2) ? String(last) : c));
+      return text === r.text ? r : { ...r, text };
+    });
+  };
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
   // 【変更 0.273】1 枚目の番号は文書の開始ページ番号 (/DocumentViewStyles の 1002)。1 に満たない番号は出さない
@@ -1914,7 +2008,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 【確認 0.3411】半角の「?」はどれもページ番号に替える。一太郎文書ファイル解析フォルダの 1,542 文書の /Header で、半角の「?」は
         // どれもページ番号の置き場所 (「- ? -」1,158 か所、「?」だけ 309 か所、「?/*」20 か所など) で、文字としての「?」は無かった (コードレビュー 0.2905 の L-5)
         for (const p of list) {
-          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: p.runs.map(r => (r.text.includes('?') || r.text.includes('\uFDD0') ? { ...r, text: r.text.split('?').join(String(n)).split('\uFDD0').join(n < 1 ? '' : String(n)) } : r)) } as JtdxPara;   // 【変更 0.12741】U+FDD0 は %P の欄 (番号が無いページは番号だけを出さない)
+          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: pageTotal(p.runs, start + pages.length - 1).map(r => (r.text.includes('?') || r.text.includes('\uFDD0') ? { ...r, text: r.text.split('?').join(String(n)).split('\uFDD0').join(n < 1 ? '' : String(n)) } : r)) } as JtdxPara;   // 【変更 0.12741】U+FDD0 は %P の欄 (番号が無いページは番号だけを出さない)
           const el = fParaEl(q);
           el.style.lineHeight = '1';
           el.style.margin = '0';
@@ -1955,7 +2049,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // (図面の札は重なるのがふつうで、PDF のある 65 文書で外しても、変わったのは一覧に戻っていた図面の 1 文書だけだった)
   // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
   const squash = (t: string) => t.replace(/\s/g, '');
-  const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash(tb.blocks.map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : tb.vertical ? '' : bl.rows.map(r => r.cells.map(c => c.paragraphs.map(q => q.runs.map(z => z.text).join('')).join('')).join('')).join('')).join(''))));
+  // 【追加 0.18231】流れた文章は、先の枠がすべて置けた時だけ、流す前の全文で比べる
+  const placedIds = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => tb.frame?.id));
+  const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash((tb.whole && tb.chain!.every(id => placedIds.has(id)) ? tb.whole : tb.blocks).map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : tb.vertical ? '' : bl.rows.map(r => r.cells.map(c => c.paragraphs.map(q => q.runs.map(z => z.text).join('')).join('')).join('')).join('')).join(''))));
   const oldText = (bs: JtdBlock[]): string => bs.map(b => b.items ? b.items.map(x => (x.base !== undefined ? x.base : x.text)).join('') : b.rows ? b.rows.map(r => r.map(oldText).join('')).join('') : '').join('');   // ブロックの中の文字をつなぐ (比べるため)
   const restBoxes = placedTexts.size ? model.boxes.filter(bx => !placedTexts.has(squash(oldText(bx.blocks)))) : model.boxes;
   if (restBoxes.length) {

@@ -15,3 +15,4 @@ pub(crate) mod sniff;   // 【追加 0.11946】ファイルの中身から形式
 pub(crate) mod paper_pick;   // 【追加 0.11946】用紙・図枠の選び方、旧 Word の表の列そろえ
 pub(crate) mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 pub(crate) mod msg;   // 【追加 0.12101】Outlook のメール (.msg) を .eml に組み直す
+mod rtf_html;   // RTF に包まれた元の HTML・文字の本文を取り出す ([MS-OXRTFEX])

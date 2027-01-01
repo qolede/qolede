@@ -4,7 +4,8 @@
 //
 //  ・文字: 型 001F は UTF-16LE。型 001E はコードページの文字 (PR_MESSAGE_CODEPAGE・PR_INTERNET_CPID。無ければ UTF-8 として
 //    正しければ UTF-8、でなければ Shift_JIS)。
-//  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。どちらも無く RTF (1009) だけのものは「本文.rtf」を添付にする。
+//  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。HTML が無ければ圧縮 RTF (1009) に包まれた元の HTML を取り出す
+//    (rtf_html.rs)。本文が 1 つも取れないものは「本文.rtf」を添付にする。
 //  ・添付: 中身 (37010102)。添付されたメール (3701000D) は message/rfc822 にする (入れ子は MSG_DEPTH まで)。
 //    OLE の埋め込み (ほかの 3701000D) は中身を取り出さない。
 //  ・読む量の合計は MSG_OUT の半分まで (base64 で 4/3 倍に増えるため)。超えた添付は名前に「(中身を取り出せません)」を付けて空で出す。壊れた入力で panic (abort) しないよう、長さは確かめてから読む。
@@ -12,6 +13,7 @@ use std::io::{Cursor, Read};
 
 use encoding_rs::Encoding;
 
+use super::rtf_html;
 use crate::set_result;
 
 const MSG_DEPTH: u32 = 5;
@@ -60,17 +62,63 @@ fn code_page(cp: u32) -> Option<&'static Encoding> {   // Windows のコード�
     Encoding::for_label(label.as_bytes())
 }
 
+/// 型 001E の文字のコードページを決める元: メッセージのコードページ (0x3FFD)・インターネットのコードページ (0x3FDE。本文と HTML のもの)・
+/// 作った環境の言語 (0x3FF1)。件名・名前などは 0x3FFD、無ければ言語のもの。0x3FDE は、2 バイトの東アジアのものか、言語が分からないときに使う
+#[derive(Clone, Copy)]
+struct Cp { message: Option<u32>, internet: Option<u32>, locale: Option<u32> }
+
+impl Cp {
+    fn general(&self, b: &[u8]) -> Option<u32> {
+        if self.message.is_some_and(|c| code_page(c).is_some()) { return self.message; }
+        // UTF-8 と書いてあって中身も UTF-8 ならそのまま (そう書き出す道具がある)
+        if self.internet == Some(65001) && std::str::from_utf8(b).is_ok() { return self.internet; }
+        let a = match self.internet {
+            Some(50220..=50222 | 20932 | 51932) => Some(932),
+            Some(51949) => Some(949),
+            Some(54936) => Some(936),
+            Some(65001 | 1200 | 1201) => None,
+            c => c.filter(|&c| code_page(c).is_some()),
+        };
+        if matches!(a, Some(932 | 936 | 949 | 950)) { return a; }
+        self.locale.and_then(locale_code_page).or(a)
+    }
+    /// 本文 (テキスト・HTML): 0x3FDE で誤り無く読めるならそれ、でなければ件名などと同じ
+    fn body(&self, b: &[u8]) -> Option<u32> {
+        if self.message.is_some_and(|c| code_page(c).is_some()) { return self.message; }
+        if let Some(e) = self.internet.and_then(code_page)
+            && !(matches!(self.internet, Some(50220..=50222)) && !b.is_ascii())
+            && !e.decode_without_bom_handling(b).1 { return self.internet; }
+        self.general(b)
+    }
+}
+
+/// 言語の番号 (LCID) の ANSI のコードページ。Unicode だけの言語は None
+fn locale_code_page(lcid: u32) -> Option<u32> {
+    Some(match lcid & 0x3FF {
+        0x11 => 932, 0x12 => 949,
+        0x04 => if matches!(lcid & 0xFFFF, 0x0404 | 0x0C04 | 0x1404) { 950 } else { 936 },
+        0x1E => 874, 0x2A => 1258, 0x01 | 0x20 | 0x29 => 1256, 0x0D => 1255, 0x08 => 1253, 0x1F => 1254,
+        0x25..=0x27 => 1257,
+        0x02 | 0x19 | 0x22 | 0x23 | 0x2F => 1251,
+        0x1A => if matches!(lcid & 0xFFFF, 0x0C1A | 0x201A | 0x1C1A | 0x281A) { 1251 } else { 1250 },
+        0x05 | 0x0E | 0x15 | 0x18 | 0x1B | 0x1C | 0x24 => 1250,
+        0x03 | 0x06 | 0x07 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0F | 0x10 | 0x13 | 0x14 | 0x16 | 0x1D | 0x21 | 0x2D | 0x36 | 0x38 | 0x3E => 1252,
+        _ => return None,
+    })
+}
+
 fn ansi(b: &[u8], cp: Option<u32>) -> String {   // 型 001E の文字
     if let Some(e) = cp.and_then(code_page) { return e.decode_without_bom_handling(b).0.into_owned(); }
     match std::str::from_utf8(b) { Ok(s) => s.to_string(), Err(_) => encoding_rs::SHIFT_JIS.decode_without_bom_handling(b).0.into_owned() }
 }
-
-fn text(cx: &mut Cx, dir: &str, id: u16, cp: Option<u32>) -> Option<String> {   // 文字の値 (001F が先、無ければ 001E)
+fn text(cx: &mut Cx, dir: &str, id: u16, cp: Cp) -> Option<String> {   // 文字の値 (001F が先、無ければ 001E)
     let s = if let Some(b) = cx.bytes(&format!("{dir}__substg1.0_{id:04X}001F")) {
         let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
         String::from_utf16_lossy(&u)
     } else {
-        ansi(&cx.bytes(&format!("{dir}__substg1.0_{id:04X}001E"))?, cp)
+        let b = cx.bytes(&format!("{dir}__substg1.0_{id:04X}001E"))?;
+        let page = if matches!(id, 0x1000 | 0x1013) { cp.body(&b) } else { cp.general(&b) };
+        ansi(&b, page)
     };
     let s = s.trim_end_matches('\0');
     if s.is_empty() { None } else { Some(s.to_string()) }
@@ -198,13 +246,12 @@ fn rtf_body(c: &[u8]) -> Option<Vec<u8>> {
 
 fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   // 入れ物 dir のメール 1 通を .eml の形にする。prop_head は固定長の値の見出しの大きさ、depth は添付されたメールの入れ子の深さ
     let props = Props::read(cx, dir, prop_head);
-    let cp = props.int(0x3FFD).or_else(|| props.int(0x3FDE));
+    let cp = Cp { message: props.int(0x3FFD), internet: props.int(0x3FDE), locale: props.int(0x3FF1) };
     let mut out = Vec::new();
     if let Some(s) = text(cx, dir, 0x0037, cp) { header(&mut out, "Subject", &s); }
-    let from = address(
-        text(cx, dir, 0x0C1A, cp).or_else(|| text(cx, dir, 0x0042, cp)),
-        text(cx, dir, 0x5D01, cp).or_else(|| text(cx, dir, 0x0C1F, cp)),
-    );
+    // 差出人 (From) は代理で送ったときの本人 (PidTagSentRepresenting*)。無ければ送った人 (PidTagSender*)。名前と住所は同じ側から取る ([MS-OXCMAIL])
+    let from = address(text(cx, dir, 0x0042, cp), text(cx, dir, 0x5D02, cp).or_else(|| text(cx, dir, 0x0065, cp)))
+        .or_else(|| address(text(cx, dir, 0x0C1A, cp), text(cx, dir, 0x5D01, cp).or_else(|| text(cx, dir, 0x0C1F, cp))));
     if let Some(s) = from { header(&mut out, "From", &s); }
     // 宛先。__recip の入れ物があれば住所まで出し、無ければ表示用の名前の並び (0E04・0E03)
     let (mut to, mut cc) = (Vec::new(), Vec::new());
@@ -224,16 +271,25 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
     out.extend_from_slice(b"MIME-Version: 1.0\r\n");
 
     let level = |k: &str| format!("{depth}{k}");
-    let mut bodies = Vec::new();
-    if let Some(s) = text(cx, dir, 0x1000, cp) {
-        bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes()));
-    }
-    if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
+    let mut plain = text(cx, dir, 0x1000, cp);
+    let mut html = if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
         let cs = props.int(0x3FDE).and_then(code_page).map_or("utf-8", |e| e.name());
-        bodies.push(leaf(&format!("text/html; charset={cs}"), "", &h));
-    } else if let Some(s) = text(cx, dir, 0x1013, cp) {
-        bodies.push(leaf("text/html; charset=utf-8", "", s.as_bytes()));
+        Some(leaf(&format!("text/html; charset={cs}"), "", &h))
+    } else {
+        text(cx, dir, 0x1013, cp).map(|s| leaf("text/html; charset=utf-8", "", s.as_bytes()))
+    };
+    // HTML の本文が無いときは、圧縮 RTF に包まれた元の本文を取り出す ([MS-OXRTFEX])
+    let mut rtf = None;
+    if html.is_none() && let Some(bytes) = cx.bytes(&format!("{dir}__substg1.0_10090102")).and_then(|c| rtf_body(&c)) {
+        match rtf_html::deencapsulate(&bytes, &code_page) {
+            Some((true, s)) => html = Some(leaf("text/html; charset=utf-8", "", s.as_bytes())),
+            Some((false, s)) => { plain.get_or_insert(s); }
+            None => rtf = Some(bytes),
+        }
     }
+    let mut bodies = Vec::new();
+    if let Some(s) = plain { bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes())); }
+    bodies.extend(html);
     let mut parts = Vec::new();
     let no_body = bodies.is_empty();
     match bodies.len() {
@@ -241,10 +297,9 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
         1 => parts.append(&mut bodies),
         _ => parts.push(multipart("alternative", &level("a"), bodies)),
     }
-    if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102"))
-        && let Some(bytes) = rtf_body(&c) {
-            parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
-        }
+    if no_body && let Some(bytes) = rtf {
+        parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
+    }
     for (i, a) in children(cx, dir, "__attach_version1.0_").into_iter().enumerate() {
         let p = Props::read(cx, &a, 8);
         let name = text(cx, &a, 0x3707, cp).or_else(|| text(cx, &a, 0x3704, cp)).or_else(|| text(cx, &a, 0x3001, cp));

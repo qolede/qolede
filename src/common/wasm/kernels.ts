@@ -835,6 +835,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gs_lod_free(): void;
   gs_transform(m: number): void;   // 全ガウスを行列 (12 個の f32) で動かす
   gs_lcc_build(data: number, len: number, stride: number, sh: number, shLen: number, shStride: number, n: number, range: number, first: number, step: number): number;   // LCC の記録から
+  gs_thin(step: number): number;   // 直前に作った塊を step 個おきに間引く
   gs_sort_eye(x: number, y: number, z: number): number;   // 目から遠い順に並べる
   gs_antialiased(): number;   // にじみ止めを掛けて学習したものか
   gs_linear_colors(): void;   // 線形の色を sRGB に直す

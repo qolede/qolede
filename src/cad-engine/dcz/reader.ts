@@ -623,7 +623,7 @@ function drawFrontLast(ents: CadEntity[], front: [number, number][]): CadEntity[
 /* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【0.13051】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
 function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Array | undefined { return images[idx - 1]; }
 
-/* 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
+/* 【追加 0.10942】dcz_emit の手順 (cad/dcz/emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
  *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
 function dczBuild(ops: Float64Array, strs: string[], c: {
   meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string; layerPens: number[];

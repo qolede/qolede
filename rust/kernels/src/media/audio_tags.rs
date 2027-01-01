@@ -40,8 +40,8 @@ fn u16le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) }   // 位置 o
 fn u32le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) | (g(b, o + 2) << 16) | (g(b, o + 3) << 24) }   // 位置 o の 32 ビット (リトルエンディアン)
 fn be32(b: &[u8], o: u64) -> u32 { (g(b, o) << 24) | (g(b, o + 1) << 16) | (g(b, o + 2) << 8) | g(b, o + 3) }   // 位置 o の 32 ビット (ビッグエンディアン)
 fn syncsafe(b: &[u8], o: u64) -> u32 { ((g(b, o) & 0x7f) << 21) | ((g(b, o + 1) & 0x7f) << 14) | ((g(b, o + 2) & 0x7f) << 7) | (g(b, o + 3) & 0x7f) }   // ID3 の長さ (4 バイト、各バイトの下 7 ビット)
-/// subarray(a, e) (はみ出しは切り詰める)
-fn unsync(raw: &[u8]) -> Vec<u8> {   // ID3 の非同期化を戻す (FF 00 → FF)
+/// ID3 の非同期化を戻す (FF 00 → FF)
+fn unsync(raw: &[u8]) -> Vec<u8> {
     let mut o = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() { o.push(raw[i]); if raw[i] == 0xFF && raw.get(i + 1) == Some(&0) { i += 1; } i += 1; }

@@ -66,12 +66,13 @@ export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
   pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
+  chart?: OdfChart;       // グラフ (1-2-3)。箱の大きさで描く
   button?: boolean;       // 【追加 0.18001】text を押しボタンの見た目で出す (三四郎。押せない)
   text?: string;          // 【追加 0.13541】文字の枠 (三四郎の貼り付けた文字の枠、出せない物の名前)
   behind?: boolean;   // 【追加 0.13541】セルの後ろに置く
   box?: XlTextBox;   // 【追加 0.13541】文字の枠の書式 (あれば白地と枠線を付けない)
   line?: XlLine;   // 【追加 0.13301】表の上の 2 点を結ぶ直線 (三四郎)。from・to は 2 点を囲む範囲
-  diag?: { style: number; color: string; up?: boolean; ends?: [number, number, number, number]; arrow?: number };   // up: 左下から右上へ。ends: 始点と終点が箱のどの角か (x0, y0, x1, y1 が 0 か 1)。arrow: 矢印 (1 始点、2 終点)   // from から to への直線 (1-2-3 の図形)
+  diag?: { style: number; color: string; up?: boolean; ends?: [number, number, number, number]; pts?: [number, number][]; arrow?: number };   // pts: 折れ線の点 (箱の中の割合)   // up: 左下から右上へ。ends: 始点と終点が箱のどの角か (x0, y0, x1, y1 が 0 か 1)。arrow: 矢印 (1 始点、2 終点)   // from から to への直線 (1-2-3 の図形)
 }
 export interface XlTextStyle { sz?: number; b?: boolean; i?: boolean; font?: string; color?: string; }   // 文字の枠の中の字の見た目
 export interface XlTextBox extends XlTextStyle { fill?: string;

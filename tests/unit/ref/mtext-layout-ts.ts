@@ -172,7 +172,7 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
     for (const ln of lines) {
       const lh = Math.max(h, ...ln.units.map(u => u.hAbs));
       const step = lh * o.spacing;
-      if (col && y > 0 && y + lh > colHeight(colIdx) + 1e-9) nextColumn();
+      if (col && y > 0 && y + lh > colHeight(colIdx) + 1e-9 && (col.type !== 1 || !(col.count >= 1) || colIdx < col.count - 1)) nextColumn();
       const base = y + lh;   // 基線 (字の下)
       const boxW = wrapW > 0 ? wrapW - ln.x0 - right : 0;
       let shift = 0, gapAdd = 0;

@@ -1221,14 +1221,14 @@ impl<'a> Tex<'a> {
                 let t = text(&cell);
                 let t = t.trim();
                 let (mut body, mut span, mut rspan) = (t.to_string(), 1, 1);
-                let mut col = cols.get(c).cloned().unwrap_or(('l', false, false));
+                let mut col = cols.get(c).copied().unwrap_or(('l', false, false));
                 if let Some(r) = t.strip_prefix("\\multicolumn") {
                     let r: Vec<char> = r.chars().collect();
                     let (a, b) = { let a = arg_end(&r, 0); (a, arg_end(&r, a)) };
                     let e = arg_end(&r, b);
                     let un = |s: &[char]| { let t = text(s); let t = t.trim().to_string(); t.strip_prefix('{').and_then(|t| t.strip_suffix('}')).map(String::from).unwrap_or(t) };
                     span = un(&r[..a]).trim().parse::<usize>().unwrap_or(1).clamp(1, 1000);
-                    col = columns(&un(&r[a..b]), 0).first().cloned().unwrap_or(col);
+                    col = columns(&un(&r[a..b]), 0).first().copied().unwrap_or(col);
                     body = un(&r[b..e]) + &text(&r[e..]);
                 }
                 if let Some(r) = body.trim().strip_prefix("\\multirow") {
@@ -1274,9 +1274,9 @@ impl<'a> Tex<'a> {
         self.expand(b)
     }
 }
-// 表の列: (寄せ, 左の線, 右の線)
+// 表の列の数の上限
 const MAX_COLS: usize = 10_000;   // *{200}{*{200}{…}} を重ねた指定で、メモリーを使い果たさないように
-fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {
+fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {   // 表の列の指定を読む。返りは列ごとの (寄せ, 左の線, 右の線)
     let s: Vec<char> = s.chars().collect();
     let (mut o, mut i, mut bar): (Vec<(char, bool, bool)>, usize, bool) = (Vec::new(), 0, false);
     while i < s.len() && o.len() < 1000 {

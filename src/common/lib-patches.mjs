@@ -286,7 +286,7 @@ export const CHART_CLIP = {
 
 // 【追加 0.13701】.xls の読みの部品は、平滑線でない散布図の系列に smooth を付けず、描く側は散布図を曲線にする。
 // 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)。
-// 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/xls-axes.ts の控え ("QDXA") から入れる
+// 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/excel/axes.ts の控え ("QDXA") から入れる
 // 【追加 0.13791】軸を反対の側に置いた図は、軸の題も同じ側に置く (CHART_CLIP が t.qdTm に印と元の帯の大きさを置く。置かない図は元のまま)
 export const CHART_TITLE = {
   id: 'ooxml-chart-title', lib: OOXML, part: 'plot-area-frame-6PNvOArX.js',
@@ -348,6 +348,18 @@ export const PPTX_EA_FONT = {
   find: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):O,P=',
   replace: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):qdEaFont(O,M,u.lang),P=',
   helpers: `function qdEaFont(f,t,lang){if(/^(ko|zh)/i.test(lang||""))return f;if(!/[\\u3000-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef]/.test(t)||/[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]/.test(t))return f;if(/[^ -~]|gothic|mincho|meiryo|^ms |^ud |^biz |^hg/i.test(f))return f;return/times|century|georgia|cambria|garamond|book|roman|^serif$/i.test(f)?"MS Mincho":"MS Gothic"}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
+// 【追加 0.14641】ODP の番号の形 (①・ア・一 など)。office-core/odf/lib-slide が番号の前に付けた印 (U+E000 と形の 1 字) を見て、
+// 描くときに数字をその形の字に直す。印の無い箇条書き (PPTX と、ほかの ODP) は変えない
+export const PPTX_NUM_MARK = {
+  id: 'ooxml-pptx-odf-numbers', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  find: 'd=Io(t,o);let v=Lr(t.bullet);',
+  replace: 'd=qdNumMark(Io(t,o));let v=Lr(t.bullet);',
+  helpers: `function qdNumMark(l){if(typeof l!=="string"||l.charCodeAt(0)!==57344)return l;const k=l.charAt(1),s={a:"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",h:"ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ",i:"イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス",j:"ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ",s:"甲乙丙丁戊己庚辛壬癸",e:"子丑寅卯辰巳午未申酉戌亥"},kanji=(n,d,t)=>n>99||n<1?String(n):(n>=20?d[Math.floor(n/10)]:"")+(n>=10?t:"")+(n%10?d[n%10]:""),f=n=>k==="c"?n>=1&&n<=20?String.fromCharCode(9311+n):n>=21&&n<=35?String.fromCharCode(12860+n):n>=36&&n<=50?String.fromCharCode(12941+n):String(n):k==="f"?String(n).replace(/[0-9]/g,c=>String.fromCharCode(c.charCodeAt(0)+65248)):k==="k"?kanji(n,"〇一二三四五六七八九","十"):k==="d"?kanji(n,"零壹貳參肆伍陸柒捌玖","拾"):s[k]&&n>=1?s[k][(n-1)%s[k].length]:String(n);return l.slice(2).replace(/[0-9]+/,d=>f(Number(d)))}
 `,
   expected: 1,
   onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
@@ -422,6 +434,7 @@ export const RUNTIME_PATCHES = [
   PPTX_EA_FONT,
   PPTX_SMALL_CAPS,
   FONT_NAME_CLASS, FONT_NAME_CLASS_XLSX, FONT_NAME_CLASS_PPTX,
+  PPTX_NUM_MARK,
   PPT_SCRIPT,
   XLS_SMOOTH,
   LINK_GUARD,
@@ -691,6 +704,19 @@ export function applyPptxEaFont(src, name) {
   const n = src.split(PPTX_EA_FONT.find).length - 1;
   if (n !== PPTX_EA_FONT.expected) throw new Error('東アジアの書体を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
   return PPTX_EA_FONT.helpers + src.replace(PPTX_EA_FONT.find, () => PPTX_EA_FONT.replace);
+}
+
+/**
+ * 【追加 0.14641】ODP の番号の形。対象の部品 (PPTX_NUM_MARK.part) で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyPptxNumMark(src, name) {
+  if (name !== PPTX_NUM_MARK.part) return src;
+  const n = src.split(PPTX_NUM_MARK.find).length - 1;
+  if (n !== PPTX_NUM_MARK.expected) throw new Error('番号の字を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return PPTX_NUM_MARK.helpers + src.replace(PPTX_NUM_MARK.find, () => PPTX_NUM_MARK.replace);
 }
 
 /**

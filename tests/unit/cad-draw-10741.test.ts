@@ -44,11 +44,12 @@ function recCanvas(log: string[]) {
   return { width: 1200, height: 800, clientWidth: 1200, clientHeight: 800, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 800 }), addEventListener() {}, removeEventListener() {} } as any;
 }
 
-async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; views?: { scale: number; tx: number; ty: number }[]; wipe?: boolean }) {
+async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; views?: { scale: number; tx: number; ty: number }[]; wipe?: boolean; dcz?: boolean }) {
   CadDrawKernel.enabled = opt.enabled;
   const log: string[] = [];
   const r: any = new CadRenderer(recCanvas(log), !!opt.thumb);
   const doc: any = await DxfReader.parse(enc(dxf), 'a.dxf');
+  if (opt.dcz) doc._dcz = {};
   if (opt.wipe) {
     // WIPEOUT (DXF の読みを通さずに入れる): 枠あり・枠なし・頂点が 2 つ (描かない)
     const mk = (pts: number[][], frame: boolean) => { return new CadWipeout(pts.map(p => new Point2D(p[0], p[1])), frame, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)); };
@@ -80,6 +81,15 @@ afterEach(() => { CadDrawKernel.enabled = true; });
 
 describe('0.10741 図面を Rust の命令の束で描く', () => {
   const views = [{ scale: 0.3, tx: 600, ty: 400 }, { scale: 4, tx: 100, ty: -50 }, { scale: 40, tx: -8000, ty: 9000 }, { scale: 0.002, tx: 600, ty: 400 }];
+  test('DynaCAD の図面は、画面の破線の描く区間を 1 画素より短くしない (JS と同じ)', async () => {
+    const dxf = makeDxf(2, 600);
+    const a = await record(dxf, { enabled: false, views, dcz: true });
+    const b = await record(dxf, { enabled: true, views, dcz: true });
+    expect(b.log).toEqual(a.log);
+    const dashes = a.log.filter(l => l.startsWith('setLineDash [')).map(l => JSON.parse(l.slice(12)) as number[]).filter(d => d.length);
+    expect(dashes.length).toBeGreaterThan(0);
+    expect(Math.min(...dashes.flatMap(d => d.filter((_, i) => i % 2 === 0)))).toBeGreaterThanOrEqual(1);
+  });
   for (const seed of [1, 2, 3, 4, 5]) {
     test('乱数の図面 ' + seed + ': canvas への命令の並びが JS と同じ (全体・拡大・画面の外)', async () => {
       const dxf = makeDxf(seed, 600);

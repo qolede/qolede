@@ -64,14 +64,14 @@ fn unescape(s: &[u16]) -> S {
     }
     o
 }
-/// 前の JS の xmlTags と同じ切り方。f にタグを順に渡す
+/// 閉じの文字列 p を from の後ろから探す
 fn close(s: &[u16], from: usize, p: &str, none: &mut bool) -> Option<usize> {   // find と同じ。一度無ければ後ろからも無いので探さない
     if *none { return None; }
     let r = find(s, from, p);
     *none = r.is_none() && from <= s.len();
     r
 }
-pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {   // XML の札を順に f へ渡す (注釈・処理命令・CDATA・DOCTYPE は飛ばす)
+pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {   // XML の札を順に f へ渡す (注釈・処理命令・CDATA・DOCTYPE は飛ばす)。切り方は前の JS の xmlTags と同じ
     let mut none = [false; 4];   // 【追加 0.14101】閉じが後ろに無いと分かった種類 (閉じない注釈が多いときに毎回末尾まで探さない)
     let n = s.len();
     let mut i = 0;

@@ -94,7 +94,8 @@ fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y
 }
 fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, f: f32, screen: bool) -> f32 {
   let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * f * k;
-  return select(max(0.3, v), v, screen || (mx > 0.0 && mx < 1.0));
+  let w = select(max(0.3, v), v, screen || (mx > 0.0 && mx < 1.0));
+  return select(w, max(w, 1.0), i % 2 == 0 && dash[row * ${DASH_ROW}] < 0.0);
 }
 fn edgeFn(a: vec2f, b: vec2f, p: vec2f) -> f32 { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 fn inTri(a: vec2f, b: vec2f, c: vec2f, p: vec2f) -> bool {
@@ -129,7 +130,7 @@ fn inTri(a: vec2f, b: vec2f, c: vec2f, p: vec2f) -> bool {
     if (!j1) { cover *= clamp(i.ends.x - i.t + 0.5, 0.0, 1.0); }
     if (i.pat >= 0.0) {
       let row = i32(i.pat);
-      let nc = i32(dash[row * ${DASH_ROW}]);
+      let nc = i32(abs(dash[row * ${DASH_ROW}]));
       var f = select(u.lw2.y * i.lts, 1.0, i.lts == 0.0);
       let screen = i.lts <= 0.0;
       if (i.lts < -1e29) {

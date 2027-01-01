@@ -127,7 +127,7 @@ function styleBytes(n: number): number[] {
       out.push(0xfe);
       for (let j = 1 + rnd(4); j > 0; j--) {
         const id = pick(STYLE_IDS);
-        if (id === 20) out.push(20, 4, ...be32(pick([0x80000000 | rnd(0x7fffffff), 0x80001010, 0x83000000, 0x82000000, 0x84000000, 0x14000000, rnd(0xffffffff)])));
+        if (id === 20) out.push(20, 4, ...be32((pick([0x80000000 | rnd(0x7fffffff), 0x80001010, 0x83000000, 0x82000000, 0x84000000, 0x14000000, rnd(0xffffffff)]) & ~0x88) >>> 0));   // 【変更 0.18161】【変更 0.18161】ビット 3 (反転)・7 (囲み線) は前の TypeScript に無いので立てない
         else if (id === 15 || id === 16 || id === 17) out.push(id, 4, ...be32(pick([0, 0xffffffff, 0x0000ff, 0x00ff00, rnd(0x1000000), 0x1000000])));
         else { const l = pick([1, 2, 4, 2, 0]); out.push(id, l, ...bytes(l)); }
       }
@@ -291,7 +291,9 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
     for (let k = 0; k < Math.max(1, N >> 1); k++) {
       const t = rnd(12) ? ssmg(Array.from({ length: rnd(5) }, () => rnd(8) ? textV().d : bytes(rnd(20)))) : null;
       const s = rnd(5) ? boxBytes() : null, f = rnd(4) ? frameBytes() : null;
-      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f)) && !newWay(() => JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
+      // 【追加 0.18231】番号で枠を当てた時と、つながった枠は、前の TypeScript に無い (jtd-boxflow-18231.test.ts で確かめる)
+      const byId = (() => { try { return JtdX.textBoxes(t, s, f).some(b => b.next !== undefined || b.frame?.id === b.layout); } catch { return false; } })();
+      if (!byId && !noLine(() => RefJtdx.JtdX.textBoxes(t, s, f)) && !newWay(() => JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
     }
   });
 

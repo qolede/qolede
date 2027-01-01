@@ -73,6 +73,7 @@ const OfficeView_ = {
   get el() { return pageEl('view-office'); },
   doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
   lib: null as { kind: string; viewer: any; legacy?: string | null; odf?: string | null; own?: any } | null,          // ライブラリの表示 { kind, viewer, legacy (古い形式 doc・xls・ppt のとき) }
+  libSource: null as Blob | null,   // 【追加 0.14671】ライブラリに渡した中身が元のファイルと違うときの写し (印刷が使う)
   file: null as File | null,
   // 【追加 0.394】表示用ライブラリを待つ長さ (ms)。過ぎたら内蔵の表示にする (書いていない種類は終わるまで待つ)
   // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
@@ -316,6 +317,8 @@ const OfficeView_ = {
         // 【追加 0.18401】xlsx も同じ (office-core/xlsx-lib-fix)
         const fixed = legacy || odf ? null : libKind === 'docx' ? await OfficeCore.docxLibFixZip(buf) : libKind === 'xlsx' ? await OfficeCore.xlsxLibFixZip(buf) : null;
         if (libStale()) return;
+        // 【追加 0.14671】印刷はページを描き直すので、組み直し・手直しした中身を渡したときはその写しを控える (元のファイルが .fodt だと ZIP でなく、印刷できなかった)
+        OfficeView.libSource = fixed || flatOdf || flat ? new Blob([fixed ? fixed.buffer as ArrayBuffer : buf]) : null;
         const lib = OfficeView.loadLib(libKind, fixed ? fixed.buffer as ArrayBuffer : buf, libStale, legacy, onLimit, odf);
         const wait = OfficeView.LIB_WAIT_MS[libKind];
         if (wait) {
@@ -581,7 +584,7 @@ const OfficeView_ = {
     if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   },
-  // 【追加】.xls をライブラリに渡す。図形の記録で断られたら、まずグラフシートの図形、次に全部の図形を除いた写しを渡し直す。
+  // 【追加】.xls をライブラリに渡す。図形の記録で断られたら、全部の図形を除いた写しを渡し直す。
   // どれも開かなければ、元の断りを返す (呼んだ側が内蔵の読み取りにする)
   async loadXls(v: any, buf: ArrayBuffer, stale: () => boolean) {
     try { await v.load(withXlsAxes(buf.slice(0))); return; }

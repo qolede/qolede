@@ -120,8 +120,8 @@ enum Val { Num(f64), Err, Na, Blank, Text(usize, usize) }   // Text: 元のバ�
 struct Cell { sheet: usize, row: usize, col: usize, fmt: u8, align: u8, val: Val, look: usize }   // look: 書式 (Book.looks) の番号
 /// 【追加 0.11961】セルの罫線 (左・右・上・下。0 なし、1 細線、2 二重線、3 太線、4〜 点線・破線) と、書体の番号 (0xFF なし)、下線
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8, st: Style, ink: [u8; 4], across: bool }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)。ink: 【追加 0.12931】罫線の色の番号 (左・右・上・下)
-const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0, st: NO_STYLE, ink: [239; 4], across: false };
+struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8, st: Style, ink: [u8; 4], across: bool, neg: u8 }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)。ink: 【追加 0.12931】罫線の色の番号 (左・右・上・下)
+const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0, st: NO_STYLE, ink: [239; 4], across: false, neg: 0 };
 /// 【追加 0.12931】.123 のセルの書式 (0x001B の 0x0fd2)。fill・color は色の番号 (0xFFFF 指定なし)、size は pt (0 指定なし)、
 /// h は横 (1 左・2 右・3 中央・6 両端)、v は縦 (1 上・2 中央・3 下)
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -176,7 +176,7 @@ struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool, color
 #[derive(Default)]
 struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)>, defh: u32, shapes: Vec<Shape>, lines: Vec<[f64; 4]> }   // lines: .123 の直線の両端 (pt、A1 の左上から)。defh: 指定の無い行の高さ (pt × 256、0 は指定なし)。wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 図形 1 つ (.wk4・.wt4)。at は [行 1, 列 1, x 1, y 1, 行 2, 列 2, x 2, y 2] (x は 1/100 文字、y は pt)。kind は形の番号、text はボタン・文字の箱の字 (元のバイト列の位置と長さ)
-struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32 }
+struct Shape { at: [usize; 8], kind: u8, ink: u8, style: u8, width: u8, face: u8, back: u8, pattern: u8, text: Option<(usize, usize)>, ends: i32, pts: Option<(usize, usize)>, pic: Option<[usize; 4]> }   // pts: 折れ線の点の位置と数。pic: 図の絵の位置と長さ、図の幅と高さ (pt)
 const SHAPES: usize = 4000;      // 図形の数の上限
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
@@ -223,7 +223,7 @@ impl Charts {
         v
     }
 }
-struct Book { charts: Charts, cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
+struct Book { charts: Charts, cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face>, shapes_at: Option<usize> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
 impl Book {
     fn sheet(&mut self, i: usize) -> &mut Sheet { while self.sheets.len() <= i { self.sheets.push(Sheet::default()); } &mut self.sheets[i] }   // i 枚目のシート (無ければ足す。i は 255 まで)
     // セルを置く (同じ場所は後のもの)
@@ -464,17 +464,38 @@ fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) 
             }
         }
     }
-    let mut keys: Vec<(usize, usize, usize)> = bk.cells.iter().map(|c| (c.sheet, c.row, c.col)).chain(chosen.keys().copied()).chain(lines.keys().copied()).collect();
+    // 表示形式 (長さ 4) の 2 バイト目の飾り: ビット 0 負の値を赤、ビット 1 負の値をかっこ、ビット 4 右の空のセルにまたがって寄せる。後の項目が勝つ
+    let mut deco: HashMap<(usize, usize, usize), u8> = HashMap::new();
+    let formats = || entries.iter().filter(|e| e.sect == Sect::Cells && e.data.len() == 4);
+    if formats().any(|e| e.data[1] & 0x13 != 0) {
+        for e in formats() {
+            for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
+                let Some(&u) = used.get(&(sh as usize)) else { continue; };
+                if e.at[1].0.max(0) > e.at[1].1.min(u.1.min(255)) { continue; }
+                for r in e.at[2].0.max(0)..=e.at[2].1.min(u.0) {
+                    for c in e.at[1].0.max(0)..=e.at[1].1.min(u.1.min(255)) {
+                        if room == 0 { bk.cut = true; return; }
+                        room -= 1;
+                        deco.insert((sh as usize, r as usize, c as usize), e.data[1] & 0x13);
+                    }
+                }
+            }
+        }
+        deco.retain(|_, d| *d != 0);
+    }
+    let mut keys: Vec<(usize, usize, usize)> = bk.cells.iter().map(|c| (c.sheet, c.row, c.col)).chain(chosen.keys().copied()).chain(lines.keys().copied()).chain(deco.keys().copied()).collect();
     keys.sort_unstable();
     keys.dedup();
     for k in keys {
         let st = chosen.get(&k).or_else(|| base.get(&k.0)).copied();
         let line = lines.get(&k);
-        if st.is_none() && line.is_none() { continue; }
+        let d = deco.get(&k);
+        if st.is_none() && line.is_none() && d.is_none() { continue; }
         let old = bk.map.get(&k).map_or(PLAIN, |&i| bk.looks[bk.cells[i].look]);
         let mut l = old;
         if let Some(s) = st { l.st = s; }
         if let Some(&(kind, ink)) = line { l.line = kind; l.ink = ink; }
+        if let Some(&d) = d { l.across = d & 0x10 != 0; l.neg = d & 3; }
         bk.dress(k, l);
     }
 }
@@ -658,7 +679,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
         }
     }
     for (sh, l) in drawn { if let Some(s) = bk.sheets.get_mut(sh) { s.lines.push(l); } }
-    if ended && u16_at(b, 4) == 0x1002 { read_shapes(b, i + 4 + u16_at(b, i + 2), bk); }
+    if ended && u16_at(b, 4) == 0x1002 { bk.shapes_at = Some(i + 4 + u16_at(b, i + 2)); }
     0
 }
 
@@ -671,10 +692,61 @@ fn line_ends(b: &[u8], p: usize) -> i32 {
     (w(45) & 3) as i32 | ((x0 > x1) as i32) << 2 | ((y0 > y1) as i32) << 3 | ((x1 > x0) as i32) << 4 | ((y1 > y0) as i32) << 5
 }
 
+/// .wk4 の入れ物 (Bento): 末尾 24 バイトが見出し (印 8 バイト、8 バイト、目次の位置と長さ)。値は何か所かに分かれることがある。
+/// at を含む値が分かれていれば、at からの残りと続きの断片をつないで返す。分かれていない・目次が無い・壊れているときは None
+fn bento_joined(b: &[u8], at: usize) -> Option<Vec<u8>> {
+    let head = b.len().checked_sub(24)?;
+    if b[head..head + 8] != [0xA4, 0x43, 0x4D, 0xA5, 0x48, 0x64, 0x72, 0xD7] { return None; }
+    let (from, len) = (u32_at(b, head + 16) as usize, u32_at(b, head + 20) as usize);
+    let toc = b.get(from..from.checked_add(len)?)?;
+    // 値 (物, 性質) ごとの断片 (位置, 長さ) を目次の順に集める
+    let (mut i, mut object, mut property) = (0, 0, 0);
+    let mut values: HashMap<(u32, u32), Vec<(usize, usize)>> = HashMap::new();
+    while i < toc.len() {
+        let code = toc[i];
+        i += 1;
+        let size = match code { 1 => 12, 2 | 5 | 6 => 8, 3 | 4 | 0x0A..=0x0D => 4, 0x18 => 0, _ => break };
+        if i + size > toc.len() { break; }
+        match code {
+            1 => { object = u32_at(toc, i); property = u32_at(toc, i + 4); }
+            2 => property = u32_at(toc, i),
+            5 | 6 => {
+                let (p, n) = (u32_at(toc, i) as usize, u32_at(toc, i + 4) as usize);
+                if p.checked_add(n).is_some_and(|e| e <= b.len()) { values.entry((object, property)).or_default().push((p, n)); }
+            }
+            _ => {}
+        }
+        i += size;
+    }
+    let parts = values.values().filter(|v| v.len() > 1).find(|v| v[0].0 <= at && at < v[0].0 + v[0].1)?;
+    let mut out = b[at..parts[0].0 + parts[0].1].to_vec();
+    for &(p, n) in &parts[1..] {
+        if out.len() + n > b.len() { break; }   // 同じ所を何度も指す目次で大きくしない
+        out.extend_from_slice(&b[p..p + n]);
+    }
+    Some(out)
+}
+
+/// 地図の物 (OLE 1.0 の埋め込み。MS-OLEDS 2.2) の後ろに付く表示用の絵 (METAFILEPICT の中の WMF) の位置と長さを、ファイルの順に返す
+fn map_pictures(b: &[u8]) -> Vec<(usize, usize)> {
+    let u = |i: usize| b.get(i..i + 4).map(|v| u32::from_le_bytes(v.try_into().unwrap()) as usize);
+    let text = |i: usize| u(i).and_then(|n| (i + 4).checked_add(n));   // [長さ u32][文字]。次の位置を返す
+    let one = |i: usize| -> Option<(usize, usize)> {
+        // i は物の名前の始まり。名前、項目の名前、本体 (どれも長さ付き) の後ろが絵
+        let p = text(text(text(i)?)?)?;
+        if u(p + 4)? != 5 || b.get(p + 8..p + 25)? != b"\x0D\0\0\0METAFILEPICT\0" { return None; }
+        let (at, size) = (p + 37, u(p + 33)?);   // 幅、高さ、大きさ。中身の先頭 8 バイトは WMF の外
+        (size > 8 && at.checked_add(size)? <= b.len()).then_some((at + 8, size - 8))
+    };
+    const CLASS: &[u8] = b"\x02\0\0\0\x0F\0\0\0TvMap.Document\0";
+    b.windows(CLASS.len()).enumerate().filter(|(_, w)| *w == CLASS).filter_map(|(i, _)| one(i + CLASS.len())).take(SHAPES).collect()
+}
+
 /// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、図形ごとに 0x00CA 形・0x00D1 文字・0x00CC 場所の順。場所は直前の形のもの)。崩れた所で止める
 fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
     let (mut inside, mut sheet, mut count) = (false, 0usize, 0usize);
     let mut pending: Option<Shape> = None;   // 場所 (0x00CC) を待っている形
+    let (mut pictures, mut maps) = (None::<Vec<(usize, usize)>>, 0);
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
         let (p, end) = (i + 4, i + 4 + len);
@@ -685,8 +757,25 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
                 0x01 => break,
                 0xC9 if len >= 1 => { sheet = b[p] as usize; pending = None; }
                 0xCA if len >= 43 => {
-                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: if b[p + 1] == 1 && len >= 55 { line_ends(b, p) } else { -1 } });
+                    pending = Some(Shape { at: [0; 8], kind: b[p + 1], ink: b[p + 5], style: b[p + 6], width: b[p + 7], face: b[p + 8], back: b[p + 9], pattern: b[p + 10], text: None, ends: -1, pts: None, pic: None });
+                    let s = pending.as_mut().unwrap();
+                    if s.kind == 1 && len >= 55 { s.ends = line_ends(b, p); }
+                    // 図 (形 17): 51 に MAP があるものは、埋め込みの地図の物の絵を順に置く
+                    if s.kind == 17 && len >= 54 && b[p + 51..p + 54] == *b"MAP" {
+                        if let Some(&(at, n)) = pictures.get_or_insert_with(|| map_pictures(b)).get(maps) { s.pic = Some([at, n, u16_at(b, p + 47), u16_at(b, p + 49)]); }
+                        maps += 1;
+                    }
+                    // 折れ線 (形 2): 43 に点の数、45 に矢印の旗、47 から x, y
+                    if s.kind == 2 && len >= 47 {
+                        let n = u16_at(b, p + 43);
+                        if (2..=2000).contains(&n) && 47 + 4 * n <= len { s.pts = Some((p + 47, n)); s.ends = (u16_at(b, p + 45) & 3) as i32; }
+                    }
                 }
+                // グラフ (形 9) の名前: 直後の記録の先頭の NUL 終わりの文字。グラフの定義 (0x0011) の名前と同じ
+                0xB7 if len >= 1 => if let Some(s) = pending.as_mut() && s.kind == 9 {
+                    let t = &b[p..end];
+                    s.text = Some((p, t.iter().position(|&c| c == 0).unwrap_or(t.len())));
+                },
                 0xCC if len >= 19 => if let Some(mut s) = pending.take() && count < SHAPES {
                     count += 1;
                     let w = |o: usize| u16_at(b, p + o);
@@ -795,6 +884,13 @@ fn code(f: u8, ja: bool, r2: bool) -> String {
     }
 }
 
+/// 負の値の飾り (neg: 1 赤、2 かっこ) を数の表示形式 (種類 0〜4) の 2 つ目の区切りにする
+fn negative(code: String, f: u8, neg: u8) -> String {
+    if neg == 0 || f >> 4 & 7 > 4 { return code; }
+    let red = if neg & 1 != 0 { "[Red]" } else { "" };
+    if neg & 2 != 0 { format!("{code};{red}({code})") } else { format!("{code};{red}-{code}") }
+}
+
 /// 先頭の記録の長さと版だけを見る。2 = Release 2 まで、3 = Release 3 から、0 = この形ではない
 pub(crate) fn release(b: &[u8]) -> u8 {
     if b.len() < 8 || u16_at(b, 0) != 0 { return 0; }
@@ -857,7 +953,7 @@ fn initial_name(name: &str) -> bool {
 pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usize, cap: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let side = if m > 0 { bytes(q, m) } else { &[] };
-    let mut bk = Book { charts: Charts::default(), cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new() };
+    let mut bk = Book { charts: Charts::default(), cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new(), shapes_at: None };
     let r = match release(b) {
         2 => read_r2(b, &mut bk),
         3 => read_r3(b, &mut bk),
@@ -865,12 +961,19 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
     };
     if r != 0 { return r; }
     // .FM3 は、書体の名前を本体と同じ位置の数え方で指せるように、本体の後ろにつなぐ (版 0x1000 のファイルだけ)
-    let joined;
+    let (joined, shapes);
     let mut all: &[u8] = b;
     if !side.is_empty() && release(b) == 3 && u16_at(b, 4) == 0x1000 {
         joined = [b, side].concat();
         all = &joined;
         if let Some(fm) = parse_fm3(all, n) { apply_fm3(all, fm, &mut bk); }
+    }
+    // .wk4 の図形の流れは、入れ物の中で分かれていることがある。分かれていればつないだものを本体の後ろに置いて読む
+    if let Some(at) = bk.shapes_at {
+        match bento_joined(b, at) {
+            Some(rest) => { shapes = [b, &rest].concat(); all = &shapes; read_shapes(all, b.len(), &mut bk); }
+            None => read_shapes(b, at, &mut bk),
+        }
     }
     bk.map = HashMap::new();
     // 日本語版か: 0x80 以上のバイトのある文字のうち、Shift_JIS として読めるものが 9 割以上
@@ -910,7 +1013,15 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&b[a..a + l]))).sep().num(sh.ends as f64).raw("]");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&all[a..a + l]))).sep().num(sh.ends as f64).sep().raw("[");
+            // 折れ線の点は、x・y の最大値が四角の右端・下端になる割合
+            if let Some((at, n)) = sh.pts {
+                let xy = |k: usize| (u16_at(all, at + 4 * k), u16_at(all, at + 4 * k + 2));
+                let (mx, my) = (0..n).map(xy).fold((1, 1), |m, v| (m.0.max(v.0), m.1.max(v.1)));
+                for (x, y) in (0..n).map(xy) { j.sep().num(x as f64 / mx as f64).sep().num(y as f64 / my as f64); }
+            }
+            if let Some(v) = sh.pic { for x in v { j.sep().num(x as f64); } }
+            j.raw("]]");
         }
         j.raw("]").k("lines").raw("[");
         for l in &s.lines { j.sep().raw("["); for &v in l { j.sep().num(v); } j.raw("]"); }
@@ -923,7 +1034,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             let align = if c.align == 4 { 4 } else { side };
             let align = if bk.looks[c.look].across && align != 4 { align | 8 } else { align };
             let x = *seen.entry((c.fmt, align, c.look)).or_insert_with(|| {
-                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja, release(b) == 2) }, align, c.look);
+                let v = (if c.fmt == 0xFF { "General".into() } else { negative(code(c.fmt, ja, release(b) == 2), c.fmt, bk.looks[c.look].neg) }, align, c.look);
                 xfs.iter().position(|o| *o == v).unwrap_or_else(|| { xfs.push(v); xfs.len() - 1 })
             });
             j.sep().raw("[").num(c.row as f64).sep().num(c.col as f64).sep().num(x as f64).sep();
