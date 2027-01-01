@@ -152,7 +152,7 @@ fn split_size(n: &str) -> (&str, Option<u16>) {   // 末尾の数を大きさ (1
 // 近い大きさの書体の名前
 pub fn face_name(family: &str, size: u16) -> String {
     match family { "lcircle" => return "lcircle1".into(), "lcirclew" => return "lcirclew".into(), _ => {} }
-    let s = SIZES.iter().find(|s| s.0 == family).map(|s| s.1).unwrap_or(&[10]);
+    let s = SIZES.iter().find(|s| s.0 == family).map_or(&[10][..], |s| s.1);
     let best = s.iter().min_by_key(|&&v| (v * 100).abs_diff(size)).copied().unwrap_or(10);
     format!("{family}{best}")
 }
