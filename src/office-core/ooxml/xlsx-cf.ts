@@ -1,4 +1,4 @@
-// 【追加 0.14011】Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18) の判定。読みは rust/kernels/src/xlsx_cf.rs。
+// 【追加 0.14011】Excel の条件付き書式 (ECMA-376 Part 1 の 18.3.1.18) の判定。読みは rust/kernels/src/office/ooxml/xlsx_cf.rs。
 // 式は比較・四則・文字の連結とよく使う関数だけを計算し、読めない式の条件は当てない (間違った色を付けないため)。
 import type { XlBorderSide, XlCell, XlSheet } from './xlsx';
 
@@ -72,7 +72,7 @@ function compile(src: string, get: (r: number, c: number) => Val | typeof ERR, d
     if (t === '(') { out = expr(); if (!eat(')')) return fail(); }
     else if (t === '-') { const x = primary(); out = (...a) => { const v = num(x(...a)); return v === ERR ? ERR : -v; }; }
     else if (t === '+') out = primary();
-    else if (t.startsWith('"')) { if (t.length < 2 || !t.endsWith('"')) return fail(); const s = t.slice(1, -1).replace(/""/g, '"'); out = () => s; }
+    else if (t.startsWith('"')) { if (t.length < 2 || !t.endsWith('"')) return fail(); const s = t.slice(1, -1).replaceAll('""', '"'); out = () => s; }
     else if (/^\d/.test(t)) { const v = +t; out = () => v; }
     else if (/^(TRUE|FALSE)$/i.test(t) && toks[i] !== '(') { const v = t.toUpperCase() === 'TRUE'; out = () => v; }
     else if (/^\$?[A-Za-z]{1,3}\$?\d+$/.test(t) && toks[i] !== '(') {

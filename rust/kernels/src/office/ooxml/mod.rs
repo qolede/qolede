@@ -6,4 +6,4 @@ pub(crate) mod package;   // 【追加 0.9914】Office Open XML の共通の読�
 pub(crate) mod xlsx;   // 【追加 0.9914】Excel ブック (xlsx) の全体 (シートの一覧・書式・共有文字列)
 pub(crate) mod xlsx_cf;   // 【追加 0.14011】Excel の条件付き書式
 pub(crate) mod docx;   // 【追加 0.10781】Word (docx) の書式の要素 (段落・文字・罫線・網掛け)
-pub(crate) mod xlsx_text;   // 【追加 0.11946】検索・比べ合わせ用の xlsx の読み (src/common/office-diff.ts から)
+pub(crate) mod xlsx_text;   // 【追加 0.11946】検索・比べ合わせ用の xlsx の読み (src/common/delivery/office-diff.ts から)

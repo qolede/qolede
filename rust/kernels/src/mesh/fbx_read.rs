@@ -475,7 +475,7 @@ impl St {
      * Model id の置き方を求める (guard は循環を防ぐ深さ)。InheritType 1 (無し) はふつうの行列の掛け算。0 は移動と尺度に親の
      * 「受け継ぐ尺度」を軸ごとに掛け、親の尺度を含めない行列に続ける。2 はすぐ上の親の尺度を受け継がない
      */
-    fn placed(&mut self, id: &[u16], guard: u32) -> Placed {
+    fn placed(&mut self, id: &[u16], guard: u32) -> Placed {   // モデル id の、親から順に掛けた配置 (結果は控える)
         if let Some(m) = self.world_cache.get(id) { return *m; }
         let par = if guard < 200 { self.parent_model(id) } else { None };
         let base = match par { Some(p) if !p.is_empty() => self.placed(&p, guard + 1), _ => Placed { m: self.root_m, plain: self.root_m, pass: [1.0; 3], given: [1.0; 3] } };
@@ -525,7 +525,7 @@ impl St {
      * 版 3000〜5999 の場面を作る。Objects・Connections は無く、一番上の Model の中に形・材料 (Material)・子の名前 (Children)・
      * 止まった姿勢 (Channel: "Transform") がある。6 系と同じ読み手で描けるように、LayerElement と Properties60 の節を足す
      */
-    fn old_scene(&mut self) -> Result<(), Er> {
+    fn old_scene(&mut self) -> Result<(), Er> {   // 旧い形式の FBX の、現在のテイクを使う場面を作る
         let root = Some(0u32);
         let takes = self.kid(root, "Takes");
         let cur = self.str_(takes, "Current");
@@ -830,7 +830,7 @@ impl St {
                     let d = self.num_arr(self.kid(Some(node), "Vertices"))?;
                     let (Some(ix), Some(d)) = (ix, d) else { continue };
                     let per_vertex = per_vertex.as_ref().filter(|w| w.len() == ix.len());
-                    for (k, (&i, d)) in ix.iter().zip(d.chunks_exact(3)).enumerate() {
+                    for (k, (&i, d)) in ix.iter().zip(d.as_chunks::<3>().0).enumerate() {
                         let f = f * per_vertex.map_or(1.0, |w| if w[k].is_finite() { w[k] / 100.0 } else { 0.0 });
                         if i < 0.0 || i.fract() != 0.0 || i >= (v.len() / 3) as f64 { continue; }
                         for (x, &dx) in v[i as usize * 3..][..3].iter_mut().zip(d) { if dx.is_finite() { *x += f * dx; } }
@@ -1032,7 +1032,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     s.data = (ptr, data.len());
     // 版 5000・5800 の 2 進は、頭の版が 3000 のままで、FBXHeaderExtension の FBXVersion が本当の版
     let mut version = version;
-    if binary && version >= 3000.0 && version < 6000.0 {
+    if binary && (3000.0..6000.0).contains(&version) {
         let hv = s.kid(s.kid(Some(0), "FBXHeaderExtension"), "FBXVersion").and_then(|k| s.nodes[k as usize].props.first());
         if let Some(PV::Num(x)) = hv && *x > version && *x < 6000.0 { version = *x; }
     }
@@ -1049,7 +1049,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
         let creator = s.str_(hdr, "Creator").or_else(|| s.str_(Some(0), "Creator")).unwrap_or_default();
         s.blender = has_ci(&creator, "blender");
     }
-    let old = version >= 3000.0 && version < 6000.0;   // Objects・Connections の無い作り (版 6000 より前)
+    let old = (3000.0..6000.0).contains(&version);   // Objects・Connections の無い作り (版 6000 より前)
     if old { warns.push(xml::u(&format!("FBX {} (2006 年より前の作り) は、形と色だけを描いています (質感と動きは描きません)", js_to_fixed(version / 1000.0, 1)))); }
     else if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
     if version > 7700.0 { warns.push(xml::u(&format!("FBX の版 {} は確かめた版 (7300〜7700) より新しいものです", js_num_str(version)))); }

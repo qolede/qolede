@@ -95,6 +95,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | formats/office/ms-faces | 太字の字形の無い MS 系の日本語の書体を太さ 400 だけの書体として登録する (太字と行の幅を保つ)。0.14361 から |
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
+| formats/office/xls-restore | 図形を除いて開いた .xls に、コメントと開いていたシートを戻す |
 | formats/text/html-page | HTML をページの形で安全に見る (HtmlPage。EPUB の本文の組み立てを使う)。0.3391 から |
 | formats/text/text-view | テキストの表示 (TextView)。0.409 から |
 | delivery/ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |

@@ -71,7 +71,7 @@ impl Gdi {
     fn set_obj(&mut self, i: usize, o: Obj) { if i < 65536 { while self.objs.len() <= i { self.objs.push(None); } self.objs[i] = Some(o); } }   // 道具の表に入れる
     fn add_obj(&mut self, o: Obj) { let i = self.objs.iter().position(|x| x.is_none()).unwrap_or(self.objs.len()); self.set_obj(i, o); }   // WMF: 空いている一番前に入れる
     fn get_obj(&self, i: u32) -> Option<Obj> { if i & 0x80000000 != 0 { Some(stock(i & 0x7fffffff)) } else { self.objs.get(i as usize)?.clone() } }   // 道具を取り出す
-    fn select(&mut self, i: u32) { match self.get_obj(i) { Some(Obj::Pen(p)) => self.dc.pen = p, Some(Obj::Brush(b)) => self.dc.brush = b, Some(Obj::Font(f)) => self.dc.font = f,
+    fn select(&mut self, i: u32) { match self.get_obj(i) { Some(Obj::Pen(p)) => self.dc.pen = p, Some(Obj::Brush(b)) => self.dc.brush = b, Some(Obj::Font(f)) => self.dc.font = f,   // 番号 i の物 (ペン・ブラシ・書体など) を選ぶ
         Some(Obj::Region(r)) => { self.dc.clip = None; self.dc.clip = self.cv.clip_and(None, &r.clone(), false); } _ => {} } }   // SelectObject
     fn skip(&mut self, t: u32) { if self.skipped.len() < 1000 && !self.skipped.contains(&t) { self.skipped.push(t); } }   // 描かなかった命令を覚える
 

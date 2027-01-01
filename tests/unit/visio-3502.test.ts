@@ -44,7 +44,7 @@ const rels = (items: [string, string, string][]) => '<?xml version="1.0"?><Relat
   items.map(([id, type, t]) => '<Relationship Id="' + id + '" Type="' + type + '" Target="' + t + '"/>').join('') + '</Relationships>';
 const V = 'http://schemas.microsoft.com/visio/2010/relationships/';
 const cell = (n: string, v: string | number) => "<Cell N='" + n + "' V='" + v + "'/>";
-function vsdx(pageShapes: string, masterShapes = '', docExtra = '') {
+function vsdx(pageShapes: string, masterShapes = '', docExtra = '', masterExtra = '') {
   const entries = [
     { name: '[Content_Types].xml', data: B('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>') },
     { name: '_rels/.rels', data: B(rels([['rId1', 'http://schemas.microsoft.com/visio/2010/relationships/document', 'visio/document.xml']])) },
@@ -55,7 +55,7 @@ function vsdx(pageShapes: string, masterShapes = '', docExtra = '') {
     { name: 'visio/pages/pages.xml', data: B('<Pages ' + NS + "><Page ID='0' Name='一枚目'><PageSheet>" + cell('PageWidth', 4) + cell('PageHeight', 3) + "</PageSheet><Rel r:id='rId1'/></Page></Pages>") },
     { name: 'visio/pages/_rels/pages.xml.rels', data: B(rels([['rId1', V + 'page', 'page1.xml']])) },
     { name: 'visio/pages/page1.xml', data: B('<PageContents ' + NS + '><Shapes>' + pageShapes + '</Shapes></PageContents>') },
-    { name: 'visio/masters/masters.xml', data: B('<Masters ' + NS + "><Master ID='7' Name='箱'><Rel r:id='rId1'/></Master></Masters>") },
+    { name: 'visio/masters/masters.xml', data: B('<Masters ' + NS + "><Master ID='7' Name='箱'><Rel r:id='rId1'/>" + masterExtra + "</Master></Masters>") },
     { name: 'visio/masters/_rels/masters.xml.rels', data: B(rels([['rId1', V + 'master', 'master1.xml']])) },
     { name: 'visio/masters/master1.xml', data: B('<MasterContents ' + NS + '><Shapes>' + masterShapes + '</Shapes></MasterContents>') },
   ];
@@ -176,6 +176,11 @@ describe.skipIf(!files.length)('見本の図面', () => {
 });
 
 describe('図形集の拡張子', () => {
+  test('masters.xml の Icon を読む', async () => {
+    const ico = Buffer.from([0, 0, 1, 0, 1, 0, 32, 32, 16, 0]).toString('base64');
+    const r = await readVsdx(await openZip(vsdx('', '', '', '<Icon>' + ico + '</Icon>')));
+    expect(r.doc.masters.get(7)?.icon?.length).toBe(10);
+  });
   test('.vssx は下書きのページに図形があっても一覧にする。.vsdx はページを出す', async () => {
     const shape = "<Shape ID='1'>" + cell('PinX', 1) + cell('PinY', 1) + cell('Width', 1) + cell('Height', 1) + rect + '</Shape>';
     const buf = vsdx(shape, shape);

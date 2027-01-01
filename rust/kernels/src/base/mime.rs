@@ -451,7 +451,7 @@ fn parse(cx: &mut Ctx, u: &[u8], buf: usize, off: usize, from: usize, to: usize,
     cx.parts[me].headers = headers;
     let mut ty = ty;
     if starts(&ty, "multipart/") && depth < MIME_DEPTH {
-        let found = boundary.as_ref().filter(|b| !b.is_empty()).map(|b| split_multipart(u, bs, to, b)).unwrap_or_default();
+        let found = boundary.as_ref().filter(|b| !b.is_empty()).map_or_default(|b| split_multipart(u, bs, to, b));
         if !found.is_empty() {
             let inner = if is(&ty, "multipart/digest") { "message/rfc822" } else { "text/plain" };
             for (a, b) in found {

@@ -1,4 +1,4 @@
-//! 【追加 0.9839】Excel 2002・2003 の「XML スプレッドシート 2003」(SpreadsheetML 2003) を読む (src/office-core/xmlss.ts の
+//! 【追加 0.9839】Excel 2002・2003 の「XML スプレッドシート 2003」(SpreadsheetML 2003) を読む (src/office-core/ooxml/xmlss.ts の
 //! readSpreadsheetMl・readTable から移した。0.9838 までの TypeScript は tests/unit/ref/xmlss-ts.ts)。
 //! XML は xml.rs で読む。返すのはブック (書式・シートの一覧・文書の情報) とシートごとの JSON で、JS は物 (Map) にし、
 //! 幅を pt から文字の数に直す (書体の数字の幅は画面で測る) だけ。

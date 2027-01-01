@@ -78,7 +78,8 @@ export interface XlTextBox extends XlTextStyle { fill?: string;
   runs?: (XlTextStyle & { text: string })[];   // 【追加 0.14351】途中で見た目の変わる文字
   line?: string | { add: number };   // 【追加 0.14351】行の送り。文字列は CSS の line-height、add は「字の大きさ + add px」
   pad?: [number, number, number, number];
-  border?: string; radius?: string; center?: boolean; }   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
+  border?: string; radius?: string; center?: boolean;
+  oneLine?: boolean; }   // 1 行分の高さしか無い枠は折り返さない (1-2-3 の図形)   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
 /* 【追加 0.13301】直線。点は [列の左の境目, 行の上の境目, 列の幅の半分だけ右へ, 行の高さの半分だけ下へ]。style: 線の種類 (1 細・2 中・3 太・4 破線・7 二重) */
 export interface XlLine { a: [number, number, boolean, boolean]; b: [number, number, boolean, boolean]; style: number; color: string; }
 export interface XlSheet {   // シート 1 枚
@@ -331,7 +332,7 @@ async function readCondFormat(z: OfficeZip, part: string, styles: [string, strin
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
-// 【変更 0.10672】部品の読みは rust/kernels/src/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
+// 【変更 0.10672】部品の読みは rust/kernels/src/office/common/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
 //   Dml.renderTree が部品の dml_node に渡す。0.10671 までの TypeScript は tests/unit/ref/xlsx-drawing-ts.ts
 /* 図の部品の文字を読む (ctx は付けない。根から壊れていれば OfficeError) */
 export function sheetDrawingOf(text: string, part: string): XlDrawing[] {
@@ -354,7 +355,7 @@ async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, 
 // 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null
 async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
   const rels = await readRels(z, part);
-  // 【変更 0.9991】関係 Id を探すのとグラフの読みは rust/kernels/src/dml_chart.rs (ooxml_chart_ref・dml_chart)
+  // 【変更 0.9991】関係 Id を探すのとグラフの読みは rust/kernels/src/office/common/dml_chart.rs (ooxml_chart_ref・dml_chart)
   const ws = await z.text(part);
   const id = ws === null ? null : chartRelId(ws, 0, part);
   const drRel = id ? rels.get(id) : null;

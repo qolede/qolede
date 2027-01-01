@@ -11,7 +11,7 @@
 //   項目の数値の表示形式 (日付など。NumFmt で文字にする)。
 // 近く描くもの: 3D は平らに、株価・レーダー・等高線は折れ線、バブルは散布図、補助円グラフ付きは円。
 // =================================================================================================
-// 【変更 0.9991】読みは rust/kernels/src/dml_chart.rs の dml_chart (色は ooxml.rs の dml_color)。ここは部品に渡して、項目の数値に表示形式 (NumFmt) を
+// 【変更 0.9991】読みは rust/kernels/src/office/common/dml_chart.rs の dml_chart (色は ooxml/package.rs の dml_color)。ここは部品に渡して、項目の数値に表示形式 (NumFmt) を
 //   当てるだけ。0.9981 までの TypeScript は tests/unit/ref/dml-chart-ts.ts
 import { CHART_POINTS, CHART_SERIES, CHART_VALUES } from '../../common/limits';
 import { takeResult, utf16Bytes, withKernels } from '../../common/wasm/kernels';

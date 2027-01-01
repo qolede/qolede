@@ -297,6 +297,7 @@ export class CadLayer { // mathacad/model/CadLayer.java
   declare plottable: boolean;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare frozen?: boolean;   // DXF・DWG の凍結した画層。そこに置いたブロックは、中身 (別の画層の図形) も出さない (非表示の画層は中身を出す)
   declare alpha?: number;   // 【追加 0.1182】画層の不透明度 (0〜1。DXF の画層の拡張データ AcCmTransparency の 1071)。無ければ不透明
   constructor(name: string, color: CadColor, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
     this.name = name;
@@ -468,6 +469,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare paperH: number;
   declare modelCenterPt: Point2D;
   declare modelH: number;
+  declare off?: boolean;   // DWG: 表示を切ったビューポート (中身は描かないが、枠線は描く)
   declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
   declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
   declare frozen?: string[];   // 【追加 0.971】このビューポートだけで凍結した画層の名前 (DXF の VIEWPORT の 331・R12 の 1003)
@@ -1544,6 +1546,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfGroupNames?: Record<string, string>;   // 【追加 0.1100】P21: ブロック名 ('*SXF_MAP n') → 属性付加機構の作図グループの名前
   declare _sxfAtrf?: string[];     // 【追加 0.1099】属性付加機構 $$ATRF$$ の図形識別番号 (SAF の Figure と照らす)
   declare _sxfOrder?: boolean;     // 【追加 0.974】SXF (SFC): 定義の順に描く (実装規約 2-1)。配置のレイヤを隠すと中身も隠す
+  declare _sxfDup?: number;   // 【追加 0.14571】SXF: 重複図形の数 (仕様の要素で比べたもの。無ければ描く形で数える)
   declare _sxfCheck?: import('../sxf/check').SxfCheckNote[];   // 【追加 0.974】SXF: 読み取りで分かった、仕様に合わない所・確かめる所
   declare _shp?: import('../geo/shapefile').ShpMeta;   // 【追加 0.947】Shapefile の図形の数・範囲 (ShpReader)
   declare _sima?: import('../geo/sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)

@@ -155,8 +155,14 @@ export const CHART_DATE_FORMAT = {
 // 対象は折れ線・複合グラフの線・面グラフに重ねた線・散布図 (棒・株価・レーダーは変えない)
 export const CHART_CLIP = {
   id: 'ooxml-chart-clip', lib: OOXML, part: 'renderer-D0BxVZ_N.js',
-  find: '(下の edits の 69 項目)', replace: '(下の edits)',
+  find: '(下の edits の 73 項目)', replace: '(下の edits)',
   edits: [
+    // 【追加 0.14581】円・ドーナツの扇を反時計回りに並べる指定 (counterClockwise。ODF の読みが付ける。ODF 1.4 Part 3 19.15.1 の既定) に
+    // 従う。0.91.2 の描き手はこの指定を見ないので、扇・系列名などの札・引き出し線の角度を逆向きに進める。Excel などの図には指定が無い
+    { find: 'if(!(p>0))continue;let m=yt(t,o,n,f)', replace: 'if(!(p>0))continue;t.counterClockwise&&(d-=p);let m=yt(t,o,n,f)' },
+    { find: 'd+=p}}', replace: 't.counterClockwise||(d+=p)}}' },
+    { find: 'let j=a[d]/o*Math.PI*2,M=A+j/2;if(A+=j,', replace: 'let j=a[d]/o*Math.PI*2;t.counterClockwise&&(A-=j);let M=A+j/2;if(t.counterClockwise||(A+=j),' },
+    { find: 'let v=a[d]/o*Math.PI*2,E=P+v/2;if(P+=v,', replace: 'let v=a[d]/o*Math.PI*2;t.counterClockwise&&(P-=v);let E=P+v/2;if(t.counterClockwise||(P+=v),' },
     // 【追加 0.13821】円グラフのプロットの塗りがグラフの枠の線にかからないように、枠の内側に縮める
     { find: "Kn(e,t,b,S,C,w,i,a);let T=_.center.cx", replace: "Kn(e,t,Math.max(b,o+2*i),Math.max(S,s+2*i),Math.min(b+C,o+c-2*i)-Math.max(b,o+2*i),Math.min(S+w,s+l-2*i)-Math.max(S,s+2*i),i,a);let T=_.center.cx" },
     // 折れ線グラフ: 線と印
@@ -347,6 +353,20 @@ export const PPTX_EA_FONT = {
   onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.18401】PowerPoint の小型英大文字 (ECMA-376 の ST_TextCapsType の small)。描き手は all と同じに全部を大文字にするので、
+// 小文字の並びを分けて、大文字にした上で字を 0.8 倍にする (元から大文字の字はそのまま)。数式の代わりの絵がある段落は、並びの番号がずれるので直さない
+export const PPTX_SMALL_CAPS = {
+  id: 'ooxml-pptx-small-caps', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  find: 'function Ka(e,t,n,a,o,c,l,u,d,f=!1,p){let m=[],',
+  replace: 'function Ka(e,t,n,a,o,c,l,u,d,f=!1,p){e=qdSmallCaps(e);let m=[],',
+  find2: 'let b=u.fontSize==null?t:u.fontSize*Y*a*l,x=Pa(',
+  replace2: 'let b=(u.fontSize==null?t:u.fontSize*Y*a*l)*(u.qdScale||1),x=Pa(',
+  helpers: `function qdSmallCaps(e){const q=r=>r.type==="text"&&r.caps==="small"&&!r.fieldType&&/\\p{Ll}/u.test(r.text);if(e.mathFallbacks?.length||!e.runs.some(q))return e;return{...e,runs:e.runs.flatMap(r=>q(r)?r.text.match(/\\p{Ll}+|\\P{Ll}+/gu).map(s=>/\\p{Ll}/u.test(s)?{...r,text:s,qdScale:.8}:{...r,text:s}):[r])}}
+`,
+  expected: 1,
+  onMismatch: '実行時に例外 (PowerPoint の部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 // 【追加】書体の種類 (明朝系・等幅) の情報がファイルに無い時は、0.91.2 と同じく書体の名前から決める。0.92.0 は情報が
 // 無ければ全部ゴシック系にするので、端末に無い明朝系の書体 (ODF はいつも) がゴシック系で出た。ファイルの情報があればそちらを使う。
 // ODF の書体の種類の指定 (office-core/odf/lib-fonts が作る QdOdfFontClass) は、名前より先に使う
@@ -400,6 +420,7 @@ export const RUNTIME_PATCHES = [
   XLSX_HEADER_FONT,
   EMF_TEXT_EXT,
   PPTX_EA_FONT,
+  PPTX_SMALL_CAPS,
   FONT_NAME_CLASS, FONT_NAME_CLASS_XLSX, FONT_NAME_CLASS_PPTX,
   PPT_SCRIPT,
   XLS_SMOOTH,
@@ -670,6 +691,22 @@ export function applyPptxEaFont(src, name) {
   const n = src.split(PPTX_EA_FONT.find).length - 1;
   if (n !== PPTX_EA_FONT.expected) throw new Error('東アジアの書体を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
   return PPTX_EA_FONT.helpers + src.replace(PPTX_EA_FONT.find, () => PPTX_EA_FONT.replace);
+}
+
+/**
+ * 【追加 0.18401】PowerPoint の小型英大文字。対象の部品 (PPTX_SMALL_CAPS.part) の 2 か所がそれぞれ 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyPptxSmallCaps(src, name) {
+  if (name !== PPTX_SMALL_CAPS.part) return src;
+  for (const [from, to] of [[PPTX_SMALL_CAPS.find, PPTX_SMALL_CAPS.replace], [PPTX_SMALL_CAPS.find2, PPTX_SMALL_CAPS.replace2]]) {
+    const n = src.split(from).length - 1;
+    if (n !== PPTX_SMALL_CAPS.expected) throw new Error('小型英大文字を直す所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(from, () => to);
+  }
+  return PPTX_SMALL_CAPS.helpers + src;
 }
 
 /**

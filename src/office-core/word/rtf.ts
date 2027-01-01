@@ -3,7 +3,7 @@ import { setRtfFont, takeResult, withKernels } from '../../common/wasm/kernels';
 import { cp437 } from '../../common/text/encoding';   // 【追加 0.769】RTF の 437 (DOS) の符号【変更 0.9972】common/zip から
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes } from '../common/prelude';
 import { dibToBmp } from '../common/dib';
-import { alignGrid } from './reader';   // 【変更 0.953】.doc でも使うので doc へ移した
+import { alignGrid, eqItems } from './reader';   // 【変更 0.953】.doc でも使うので doc へ移した
 import { Jtd } from '../jtd/entry';
 import { wmfWrap } from '../common/metafile';   // 【追加 0.3482】
 import { shapesOf } from './rtf-shape';
@@ -94,6 +94,11 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const piece = (kind: number, a: number, b: number, c: number) =>   // 文字の切れ端 1 つ (種類ごとの読み方)
     kind === 0 ? latin1(u8, a, b) : kind === 1 ? decode(labels[c], pool.subarray(a, a + b)) : String.fromCharCode(a);
   const strs = pieces.map(p => { let s = ''; for (let q = 0; q < p.length; q += 4) s += piece(p[q], p[q + 1], p[q + 2], p[q + 3]); return s; });
+  const emptyField = (instr: string, R: DocChp): DocItem[] => {
+    const b = /^\s*(?:MACROBUTTON|GOTOBUTTON)\s+\S+\s+/i.exec(instr);
+    if (b) return [{ text: instr.slice(b[0].length).trimEnd(), R }];
+    return /^\s*EQ\b/i.test(instr) ? eqItems(instr.trim(), R) ?? [] : [];
+  };
   // ---- 指図から組む ----
   const blocks: DocModel['blocks'] = [];
   const sects: DocSect[] = [];
@@ -126,6 +131,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   while (i < v.length && end < 0) {
     switch (v[i]) {
       case 1: {   // 本文の文字
+        if (v[i + 3] === 9) {   // 結果が空の欄: 命令から出す (EQ のルビなど、ボタンの表示の文字)
+          for (const it of emptyField(strs[v[i + 4]], rs[v[i + 2]])) { items.push(it); chars += it.text?.length ?? 0; }
+          i += 7; break;
+        }
         const s = piece(v[i + 3], v[i + 4], v[i + 5], v[i + 6]);
         chars += s.length;
         if (v[i + 1]) items[items.length - 1].text += s;

@@ -790,7 +790,7 @@ fn hatch_ellipse_params(ratio: f64, sa: f64, ea: f64) -> (f64, f64) {
     let param = |a: f64| atan2(unsafe { js_sin(a) } / ratio, unsafe { js_cos(a) });
     (param(sa), param(ea))
 }
-fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {
+fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {   // ハッチングの境界の記録 g (輪ごとの辺) を点の並びにして out に書く
     use crate::cad::common::geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};
     let mut o = 0usize;
     let mut res: Vec<f64> = Vec::new();

@@ -220,12 +220,11 @@ impl Fmt {
             else if t == OP_ANLD { p.set("anld", pair(a, b)); }
             else if t == OP_NLVL { p.set("nlvl", V::N(a)); }
             else if t == OP_W6TB { p.set("w6tb", V::B(true)); }
-            else if t == OP_TABS {
-                if let Some(item) = tab_change(buf, a as usize, b as usize, c == 1.0) {
+            else if t == OP_TABS
+                && let Some(item) = tab_change(buf, a as usize, b as usize, c == 1.0) {
                     let v = match p.get("tabs") { Some(V::Raw(x)) if x.len() < 4096 => format!("{},{}]", &x[..x.len() - 1], item), _ => format!("[{item}]") };
                     p.set("tabs", V::Raw(v));
                 }
-            }
         }
     }
     /// スタイルの文字の書式 (既定の書式に鎖の順で当てる)

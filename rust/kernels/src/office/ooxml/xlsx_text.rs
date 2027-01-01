@@ -33,7 +33,7 @@ fn opens(s: &[u16], i: usize, name: &str, after: After) -> [Option<(usize, usize
     };
     [if k > i + 1 && k < s.len() && s[k] == 0x3A { ok(k + 1) } else { None }, ok(i + 1)]
 }
-/// </接頭辞 名前> を from から探す。(始まり, 終わり)
+/// 閉じタグ </接頭辞 名前> を探す物
 struct Closer { dead: Vec<S> }   // 後ろに閉じが無いと分かった名前 (同じ物を何度も終わりまで探さない)
 impl Closer {
     fn find(&mut self, s: &[u16], from: usize, prefix: &[u16], name: &str) -> Option<(usize, usize)> {   // from から後の閉じタグの始まりと終わり (無かった名前は控え、次からは探さない)
@@ -58,7 +58,7 @@ fn next_el(s: &[u16], from: usize, name: &str, after: After, empty: bool, cl: &m
     let mut i = from;
     while let Some(q) = pos(s, i, b'<') {
         for (a, e) in opens(s, q, name, after).into_iter().flatten() {
-            let Some(g) = pos(s, e, b'>') else { return None };   // 【変更 0.14411】後ろに > が無ければ、後の < でも見つからない (壊れた入力で、< ごとに終わりまで探さない)
+            let g = pos(s, e, b'>')?;   // 【変更 0.14411】後ろに > が無ければ、後の < でも見つからない (壊れた入力で、< ごとに終わりまで探さない)
             let sp = after == After::Space && js_ws(s[e]);
             if empty && s[g - 1] == 0x2F && g > e + sp as usize { return Some(El { attrs: (e, g - 1), body: None, end: g + 1 }); }
             if let Some((b, end)) = cl.find(s, g + 1, &s[q + 1..a], name) { return Some(El { attrs: (e, g), body: Some((g + 1, b)), end }); }
@@ -72,7 +72,7 @@ fn next_text(s: &[u16], from: usize, name: &str, attrs: bool) -> Option<((usize,
     let mut i = from;
     while let Some(q) = pos(s, i, b'<') {
         for (a, e) in opens(s, q, name, After::Space).into_iter().flatten() {
-            let g = if s[e] == 0x3E { e } else if attrs && js_ws(s[e]) { match pos(s, e, b'>') { Some(g) => g, None => return None } } else { continue };   // 【変更 0.14411】後ろに > が無ければ終わる
+            let g = if s[e] == 0x3E { e } else if attrs && js_ws(s[e]) { pos(s, e, b'>')? } else { continue };   // 【変更 0.14411】後ろに > が無ければ終わる
             let Some(b) = pos(s, g + 1, b'<') else { continue };
             let p = &s[q + 1..a];
             let end = b + 2 + p.len() + name.len() + 1;

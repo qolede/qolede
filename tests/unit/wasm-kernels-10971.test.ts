@@ -34,7 +34,7 @@ export function fingerprint(doc: object): string {
   const d = doc as Record<string, unknown>;
   for (const e of (d._entities as object[]) || []) h.update(JSON.stringify({ cls: e.constructor.name, ...e }, rep) + '\n');
   const rest: Record<string, unknown> = {};
-  for (const k of Object.keys(d)) if (k !== '_entities') rest[k] = d[k];
+  for (const k of Object.keys(d)) if (k !== '_entities' && k !== '_sxfDup') rest[k] = d[k];   // _sxfDup は 0.14571 で足した (前の TS には無い)
   h.update(JSON.stringify(rest, rep));
   return h.digest('hex');
 }

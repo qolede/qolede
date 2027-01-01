@@ -387,6 +387,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
       // 実装なので、実質レイヤーの線幅・線種が一度も効いていなかった。
       layers[name] = new CadLayer((l as any).name, CadColor.of((l as any).color), (l as any).visible, (l as any).plottable,
         (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
+      if ((l as { frozen?: boolean }).frozen) layers[name].frozen = true;
       if (typeof (l as any).alpha === 'number') layers[name].alpha = (l as any).alpha;   // 【追加 0.1182】
     }
   }
@@ -443,6 +444,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfGroupNames) rdoc._sxfGroupNames = plain._sxfGroupNames;   // 【追加 0.1100】            // 【追加 0.1099】
   if (plain._sxfOrder) rdoc._sxfOrder = true;   // 【追加 0.974】
   if (plain._fillsUnder) rdoc._fillsUnder = true;   // 【追加 0.14371】
+  if (plain._sxfDup !== undefined) rdoc._sxfDup = plain._sxfDup;   // 【追加 0.14571】
   if (plain._sxfCheck) rdoc._sxfCheck = plain._sxfCheck;   // 【追加 0.974】
   if (plain._shp) rdoc._shp = plain._shp;   // 【追加 0.947】Shapefile の図形の数・範囲
   if (plain._sima) rdoc._sima = plain._sima;   // 【追加 0.956】SIMA の点・画地・縦断・横断

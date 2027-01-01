@@ -68,6 +68,7 @@ export const SxfRedline = {
     doc._sxfAtrf = red._sxfAtrf;
     doc._sxfGroupNames = red._sxfGroupNames;
     doc._sxfCheck = red._sxfCheck;
+    doc._sxfDup = red._sxfDup;
     doc._sxfBg = base._sxfBg || red._sxfBg;
     if (rasters.length) doc._sxfRasters = rasters;
     const geo = [...(red._sxfGeo?.blocks || []), ...(base._sxfGeo?.blocks || []).map(n => REDLINE_BASE + n)];

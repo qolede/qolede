@@ -962,7 +962,8 @@ impl<'a> Tex<'a> {
         }
     }
     fn value(&mut self, v: &str) -> i64 { let v = v.trim(); if let Some(r) = v.strip_prefix("\\value") { return self.num(r.trim().trim_matches(|c| c == '{' || c == '}')); } v.parse().unwrap_or(0) }   // \setcounter などの値 (数か \value{…})
-    fn dimen(&mut self) {   // 長さの代入「= 3mm plus 1mm」を飛ばす
+    fn dimen(&mut self) { self.dimen_at(0); }
+    fn dimen_at(&mut self, d: u32) {   // 長さの代入「= 3mm plus 1mm」を飛ばす (d = plus・minus で呼び直した深さ)
         self.space1();
         if self.src.last() == Some(&'=') { self.src.pop(); self.space1(); }
         let mut n = 0;
@@ -971,7 +972,8 @@ impl<'a> Tex<'a> {
         if self.src.last() == Some(&'\\') { self.src.pop(); let k = self.name(); if !matches!(k.as_str(), "textwidth" | "linewidth" | "baselineskip" | "hsize" | "columnwidth" | "paperwidth" | "textheight" | "z@" | "p@" | "Cvs" | "Cwd" | "zw" | "topskip") { self.push(&k); self.push("\\"); } return; }
         if n == 0 { return; }
         for u in ["truemm", "truecm", "truept", "truein", "zw", "zh", "pt", "cm", "mm", "in", "em", "ex", "bp", "sp", "dd", "pc", "Q", "H"] { let l = self.src.len(); let k = u.len(); if l >= k && self.src[l - k..].iter().rev().collect::<String>() == u { self.src.truncate(l - k); break; } }
-        for w in ["plus", "minus"] { let sp = self.src.iter().rev().take_while(|c| **c == ' ').count(); let l = self.src.len() - sp; if l >= w.len() && self.src[l - w.len()..l].iter().rev().collect::<String>() == w { self.src.truncate(l - w.len()); self.dimen(); } }
+        if d >= 16 { return; }   // plus が何万と並ぶ文書で止まらないように
+        for w in ["plus", "minus"] { let sp = self.src.iter().rev().take_while(|c| **c == ' ').count(); let l = self.src.len() - sp; if l >= w.len() && self.src[l - w.len()..l].iter().rev().collect::<String>() == w { self.src.truncate(l - w.len()); self.dimen_at(d + 1); } }
     }
     fn accent(&mut self, n: &str) {   // アクセントの命令 (結合文字を付ける)
         let m = match n { "'" => '\u{301}', "`" => '\u{300}', "^" => '\u{302}', "\"" => '\u{308}', "~" => '\u{303}', "=" => '\u{304}', "." => '\u{307}', "c" => '\u{327}', "v" => '\u{30C}', "u" => '\u{306}', "H" => '\u{30B}', "r" => '\u{30A}', "k" => '\u{328}', "d" => '\u{323}', "b" => '\u{331}', _ => '\u{361}' };
@@ -1273,6 +1275,7 @@ impl<'a> Tex<'a> {
     }
 }
 // 表の列: (寄せ, 左の線, 右の線)
+const MAX_COLS: usize = 10_000;   // *{200}{*{200}{…}} を重ねた指定で、メモリーを使い果たさないように
 fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {
     let s: Vec<char> = s.chars().collect();
     let (mut o, mut i, mut bar): (Vec<(char, bool, bool)>, usize, bool) = (Vec::new(), 0, false);
@@ -1291,7 +1294,7 @@ fn columns(s: &str, d: usize) -> Vec<(char, bool, bool)> {
                 let n: usize = un(text(&s[i + 1..a])).trim_end_matches('}').trim().parse().unwrap_or(1);
                 let t = un(text(&s[a..b]));
                 let r = columns(t.strip_suffix('}').unwrap_or(&t), d + 1);
-                for _ in 0..n.min(200) { for c in &r { let mut c = *c; c.1 |= bar; bar = false; o.push(c); } }
+                for _ in 0..n.min(200) { if o.len() >= MAX_COLS { break; } for c in &r { let mut c = *c; c.1 |= bar; bar = false; o.push(c); } }
                 i = b;
             }
             _ => i += 1,

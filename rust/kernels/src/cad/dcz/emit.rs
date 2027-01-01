@@ -1,4 +1,4 @@
-// 【追加 0.10942】DynaCAD の図面 (.dcz) の記録を図形にする所 (src/cad-engine/dcz.ts の dczEmitter と DczReader.parse の記録の繰り返し。
+// 【追加 0.10942】DynaCAD の図面 (.dcz) の記録を図形にする所 (src/cad-engine/dcz/reader.ts の dczEmitter と DczReader.parse の記録の繰り返し。
 // 0.10941 までは TypeScript。tests/unit/ref/dcz-ts.ts に凍結したものと同じ結果にする)。
 // dcz_layout (cad/dcz/layout.rs) の後に呼ぶ。座標・角度・文字の高さ・本文・どの図形を足すか・数え・知らせを決め、手順の並び (OUT_F64) と
 // 字の表 (RESULT、JSON の文字の並び) で返す。JS は手順のとおりに CadLine などの物を作るだけ。
@@ -20,7 +20,7 @@
 //   WARN  11, 場所の字の番号, 文の字の番号 (-1 = 範囲の外を読んだ)
 //   IGNORED 12, 記録の種類
 //   HIDDEN 13 (表示しない記録)
-//   INSERT 14 (部品の配置の数) / INSERT_DRAWN 15 (描いた配置の数)
+//   INSERT 14 (部品の配置の数) / INSERT_DRAWN 15 (描いた配置の数) / FACE 16 (面を塗る) / HOST 17 (置いた側のレイヤ)
 use crate::cad::dcz::doc::{body_and_tables, sec, ROW};
 use crate::cad::dcz::layout::{group_of, Rec, State, STATE};
 use crate::base::jsutil::{ja_int, js_trim, js_ws, sjis_decode, Json};
@@ -348,7 +348,7 @@ impl Em<'_> {
                 let c = self.u(h0 + 2, 4)? as usize;
                 let mut vs: Vec<P> = Vec::new();
                 let mut k = 2;
-                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
+                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? && vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } k += 1; }
                 if vs.len() < 2 { return err("曲線の点が足りない"); }
                 let out: Vec<P> = open_spline(&vs).into_iter().map(|p| pm(p, xf)).collect();
                 self.pline(false, &out, -1); self.count(C::Curve); Ok(true)
@@ -358,7 +358,7 @@ impl Em<'_> {
                 let c = self.u(h0 + 2, 4)? as usize;
                 let mut vs: Vec<P> = Vec::new();
                 let mut k = 2;
-                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
+                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? && vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } k += 1; }
                 if vs.len() > 1 && vs[0].x == vs[vs.len() - 1].x && vs[0].y == vs[vs.len() - 1].y { vs.pop(); }
                 if vs.len() == 1 { self.count(C::Zero); return Ok(true); }   // 点がすべて同じ位置なら大きさが無いので、知らせずに飛ばす
                 if vs.len() < 3 { return err("閉じた曲線の点が足りない"); }

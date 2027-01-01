@@ -31,6 +31,9 @@ function file() {
     ...rec(0x0e, 0, 2, [0, 0, 0, 0, 0, 0, 0, 0, 0x1e, 0, 0, 0, 0x20, 0x1e, 0, 0, 0, 0]),
     ...rec(0x66, 0, 2, list([[0xa1, field(49, 1 / 6)], [0xa1, field(73, 1.5)]])),
     // レイヤ 1 つ (非表示)
+    // 文字の書式 (斜体と小型英大字、すべて大文字、上付き、字幅 90%) と塗りの影
+    ...rec(0x69, 0, 2, list([[0x94, [...u16(2), ...u16(0), 0, 2 | 8, 1, 1, ...u16(9000), 0, 0, ...new Uint8Array(Float64Array.of(0.25).buffer)]]])),
+    ...rec(0x86, 0, 2, [0, 1, 1, 0, 0, 1]),
     ...rec(0x46, 0, 1, []),
     ...rec(0x6f, 0, 2, list([[0xa8, [0, 0, 0, 0, 255, 0, 0, 1]]])),
   ]);
@@ -64,6 +67,12 @@ describe('Visio 5 の図面', () => {
     expect(p.name).toBe('P1');
     expect(p.sections.get('Layer:')!.rows.get('0')!.cells.get('Visible')).toBe('0');
     expect(p.shapes[0].fields).toEqual(['1p0', '1 1/2 in']);
+  });
+  test('文字の飾りと影', () => {
+    const s = readVsd(file()).doc.pages[0].shapes[0], c = s.sections.get('Character:')!.rows.get('0')!.cells;
+    expect(['Style', 'Case', 'Pos', 'FontScale', 'Size'].map(k => c.get(k))).toEqual(['10', '1', '1', '0.9', '0.25']);
+    expect(s.cells.get('ShdwPattern')).toBe('1');
+    expect(s.cells.get('ShdwForegnd')).toBeDefined();
   });
   test('指しの流れに置かれた図形', () => {
     const m = [...readVsd(file()).doc.masters.values()][0];

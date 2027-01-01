@@ -147,7 +147,7 @@ fn array_index(k: &[u16]) -> Option<u64> {
     if v <= 4_294_967_294 { Some(v) } else { None }
 }
 
-/// 図形の並び (図形の一覧・OP_MAIN_END・部分図) の「^@」の文字を画像の枠にした並びを返す。names は同梱画像の名前 (読んだ順)
+/// 図形の一覧と部分図の並びを分けたもの
 /// 並びの切れ目 (cad-engine/jww/reader.ts の buildBody と同じ読み方): 図形の一覧と登録できた部分図の範囲、部分図の名前の表 (JS のオブジェクトに入れた順。同じ名前は後の物)
 pub(crate) struct Lists { pub lists: Vec<(usize, usize)>, pub keys: Vec<(Vec<u16>, usize)>, at: crate::base::jsutil::FxMap<Vec<u16>, usize> }
 pub(crate) fn lists_of(o: &[f64]) -> Lists {   // 数の並び o を図形の一覧 (Lists) に分ける
@@ -183,7 +183,7 @@ impl Lists {
     pub(crate) fn get(&self, name: &[u16]) -> Option<usize> { self.at.get(name).map(|&n| self.keys[n].1) }
 }
 
-pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // 画像の名前 names に合わせて図形の並びに画像を置く
+pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // 画像の名前 names に合わせて図形の並びに画像を置く。図形の一覧・OP_MAIN_END・部分図の「^@」の文字を画像の枠にした並びを返す。names は同梱画像の名前 (読んだ順)
     let Lists { lists, keys, .. } = lists_of(&o);
     // 直す順: 図形の一覧、部分図を Object.keys の順に (同じ並びは 1 度だけ)
     let mut order: Vec<usize> = vec![0];

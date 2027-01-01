@@ -1,4 +1,4 @@
-//! 【追加 0.9914】Office Open XML (docx・xlsx・pptx・vsdx) の共通の読み (src/office-core/prelude.ts の readRels・resolvePart・parseTheme・
+//! 【追加 0.9914】Office Open XML (docx・xlsx・pptx・vsdx) の共通の読み (src/office-core/common/prelude.ts の readRels・resolvePart・parseTheme・
 //! xlColor・applyTint・mixHex から移した。0.9913 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts)。
 //! XML は xml.rs で読む。部品の関係 (_rels/*.rels) とテーマ (色・書体・線の太さ) は JSON にして JS に返し、ブック (xlsx.rs) も
 //! ここの読みを使う (直す所を 1 か所にする)。

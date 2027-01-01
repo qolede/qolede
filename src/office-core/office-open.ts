@@ -12,6 +12,7 @@ import { odfLibFormat, odfLibNumFmtZip } from './odf/lib-numfmt';   // 【追加
 import { odfLibHiddenZip } from './odf/lib-hidden';
 import { odfFontClasses } from './odf/lib-fonts';
 import { docxLibFixZip } from './ooxml/docx-lib-fix';   // 【追加 0.14181】
+import { xlsxLibFixZip } from './ooxml/xlsx-lib-fix';   // 【追加 0.18401】
 import { odfDecryptZip, odfEncryptionOf } from './odf/crypt';
 import { brokenZipNote, cutZipNote, lostSlideNote, repairBrokenZip, repairCutZip, repairSlideRefs } from './common/cut-zip';   // 【追加 0.8441】後ろが欠けた ZIP   // 【追加 0.7551】合言葉つきの OpenDocument
 import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './odf/flat';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
@@ -20,7 +21,7 @@ import { wordMlToZip } from './ooxml/wordml';   // 【追加 0.1138】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odf/odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odf/odp';   // 【追加 0.824】
 import type { OdpModel } from './odf/odp';
-import { chartDoc, chartSvg, readOdfChart } from './odf/chart';   // 【追加 0.854】【変更 0.961】chartSvg
+import { chartDoc, chartSvg, readOdfChartShown } from './odf/chart';   // 【追加 0.854】【変更 0.961】chartSvg
 import type { OdfChart } from './odf/chart';
 import { cleanMath, findMath, mathDoc } from './odf/math';   // 【追加 0.855】
 import type { OdtDoc } from './odf/odt';
@@ -157,7 +158,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         if (odf === 'odc') {   // 【追加 0.854】グラフ
           const content = await z.xml('content.xml');
           const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });   // 無くてもよい部品を読む
-          const c = content ? readOdfChart(content, await opt('styles.xml')) : null;
+          const c = content ? readOdfChartShown(content, await opt('styles.xml')) : null;
           if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
           return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
         }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
@@ -402,7 +403,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       }
       if (fk === 'odc') {   // 【追加 0.854】
         const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc', notes);
-        const c = readOdfChart(doc, doc);
+        const c = readOdfChartShown(doc, doc);
         if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
         return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
       }
@@ -622,4 +623,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, isLotus, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibHiddenZip, odfFontClasses, docxLibFixZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote, repairSlideRefs, lostSlideNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, isLotus, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibHiddenZip, odfFontClasses, docxLibFixZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, xlsxLibFixZip, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote, repairSlideRefs, lostSlideNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

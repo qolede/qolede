@@ -374,6 +374,12 @@ impl<'a> Res<'a> {
                 m
             }).collect();
             rkeys.sort_by(|a, b| num_cmp(a, b));
+            // .vsd の一覧の順 (_Order のセル。行の番号をコンマで並べた物) があれば、その順にする。無い番号は後ろ
+            if let Some(order) = sec_cell(&secs, "_Order") {
+                let mut at = std::collections::HashMap::new();
+                for (i, k) in order.split(|&c| c == u16::from(b',')).enumerate() { at.insert(k, i); }
+                rkeys.sort_by_key(|k| at.get(*k).copied().unwrap_or(usize::MAX));
+            }
             let mut rows = Vec::new();
             for rk in rkeys {
                 let rs: Vec<Option<&'a Row<'a>>> = maps.iter().map(|m| m.get(rk).copied()).collect();
@@ -1007,7 +1013,7 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
         let line = num(c("SpLine"), -1.2);
         let bullet = num(c("Bullet"), 0.0);
         let mark: S = if bullet >= 1.0 {
-            c("BulletStr").filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u(match bullet as i64 { 2 => "\u{25CB}", 3 => "\u{25A0}", 4 => "\u{25A1}", 5 => "\u{2756}", 6 => "\u{27A2}", 7 => "\u{2713}", _ => "\u{2022}" }))
+            c("BulletStr").filter(|x| !x.is_empty()).map_or_else(|| u(match bullet as i64 { 2 => "\u{25CB}", 3 => "\u{25A0}", 4 => "\u{25A1}", 5 => "\u{2756}", 6 => "\u{27A2}", 7 => "\u{2713}", _ => "\u{2022}" }), |x| x.to_vec())
         } else { Vec::new() };
         Para { align: num(c("HorzAlign"), 1.0), ind: [px("IndFirst"), px("IndLeft"), px("IndRight")],
             sp: [px("SpBefore"), px("SpAfter"), if line > 0.0 { line * PX } else if line < 0.0 { line } else { -1.2 }], mark, runs: Vec::new() }

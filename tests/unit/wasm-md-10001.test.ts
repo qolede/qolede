@@ -118,6 +118,8 @@ describe('固まらない', () => {
     ['脚注の参照の並び', '[^1]'.repeat(20000) + '\n\n[^1]: x'],
     ['表の大きな行', '| a | b |\n|---|---|\n' + '| x |'.repeat(20000)],
     ['URL の並び', 'http://a.b/'.repeat(20000)],
+    ['深い画像の入れ子 (代わりの文字)', '!['.repeat(16000) + '](x)'.repeat(16000)],
+    ['空行の無いリンクの定義の並び', Array.from({ length: 30000 }, (_, i) => `[r${i}]: /u\n`).join('') + '\n[r1] [r29999]'],
   ];
   for (const [name, s] of cases) {
     test(name, async () => {

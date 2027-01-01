@@ -49,7 +49,7 @@ function withBytes(k: KernelsExports, parts: Uint8Array[], run: (p: number, len:
 export async function readLcc(file: Blob, deps: LccDeps): Promise<LccResult> {
   if (file.size > META_BYTES) throw new FormatError('.lcc が大きすぎます');
   const meta = json(await file.text()) as { attributes?: Array<{ name?: string; min?: number[]; max?: number[] }>; totalLevel?: number; splats?: number[]; fileType?: string };
-  const attr = (name: string) => meta.attributes?.find(a => a?.name === name);
+  const attr = (name: string) => (Array.isArray(meta.attributes) ? meta.attributes : []).find(a => a?.name === name);
   const levels = Number(meta.totalLevel), splats = meta.splats;
   const sc = attr('scale'), shc = attr('shcoef');
   if (!Number.isInteger(levels) || levels < 1 || levels > 32 || !Array.isArray(splats) || sc?.min?.length !== 3 || sc.max?.length !== 3) throw new FormatError('.lcc の内容が正しくありません');
@@ -89,7 +89,8 @@ export async function readLcc(file: Blob, deps: LccDeps): Promise<LccResult> {
   };
   k.gs_accum_begin();
   try {
-    const todo = units.map(u => u[pick.i]).filter(x => x.n > 0);
+    // 大きい升目は分けて読む (1 つの升目が段階の全部でも、部品の記憶が足りなくならないように)
+    const todo = units.flatMap(u => { const x = u[pick.i]; return Array.from({ length: Math.ceil(x.n / BATCH) }, (_, j) => ({ off: x.off + j * BATCH * 32, n: Math.min(BATCH, x.n - j * BATCH) })); });
     let done = 0;
     for (let i = 0; i < todo.length;) {
       stop(deps);

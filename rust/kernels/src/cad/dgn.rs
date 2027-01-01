@@ -366,7 +366,7 @@ impl<'a> V7<'a> {
      * 型 33 の寸法 (種類 1 = 長さ、53 = 引出線つきの注記)。描いたら true。3D の長さの寸法 (と向きの回った注記)・ほかの種類・結び付いた点 (点の旗の下の 1 ビット)
      * の座標が出せない寸法・範囲の足りない記録は false。値はふつうのリトルエンディアン
      */
-    fn dimension(&mut self, r: &Rec) -> R<bool> {
+    fn dimension(&mut self, r: &Rec) -> R<bool> {   // 寸法・引出線つきの注記の記録を描く (読み方が分かる形だけ。描いたら true)
         let b = self.rb(r);
         if b.len() < 136 { return Ok(false); }
         let end = Self::attr_offset(b);
@@ -470,7 +470,7 @@ impl<'a> V7<'a> {
         self.t.n(HATCH); self.t.pts(&[tip, (bx - uy * hw, by + ux * hw), (bx + uy * hw, by - ux * hw)]); self.t.p4(p);
     }
     /** 寸法が結び付く図形 (線・折れ線・面) を、属性 0x7D2F の番号で引けるようにする。消した図形と共有セルの定義の中は使わない */
-    fn collect_targets(&mut self, recs: &[Rec], end_index: &HashMap<usize, usize>) {
+    fn collect_targets(&mut self, recs: &[Rec], end_index: &HashMap<usize, usize>) {   // 後で注記などが指せるように、線・連続線・面の頂点を番号ごとに控える
         let mut i = 1;
         while i < recs.len() {
             let r = recs[i];
@@ -500,7 +500,7 @@ impl<'a> V7<'a> {
         }
     }
     /** 結び付いた点 (20 バイト: +0 図形の番号、+4 場所、+8 区間、+11 結び方) の座標。分からなければ None */
-    fn attached(&self, q: &[u8]) -> Option<Xy> {
+    fn attached(&self, q: &[u8]) -> Option<Xy> {   // 結び付けの指定 q から、控えた図形の上の点を引く (引けなければ None)
         let u = |o: usize| u32::from_le_bytes([q[o], q[o + 1], q[o + 2], q[o + 3]]);
         let (place, seg) = (u(4), u16::from_le_bytes([q[8], q[9]]) as usize);
         let v = self.targets.get(&u(0))?.as_ref()?;
@@ -980,7 +980,7 @@ const EXT_MAX_COLORS: usize = 65536;
 struct LineStyles { named: std::collections::HashSet<i32>, used: HashMap<(i32, u64), usize> }
 
 /** 要素の属性 0x79f9 の線種の尺度 (+4 の一番下のビットが立つときの +8 の f64)。無い・数でない・0 以下なら 1 */
-fn line_scale_linkage(b: &[u8], attr: u64) -> f64 {
+fn line_scale_linkage(b: &[u8], attr: u64) -> f64 {   // 線の属性の付け足し (0x79f9) から線種の尺度を読む (無ければ 1)
     let mut k = 1.0;
     each_linkage8(b, attr, &mut |typ, p, size| {
         if typ != 0x79f9 || size < 16 || u32le(b, p + 4) & 1 == 0 { return false; }
@@ -990,7 +990,7 @@ fn line_scale_linkage(b: &[u8], attr: u64) -> f64 {
     k
 }
 /** t (0〜1) での基底の値 n 個。節点は両端を重ねたもの (長さは点の数 + 階数) */
-fn bspline_basis(t: f64, k: usize, n: usize, u: &[f64]) -> Vec<f64> {
+fn bspline_basis(t: f64, k: usize, n: usize, u: &[f64]) -> Vec<f64> {   // B スプラインの基底関数の値 (t の位置、階数 k、節点の並び u)
     let span = (k - 1..n).rev().find(|&i| u[i] <= t && u[i] < u[i + 1]).unwrap_or(k - 1);
     let mut b = vec![0.0; n + k];
     b[span] = 1.0;
@@ -1005,7 +1005,7 @@ fn bspline_basis(t: f64, k: usize, n: usize, u: &[f64]) -> Vec<f64> {
     b
 }
 /** 節点ベクトル (長さは点の数 + 階数) のとおりに B スプライン (重みがあれば有理) の点を求める。節点の区間ごとに 16 等分 (1 次は端だけ) */
-fn nurbs_points(p: &[Xy], w: Option<&[f64]>, k: usize, u: &[f64]) -> Vec<Xy> {
+fn nurbs_points(p: &[Xy], w: Option<&[f64]>, k: usize, u: &[f64]) -> Vec<Xy> {   // 制御点・重み・節点から曲線の点の並びを作る
     let n = p.len(); let deg = k - 1;
     let spans: Vec<usize> = (deg..n).filter(|&i| u[i + 1] > u[i]).collect();
     let steps = if deg < 2 { 1 } else { (BSPLINE_MAX_STEPS / spans.len().max(1)).clamp(1, 16) };
@@ -1031,7 +1031,7 @@ fn nurbs_points(p: &[Xy], w: Option<&[f64]>, k: usize, u: &[f64]) -> Vec<Xy> {
 #[derive(Default)]
 struct LineTables { names: HashMap<i32, (u32, Vec<u8>)>, patterns: HashMap<u32, Vec<(f64, bool)>> }
 impl LineTables {
-    fn add(&mut self, b: &[u8]) {
+    fn add(&mut self, b: &[u8]) {   // 定義の要素 b を読んで、線種の表に足す
         let bl = b.len() as u64;
         match u32le(b, 0x0c) {
             7 if bl >= 0x62 => {
@@ -1051,7 +1051,7 @@ impl LineTables {
     }
 }
 /** 色の表 (型 5、+0x0C が 1、長さ 868) を番号 0〜255 の順の R・G・B にする */
-fn color_table(b: &[u8]) -> Vec<f64> {
+fn color_table(b: &[u8]) -> Vec<f64> {   // 色の表の記録から 256 色 (R・G・B を並べたもの) を作る
     let mut c = Vec::with_capacity(768);
     for n in 0..255usize { for k in 0..3 { c.push(b[0x25 + 3 * n + k] as f64); } }
     for k in 0..3 { c.push(b[0x22 + k] as f64); }
@@ -1143,7 +1143,7 @@ impl<'d> Mr<'d> {
         [lv as f64, color, style, weight]
     }
     /** 属性の線種の欄の値。0〜7 は標準の線種。名前の付いた線種 (模様のあるもの) は -(通し番号 + 1)。ほかは実線 (0) */
-    fn line_style(&mut self, style: i32) -> f64 {
+    fn line_style(&mut self, style: i32) -> f64 {   // 線種の番号を描く側の番号にする (名前の付いた線種は尺度ごとに表に足す)
         if (0..=7).contains(&style) { return style as f64; }
         if style >= -1 || !self.lt.named.contains(&style) { return 0.0; }
         let scale = self.scale * self.lt_scale * self.model_lt;
@@ -1173,7 +1173,7 @@ impl<'d> Mr<'d> {
         if hole && in_cell && self.fill_target { self.t.n(HOLE); self.t.pts(&lp); return; }
         let fill = fill_linkage(b, attr);
         if fill < 0.0 { return; }
-        let ext = fill >= 256.0 && fill < 4294967294.0 && (fill as u32 >> 8) <= self.ext_len;
+        let ext = (256.0..4294967294.0).contains(&fill) && (fill as u32 >> 8) <= self.ext_len;
         let p = self.props(b, if fill < 256.0 || fill >= 4294967294.0 || ext { Some(fill) } else { None });
         let set = in_cell && !hole;
         self.t.n(FILL); self.t.n(if set { 1.0 } else { 0.0 }); self.t.pts(&lp); self.t.p4(p);
@@ -1256,7 +1256,7 @@ impl<'d> Mr<'d> {
      * 型 27 (B スプラインの見出し) と続く部品 (26 節点・28 重み・21 制御点) を曲線の点にする。節点や重みが決まりに合わないときは
      * 何もしないので、後で型 21 が制御点の折れ線になる
      */
-    fn bspline(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+    fn bspline(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {   // B スプライン曲線の図形を、続く節点・重み・制御点の要素と合わせて描く
         let o = objs[i]; let h = &buf[o.s..o.e];
         if h.len() < 0x78 { return Ok(()); }
         let k = (b8(h, 0x6c) & 0x0f) as usize + 2; let rational = b8(h, 0x6c) & 0x80 != 0;
@@ -1310,7 +1310,7 @@ impl<'d> Mr<'d> {
      * 型 23 (円柱・円錐、3D)。端の円の面の軸は四元数の共役で回した X・Y。2 つの端の円を XY に投影して描き (真横から見た円は線分)、
      * 投影した軸に直角な向きのいちばん外の点を結ぶ 2 本を足す (側面の線の出し方は推測)
      */
-    fn cylinder(&mut self, b: &[u8]) -> R<()> {
+    fn cylinder(&mut self, b: &[u8]) -> R<()> {   // 円柱 (円すい) の図形を描く。向きは四元数
         if b.len() < 0xd0 { return Ok(()); }
         let q = [f64le(b, 0x70)?, f64le(b, 0x78)?, f64le(b, 0x80)?, f64le(b, 0x88)?];
         let len = q.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -1356,7 +1356,7 @@ impl<'d> Mr<'d> {
      * 型 24 (B スプライン曲面)。続く部品は 行ごとの 型 21 (制御点)・型 28 (重み、有理のときだけ)。4 辺と、表示用の本数で等間隔の
      * 中の線を描く (中の線の出し方は推測)。節点のある曲面・並びが合わないものは何もしない (型 21 が折れ線になる)
      */
-    fn surface(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+    fn surface(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {   // B スプライン曲面を、制御点の行と列の線で描く
         let o = objs[i]; let h = &buf[o.s..o.e];
         if h.len() < 0x8c { return Ok(()); }
         let (ku, kv) = ((b8(h, 0x6c) & 0x0f) as usize + 2, (b8(h, 0x7c) & 0x0f) as usize + 2);

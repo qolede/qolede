@@ -248,6 +248,18 @@ describe('花子の図面', () => {
     const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
     expect('l' in t && t.l.map(l => [l[0], l[2]])).toEqual([[50, 0], [50, 600]]);
   });
+  test('書体の番号 -3 の半角の英数字は +0x2C の書体。太さ 700 の書体は太字', () => {
+    const run = (no: number) => {
+      const item = text(chars('甲12ｱ'), [{ x: 0, y: 0, w: 600, h: 148, to: 6 }], [[7, 148, 0, 0, 0]], { fonts: [[0, '仮明朝'], [1, '仮Gothic720']], faces: [[7, no]], main: 0 });
+      item.bytes[0x2d] = 1;
+      item.bytes.splice(item.bytes.length - 170 + 18, 4, ...b32(700));
+      const r = read([[item]]), t = r.pages[0][0];
+      return typeof t !== 'string' && 't' in t && t.l[0]![4].map(x => [x[0], r.fonts[x[3]], x[4] ?? null]);
+    };
+    expect(run(-3)).toEqual([['甲', '仮明朝', null], ['12', '仮Gothic720', { b: 1 }], ['ｱ', '仮明朝', null]]);
+    expect(run(-2)).toEqual([['甲12ｱ', '仮明朝', null]]);
+    expect(run(1)).toEqual([['甲12ｱ', '仮Gothic720', { b: 1 }]]);
+  });
   test('0.12171 途中で変わる書体・下線。字送りは色にしない', () => {
     const units = chars('甲乙丙丁戊');
     const r = read([[text(units, [{ x: 0, y: 0, w: 740, h: 148, to: 7 }], [[3, 148, 0, 0, 0, 7, -205], [5, 148, 255, 0, 0]],

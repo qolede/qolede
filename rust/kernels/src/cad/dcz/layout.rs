@@ -194,7 +194,7 @@ fn mark_sub_views(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], v7: bool, layer
 fn via_placed(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], by_no: &Option<Vec<i64>>) {
     let mut placed: BTreeSet<usize> = BTreeSet::new();
     for x in recs.iter() {
-        if x.t != 0x10 || x.part || x.hidden || x.n < 7 { continue; }
+        if x.t != 0x10 || x.hidden || x.n < 7 { continue; }   // 入れ子の配置も数える
         let i = rs.u(x.r + 2, 4) as i64 - 1;
         let d = match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i };
         if d >= 0 && (d as usize) < defs.len() { placed.insert(d as usize); }
@@ -359,6 +359,51 @@ pub(crate) fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
     (lo + 1) as u64
 }
 
+/// どの配置 (0x10) もサブシート (0x22) も番号を指していない部品の中身は、印の無い記録も描かない。部分図の形 (views) はそのまま。
+/// 表の行数が部品の区画 (先頭の行は u32 0、u32 1) とすき間なく合う図面だけ
+fn unplaced_parts(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>, views: &[(u64, u64, u64)]) {
+    let rows: Vec<usize> = match rows_all { Some(r) => r.clone(), None => defs.iter().map(|d| d.row).collect() };
+    let mut spans = Vec::new();
+    let mut pos = 0usize;
+    for &row in &rows {
+        let (s, c) = (rs.u(row - 6, 4) as usize, rs.u(row - 6, 8) as usize);
+        let head = defs_end + 1 + s;
+        if s != pos || c == 0 || head + c > rs.n || rs.u(head, 0) != 0 || rs.u(head, 4) != 1 { return; }
+        spans.push((head, head + c));
+        pos += c;
+    }
+    // 指されている表の行 (削除の印のある 0x22 は数えない)。記録の一覧は最初の図形の記録から始まり、その前の 0x22・0x10 は入らないので、行を全部見る
+    let mut used: HashSet<usize> = HashSet::new();
+    let mut sheeted: HashSet<usize> = HashSet::new();
+    for r in 0..rs.n.saturating_sub(2) {
+        let (t, n) = (rs.u(r, 0) & 0xff, rs.u(r, 4));
+        if (t != 0x10 && t != 0x22) || rs.u(r, 0) & 0x8000_0000 == 0 { continue; }
+        let i = rs.u(r + 2, 4) as i64 - 1;
+        if t == 0x10 && (7..64).contains(&n) {
+            let d = match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i };
+            if d >= 0 && (d as usize) < defs.len() { used.insert(defs[d as usize].row); }
+        } else if t == 0x22 && rs.u(r, 0) & 0x4000_0000 != 0 && n == 9 && i >= 0 && (i as usize) < rows.len() {
+            used.insert(rows[i as usize]);
+            sheeted.insert(rows[i as usize]);
+        }
+    }
+    for (&row, &(from, to)) in rows.iter().zip(&spans) {
+        if !defs.iter().any(|d| d.row == row) || views.iter().any(|v| v.0 == from as u64) { continue; }
+        if used.contains(&row) {
+            // 配置 (0x10) で置く部品の中のまとまりの記録 (0x20) は、置いた所にだけ描く。部分図 (0x22) が指す部品は今までどおり
+            if !sheeted.contains(&row) {
+                let mut i = lower(recs, from as u64);
+                while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; if x.t == 0x20 { x.via = true; } i += 1; }
+            }
+            continue;
+        }
+        let mut i = lower(recs, from as u64);
+        while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; if !x.sub && !matches!(x.t, 0x98 | 0x21 | 0x22) { x.part = true; }
+            if matches!(x.t, 0x20 | 0x21 | 0x90 | 0x94) { x.hidden = true; }   // 中の参照 (寸法・ハッチングなど) からまとまりを辿らない
+            i += 1; }
+    }
+}
+
 /// サブシート (0x22、9 行) の中身: 2 行目の 4 バイト目が部品の表の番号で、その項の範囲の記録を、2 行目の 16 バイト目の移動量だけ動かして
 /// 図面の本体として描く。枠の欄 (0・1 行目) が有限の値の物だけ。枠の無い物 (±DBL_MAX) と部品として置かれる項はそのまま。返り値は (中身の始まりの行、終わりの行、移動量 x、y)
 fn sheets(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>) -> Vec<(usize, usize, f64, f64)> {
@@ -444,6 +489,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
             while i < recs.len() && (recs[i].r as u64) < end { recs[i].part = false; i += 1; }
         }
     }
+    if part_file == 0 { unplaced_parts(&rs, &mut recs, &defs, defs_end, &by_no, &rows_all, &views); }
     let shift = if part_file == 0 { sheets(&rs, &mut recs, &defs, defs_end, &by_no, &rows_all) } else { Vec::new() };
     j.k("front").raw("[");
     for (a, b) in front_views(&rs, &recs, &views) { j.sep().raw("[").num(a as f64).raw(",").num(b as f64).raw("]"); }

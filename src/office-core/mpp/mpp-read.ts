@@ -6,7 +6,7 @@
 import type { Cfb } from '../common/cfb';
 import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { OfficeError } from '../common/prelude';
-import type { MppProject, TaskExtra } from './model';
+import type { MppProject, TaskExtra, UserValue } from './model';
 import { money, mppCalendar, rtfPlain, toAmounts } from './extra';
 
 // rust/kernels/src/office/mpp.rs の流れの番号と同じ順
@@ -20,7 +20,7 @@ const LINKS = ['FF', 'FS', 'SF', 'SS'] as const;
 /* 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
 export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; extras: Map<number, TaskExtra> } {
   const ver = VERSIONS.find(v => cfb.has(v[0])) || VERSIONS[0];
-  const parts = [...NAMES.map(n => cfb.at(ver[0], ...n)), cfb.at('Props' + ver[1])];   // 最後は根の Props (合言葉の印)
+  const parts = [...NAMES.map(n => cfb.at(ver[0], ...n)), cfb.at('Props' + ver[1]), cfb.at(ver[0], 'TBkndTask', 'Props'), cfb.at(ver[0], 'TBkndRsc', 'Props')];   // 根の Props (合言葉の印) と、列の別名の Props
   const head = parts.length * 8;
   const all = new Uint8Array(head + parts.reduce((s, p) => s + (p ? p.length : 0), 0));
   const dv = new DataView(all.buffer);
@@ -82,6 +82,20 @@ export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; ex
       Object.assign(t, { actualStart, actualFinish, pctWork, baselineDuration: baselineDuration && baselineDuration > 0 ? baselineDuration : undefined, fixedCost: money(fixed), ...amounts() });
     }
     for (const r of project.resources) Object.assign(r, amounts());
+    // 非アクティブの作業と、ユーザー設定の列
+    for (const t of project.tasks) if (num() === 1) t.inactive = true;
+    const names = () => { const m: Record<number, string> = {}; for (let n = num(); n > 0; n--) { const code = num(); m[code] = str(); } return m; };
+    project.userNames = { tasks: names(), resources: names() };
+    const values = () => {
+      const out: UserValue[] = [];
+      for (let n = num(); n > 0; n--) {
+        const code = num(), kind = Math.floor(code / 100);
+        out.push([code, kind === 0 ? str() : kind === 6 ? [num(), UNITS[num()]] : kind >= 3 && kind <= 5 ? new Date(num()) : num()]);
+      }
+      return out;
+    };
+    for (const t of project.tasks) { const u = values(); if (u.length) t.user = u; }
+    for (const r of project.resources) { const u = values(); if (u.length) r.user = u; }
     return { project, extras };
   });
 }

@@ -100,7 +100,7 @@ test('.wt4・.wk4 の図形: 四角・ボタン・直線。ほかの形は描か
   expect(sh.drawings.length).toBe(3);
   const [rect, button, line] = sh.drawings as [typeof sh.drawings[0], typeof sh.drawings[0], typeof sh.drawings[0]];
   expect(rect).toMatchObject({ from: { r: 1, c: 0 }, to: { r: 3, c: 2 }, behind: true, box: { fill: '#00FF00', border: '1px solid #FF0000' } });
-  expect(button).toMatchObject({ text: 'Run', box: { center: true } });
+  expect(button).toMatchObject({ text: 'Run', box: { center: true, oneLine: true } });
   expect(line!.diag).toBeTruthy();
 });
 
@@ -124,4 +124,12 @@ test('.wk4 の図形の面: 模様 2 は位置 9 の色、27 は 2 色の平均'
   const f = sh.drawings.map(d => parseInt(d.box!.fill!.slice(1), 16));
   expect(f[0]).not.toBe(f[1]);
   expect(f[2]).toBe(((f[0]! & 0xFEFEFE) + (f[1]! & 0xFEFEFE)) >> 1);
+});
+
+test('.wk4 の文字の枠の中の改行 (01 0D 01 0A) を改行にする', async () => {
+  const place = rec(0xCC, [...w(1), 0, ...w(0, 0), ...w(3), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const b = new Array(53).fill(0); b[1] = 14;
+  const body = [...z('ab').slice(0, -1), 1, 13, 1, 10, ...z('cd').slice(0, -1), 1, 13, 1, 10, 1, 13, 1, 10];
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), rec(0xD1, [...w(body.length + 1), ...body, 0, 0]), place, rec(1, [])));
+  expect(sh.drawings[0]!.text).toBe('ab\ncd');
 });

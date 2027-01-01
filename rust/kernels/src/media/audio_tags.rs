@@ -47,7 +47,7 @@ fn unsync(raw: &[u8]) -> Vec<u8> {   // ID3 の非同期化を戻す (FF 00 → 
     while i < raw.len() { o.push(raw[i]); if raw[i] == 0xFF && raw.get(i + 1) == Some(&0) { i += 1; } i += 1; }
     o
 }
-fn sub(b: &[u8], a: u64, e: u64) -> &[u8] { let n = b.len() as u64; let a = a.min(n); let e = e.min(n).max(a); &b[a as usize..e as usize] }
+fn sub(b: &[u8], a: u64, e: u64) -> &[u8] { let n = b.len() as u64; let a = a.min(n); let e = e.min(n).max(a); &b[a as usize..e as usize] }   // 位置 a から e まで (範囲の外は切り詰める)
 fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // UTF-16 の列 u が文字列 a と等しいか
 
 /// 0 で終わる文字 (後ろの 0・空白を除く)

@@ -1,3 +1,4 @@
+import { sfcDuplicates } from './dup';
 import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../common/model';
 import { DocumentPostProcessor } from '../common/post-process';
 import { ELLIPSE_PARAM_MAX, SXF_CURVE_MEMBERS } from '../../common/limits';   // 【追加 0.858】【変更 0.10971】ELLIPSE_PARAM_MAX (部品に渡す)
@@ -28,6 +29,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     const doc = sxfFeatDoc(dataStart < 0 ? '' : text.substring(dataStart), 0, undefined, SxfFeatureParser.headerVersion(text));
     const bg = SxfCheck.background(text);   // 【追加 0.2544】
     if (bg && doc._sxfCheck) { doc._sxfCheck.push(bg.note); doc._sxfBg = bg.color; }
+    doc._sxfDup = sfcDuplicates(text);   // 【追加 0.14571】重複図形は仕様の要素 1 つずつで数える
     return doc;
   }
   // -------------------------------------------------------------------------------------------------

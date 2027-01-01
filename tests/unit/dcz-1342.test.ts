@@ -918,6 +918,22 @@ describe('DczReader 0.6733', () => {
   };
   const ref = (t: number, g: number) => [...head(t, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [t]), 4, g)];
 
+  test('置く部品の中の参照は印の有無によらず置いた所にだけ描き、部品の無い図面の印のある参照は描く (rust と ref)', () => {
+    const at = (rows: Row[]) => [DczReader, Ref.DczReader].map(R => (R.parse(build(rows)).entities().filter(e => e instanceof CadLine) as CadLine[])
+      .map(l => [l.start().x, l.start().y]).sort((p, q) => p[0]! - q[0]!));
+    const groups = [line([1, 1], [5, 1]), line([1, 3], [5, 3])];
+    for (const mark of [false, true]) {
+      nextId = 1;
+      const content = [...head(0x20, 3, 0, 1, [0, 0], [1, 1], mark), u32(bytes(row(), 0, [0x20]), 4, 1)];
+      const placed: Row[] = [...layers(['テスト']), ...line([0, 50], [1, 50]), ...insert(1, [100, 0]),
+        ...table([0, 0], [10, 10], 0, 3 + content.length, 1), ...block(content), ...groupTable(groups)];
+      for (const got of at(placed)) expect(got).toEqual([[0, 50], [101, 1]]);
+    }
+    nextId = 1;
+    const marked = [...head(0x20, 3, 0, 1, [0, 0], [1, 1], true), u32(bytes(row(), 0, [0x20]), 4, 1)];
+    for (const got of at([...layers(['テスト']), ...line([0, 50], [1, 50]), ...marked, ...groupTable(groups)])) expect(got).toEqual([[0, 50], [1, 1]]);
+  });
+
   test('部品の中のまとまりへの参照を、部品を置いた所に描く', () => {
     nextId = 1;
     ParseWarn.reset();
@@ -1058,6 +1074,48 @@ test('DczReader: 9 行の形の 0xa4 は、7 行目の長さと角度の矢じ�
     expect([vs[1]!.x, vs[1]!.y]).toEqual([0, 0]);
     expect(vs[0]!.x).toBeCloseTo(3 * Math.cos(15 * Math.PI / 180), 9);
     expect(Math.abs(vs[0]!.y)).toBeCloseTo(3 * Math.sin(15 * Math.PI / 180), 9);
+  }
+});
+
+test('DczReader: どこからも指されていない部品の中身は、部品の印の無い線も描かない (rust と ref)', () => {
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  nextId = 1;
+  const span = [u32(row(), 4, 1), ...line([1, 1], [9, 1])];
+  const body = line([0, 50], [1, 50]);
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...body, ...entry(0, span.length, '1:1'), ...span]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50]]);
+  }
+});
+
+test('DczReader: 図形より前にある部分図 (0x22) が指す部品は描く (rust と ref)', () => {
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  nextId = 1;
+  const max = Number.MAX_VALUE;
+  const sheet = [...head(0x22, 9, 1, 1, [max, max], [-max, -max]), bytes(u32(P(0x22, 0, 0), 4, 1), 0, [0x22]), P(0x22, 1, 1), ...Array.from({ length: 5 }, () => row())];
+  const span = [u32(row(), 4, 1), ...line([1, 1], [9, 1])];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...sheet, ...entry(0, span.length, '1:1'), ...span]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[1, 1]]);
+  }
+});
+
+test('DczReader: 削除の印の 0x22 だけが指す部品は、中の参照のまとまりも描かない (rust と ref)', () => {
+  const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
+  nextId = 1;
+  const max = Number.MAX_VALUE;
+  const sheet = [...head(0x22, 9, 1, 1, [max, max], [-max, -max]), bytes(u32(P(0x22, 0, 0), 4, 1), 0, [0x22]), P(0x22, 1, 1), ...Array.from({ length: 5 }, () => row())];
+  sheet[0]![3] = 0x88;
+  const span = [u32(row(), 4, 1), ...[...head(0x90, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [0x90]), 4, 1)], ...line([1, 1], [9, 1])];
+  const body = line([0, 50], [1, 50]), inGroup = line([2, 2], [3, 2]);
+  const other = line([3, 3], [4, 3]), n = inGroup.length;
+  const table = [u32(u32(row(), 4, 3), 8, n + other.length), u32(u32(u32(row(), 0, 0x200), 4, 0), 8, n), u32(u32(u32(row(), 0, 0x200), 4, n), 8, other.length), ...inGroup, ...other];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...body, ...sheet, ...entry(0, span.length, '1:1'), ...span, ...table]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50]]);
   }
 });
 

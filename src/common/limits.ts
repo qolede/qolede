@@ -116,6 +116,8 @@ export const XMLSS_CELLS = 3000000;                  // 【追加 0.1137】XML �
 export const ODS_FRAMES = 1000;                      // 1 枚のシートで描く画像の枠の数
 export const ODS_LIB_NUMFMT_BYTES = mb(64);           // 【追加 0.3491】表示用ライブラリへ渡す前に表示形式を直す content.xml の大きさの上限 (超えたら元のまま渡す)
 export const DOCX_LIB_FIX_BYTES = mb(32);             // 【追加 0.14181】表示用ライブラリへ渡す前に docx を直す部品 (document.xml など) の大きさの上限 (超えたら元のまま渡す)
+export const XLSX_LIB_FIX_BYTES = mb(32);             // 【追加 0.18401】表示用ライブラリへ渡す前に xlsx を直すときの、中身の合計の上限 (超えたら元のまま渡す)
+export const XLSX_LIB_FIX_CF_CELLS = 5000;            // 【追加 0.18401】重複・一意の条件を式に直す範囲のセル数の上限 (式はセルごとに範囲を数える)
 // 【追加 0.684】OpenDocument の文書 (odt)
 export const ODT_BLOCKS = 200000;                    // 段落と表の行の数
 export const ODT_SPAN = 1024;                        // 【追加 0.784】表のセルの結合 (number-columns-spanned・number-rows-spanned) の数
