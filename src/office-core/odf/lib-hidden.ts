@@ -17,6 +17,7 @@ import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from '../ooxml/flat-opc';
 import { openZip, parseXml } from '../common/prelude';
 import { looksRadar, looksRing, radarXml, ringXml } from './lib-radar';
+import { odpSlideXml } from './lib-slide';
 
 export type OdfLibKind = 'odt' | 'ods' | 'odp';
 const URN = 'urn:oasis:names:tc:opendocument:xmlns:';
@@ -88,6 +89,15 @@ export async function odfLibHiddenZip(buf: ArrayBuffer, kind: OdfLibKind): Promi
       const { layers, texts } = collect(sd ? [sd, cd] : [cd]);
       for (const [name, doc] of [['content.xml', cd], ['styles.xml', sd]] as const) {
         if (doc && fix(kind, doc, layers, texts)) out.set(name, enc.encode(new XMLSerializer().serializeToString(doc)));
+      }
+    }
+    // 発表の縦書きと番号の形 (lib-slide)。上で直した部品があれば、その後の XML を直す
+    if (kind === 'odp') {
+      for (const [name, text] of [['content.xml', content], ['styles.xml', styles]] as const) {
+        try {
+          const done = out.get(name), fixed = text ? odpSlideXml(done ? new TextDecoder().decode(done) : text, name) : null;
+          if (fixed) out.set(name, enc.encode(fixed));
+        } catch (err) { ignored('読めない発表の部品はそのまま渡す', err); }
       }
     }
     // 埋め込みのグラフの部品 (<名前>/content.xml) のうち、レーダーの向きとドーナツの輪の順を直す
