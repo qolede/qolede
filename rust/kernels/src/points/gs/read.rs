@@ -212,6 +212,19 @@ pub(crate) fn widen_sh(sh: &[u8], n: usize, from: usize, to: usize) -> Vec<u8> {
     }
     out
 }
+/// 直前に作った塊を step 個おきに間引く (段階が上限より大きい時に、つなぐ前に)。返り: 残った個数
+#[unsafe(no_mangle)]
+pub extern "C" fn gs_thin(step: usize) -> usize {
+    let g = st();
+    let n = g.out.len() / 16;
+    if step > 1 {
+        let w = if g.kk > 0 && g.sh.len() == n * 3 * g.kk { 3 * g.kk } else { 0 };
+        g.sh = if w > 0 { g.sh.chunks(w).step_by(step).flatten().copied().collect() } else { Vec::new() };
+        if w == 0 { g.kk = 0; }
+        g.out = g.out.chunks(16).step_by(step).flatten().copied().collect();
+    }
+    g.out.len() / 16
+}
 /// 入れ物を出力にする (gs_count・gs_ptr で読める)
 #[unsafe(no_mangle)]
 pub extern "C" fn gs_accum_end() -> usize {
