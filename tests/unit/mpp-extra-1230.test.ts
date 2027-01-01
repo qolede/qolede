@@ -52,4 +52,14 @@ describe('計画の追加の項目', () => {
     await renderProject(fromMspdi(new DOMParser().parseFromString('<Project><Tasks><Task><UID>1</UID><Name>a</Name></Task></Tasks></Project>', 'application/xml')), plain, []);
     expect(plain.textContent).not.toContain('実績と費用');
   });
+  test('非アクティブの作業は取り消し線、ユーザー設定の列は別の表', async () => {
+    const doc = fromMspdi(new DOMParser().parseFromString('<Project><Tasks><Task><UID>1</UID><ID>1</ID><Name>中止の作業</Name><Active>0</Active></Task></Tasks></Project>', 'application/xml'));
+    expect(doc.tasks[0].inactive).toBe(true);
+    doc.tasks[0].user = [[1, '甲区'], [101, 99], [701, 1]];
+    doc.userNames = { tasks: { 1: '工区' }, resources: {} };
+    const host = document.createElement('div');
+    await renderProject(doc, host, []);
+    expect(host.innerHTML).toContain('line-through');
+    for (const s of ['ユーザー設定の列', '工区', '甲区', 'Number1', 'Flag1']) expect(host.textContent).toContain(s);
+  });
 });
