@@ -862,7 +862,7 @@ fn text_sub(data: &[u8]) -> Option<(Vec<u16>, Styles)> {
 /// 【追加 0.12801】/DocumentTextPositionTables の、2 点を結ぶ線 (表の斜線など)。TCntV.01 の後ろに u16 有無・u32 件数・u16、続けて記録。
 /// 記録 = 始点と終点の本文中の位置 (u32 × 2)、高さ (u8 × 2。1 行の中央、2 行の上端)、横の位置 (u16 × 2。罫線の格子の単位)、型 (u8。1・2)、
 /// 型 1 は 7 バイト・型 2 は 8 バイト (1 バイト目 = 向き。【追加 0.18121】2 バイト目 = 形 0 角の丸いかぎ・1 中かっこ・2 中かっこで突き出し位置を指定、5〜8 バイト目 = 突き出し位置)、線の種類 (u16。0 は線なし)、色 (u32)、1 バイト
-type PosLine = (i64, i64, u8, u8, u32, u32, u8, u32, u32, Option<(u8, u32)>);
+type PosLine = (i64, i64, u8, u8, u32, u32, u8, u32, u32, Option<(i64, u32)>);
 fn position_lines(d: &[u8]) -> Vec<PosLine> {
     let mut out = Vec::new();
     let Some(i) = d.windows(8).position(|w| w == b"TCntV.01") else { return out; };
@@ -875,7 +875,11 @@ fn position_lines(d: &[u8]) -> Vec<PosLine> {
         if a >> 16 == 0xffff || !(t == 1 || t == 2) { break; }
         let q = p + 15 + if t == 1 { 7 } else { 8 };
         let (Some(&dir), Some(kind), Some(color)) = (d.get(p + 15), be16(d, q), be32(d, q + 2)) else { break; };
-        let shape = if t == 2 { d.get(p + 16).copied().zip(be32(d, p + 19)) } else { None };
+        // 【追加 0.18171】型 1 の 2・3 バイト目が 1 なら、1 つ目・2 つ目の端に矢印 (形 -1 と、端の旗 1・2)
+        let shape = if t == 2 { d.get(p + 16).copied().zip(be32(d, p + 19)).map(|(f, at)| (f as i64, at)) } else {
+            let heads = u32::from(d.get(p + 16) == Some(&1)) | (u32::from(d.get(p + 17) == Some(&1)) << 1);
+            (heads != 0).then_some((-1, heads))
+        };
         if kind != 0 { out.push((a as i64, b as i64, h1, h2, c1, c2, dir, kind, color, shape)); }
         p = q + 7;
     }
@@ -910,7 +914,7 @@ pub(crate) fn diagonal_lines(dt: &[u8], tables: &[u8], j: &mut J) -> bool {
             for v in [from.1, to.0 as i64, to.1, h1 as i64, h2 as i64, c1 as i64, c2 as i64, dir as i64, kind as i64] { j.s(","); j.int(v); }
             j.s(",");
             if color > 0 && color <= 0xffffff { j.str(&rgb(color)); } else { j.s("null"); }
-            if let Some((form, at)) = shape { j.s(","); j.int(form as i64); j.s(","); j.int(at.min(100_000) as i64); }
+            if let Some((form, at)) = shape { j.s(","); j.int(form); j.s(","); j.int(at.min(100_000) as i64); }
             j.s("]");
         }
     }
