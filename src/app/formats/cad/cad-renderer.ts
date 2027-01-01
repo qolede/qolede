@@ -2690,8 +2690,7 @@ export class CadRenderer {
       finalDashPattern = (base > 0 && base < MIN_VISIBLE) ?
         scaled.map((d: number) => d * (MIN_VISIBLE / base)) :
         scaled.map((d: number) => Math.max(0.3, d));
-      // DynaCAD の画面: 破線の描く区間は 1 画素より短くしない (短い点がぼけて点線が見えなくなる。DynaCAD Viewer は 1 画素の点で描く)
-      if ((this.doc as { _dcz?: unknown } | null)?._dcz && !printing) finalDashPattern = finalDashPattern.map((d: number, i: number) => i % 2 ? d : Math.max(1, d));
+      if ((this.doc as { _dcz?: unknown } | null)?._dcz && !printing) finalDashPattern = finalDashPattern.map((d: number, i: number) => i % 2 ? d : Math.max(1, d));   // DynaCAD の画面の点は 1 画素より短くしない (ぼけて見えない)
       dashKey = finalDashPattern.join(',');
       this._dashMemo.set(dashPattern, { scale: effectiveScale, lts: lts0, arr: finalDashPattern, key: dashKey });
     }
