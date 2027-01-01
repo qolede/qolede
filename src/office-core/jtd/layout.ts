@@ -3,6 +3,7 @@ import { JtdAdvance } from './advance';   // 【追加 0.12111】
 import { htmlEl } from '../../common/text/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './entry';
 import type { JtdxLine, JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import { flowTextBoxes } from './box-flow';   // 【追加 0.18231】
 import { clipText } from '../../common/text/clip';   // 【追加 0.1971】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
@@ -1081,7 +1082,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   中は白)。塗りは単色かグラデーション (角度 0 が左から右)。文字は枠の余白の内側に、枠の文字の大きさ (無ければ本文の大きさ) で、
   //   行送りは文字の大きさ + 枠の行間 (無ければ 1.25 字)、1 行の字数があればその字数の字送りで (文字の大きさを超えない)、行の中央に組む。
   //   縦書きの枠は右から左へ縦に組む。枠からはみ出た文字は出さない。表は組まない (枠の中の表は見本に無かった)
-  const textBoxes: JtdxTextBox[] = (fm && fm.textBoxes) || [];
+  // 【変更 0.18231】つながった文字枠は、先頭の文章を枠ごとに分けてから置く
+  const textBoxes: JtdxTextBox[] = flowTextBoxes((fm && fm.textBoxes) || [], ps ? ps.fontPt : 10.5, pitchMm);
   const fixedFrames = new Set<number>((fm && fm.fixedFrames) || []);
   const textFrames = new Set<number>((fm && fm.textFrames) || []);   // 【追加 0.1204】本文の領域から測る枠 (語 5 = 1)
   // 【追加 0.1022】回り込み (文字が枠をよけて流れる)。/Frame の語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い枠 (ezpzfile-jtd 0.5.14)。
@@ -2047,7 +2049,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // (図面の札は重なるのがふつうで、PDF のある 65 文書で外しても、変わったのは一覧に戻っていた図面の 1 文書だけだった)
   // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
   const squash = (t: string) => t.replace(/\s/g, '');
-  const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash(tb.blocks.map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : tb.vertical ? '' : bl.rows.map(r => r.cells.map(c => c.paragraphs.map(q => q.runs.map(z => z.text).join('')).join('')).join('')).join('')).join(''))));
+  // 【追加 0.18231】流れた文章は、先の枠がすべて置けた時だけ、流す前の全文で比べる
+  const placedIds = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => tb.frame?.id));
+  const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash((tb.whole && tb.chain!.every(id => placedIds.has(id)) ? tb.whole : tb.blocks).map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : tb.vertical ? '' : bl.rows.map(r => r.cells.map(c => c.paragraphs.map(q => q.runs.map(z => z.text).join('')).join('')).join('')).join('')).join(''))));
   const oldText = (bs: JtdBlock[]): string => bs.map(b => b.items ? b.items.map(x => (x.base !== undefined ? x.base : x.text)).join('') : b.rows ? b.rows.map(r => r.map(oldText).join('')).join('') : '').join('');   // ブロックの中の文字をつなぐ (比べるため)
   const restBoxes = placedTexts.size ? model.boxes.filter(bx => !placedTexts.has(squash(oldText(bx.blocks)))) : model.boxes;
   if (restBoxes.length) {
