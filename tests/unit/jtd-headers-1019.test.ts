@@ -66,6 +66,19 @@ describe('一太郎の柱', () => {
     expect(top.style.left).toBe(Math.round(25 * 96 / 25.4) + 'px');
     host.remove();
   });
+  test('柱の「?/*」の「*」は最後のページの番号', async () => {
+    const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1,
+      headers: [{ place: 1, align: 1, distMm: 18 }] as any[] };
+    page.headers[0].blocks = JtdX.headerTexts(ssmg([[0, textV('- ?/* -')]])).get(0);
+    const blocks = Object.assign([1, 2, 3].map(k => ({ type: 'paragraph', pageBreakBefore: k > 1, runs: [{ text: k + ' 枚目 *' }] })), { tabMm: null });
+    const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await renderJtd(model, host, null, null, '');
+    expect([...host.querySelectorAll('.jtd-header')].map(d => d.textContent)).toEqual(['- 1/3 -', '- 2/3 -', '- 3/3 -']);
+    expect(host.textContent).toContain('1 枚目 *');
+    host.remove();
+  });
   test('2 と 3 がそろうと 2 は奇数ページ、3 は偶数ページ', async () => {
     const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1,
       headers: [{ place: 2, align: 0, distMm: 10 }, { place: 3, align: 2, distMm: 10 }] as any[] };

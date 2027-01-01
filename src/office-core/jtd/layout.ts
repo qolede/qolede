@@ -1970,6 +1970,18 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (i !== keepAt && pages.length > 1 && latePages.has(el) && !el.querySelector('table,svg,canvas,img:not(.jtd-bg)') && !el.textContent?.replace(/[\s\u200b]/g, '')) { pages.splice(i, 1); el.remove(); }
   }
   if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
+  // 【追加 0.14641】柱の「?/*」の「*」は最後のページの番号 (PDF では「2/5」のように出る)。「?/」と「*」が別の文字の組でも当たる
+  const pageTotal = <T extends { text: string }>(runs: T[], last: number): T[] => {
+    const all = runs.map(r => r.text).join('');
+    if (!all.includes('?/*')) return runs;
+    let at = 0;
+    return runs.map(r => {
+      const from = at;
+      at += r.text.length;
+      const text = r.text.replace(/\*/g, (c: string, i: number) => (all.startsWith('?/', from + i - 2) ? String(last) : c));
+      return text === r.text ? r : { ...r, text };
+    });
+  };
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
   // 【変更 0.273】1 枚目の番号は文書の開始ページ番号 (/DocumentViewStyles の 1002)。1 に満たない番号は出さない
@@ -2003,7 +2015,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 【確認 0.3411】半角の「?」はどれもページ番号に替える。一太郎文書ファイル解析フォルダの 1,542 文書の /Header で、半角の「?」は
         // どれもページ番号の置き場所 (「- ? -」1,158 か所、「?」だけ 309 か所、「?/*」20 か所など) で、文字としての「?」は無かった (コードレビュー 0.2905 の L-5)
         for (const p of list) {
-          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: p.runs.map(r => (r.text.includes('?') || r.text.includes('\uFDD0') ? { ...r, text: r.text.split('?').join(String(n)).split('\uFDD0').join(n < 1 ? '' : String(n)) } : r)) } as JtdxPara;   // 【変更 0.12741】U+FDD0 は %P の欄 (番号が無いページは番号だけを出さない)
+          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: pageTotal(p.runs, start + pages.length - 1).map(r => (r.text.includes('?') || r.text.includes('\uFDD0') ? { ...r, text: r.text.split('?').join(String(n)).split('\uFDD0').join(n < 1 ? '' : String(n)) } : r)) } as JtdxPara;   // 【変更 0.12741】U+FDD0 は %P の欄 (番号が無いページは番号だけを出さない)
           const el = fParaEl(q);
           el.style.lineHeight = '1';
           el.style.margin = '0';
