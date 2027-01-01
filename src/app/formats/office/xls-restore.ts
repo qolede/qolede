@@ -28,14 +28,20 @@ export async function restoreXlsNotes(v: any, buf: ArrayBuffer): Promise<void> {
     const { active, sheets } = await readXlsNotes(buf);
     const names: string[] = v.sheetNames;
     const wb = v.workbook;
-    // ライブラリの内側の読み出し口を包む (更新で名前が変わった時は付け直さない)
+    // ライブラリの内側の読み出し口を包む (更新で名前が変わった時は付け直さない)。
+    // 初めて出すシートは、できあがったシートとは別の先読みの写しで描かれるので、両方に付ける
     if (sheets.size && typeof wb?.getOrLoadWorksheet === 'function') {
-      const load = wb.getOrLoadWorksheet.bind(wb);
-      wb.getOrLoadWorksheet = async (i: number) => {
-        const ws = await load(i), list = sheets.get(names[i]!);
-        if (ws && list && !ws.comments?.length) { ws.comments = list.map(n => ({ ...n })); ws.commentRefs = list.map(n => n.cellRef); }
+      const attach = <T>(ws: T, i: number): T => {
+        const w = ws as { comments?: unknown[]; commentRefs?: string[] } | undefined, list = sheets.get(names[i]!);
+        if (w && list && !w.comments?.length) { w.comments = list.map(n => ({ ...n })); w.commentRefs = list.map(n => n.cellRef); }
         return ws;
       };
+      const load = wb.getOrLoadWorksheet.bind(wb);
+      wb.getOrLoadWorksheet = async (i: number) => attach(await load(i), i);
+      if (typeof wb.acquireWorksheetPreviewLease === 'function') {
+        const lease = wb.acquireWorksheetPreviewLease.bind(wb);
+        wb.acquireWorksheetPreviewLease = async (i: number) => { const r = await lease(i); attach(r.worksheet, i); return r; };
+      }
     }
     const at = active === null ? -1 : names.indexOf(active);
     // いま出ているシートは付け直す前に描いてあるので、出し直す
