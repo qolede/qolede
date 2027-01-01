@@ -691,6 +691,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 中黒 U+00B7 は描く幅の 1 桁に数える (全角の 2 桁に数えると、タブが約 1.6 mm 手前で止まった。一太郎の PDF と比べた)
     if (ownTabs.length && tabPitch && ind?.mm && ind.firstLeft) xMm = ind.firstLeft / 100;
     let varied = false;   // 今の字の書体が、字ごとに幅の違うものか
+    let narrow = '';   // 【追加 0.18211】古い一太郎の半角の箱の字を測る書体 (font-family)
     let west = '', westD = '', runMm = 0;   // 【追加 0.12221】今の字の英字・数字の書体 (font-family。漢字と同じなら空) と、字の大きさ (mm)
     const plain = (s: string, into: Node) => {   // 文字 s を into に足す。半角の続きは箱に入れ、桁 (col) と位置 (xMm) を進める
       let extra = 0;   // 欧文の書体の並びの、半角の桁で数えた幅との差 (mm)
@@ -712,7 +713,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           // 幅は CSS の .jtd-sp (その文字の大きさの半分 + 字間の半分。文字の大きさを変えた段落でも一太郎の半角 1 字と同じ)
           if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
           // 【追加 0.14491】古い一太郎の本文の 1 バイトの字は固定幅 (全角の半分)。字ごとに幅を決めた箱に入れる (比べて確かめる前の試し)
-          else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) { const b = htmlEl('span', 'jtd-sx', c); b.style.setProperty('--jtd-cw', '0.5'); into.appendChild(b); } }
+          else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) {
+            const b = htmlEl('span', 'jtd-sx', c), w = westEm(c, narrow);
+            b.style.setProperty('--jtd-cw', '0.5');
+            // 【追加 0.18211】字の形が半角の箱より広い字は、箱の幅まで横に縮める (箱の幅は変えない)。隣の字と重なっていた
+            if (w > 0.52) { b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3)); b.style.inlineSize = 'calc(0.5em + var(--jtd-ls, 0em) * 0.5)'; }
+            into.appendChild(b);
+          } }
           else if (west || westD) {   // 半角カナと半角の括弧は漢字の書体のまま
             for (const z of y.split(west === westD ? /([!-'*-Z\\^-z|~]+)/ : /([!-'*-/:-Z\\^-z|~]+)/)) {
               if (!z) continue;
@@ -804,6 +811,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         continue; }
       const face = r.style?.font !== undefined ? fontNames.get(r.style.font) : undefined;   // 【追加 0.261】書体
       varied = VARIED.test(face || docFont);
+      narrow = (face ? fontStack([face, ...docFaces()]) : baseFont) || 'serif';
       const own = isWest(face) && !vert ? face : '';   // 【追加 0.12221】
       const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';   // 名前 n の書体を先にした font-family (n が空なら空)
       west = stack(face ? own : docWest); westD = stack(face ? own : docDigit); runMm = (r.style?.sizePt || basePt || boxPt || ps?.fontPt || 10) * 25.4 / 72;
