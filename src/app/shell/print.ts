@@ -1237,7 +1237,7 @@ const PrintUi_ = {
     if (!file) return false;
     const m = await OoxmlLib.module(must(kind, 'Office の種類'));
     PrintUi.checkSame(cur);
-    const buf = await file.arrayBuffer();
+    const buf = await (OfficeView.libSource || file).arrayBuffer();   // 【変更 0.14671】表示に使った中身を読み直す
     PrintUi.checkSame(cur);
     const lg = OfficeView.lib && OfficeView.lib.legacy;   // 【追加 0.485】古い形式 (doc・ppt) は、開いたときと同じ旧形式の読みで読み直す
     const od = OfficeView.lib && OfficeView.lib.odf;   // 【追加 0.1115】OpenDocument (odt・odp) も、開いたときと同じ読みで
