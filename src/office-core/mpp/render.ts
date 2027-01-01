@@ -7,6 +7,7 @@
 import { htmlEl } from '../../common/text/html';
 import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../common/prelude';
+import { durationText } from './model';
 import type { PDoc, PResource, PTask } from './model';
 import { dayOff } from './extra';
 import type { PCalendar, PException } from './extra';
@@ -51,10 +52,11 @@ export function ganttScale(doc: PDoc) {
 }
 
 // SVG に文字を 1 つ置く (大きさ・揃え・太字・色・切り抜きの指定つき)
-function text(svg: Element, x: number, y: number, s: string, o: { size?: number; anchor?: string; bold?: boolean; fill?: string; clip?: string } = {}) {
+function text(svg: Element, x: number, y: number, s: string, o: { size?: number; anchor?: string; bold?: boolean; fill?: string; clip?: string; strike?: boolean } = {}) {
   const t = svgEl('text', { x: x.toFixed(1), y: y.toFixed(1), 'font-size': String(o.size || 11), 'text-anchor': o.anchor || 'start', fill: o.fill || '#000', 'font-family': FONT });
   if (o.bold) t.setAttribute('font-weight', 'bold');
   if (o.clip) t.setAttribute('clip-path', 'url(#' + o.clip + ')');
+  if (o.strike) t.setAttribute('text-decoration', 'line-through');
   t.textContent = s;
   svg.appendChild(t);
 }
@@ -138,7 +140,7 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
       } else if (c.key === 'start' || c.key === 'finish' || c.key === 'deadline') v = ymd(t[c.key] ?? null);
       else v = String(t[c.key] ?? '');
       const indent = c.key === 'name' ? Math.min(10, t.level - 1) * 14 : 0;
-      if (v) text(svg, c.align ? cx + c.w - 4 : cx + 4 + indent, base, v, { anchor: c.align ? 'end' : 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci });
+      if (v) text(svg, c.align ? cx + c.w - 4 : cx + 4 + indent, base, v, { anchor: c.align ? 'end' : 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci, ...(t.inactive ? { fill: '#808080', strike: true } : {}) });
       cx += c.w;
     });
     if (t.deadline) {   // 期限の日の、下向きの白抜きの矢印
@@ -152,8 +154,10 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
     if (!t.start || !t.finish) continue;
     const x1 = xOf(t.start.getTime()), x2 = Math.max(x1, xOf(t.finish.getTime()));
     const cy = y + ROW / 2;
-    if (t.milestone) {
-      svg.appendChild(svgEl('path', { d: 'M' + x1.toFixed(1) + ' ' + (cy - 6) + 'l6 6l-6 6l-6 -6Z', fill: '#222' }));
+    if (t.inactive && !t.milestone) {   // 非アクティブの作業は白抜きの棒
+      svg.appendChild(svgEl('rect', { x: x1.toFixed(1), y: String(cy - 5), width: Math.max(2, x2 - x1).toFixed(1), height: '10', fill: '#FFF', stroke: '#808080', 'stroke-width': '1' }));
+    } else if (t.milestone) {
+      svg.appendChild(svgEl('path', { d: 'M' + x1.toFixed(1) + ' ' + (cy - 6) + 'l6 6l-6 6l-6 -6Z', ...(t.inactive ? { fill: '#FFF', stroke: '#808080' } : { fill: '#222' }) }));
       text(svg, x1 + 9, cy + 4, (t.start.getUTCMonth() + 1) + '/' + t.start.getUTCDate(), { size: 9 });
     } else if (t.summary) {
       svg.appendChild(svgEl('rect', { x: x1.toFixed(1), y: String(cy - 4), width: Math.max(1, x2 - x1).toFixed(1), height: '5', fill: '#222' }));
@@ -243,6 +247,25 @@ function progressTable(doc: PDoc) {
   return rows.length ? sparse(rows, [['ID', t => String(t.id)], ['作業名', t => t.name]], fields) : null;
 }
 
+const USER_KINDS = ['Text', 'Number', 'Cost', 'Date', 'Start', 'Finish', 'Duration', 'Flag'];
+/* ユーザー設定の列の表 (値が 1 つでもある列だけ。見出しは別名、無ければ Text1 など) */
+function userTable<T extends PResource | PTask>(doc: PDoc, items: T[], names: Record<number, string>, head: Field<T>[]) {
+  const rows = items.filter(x => x.user?.length);
+  const codes = [...new Set(rows.flatMap(x => x.user!.map(u => u[0])))].sort((a, b) => a - b);
+  if (!codes.length) return null;
+  const m = moneyText(doc);
+  const shown = (v: NonNullable<PTask['user']>[number]) => {
+    const [code, x] = v, kind = Math.floor(code / 100);
+    if (kind === 7) return 'はい';
+    if (x instanceof Date) return ymd(x);
+    if (Array.isArray(x)) return durationText(x[0], x[1], false);
+    return typeof x === 'string' ? x : kind === 2 ? m(x) : round(x);
+  };
+  const byRow = new Map(rows.map(x => [x, new Map(x.user!.map(u => [u[0], shown(u)]))]));
+  const cols: Field<T>[] = codes.map(c => [names[c] || USER_KINDS[Math.floor(c / 100)] + (c % 100), x => byRow.get(x)!.get(c) || '']);
+  return sparse(rows, head, cols);
+}
+
 /* 計画を描く (ガントチャートのページ、リソースがあればその表) */
 export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
@@ -296,6 +319,10 @@ export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[
   }
   const progress = progressTable(doc);
   if (progress && !(stale && stale())) tablePage('実績と費用', [progress]);
+  const userTasks = userTable(doc, doc.tasks, doc.userNames?.tasks || {}, [['ID', t => String(t.id)], ['作業名', t => t.name]]);
+  const userRsc = userTable(doc, doc.resources, doc.userNames?.resources || {}, [['ID', r => String(r.id)], ['リソース名', r => r.name]]);
+  const userTables = [...(userTasks ? [{ caption: '作業', ...userTasks }] : []), ...(userRsc ? [{ caption: 'リソース', ...userRsc }] : [])];
+  if (userTables.length && !(stale && stale())) tablePage('ユーザー設定の列', userTables);
   const memos = [
     ...doc.tasks.filter(t => t.notes).map(t => [String(t.id), t.name, t.notes!]),
     ...doc.resources.filter(r => r.notes).map(r => [String(r.id), 'リソース: ' + r.name, r.notes!]),

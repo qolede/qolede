@@ -12,7 +12,8 @@ import type { Amounts } from './extra';
 export interface MppProject {
   title: string; start: Date;
   tasks: (PMore & PProgress & { uid: number; name: string; start: Date | null; finish: Date | null; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean })[];
-  resources: (Amounts & { uid: number; name: string; initials: string; maxUnits: number; notes?: string })[];
+  resources: (Amounts & { uid: number; name: string; initials: string; maxUnits: number; notes?: string; user?: UserValue[] })[];
+  userNames?: UserNames;
   currency?: PCurrency;
   assignments: { taskUid: number; resourceUid: number; units: number; notes?: string }[];
   calendars?: PCalendar[]; calendarName?: string;
@@ -22,7 +23,11 @@ export interface MppProject {
 export interface PMore {
   wbs?: string; notes?: string; priority?: number; constraint?: number; constraintDate?: Date | null; deadline?: Date | null;
   calendarUid?: number; baselineStart?: Date | null; baselineFinish?: Date | null;
+  inactive?: boolean; user?: UserValue[];
 }
+/* ユーザー設定の列の値。番号は 種類 (0 Text〜7 Flag) × 100 + 何番目。Duration は [日数, 単位] */
+export type UserValue = [number, string | number | Date | [number, string]];
+export interface UserNames { tasks: Record<number, string>; resources: Record<number, string>; }
 /* 作業の実績と費用 (無いものは省く)。baselineDuration は日数 */
 export interface PProgress extends Amounts { actualStart?: Date | null; actualFinish?: Date | null; pctWork?: number; baselineDuration?: number; fixedCost?: number; }
 export interface PCurrency { symbol: string; digits: number; }
@@ -36,10 +41,11 @@ export interface PTask extends PMore, PProgress {   // 作業 1 つ
 }
 export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }   // 作業のつながり 1 つ
 type PLinkLag = PLink & { lag?: number; lagUnit?: string };   // lag は日数 (lagUnit があればその単位の数)
-export interface PResource extends Amounts { id: number; name: string; initials: string; maxUnits: number | null; notes?: string; }   // 資源 1 つ
+export interface PResource extends Amounts { id: number; name: string; initials: string; maxUnits: number | null; notes?: string; user?: UserValue[]; }   // 資源 1 つ
 export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[];
   calendars?: PCalendar[]; calendar?: number;   // calendar はプロジェクトのカレンダーの UID
   currency?: PCurrency;
+  userNames?: UserNames;   // ユーザー設定の列の別名
   assignmentNotes?: { id: number; name: string; text: string }[];
 }   // 工程表の全体
 
@@ -90,6 +96,8 @@ const CONSTRAINT = ['', 'できるだけ遅く', '指定日に開始', '指定�
 const dayText = (d: Date | null | undefined) => (d ? d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0') : '');
 /* 追加の項目のうち、値のあるものだけを作業に付ける (無ければ列も印も増やさない) */
 function addMore(task: PTask, m: PMore, cals: PCalendar[]) {
+  if (m.inactive) task.inactive = true;
+  if (m.user) task.user = m.user;
   if (m.wbs) task.wbs = m.wbs;
   if (m.notes) task.notes = m.notes;
   if (m.priority !== undefined && m.priority !== 500 && m.priority <= 1000) task.priority = m.priority;
@@ -139,9 +147,10 @@ export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
     return task;
   });
   const links = (p.relations || []).map(r => ({ from: r.predUid, to: r.succUid, type: r.type || 'FS', lag: r.lagDays || 0 })) as PLink[];
-  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null, ...(r.notes ? { notes: r.notes } : {}), ...amountsOf(r) }));   // 資源の一覧 (番号は並びの順)
+  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null, ...(r.notes ? { notes: r.notes } : {}), ...(r.user ? { user: r.user } : {}), ...amountsOf(r) }));   // 資源の一覧 (番号は並びの順)
   const doc = finish(tasks, links, notes, p.title || '', p.start || null, resources);
   if (p.currency) doc.currency = p.currency;
+  if (p.userNames) doc.userNames = p.userNames;
   const byUid = new Map(doc.tasks.map(t => [t.uid, t] as const));
   addExtras(doc, cals, cals.find(c => c.resourceUid <= 0 && c.name === p.calendarName)?.uid ?? cals.find(c => c.resourceUid <= 0)?.uid,
     (p.assignments || []).flatMap(a => { const t = byUid.get(a.taskUid), r = resName.get(a.resourceUid); return a.notes && t && r ? [{ id: t.id, name: t.name + ' / ' + r, text: a.notes }] : []; }));
@@ -243,7 +252,7 @@ export function fromMspdi(doc: Document): PDoc {
       summary: txt(t, 'Summary') === '1', milestone: txt(t, 'Milestone') === '1',
       start: xmlDate(txt(t, 'Start')), finish: xmlDate(txt(t, 'Finish')),
       duration: Math.round(minutes / unitMin[fmt] * 100) / 100 + ' ' + UNIT_JA[fmt][1] + (dfEst || txt(t, 'Estimated') === '1' ? '?' : ''), pct: int(t, 'PercentComplete', 0),
-      preds: '', resources: '', manual: txt(t, 'Manual') === '1',
+      preds: '', resources: '', manual: txt(t, 'Manual') === '1', ...(txt(t, 'Active') === '0' ? { inactive: true } : {}),
     });
     const base = kids(t, 'Baseline').find(b => int(b, 'Number', 0) === 0);
     addMore(tasks[tasks.length - 1], {
