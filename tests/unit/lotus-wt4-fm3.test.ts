@@ -133,3 +133,10 @@ test('.wk4 の文字の枠の中の改行 (01 0D 01 0A) を改行にする', asy
   const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), rec(0xD1, [...w(body.length + 1), ...body, 0, 0]), place, rec(1, [])));
   expect(sh.drawings[0]!.text).toBe('ab\ncd');
 });
+
+test('.wk4 の折れ線 (形 2): 点を四角に合わせ、矢印の旗も読む', async () => {
+  const place = rec(0xCC, [...w(1), 0, ...w(0, 0), ...w(3), 2, ...w(50, 6), ...w(0, 0), 0]);
+  const b = new Array(47).fill(0); b[1] = 2; b[6] = 1; b.splice(43, 4, ...w(3, 3));
+  const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, [...b, ...w(0, 0, 0, 100, 200, 100)]), place, rec(1, [])));
+  expect(sh.drawings[0]!.diag).toMatchObject({ pts: [[0, 0], [0, 1], [1, 1]], arrow: 3 });
+});

@@ -1046,7 +1046,9 @@ export class SheetView {
       }
       if (d.diag && box) {   // 1-2-3 の直線 (幅か高さが 0 の横線・縦線もある)
         const [x0, y0, x1, y1] = d.diag.ends || (d.diag.up ? [0, 1, 1, 0] : [0, 0, 1, 1]), at = (x: number, y: number) => ({ x: box.x + box.w * x, y: box.y + box.h * y });
-        this.draw.appendChild(lineSvg(at(x0!, y0!), at(x1!, y1!), d.diag, d.diag.arrow));
+        const pts = d.diag.pts || [[x0!, y0!], [x1!, y1!]], arrow = d.diag.arrow || 0;
+        // 折れ線は区切りごとの直線。矢じりは始めと終わりの区切りだけ
+        for (let i = 1; i < pts.length; i++) this.draw.appendChild(lineSvg(at(...pts[i - 1]!), at(...pts[i]!), d.diag, (i === 1 ? arrow & 1 : 0) | (i === pts.length - 1 ? arrow & 2 : 0)));
         continue;
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
