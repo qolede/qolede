@@ -165,5 +165,5 @@ export function rtfPlain(b: Uint8Array): string {
     else if (word === 'u') { add(String.fromCharCode(n < 0 ? n + 65536 : n)); drop = st.uc; }
   }
   flush();
-  return out.replace(/\0/g, '').trim();
+  return out.replaceAll('\0', '').trim();
 }
