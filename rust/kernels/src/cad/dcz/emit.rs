@@ -348,7 +348,7 @@ impl Em<'_> {
                 let c = self.u(h0 + 2, 4)? as usize;
                 let mut vs: Vec<P> = Vec::new();
                 let mut k = 2;
-                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
+                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? && vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } k += 1; }
                 if vs.len() < 2 { return err("曲線の点が足りない"); }
                 let out: Vec<P> = open_spline(&vs).into_iter().map(|p| pm(p, xf)).collect();
                 self.pline(false, &out, -1); self.count(C::Curve); Ok(true)
@@ -358,7 +358,7 @@ impl Em<'_> {
                 let c = self.u(h0 + 2, 4)? as usize;
                 let mut vs: Vec<P> = Vec::new();
                 let mut k = 2;
-                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? { if vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } } k += 1; }
+                while k < n && k < 2 + c { if let Some(p) = self.pt(h0 + k)? && vs.last().is_none_or(|q| q.x != p.x || q.y != p.y) { vs.push(p); } k += 1; }
                 if vs.len() > 1 && vs[0].x == vs[vs.len() - 1].x && vs[0].y == vs[vs.len() - 1].y { vs.pop(); }
                 if vs.len() == 1 { self.count(C::Zero); return Ok(true); }   // 点がすべて同じ位置なら大きさが無いので、知らせずに飛ばす
                 if vs.len() < 3 { return err("閉じた曲線の点が足りない"); }

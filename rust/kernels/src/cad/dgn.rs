@@ -1173,7 +1173,7 @@ impl<'d> Mr<'d> {
         if hole && in_cell && self.fill_target { self.t.n(HOLE); self.t.pts(&lp); return; }
         let fill = fill_linkage(b, attr);
         if fill < 0.0 { return; }
-        let ext = fill >= 256.0 && fill < 4294967294.0 && (fill as u32 >> 8) <= self.ext_len;
+        let ext = (256.0..4294967294.0).contains(&fill) && (fill as u32 >> 8) <= self.ext_len;
         let p = self.props(b, if fill < 256.0 || fill >= 4294967294.0 || ext { Some(fill) } else { None });
         let set = in_cell && !hole;
         self.t.n(FILL); self.t.n(if set { 1.0 } else { 0.0 }); self.t.pts(&lp); self.t.p4(p);

@@ -81,7 +81,7 @@ pub(crate) fn bulge_points(pts: &[f64], bulges: &[f64], closed: bool, out: &mut 
 pub(crate) fn spline_points(degree: i64, knots: &[f64], ctrl: &[f64], weights: Option<&[f64]>, out: &mut Vec<f64>) -> Result<bool, ()> {
     let n = (ctrl.len() / 2) as i64; let p = degree;
     // 次数が桁外れの壊れた値は、計算が次数の 2 乗で終わらないので点にしない (呼ぶ側は通過点・制御点で描く)
-    if n < 2 || p < 1 || p > 100 || (knots.len() as i64) < n + p + 1 { return Ok(false); }
+    if n < 2 || !(1..=100).contains(&p) || (knots.len() as i64) < n + p + 1 { return Ok(false); }
     let (t0, t1) = (knots[p as usize], knots[n as usize]);
     if !(t1 > t0) { return Ok(false); }
     let steps = (n * 8).max(16).min(512);
