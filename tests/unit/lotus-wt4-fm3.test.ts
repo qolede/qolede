@@ -155,3 +155,16 @@ test('.wk4 の分かれた図形の流れを、入れ物の目次でつなぐ', 
   whole[whole.length - 8] = 0xFF; whole[whole.length - 5] = 0xFF;
   expect((await open(whole)).sh.drawings.map(d => d.from!.r)).toEqual([1]);
 });
+
+test('.wk4 の地図の図 (形 17): 埋め込みの物の後ろの絵を、左上のセルと幅・高さで置く', async () => {
+  const str = (t: string) => [...u32(t.length + 1), ...z(t)];
+  // WMF: 頭 18 バイト、窓の大きさ、四角、終わり
+  const wr = (fn: number, ...v: number[]) => [...u32(3 + v.length), ...w(fn, ...v)];
+  const wmf = [...w(1, 9, 0x300, 0, 0, 0), ...u32(0), ...w(0), ...wr(0x20C, 100, 200), ...wr(0x41B, 90, 90, 10, 10), ...wr(0)];
+  const obj = [...u32(0x501), ...u32(2), ...str('TvMap.Document'), ...u32(0), ...u32(0), ...u32(4), 1, 2, 3, 4, ...u32(0x501), ...u32(5), ...str('METAFILEPICT'), ...u32(0), ...u32(0), ...u32(wmf.length + 8), ...w(8, 0, 0, 0), ...wmf];
+  const b = new Array(67).fill(0); b[1] = 17; b.splice(47, 7, ...w(200, 100), ...z('MAP').slice(0, 3));
+  const place = rec(0xCC, [...w(2), 1, ...w(0, 0), ...w(0), 0, ...w(50, 6), ...w(0, 0), 0]);
+  const file = new Uint8Array([...wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), place, rec(1, [])), ...obj]);
+  const d = (await open(file)).sh.drawings[0]!;
+  expect(d).toMatchObject({ kind: 'oneCellAnchor', from: { r: 2, c: 1 }, ext: { cx: 200 * 12700, cy: 100 * 12700 }, pic: { kind: 'wmf' } });
+});

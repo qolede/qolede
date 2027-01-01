@@ -33,7 +33,7 @@ interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][]; defh?: number; shapes?: RawLotusShape[]; lines?: [number, number, number, number][] }[];
   charts?: RawLotusChart[];
 }
-type RawLotusShape = [number, number, number, number, number, number, number, number, number, number, number, number, number, string, number?, number[]?];   // [形, 行, 列, x, y, 行, 列, x, y, 線の色, 線の種類, 太さ, 面の色 (-1 は塗らない), 字, 直線の両端と矢印 (-1 は分からない)。折れ線は矢印の旗, 折れ線の点 (x, y の割合の並び)]
+type RawLotusShape = [number, number, number, number, number, number, number, number, number, number, number, number, number, string, number?, number[]?];   // [形, 行, 列, x, y, 行, 列, x, y, 線の色, 線の種類, 太さ, 面の色 (-1 は塗らない), 字, 直線の両端と矢印 (-1 は分からない)。折れ線は矢印の旗, 折れ線の点 (x, y の割合の並び)。図は、絵の位置と長さ・図の幅と高さ]
 interface RawLotusChart {   // 【追加 0.13311】.wk4 のグラフ
   name: string; type: number; title: string; subtitle: string; x: string; y: string; y2: string; categories: string[];
   series: { name: string; axis2: boolean; draw: number; values: (number | null)[] }[];
@@ -149,14 +149,15 @@ export function isLotus(b: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(b.subarray(0, 8)); return k.lotus_is(d.ptr, d.len) === 1; });   // 【変更 0.11946】判定は lotus.rs に 1 つ
 }
 /* Lotus 1-2-3 のワークシートを読む。式は計算し直さず、保存されている結果を出す */
-export function readLotus(bytes: Uint8Array, fm3?: Uint8Array | null): { wb: XlWorkbook; cut: boolean } {   // fm3: .wk3 と同じ名前の書式のファイル
+export function readLotus(bytes: Uint8Array, fm3?: Uint8Array | null, urls: OfficeUrls = []): { wb: XlWorkbook; cut: boolean } {   // fm3: .wk3 と同じ名前の書式のファイル
   const { rc, r } = withKernels((k, put) => {
     const d = put(bytes), f = put(fm3 || new Uint8Array(0)), rc = k.lotus_book(d.ptr, d.len, f.ptr, f.len, LOTUS_CELLS);
     return { rc, r: rc === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawLotus : null };
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
-  return bookOf(r, { format: 'lotus', fitGeneral: true, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
+  // 図の絵は WMF (置ける形の頭は無い)。シートを開いたときに作る
+  return bookOf(r, { format: 'lotus', fitGeneral: true, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } }, (at, len) => mediaFromBytes(bytes.slice(at, at + len), urls, 'a.wmf'));
 }
 /* 【追加 0.11992】古い三四郎のワークシート (.jac) か */
 export function isJac(b: Uint8Array): boolean {
@@ -172,7 +173,7 @@ export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   return bookOf(r, { format: 'jac', fitGeneral: true, defaultFont: { name: 'ＭＳ 明朝', sz: 10.5 } });
 }
 // 読んだ結果をブックの物にする (Lotus 1-2-3 と古い三四郎)
-function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | 'defaultFont'>): { wb: XlWorkbook; cut: boolean } {
+function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | 'defaultFont'>, pic?: (at: number, len: number) => OfficeMediaRef): { wb: XlWorkbook; cut: boolean } {
   const wb: XlWorkbook = {
     ...about, date1904: false, active: 0,
     xfs: r.xfs.map(([fmt, a, line, f, u, bold, big, more]) => {
@@ -187,7 +188,7 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
     }),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s) };
+      return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s, pic) };
     })
   };
   // 【追加 0.13311】.wk4 のグラフは、シートの後ろに 1 つずつグラフのシートにする (紙の上の置き場所は分かっていない)
@@ -220,10 +221,17 @@ const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 
 const lotusAlign = (n: number): XlAlign | null => n & 8 ? { ...(align(n & 7) || { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), across: true } : align(n);
 /* .wk4・.wt4 の図形。形は 1 直線、6・7・8 四角・角丸・楕円、13 ボタン、14 文字の箱、16 セルの枠飾り。2 は折れ線。ほかの形 (曲線・弧・グラフ・まとまり) は描かない。
    ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字は列の幅と同じ px)、縦は pt */
-function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text, ends = -1, pts = []]: RawLotusShape): XlDrawing[] {
-  if (![1, 2, 6, 7, 8, 13, 14, 16].includes(kind)) return [];
+function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text, ends = -1, pts = []]: RawLotusShape, pic?: (at: number, len: number) => OfficeMediaRef): XlDrawing[] {
+  if (![1, 2, 6, 7, 8, 13, 14, 16, 17].includes(kind)) return [];
   const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: Math.round(x / 100 * maxDigitWidth('ＭＳ ゴシック', 11) * 9525) });
   const d: XlDrawing = { kind: 'twoCellAnchor', from: at(r1, c1, x1, y1), to: at(r2, c2, x2, y2), ext: null, pos: null };
+  if (kind === 17) {
+    const [from, len, w, h] = pts;
+    if (!pic || !len) return [];
+    // 右下のセルが 0 の図は、左上のセルから幅・高さ (pt) で置く
+    const place: XlDrawing = r2 || c2 ? d : { ...d, kind: 'oneCellAnchor', to: null, ext: { cx: w! * 12700, cy: h! * 12700 } };
+    return [{ ...place, pic: pic(from!, len) }];
+  }
   const color = rgbHex(ink), px = Math.min(width, 4);
   const line = style > 1 ? 4 : px > 2 ? 3 : px > 1 ? 2 : 1;
   if (kind === 2) {
@@ -272,7 +280,7 @@ function borderOf([l, r, t, b]: number[], ink?: number[]): XlBorder {
   return { l: side(l, 0), r: side(r, 1), t: side(t, 2), b: side(b, 3) };
 }
 // シート 1 枚の物を作る (番号は 0 始まりから 1 始まりに)
-function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
+function sheetOf(s: RawLotus['sheets'][number], pic?: (at: number, len: number) => OfficeMediaRef): XlSheet {
   const rows = new Map<number, XlRow>();
   const rowOf = (r: number) => {   // r 行目 (無ければ作る)
     let row = rows.get(r + 1);
@@ -285,7 +293,7 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
     row.cells.set(c + 1, cell);
   }
   for (const [r, h] of s.heights) rowOf(r).ht = h;
-  const drawings = (s.shapes || []).flatMap(lotusShape);
+  const drawings = (s.shapes || []).flatMap(o => lotusShape(o, pic));
   const chars = (pt: number) => Math.round(pt * 96 / 72 / 7.33 * 100) / 100;   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
   const defw = s.defpt ? chars(s.defpt) : s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
