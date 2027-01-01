@@ -353,6 +353,19 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
   }));
 }
 
+/* 【追加 0.14691】割り付けの幅より自然な幅が広い横書きの行は、字の間だけを詰めると字が重なる (太字の欧文の数字で「50」が「8」に見えた) ので、
+   字の幅も合わせて縮める。自然な幅は置いた後でないと分からないので、ここで測る */
+export function squeezeGlyphs(svg: SVGElement) {
+  for (const t of svg.querySelectorAll<SVGTextElement>('text[textLength]:not([lengthAdjust])')) {
+    const len = t.getAttribute('textLength')!;
+    if (typeof t.getComputedTextLength !== 'function' || !/[!-~]/.test(t.textContent || '')) continue;
+    t.removeAttribute('textLength');
+    const natural = t.getComputedTextLength();
+    t.setAttribute('textLength', len);
+    if (natural > Number(len) * 1.02) t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  }
+}
+
 /* 読んだ図面を、頁を縦に並べる文書の表示にする。picture: 貼り付けた物の番号から絵の URL */
 function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], destroy: () => void, picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null = () => null) {
   return {
@@ -370,6 +383,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
         drawItems(svg, items, r.fonts, picture, bitmap);
         pg.appendChild(svg);
         host.appendChild(pg);
+        squeezeGlyphs(svg);
         out.push({ el: pg });
         await yieldToMain();
       }
