@@ -383,7 +383,8 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) { unsaf
 fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     let (r0, h, wf, fit_w, fit_sp, unmir) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
     let mut rot = r0 + atan2(pl.sin, pl.cos) * 180.0 / PI;
-    // 【追加】JWW の部分図の文字 (仕様書 8A.1)。1 = ［文字も倍率］: 倍率の符号ごと移す (鏡の印は呼ぶ側)。2 = 位置だけを移し、大きさを変えない
+    // 【追加】JWW の部分図の文字 (仕様書 8A.1)。1 = ［文字も倍率］: 倍率の符号ごと移す (鏡の印は呼ぶ側)。2 = 位置だけを移し、大きさを変えない。
+    //   3 = 2 で［文字も倍率］もある: 字間にだけ X の倍率 (符号つき) を掛け、移した基準線の中点に文字の中央を合わせる (d[14] は字数)
     let mode = d.get(13).map_or(0, |&m| m as u32);
     let flip = mode == 1 || (unmir && pl.tsx * pl.tsy < 0.0);
     if flip {
@@ -395,16 +396,18 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     if let Some(a) = aff && !flip && pl.la * pl.ld - pl.lb * pl.lc > 0.0 { rot = a[0]; }
     o.push(rot);
     // 大きさを変えない文字 (mode 2) は、高さ・幅係数・幅・字間をそのままにする
-    let keep = mode == 2;
+    let keep = mode == 2 || mode == 3;
     let aff = if keep { None } else { aff };
     o.push(match aff { Some(a) => h * a[1], None if keep => h, None => h * pl.tsy.abs() });
     o.push(if aff.is_some() { 1.0 } else { 0.0 });
     o.push(match aff { Some(a) => wf * a[2], None => wf });
     let xk = match aff { Some(a) => a[3], None if keep => 1.0, None => pl.tsx.abs() };
     let set_w = fit_w.is_finite() && fit_w > 0.0;
-    o.push(if set_w { 1.0 } else { 0.0 }); o.push(fit_w * xk);
     let set_sp = fit_sp.is_finite() && fit_sp != 0.0;
-    o.push(if set_sp { 1.0 } else { 0.0 }); o.push(fit_sp * xk);
+    let sp = if mode == 3 { fit_sp * pl.tsx } else { fit_sp * xk };
+    let w = if mode == 3 && set_w && set_sp { fit_w + (d.get(14).copied().unwrap_or(1.0) - 1.0).max(0.0) * (sp - fit_sp) } else { fit_w * xk };
+    o.push(if set_w { 1.0 } else { 0.0 }); o.push(w);
+    o.push(if set_sp { 1.0 } else { 0.0 }); o.push(sp);
     // 【追加 0.12901】Jw_cad は負の倍率の部分図の文字を、鏡像にした文字の枠の位置に読める向きで描く。
     //   X の倍率が負なら移した終点から移した始点へ向け、枠が基線の反対側に来る時は基線を字の高さだけずらす (横書きだけ)
     let (vertical, len) = (d[10] != 0.0, d[11]);
@@ -424,6 +427,15 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
         if -sin(dir) * up.0 + cos(dir) * up.1 < 0.0 { x += up.0; y += up.1; }
         o[0] = dir * 180.0 / PI;
         o.push(x); o.push(y);
+    } else if mode == 3 && !vertical {
+        let t = r0 * PI / 180.0;
+        let old = if set_w { fit_w } else { len };
+        let base = if d[12] > 0.0 && d[12].is_finite() { d[12] } else { old };
+        let mut m = Vec::with_capacity(2);
+        pl.tp(d[6] + cos(t) * base / 2.0, d[7] + sin(t) * base / 2.0, &mut m);
+        let u = o[0] * PI / 180.0;
+        let l = if set_w { w } else { len };
+        o.push(m[0] - cos(u) * l / 2.0); o.push(m[1] - sin(u) * l / 2.0);
     } else {
         pl.tp(d[6], d[7], o);
     }

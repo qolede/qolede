@@ -37,4 +37,10 @@ describe('JWW の部分図の中の文字 (8A.1)', () => {
     const t = place(3, 3, 0, { keep: true });
     expect([t.h, t.pos.x]).toEqual([2, 30]);
   });
+  test('大きさを変えない文字で［文字も倍率］もあれば、移した基準線の中点に中央を合わせる', () => {
+    // 基準点 (10, 0)、字 3 つ・高さ 2 = 長さ 3 (半角を半分に数える)。倍率 3 で中点 11.5 → 34.5、始点は 33
+    const t = place(3, 3, 0, { keep: true, mirror: true });
+    expect(t.h).toBe(2);
+    expect(t.pos.x).toBeCloseTo(33);
+  });
 });
