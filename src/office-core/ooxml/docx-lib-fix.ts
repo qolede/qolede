@@ -3,6 +3,8 @@
 //   ・17.7.3 切り替えの性質: 段落と文字のスタイルの両方で太字などのとき、重ねると打ち消すが、ライブラリは後のものを使う。
 //     食い違うランにだけ直接の書式を足す。表のスタイルが同じ性質を持つ表の中や、docDefaults で入の性質は、手を入れない
 //   ・17.13.5 表のセルなどの中の、移動先の段落のまとまり (w:moveTo) が出ないので、ほどく
+//   ・17.3.2 向きの指定 (w:dir・w:bdo) の中の字が出ないので、ほどく (0.18501)
+//   ・17.16.5.19 EQ の欄 (丸で囲んだ字・ふりがな・分数) と、欄の命令の中の欄は docx-fields (0.18501)
 //   ・17.4.22 hMerge (横の結合) を読まないので、gridSpan にする
 //   ・17.16.4.3 書式の指定 \* の ROMAN・ARABIC を大文字で書くと効かないので、Roman・Arabic にする
 //   ・17.16 結果の字を持たない欄 (MACROBUTTON・GOTOBUTTON・FORMDROPDOWN・SYMBOL) が出ないので、字を足す (docx-fields。0.14481)
@@ -24,6 +26,7 @@ type Toggles = Partial<Record<Toggle, boolean>>;
 
 const RE_MOVE = /<(?:[\w.-]+:)?moveTo(?:\s[^>]*)?>\s*<(?:[\w.-]+:)?(?:p|tbl)[\s/>]/;
 const RE_HMERGE = /<(?:[\w.-]+:)?hMerge[\s/>]/;
+const RE_DIR = /<(?:[\w.-]+:)?(?:dir|bdo)[\s>]/;
 const RE_UPPER = /\\\*\s*(?:ROMAN|ARABIC)\b/;
 const fixSwitch = (s: string) => s.replace(/(\\\*\s*)ROMAN\b/g, '$1Roman').replace(/(\\\*\s*)ARABIC\b/g, '$1Arabic');
 
@@ -103,7 +106,8 @@ function fixToggles(doc: Document, s: Styles, chars: Set<string>): number {
 function fixStructure(doc: Document): number {
   let n = 0;
   for (const e of all(doc)) {
-    if (e.localName === 'moveTo' && kids(e).some(c => c.localName === 'p' || c.localName === 'tbl')) {
+    // 【追加 0.18501】向きの指定 (w:dir・w:bdo、17.3.2) の中の字が出ないので、ほどく
+    if ((e.localName === 'moveTo' && kids(e).some(c => c.localName === 'p' || c.localName === 'tbl')) || e.localName === 'dir' || e.localName === 'bdo') {
       e.replaceWith(...Array.from(e.childNodes));
       n++;
     } else if (e.localName === 'tr') {
@@ -240,7 +244,7 @@ export async function docxLibFixZip(buf: ArrayBuffer): Promise<Uint8Array | null
     for (const name of parts) {
       const text = await z.text(name.toLowerCase());
       if (!text) continue;
-      const toggle = !!used && used.test(text), structure = RE_MOVE.test(text) || RE_HMERGE.test(text), field = RE_UPPER.test(text);
+      const toggle = !!used && used.test(text), structure = RE_MOVE.test(text) || RE_HMERGE.test(text) || RE_DIR.test(text), field = RE_UPPER.test(text);
       const list = numbering && /^word\/document\.xml$/i.test(name);
       const empty = RE_EMPTY_FIELDS.test(text);
       if (!toggle && !structure && !field && !list && !empty) continue;
