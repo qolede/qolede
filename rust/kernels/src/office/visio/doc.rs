@@ -390,7 +390,7 @@ fn icon_svg(b: &[u8]) -> Option<String> {
         let pix = |x: usize| -> Option<u8> {
             if d[row * mask_row + x / 8] >> (7 - x % 8) & 1 != 0 { return None; }
             let v = d[mask_row * h + row * color_row + x / 2];
-            Some(if x % 2 == 0 { v >> 4 } else { v & 15 })
+            Some(if x.is_multiple_of(2) { v >> 4 } else { v & 15 })
         };
         let mut x = 0;
         while x < w {
@@ -912,7 +912,7 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>, page_unit: u8) -> S {   // 
     let name = f.fmt_name.clone().or_else(|| base.and_then(|b| b.fmt_name.clone()));
     let (mut is_date, mut is_time) = (false, false);
     // 書式の文字 (引用符の中は除く) から、番号の無い項目の見せ方を決める
-    let bare = name.as_ref().map(|nm| {
+    let bare = name.as_ref().map_or_default(|nm| {
         let mut n: S = Vec::new();
         let mut i = 0;
         while i < nm.len() {
@@ -920,9 +920,9 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>, page_unit: u8) -> S {   // 
             n.push(nm[i]); i += 1;
         }
         String::from_utf16_lossy(&n)
-    }).unwrap_or_default();
+    });
     // 番号が無く、書式の文字が esc(n)・{<n>} の形なら n が書式の番号
-    let text = name.as_ref().map(|n| String::from_utf16_lossy(n)).unwrap_or_default();
+    let text = name.as_ref().map_or_default(|n| String::from_utf16_lossy(n));
     if fmt_no < 0.0 && pic.is_none()
         && let Some(n) = text.strip_prefix("esc(").and_then(|t| t.strip_suffix(')')).or_else(|| text.strip_prefix("{<").and_then(|t| t.strip_suffix(">}"))).and_then(|t| t.parse::<u16>().ok()) {
         fmt_no = n as f64;
