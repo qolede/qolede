@@ -16,7 +16,7 @@ import { ignored } from '../../common/ignore';
 import { ZipReader } from '../../common/archive/zip';
 import { storedZip } from '../ooxml/flat-opc';
 import { openZip, parseXml } from '../common/prelude';
-import { looksRadar, radarXml } from './lib-radar';
+import { looksRadar, looksRing, radarXml, ringXml } from './lib-radar';
 
 export type OdfLibKind = 'odt' | 'ods' | 'odp';
 const URN = 'urn:oasis:names:tc:opendocument:xmlns:';
@@ -90,13 +90,13 @@ export async function odfLibHiddenZip(buf: ArrayBuffer, kind: OdfLibKind): Promi
         if (doc && fix(kind, doc, layers, texts)) out.set(name, enc.encode(new XMLSerializer().serializeToString(doc)));
       }
     }
-    // 埋め込みのグラフの部品 (<名前>/content.xml) のうち、レーダーだけを直す
+    // 埋め込みのグラフの部品 (<名前>/content.xml) のうち、レーダーの向きとドーナツの輪の順を直す
     for (const e of ZipReader.listEntries(buf)) {
       const name = e.name.replaceAll('\\', '/').replace(/^\/+/, '');
       if (!/\/content\.xml$/i.test(name) || z.size(name) > ODS_LIB_NUMFMT_BYTES) continue;
       try {
         const x = await z.text(name);
-        const fixed = x && looksRadar(x) ? radarXml(x) : null;
+        const fixed = !x ? null : looksRadar(x) ? radarXml(x) : looksRing(x) ? ringXml(x) : null;
         if (fixed) out.set(name.toLowerCase(), enc.encode(fixed));
       } catch (err) { ignored('読めないグラフの部品はそのまま渡す', err); }
     }

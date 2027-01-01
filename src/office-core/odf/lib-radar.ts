@@ -1,5 +1,5 @@
 // =================================================================================================
-// レーダーのグラフの向きを仕様に合わせる (ODF 1.4 Part 3 19.15.1: 角度の軸は 12 時から反時計回り)
+// レーダーのグラフの向きと、ドーナツの輪の順 (下の ringXml) を仕様に合わせる (ODF 1.4 Part 3 19.15.1: レーダーの角度の軸は 12 時から反時計回り)
 //
 // 表示用ライブラリは時計回りに描くので、ODF のレーダーに限り、渡す前に控えの表を「先頭はそのまま、2 番目から後ろを逆順」に
 // 作り直し、系列と項目の番地を控えの表に向ける (ライブラリは local-table の番地なら控えの表を読む)。
@@ -87,5 +87,21 @@ export function radarXml(xml: string): string | null {
     while (each.length < n) each.push(el(CHART, 'chart:data-point'));
     for (const i of order) s.appendChild(each[i]!);
   });
+  return new XMLSerializer().serializeToString(doc);
+}
+
+/* 【追加 0.14581】ドーナツの輪の順。ODF の既定は最初の系列が内側 (19.15.1 chart:ring)、表示用ライブラリは最初の系列を外側に描くので、
+ * 項目の軸の chart:reverse-direction が true でない図は、系列の並びを逆にして渡す。直さないときは null */
+export const looksRing = (xml: string) => /:class\s*=\s*["']chart:ring["']/.test(xml);
+export function ringXml(xml: string): string | null {
+  const doc = parseXml(xml, 'content.xml');
+  const root = doc.documentElement;
+  const plot = odfDescendants(root, 'plot-area')[0];
+  const series = odfDescendants(plot, 'series');
+  if (series.length < 2) return null;
+  const props = new Map(odfDescendants(root, 'style').map(s => [odfAttr(s, 'name') || '', odfDescendants(s, 'chart-properties')[0]]));
+  if (odfDescendants(root, 'axis').some(a => odfAttr(a, 'dimension') === 'x' && odfAttr(props.get(odfAttr(a, 'style-name') || ''), 'reverse-direction') === 'true')) return null;
+  const parent = series[0]!.parentNode!, after = series[series.length - 1]!.nextSibling;
+  for (const s of [...series].reverse()) parent.insertBefore(s, after);
   return new XMLSerializer().serializeToString(doc);
 }
