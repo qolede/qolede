@@ -492,6 +492,10 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             let fg = r.u8()? as usize; let bg = r.u8()? as usize;
             cells.set(u("FillForegnd"), ctx.colour(fg)); cells.set(u("FillBkgnd"), ctx.colour(bg));
             let v = r.u8()?; setn(cells, "FillPattern", v as f64);
+            // 影: 前景の番号、背景の番号、模様
+            let sc = r.u8()? as usize; r.skip(1)?;
+            let sp = r.u8()?;
+            cells.set(u("ShdwForegnd"), ctx.colour(sc)); setn(cells, "ShdwPattern", sp as f64);
         }
         0x85 => {
             let v = r.num()?; setn(cells, "LineWeight", v);
@@ -507,6 +511,19 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             let (fg, fgt, bg, bgt) = colour_pair(r, ctx)?;
             cells.set(u("FillForegnd"), fg); setn(cells, "FillForegndTrans", fgt); cells.set(u("FillBkgnd"), bg); setn(cells, "FillBkgndTrans", bgt);
             let v = r.u8()?; setn(cells, "FillPattern", v as f64);
+            // 影: 色 (番号と RGBA)、背景の色 (使わない)、模様、版 11 は種類とずれ
+            let si = r.u8()? as usize; let sc = r.rgba()?;
+            r.skip(5)?;
+            let sp = r.u8()?;
+            let zero = sc.iter().all(|&v| v == 0);
+            cells.set(u("ShdwForegnd"), if zero { ctx.colour(si) } else { rgb(sc) });
+            setn(cells, "ShdwForegndTrans", if zero { 0.0 } else { sc[3] as f64 / 255.0 });
+            setn(cells, "ShdwPattern", sp as f64);
+            if ctx.version >= 11 {
+                let t = r.u8()?; setn(cells, "ShapeShdwType", t as f64);
+                let v = r.num()?; setn(cells, "ShapeShdwOffsetX", v);
+                let v = r.num()?; setn(cells, "ShapeShdwOffsetY", v);
+            }
         }
         0x87 => {
             for n in ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"] { let v = r.num()?; setn(cells, n, v); }
@@ -515,11 +532,19 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             let col = if ctx.version < 6 { [0; 4] } else { r.rgba()? };
             if bi == 0 || bi == 0xff { setn(cells, "TextBkgnd", 0.0); }
             else { let c = ctx.colors.get(bi as usize - 1).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| rgb(col)); cells.set(u("TextBkgnd"), c); }
+            // 版 6 以降: 既定のタブの間隔と文字の向き
+            if ctx.version >= 6 {
+                r.skip(1)?;
+                let v = r.f64()?; if v > 0.0 { setn(cells, "DefaultTabStop", v); }
+                r.skip(12)?;
+                let v = r.u8()?; setn(cells, "TextDirection", v as f64);
+            }
         }
         0x92 => {
             let v = r.num()?; setn(cells, "PageWidth", js_max0(v));
             let v = r.num()?; setn(cells, "PageHeight", js_max0(v));
-            r.num()?; r.num()?;
+            let v = r.num()?; setn(cells, "ShdwOffsetX", v);
+            let v = r.num()?; setn(cells, "ShdwOffsetY", v);
             let v = r.num()?; setn(cells, "PageScale", v);
             r.skip(1)?;
             let ds = r.f64()?;
@@ -549,19 +574,30 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
 fn js_max0(v: f64) -> f64 { if v.is_nan() { v } else if v > 0.0 { v } else { 0.0 } }
 
 /// 版 5 以前の文字の書式の行 (色は表の番号)
+fn char_look(rw: &mut Row, case: u8, pos: u8, width: u16) {   // 大文字化 (1 すべて・2 語頭)、上付き (1)・下付き (2)、字幅 (1 万分率) のセル
+    let case = if case & 1 != 0 { 1 } else if case & 2 != 0 { 2 } else { 0 };
+    let pos = if pos & 1 != 0 { 1 } else if pos & 2 != 0 { 2 } else { 0 };
+    rw.cells.set(u("Case"), u(&case.to_string()));
+    rw.cells.set(u("Pos"), u(&pos.to_string()));
+    if width > 0 { rw.cells.set(u("FontScale"), fmt(width as f64 / 10000.0)); }
+}
 fn char_row5(d: &[u8], s: &mut Sec, key: &str, ctx: &Ctx) -> f64 {
     let mut r = R::new(d, 0);
     let res = (|| -> Result<f64, E> {
         let count = r.u16()?; let font = r.u16()?;
         let col = r.u8()? as usize;
         let m1 = r.u8()?;
-        r.skip(6)?;
+        let case = r.u8()?;
+        let pos = r.u8()?;
+        let width = r.u16()?;
+        r.skip(2)?;
         let size = r.f64()?;
         let rw = row(s, key, "");
         rw.cells.set(u("Font"), u(&font.to_string()));
         rw.cells.set(u("Color"), ctx.colour(col));
-        rw.cells.set(u("Style"), u(&(m1 & 7).to_string()));
+        rw.cells.set(u("Style"), u(&(m1 & 15).to_string()));
         rw.cells.set(u("Size"), fmt(size));
+        char_look(rw, case, pos, width);
         Ok(count as f64)
     })();
     res.unwrap_or(0.0)
@@ -573,16 +609,48 @@ fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 文字の書式の�
         r.skip(1)?;
         let col = r.rgba()?;
         let m1 = r.u8()?;
-        r.skip(2)?; r.u16()?; r.skip(2)?;
+        let case = r.u8()?;
+        let pos = r.u8()?;
+        let width = r.u16()?;
+        r.skip(2)?;
         let size = r.f64()?;
         let rw = row(s, key, "");
         rw.cells.set(u("Font"), u(&font.to_string()));
         rw.cells.set(u("Color"), rgb(col));
-        rw.cells.set(u("Style"), u(&((m1 & 1) | (m1 & 2) | (m1 & 4)).to_string()));
+        rw.cells.set(u("Style"), u(&(m1 & 15).to_string()));
         rw.cells.set(u("Size"), fmt(size));
+        char_look(rw, case, pos, width);
+        if let Ok(m2) = r.u8() {
+            for (name, bit) in [("DblUnderline", 1u8), ("Strikethru", 4), ("DoubleStrikethrough", 0x20)] { rw.cells.set(u(name), u(if m2 & bit != 0 { "1" } else { "0" })); }
+        }
         Ok(count as f64)
     })();
     res.unwrap_or(0.0)
+}
+fn bullet_str(d: &[u8], mut at: usize, wide: bool) -> S {   // 段落の後ろの塊 [長さ u32 (自分を含む)][種類][番号]… から、箇条書きの記号の文字を引く (無ければ空)
+    while let Some(h) = d.get(at..).filter(|x| x.len() >= 6) {
+        let len = u32::from_le_bytes([h[0], h[1], h[2], h[3]]) as usize;
+        if len < 6 || len > h.len() { break; }
+        // 中身: 1 バイト (飛ばす)、字数、文字
+        if h[4] == 2 && h[5] == 8 && len >= 8 {
+            let n = h[7] as usize * if wide { 2 } else { 1 };
+            return h.get(8..8 + n).filter(|_| 8 + n <= len).map(|b| decode_text(b, wide, false)).unwrap_or_default();
+        }
+        at += len;
+    }
+    Vec::new()
+}
+fn tab_row(d: &[u8], sections: &mut OMap<Sec>) -> bool {   // タブの記録 [字数 u32][個数 u8] の後に [1 バイト][位置 f64][揃え][埋め字] が個数分。読めたら true
+    let Some(&n) = d.get(4) else { return false };
+    if d.len() < 5 + 11 * n as usize { return false; }
+    let rw = row(sec(sections, "Tabs", ""), "0", "");
+    for (i, t) in d[5..].chunks_exact(11).take(n as usize).enumerate() {
+        let mut r = R::new(t, 1);
+        let (Ok(pos), Ok(align)) = (r.f64(), r.u8()) else { return false };
+        rw.cells.set(u(&format!("Position{i}")), fmt(pos));
+        rw.cells.set(u(&format!("Alignment{i}")), u(&align.to_string()));
+    }
+    true
 }
 fn para_row(d: &[u8], s: &mut Sec, key: &str, version: u8) -> f64 {   // 段落の書式の行 (字下げ・行間・前後の間隔・揃え) を読んで節に足し、数を返す (読めなければ 0)
     let mut r = R::new(d, 0);
@@ -590,6 +658,11 @@ fn para_row(d: &[u8], s: &mut Sec, key: &str, version: u8) -> f64 {   // 段落�
     let rw = row(s, key, "");
     for n in ["IndFirst", "IndLeft", "IndRight", "SpLine", "SpBefore", "SpAfter"] { match r.num() { Ok(v) => rw.cells.set(u(n), fmt(v)), Err(_) => return 0.0 } }
     match r.u8() { Ok(v) => rw.cells.set(u("HorzAlign"), u(&v.to_string())), Err(_) => return 0.0 }
+    // 版 6 以降の箇条書き: +59 が番号。記号の文字は後ろの塊 (種類 2・番号 8) にある
+    if version >= 6 && let Some(&b) = d.get(59) {
+        rw.cells.set(u("Bullet"), u(&b.to_string()));
+        rw.cells.set(u("BulletStr"), bullet_str(d, if version >= 11 { 123 } else { 73 }, version >= 11));
+    }
     count as f64
 }
 fn join_nums(head: &str, v: &[f64]) -> S {   // head(数, 数, …) の形の式の文字を作る
@@ -1170,6 +1243,7 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
                 let cs = sec(&mut s.sections, "Character", "");
                 for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { let cnt = if ctx.version < 6 { char_row5(f.d(rr), cs, &i.to_string(), ctx) } else { char_row(f.d(rr), cs, &i.to_string()) }; char_counts.push((key(i), cnt)); } }
             }
+            0x6b => { for &rr in &f.nodes[k].kids { if matches!(f.c(rr).typ, 0x88 | 0x96 | 0x97 | 0xb5) && tab_row(f.d(rr), &mut s.sections) { break; } } }
             0x6a => {
                 let ps = sec(&mut s.sections, "Paragraph", "");
                 for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { let cnt = para_row(f.d(rr), ps, &i.to_string(), ctx.version); para_counts.push((key(i), cnt)); } }
@@ -1469,6 +1543,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                         if prop_chunk(c.typ, f.d(k), &mut st.cells, &ctx) { continue; }
                         if c.typ == 0x68 { for &x in f.nodes[k].kids.iter().rev() { stack.push(x); } }
                         else if c.typ == 0x69 { let cs = sec(&mut st.sections, "Character", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x94 { if version < 6 { char_row5(f.d(rr), cs, &i.to_string(), &ctx); } else { char_row(f.d(rr), cs, &i.to_string()); } } } }
+                        else if c.typ == 0x6b { for &rr in &f.nodes[k].kids { if matches!(f.c(rr).typ, 0x88 | 0x96 | 0x97 | 0xb5) && tab_row(f.d(rr), &mut st.sections) { break; } } }
                         else if c.typ == 0x6a { let ps = sec(&mut st.sections, "Paragraph", ""); for (i, &rr) in f.nodes[k].kids.iter().enumerate() { if f.c(rr).typ == 0x95 { para_row(f.d(rr), ps, &i.to_string(), version); } } }
                     }
                     match style_at.get(&st.id) { Some(&i) => styles[i] = st, None => { style_at.insert(st.id, styles.len()); styles.push(st); } }
