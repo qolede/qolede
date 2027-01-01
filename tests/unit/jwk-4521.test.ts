@@ -147,6 +147,14 @@ describe('JWK (DOS 版 Jw_cad の図形)', () => {
 });
 
 describe('JWK の文字の字送り', () => {
+  test('縦書きは表の間隔を残して終点に合わせる (1.5〜30 mm の外は表の大きさ)', async () => {
+    const vert = async (len: number) => {
+      const t = (ref: number) => [...f32(0, 0, 0, -len), ...i32(ref), 3, 0, 0x20, 0];
+      return ents(await JwkReader.parse(makeJwk({ texts: [{ rec: t, bytes: cp932('82 a0 82 a2') }], scale: '100' }).buffer)).find(x => x instanceof CadText) as any;
+    };
+    expect((await vert(850)).height()).toBeCloseTo(4);   // 8.5 mm = 2 字 × 4 + 間隔 0.5
+    expect((await vert(100000)).height()).toBeCloseTo(3);
+  });
   const one = async (len: number, str: string, preset = 3) => {
     const u8 = makeJwk({ texts: [{ rec: ref => text(0, 0, len, 0, ref, preset), bytes: sj(str) }], scale: '100' });
     return ents(await JwkReader.parse(u8.buffer)).find(x => x instanceof CadText) as any;
