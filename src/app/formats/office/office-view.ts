@@ -19,6 +19,7 @@ import { withDocHyphen } from '../../../office-core/word/hyphen';   // 【追加
 import { withXlsAxes } from '../../../office-core/excel/axes';
 import { isWord6BoxOnly } from '../../../office-core/word/w6box';
 import { withoutXlsDrawings } from '../../../office-core/excel/nodraw';
+import { restoreXlsNotes } from './xls-restore';
 import { withXlsxAxes } from '../../../office-core/ooxml/xlsx-axes';
 import { pptRepair } from './ppt-wasm';   // 【追加 0.13011】
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
@@ -585,16 +586,17 @@ const OfficeView_ = {
   async loadXls(v: any, buf: ArrayBuffer, stale: () => boolean) {
     try { await v.load(withXlsAxes(buf.slice(0))); return; }
     catch (e) {
-      for (const all of [false, true]) {
-        if (stale() || errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig' || OfficeView.isLibLimit(e)) break;
-        const copy = withoutXlsDrawings(buf, all);
-        if (!copy) continue;
+      // 読み直しは 1 回だけにする (大きなブックは開くのに数秒かかる)
+      const stop = stale() || errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig' || OfficeView.isLibLimit(e);
+      const copy = stop ? null : withoutXlsDrawings(buf, true);
+      if (copy) {
         try {
           await v.load(withXlsAxes(copy));
+          await restoreXlsNotes(v, buf);
           const c = OfficeView.file && OfficeView.infoCache.get(OfficeView.file);
           if (c) c.noDrawings = true;
           return;
-        } catch (x) { ignored('図形を除いても開けなければ、次の写しか内蔵の読み取りへ', x); }
+        } catch (x) { ignored('図形を除いても開けなければ、内蔵の読み取りへ', x); }
       }
       throw e;
     }
