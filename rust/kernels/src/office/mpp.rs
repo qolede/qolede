@@ -860,12 +860,12 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         let uid = u[0] as u32;
         match rmap_of.get(&uid) { Some(&i) => user_values(&rk, i, uid, false, ver, &cal, &ol, out, strs), None => out.push(0.0) }
     }
-    // 表の列 (作業、リソース)。ユーザー設定の列は 10000 + 番号にする
+    // 表の列 (作業、リソース)。ユーザー設定の列は番号の符号を反転して返す
     for task in [true, false] {
         let cols = table_columns(task, ver, &st);
         out.push(cols.len() as f64);
         for (field, width, align, title) in cols {
-            let code = user_code(task, field).map_or(field as f64, |c| 10000.0 + c as f64);
+            let code = user_code(task, field).map_or(field as f64, |c| -(c as f64));
             out.extend_from_slice(&[code, width as f64, align as f64, strs.len() as f64, title.len() as f64]);
             strs.extend_from_slice(&title);
         }

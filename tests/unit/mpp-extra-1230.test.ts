@@ -66,7 +66,7 @@ describe('計画の追加の項目', () => {
     const doc = fromMspdi(new DOMParser().parseFromString('<Project><Tasks><Task><UID>1</UID><ID>1</ID><Name>掘削</Name></Task></Tasks></Project>', 'application/xml'));
     doc.tasks[0].user = [[1, '甲区']];
     const col = (field: number, title = '') => ({ field, width: 10, align: 0, title });
-    doc.tables = { tasks: [col(23), col(14, '工種'), col(10001, '工区'), col(35)], resources: [] };
+    doc.tables = { tasks: [col(23), col(14, '工種'), col(-1, '工区'), col(35)], resources: [] };
     const host = document.createElement('div');
     await renderProject(doc, host, []);
     const t = host.querySelector('svg')!.textContent!;

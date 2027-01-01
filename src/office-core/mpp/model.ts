@@ -29,7 +29,7 @@ export interface PMore {
 /* ユーザー設定の列の値。番号は 種類 (0 Text〜7 Flag) × 100 + 何番目。Duration は [日数, 単位] */
 export type UserValue = [number, string | number | Date | [number, string]];
 export interface UserNames { tasks: Record<number, string>; resources: Record<number, string>; }
-/* ファイルの表の列 1 つ。field は項目の番号 (ユーザー設定の列は 10000 + 番号)、width は文字数、align は 0 左・1 中央・ほか右、title は空なら既定の名前 */
+/* ファイルの表の列 1 つ。field は項目の番号 (ユーザー設定の列は、負の数で列の番号)、width は文字数、align は 0 左・1 中央・ほか右、title は空なら既定の名前 */
 export interface TableColumn { field: number; width: number; align: number; title: string; }
 export interface TableColumns { tasks: TableColumn[]; resources: TableColumn[]; }
 /* 作業の実績と費用 (無いものは省く)。baselineDuration は日数 */
