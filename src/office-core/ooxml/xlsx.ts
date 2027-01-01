@@ -78,7 +78,8 @@ export interface XlTextBox extends XlTextStyle { fill?: string;
   runs?: (XlTextStyle & { text: string })[];   // 【追加 0.14351】途中で見た目の変わる文字
   line?: string | { add: number };   // 【追加 0.14351】行の送り。文字列は CSS の line-height、add は「字の大きさ + add px」
   pad?: [number, number, number, number];
-  border?: string; radius?: string; center?: boolean; }   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
+  border?: string; radius?: string; center?: boolean;
+  oneLine?: boolean; }   // 1 行分の高さしか無い枠は折り返さない (1-2-3 の図形)   // 枠線 (CSS)・角の丸み・字を中央に (1-2-3 の図形)   // 【追加 0.13871】内側の余白 (上・下・左・右、0.01 mm)
 /* 【追加 0.13301】直線。点は [列の左の境目, 行の上の境目, 列の幅の半分だけ右へ, 行の高さの半分だけ下へ]。style: 線の種類 (1 細・2 中・3 太・4 破線・7 二重) */
 export interface XlLine { a: [number, number, boolean, boolean]; b: [number, number, boolean, boolean]; style: number; color: string; }
 export interface XlSheet {   // シート 1 枚
