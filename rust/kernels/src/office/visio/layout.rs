@@ -385,7 +385,7 @@ impl<'a> Res<'a> {
                 let rs: Vec<Option<&'a Row<'a>>> = maps.iter().map(|m| m.get(rk).copied()).collect();
                 let Some(first) = rs.iter().find_map(|r| *r) else { continue };
                 if first.del { continue; }
-                let t: T<'a> = rs.iter().flatten().find(|r| !r.t.is_empty()).map(|r| r.t).unwrap_or(&[]);
+                let t: T<'a> = rs.iter().flatten().find(|r| !r.t.is_empty()).map_or(&[], |r| r.t);
                 rows.push((t, rs));
             }
             out.push((secs, rows));

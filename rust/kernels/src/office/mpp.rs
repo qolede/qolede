@@ -420,7 +420,7 @@ fn alias_slot(task: bool, at: usize) -> Option<u16> {
         if let Some(n) = r(128, 20) { return code(if n % 2 == 1 { 4 } else { 5 }, n.div_ceil(2)); }
         if let Some(n) = r(149, 10) { return code(1, n); }
         if let Some(n) = r(214, 10) { return code(1, n + 10); }
-        if a >= 159 && a <= 177 && (a - 159) % 2 == 0 { return code(6, (a - 159) / 2 + 1); }
+        if (159..=177).contains(&a) && (a - 159).is_multiple_of(2) { return code(6, (a - 159) / 2 + 1); }
         if let Some(n) = r(184, 10) { return code(3, n); }
         if let Some(n) = r(278, 10) { return code(2, n); }
         if let Some(n) = r(237, 20) { return code(7, n); }
@@ -498,7 +498,7 @@ fn aliases(task: bool, ver: u32, props: &HashMap<u32, &[u8]>, own: Option<&[u8]>
     let mut out: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
     if ver == 9 {
         if let Some(d) = props.get(&if task { 1048577 } else { 1048578 }) {
-            let units: Vec<u16> = d.chunks_exact(2).take(20000).map(|c| u16_at(c, 0)).collect();
+            let units: Vec<u16> = d.as_chunks::<2>().0.iter().take(20000).map(|c| u16_at(c, 0)).collect();
             for (at, name) in units.split(|&c| c == 0).enumerate() {
                 if !name.is_empty() && let Some(code) = alias_slot(task, at) { out.insert(code, name.to_vec()); }
             }
@@ -507,7 +507,7 @@ fn aliases(task: bool, ver: u32, props: &HashMap<u32, &[u8]>, own: Option<&[u8]>
         && let Some(d) = p.get(&71303169) && d.len() >= 12 {
         let size = (u32_at(d, 0) as usize).min(d.len());
         let head: u32 = if task { 0x0B40 } else { 0x0C40 };
-        for e in d[12..].chunks_exact(8).take((u32_at(d, 8) as usize).min(2000)) {
+        for e in d[12..].as_chunks::<8>().0.iter().take((u32_at(d, 8) as usize).min(2000)) {
             let (id, pos) = (u32_at(e, 0), u32_at(e, 4) as usize);
             if id >> 16 != head || pos.saturating_add(4) >= size { continue; }
             let name = unicode(&d[pos + 4..size]);
@@ -856,7 +856,7 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
         }
     }
     for t in tasks.iter().filter(|t| t.uid != 0) { user_values(&tk, t.rec, t.uid, true, ver, &cal, &ol, out, strs); }
-    for u in rsc.chunks_exact(6) {
+    for u in rsc.as_chunks::<6>().0 {
         let uid = u[0] as u32;
         match rmap_of.get(&uid) { Some(&i) => user_values(&rk, i, uid, false, ver, &cal, &ol, out, strs), None => out.push(0.0) }
     }
