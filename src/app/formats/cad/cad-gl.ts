@@ -178,7 +178,8 @@ void main() {
       int row = int(vPat);
       float cnt = texelFetch(uDash, ivec2(0, row), 0).r;
       float f = vLts == 0.0 ? 1.0 : uLw2.y * vLts;
-      int nc = int(cnt);
+      int nc = int(abs(cnt));
+      float mn = cnt < 0.0 ? 1.0 : 0.0;
       bool screen = vLts <= 0.0;
       if (vLts < -1e29) {
         float p = 0.0;
@@ -192,7 +193,8 @@ void main() {
       for (int i = 0; i < ${MAX_DASH * 2}; i++) {
         if (i >= m) break;
         float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
-        total += (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
+        v = (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
+        total += i % 2 == 0 ? max(mn, v) : v;
       }
       if (total > 0.0) {
         float pos = mod(max(vAlong, 0.0), total);
@@ -202,6 +204,7 @@ void main() {
           float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
           v = (screen || (mx > 0.0 && mx < 1.0)) ? v : max(0.3, v);
           if (i % 2 == 0) {
+            v = max(mn, v);
             for (int q = -1; q <= 1; q++) {
               float a0 = acc + float(q) * total, a1 = a0 + v;
               on += max(0.0, min(hi, a1) - max(lo, a0));
@@ -389,7 +392,7 @@ function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene 
   pats.forEach((p, i) => {
     let mx = 0;
     for (const v of p) mx = Math.max(mx, Math.abs(v));
-    dd[i * dw] = Math.min(p.length, MAX_DASH); dd[i * dw + 1] = mx;
+    dd[i * dw] = Math.min(p.length, MAX_DASH) * (r.doc._dcz ? -1 : 1); dd[i * dw + 1] = mx;   // 数が負の模様は、点 (線のある所) を 1 画素より短くしない (DynaCAD)
     for (let j = 0; j < Math.min(p.length, MAX_DASH); j++) dd[i * dw + 2 + j] = Math.abs(p[j]);
   });
   let h: unknown;

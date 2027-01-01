@@ -1066,7 +1066,7 @@ function unplacedParts(rows: DczRows, recs: DczRec[], defs: Def[], defsEnd: numb
     }
     for (const x of recs) if (x.r >= from && x.r < to) {
       if (!x.sub && x.t !== 0x98 && x.t !== 0x21 && x.t !== 0x22) x.part = true;
-      if (x.t === 0x20 || x.t === 0x21 || x.t === 0x90 || x.t === 0x94) x.hidden = true;
+      if (x.part || x.t === 0x20 || x.t === 0x21 || x.t === 0x90 || x.t === 0x94) x.hidden = true;
     }
   });
 }
