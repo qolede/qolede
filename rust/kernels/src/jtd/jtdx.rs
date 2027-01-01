@@ -1365,7 +1365,7 @@ pub(crate) fn background(b: &[u8], j: &mut J) {
 
 /// /LayoutBox の枠のスタイル (boxStyles)
 struct BoxStyle { pad: [u32; 4], pad_bits: [Option<u32>; 4], vertical: bool, size: Option<u32>, line: Option<u32>, gap: Option<u32>, half_chars: Option<u32>, text_color: Option<String>,
-    end6009: Option<u32>, line_u8: bool, kind: u32, shape: Option<(u32, u32, String, u32, u32, String)>, tail: Option<Vec<u8>>, fill_type: u32, fill_color: String, stops: Vec<(f64, String)>, angle: u32, grad_kind: u32 }
+    end6009: Option<u32>, line_u8: bool, kind: u32, shape: Option<(u32, u32, String, u32, u32, String)>, tail: Option<Vec<u8>>, fill_type: u32, fill_color: String, stops: Vec<(f64, String)>, angle: u32, grad_kind: u32, next: Option<u32> }
 fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201 と中の 0x6668 の下位記録) を読んで BoxStyle の一覧にする (余白・縦書き・大きさ・線・塗り・影など)
     let mut out: Vec<BoxStyle> = Vec::new();
     let mut o = 8usize;
@@ -1375,7 +1375,9 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
         let len = be16(b, o + 2).unwrap_or(0) as usize;
         if tag == 0x0201 {
             out.push(BoxStyle { pad: [0; 4], pad_bits: [None; 4], vertical: false, size: None, line: None, gap: None, half_chars: None, text_color: None, end6009: None,
-                line_u8: false, kind: 0, shape: None, tail: None, fill_type: 0, fill_color: "#000000".into(), stops: Vec::new(), angle: 0, grad_kind: 0 });
+                line_u8: false, kind: 0, shape: None, tail: None, fill_type: 0, fill_color: "#000000".into(), stops: Vec::new(), angle: 0, grad_kind: 0, next: None });
+            // 【追加 0.18231】8 バイトの中身は 前の枠の番号・次の枠の番号 (無ければ FFFFFFFF)
+            if len == 8 && let (Some(st), Some(n)) = (out.last_mut(), be32(b, o + 8)) { st.next = (n != 0xffff_ffff && n != 0).then_some(n); }
             o += 4 + len;
         } else if tag == 0x6668 && o + 6 <= b.len() {
             let end = (o + 6 + be16(b, o + 4).unwrap_or(0) as usize).min(b.len());
@@ -1482,22 +1484,41 @@ pub(crate) fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J, sho
     let fr: Vec<Frame> = frames_of(frame).into_iter().filter(|f| f.kind == 2).collect();
     let out = j;
     let mut first = true;
-    for (i, (id, data)) in list.iter().take(2048).enumerate() {
+    let list = &list[..list.len().min(2048)];
+    // 【追加 0.18231】文章は番号が同じ枠に入れる。番号の合わない文章がある時は、これまでどおり並び順で当てる
+    let by_id = list.iter().all(|(id, _)| fr.iter().any(|f| f.id == *id));
+    let at_of = |i: usize, id: u32| if by_id { fr.iter().position(|f| f.id == id).unwrap_or(i) } else { i };
+    // 【追加 0.18231】つながった枠の 2 つ目から後は文章を持たないので、空の枠として足す (枠の番号, 様式と枠の順)
+    let mut entries: Vec<(u32, Option<&[u8]>, usize)> = list.iter().enumerate().map(|(i, (id, data))| (*id, Some(&data[..]), at_of(i, *id))).collect();
+    let mut linked: Vec<u32> = Vec::new();
+    if by_id {
+        for i in 0..entries.len() {
+            let mut k = entries[i].2;
+            while let Some(n) = styles.get(k).and_then(|s| s.next) {
+                let Some(at) = fr.iter().position(|f| f.id == n) else { break; };
+                if linked.contains(&n) || entries.len() >= 4096 { break; }
+                linked.push(n);
+                if !entries.iter().any(|e| e.0 == n) { entries.push((n, None, at)); }
+                k = at;
+            }
+        }
+    }
+    for (id, data, k) in entries {
         let j = &mut J(Vec::new());
         let mut nblocks = 0usize;
-        j.s("{\"layout\":"); j.int(*id as i64); j.s(",\"blocks\":");
+        j.s("{\"layout\":"); j.int(id as i64); j.s(",\"blocks\":");
         let mut anchors: Vec<u16> = Vec::new();
-        match text_sub(data) {
+        match data.and_then(text_sub) {
             Some((units, st)) => {
                 let g = build(&units, At { st: &st, off: 0 }, None);
                 nblocks = g.blocks.len();
                 w_graph(j, &g);
-                let mut k = 0usize;
-                while k + 8 < units.len() { if units[k] == 28 && units[k + 4] == 0x30 && units[k + 6] == 0x507 { anchors.push(units[k + 8]); } k += 1; }
+                let mut q = 0usize;
+                while q + 8 < units.len() { if units[q] == 28 && units[q + 4] == 0x30 && units[q + 6] == 0x507 { anchors.push(units[q + 8]); } q += 1; }
             }
             None => j.s("null"),
         }
-        let s = styles.get(i);
+        let s = styles.get(k);
         j.s(",\"pad\":[");
         let pad = s.map_or([200, 200, 100, 100], |s| s.pad);
         for (k, v) in pad.iter().enumerate() { if k > 0 { j.s(","); } j.int(*v as i64); }
@@ -1510,12 +1531,14 @@ pub(crate) fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J, sho
         let at = j.0.len();
         match s { Some(s) => w_border(j, s), None => j.s("null") }
         let border = &j.0[at..] != b"null";
-        j.s(",\"frame\":"); match fr.get(i) { Some(f) => w_frame(j, f), None => j.s("null") }
-        let placed = fr.get(i).is_some_and(|f| f.w > 0 && f.h > 0);
+        j.s(",\"frame\":"); match fr.get(k) { Some(f) => w_frame(j, f), None => j.s("null") }
+        let placed = fr.get(k).is_some_and(|f| f.w > 0 && f.h > 0);
         j.s(",\"anchors\":[");
         for (k, a) in anchors.iter().enumerate() { if k > 0 { j.s(","); } j.int(*a as i64); }
-        j.s("]}");
-        if shown && !(placed && (border || nblocks > 0)) { continue; }
+        j.s("]");
+        if by_id && let Some(n) = s.and_then(|s| s.next) { j.s(",\"next\":"); j.int(n as i64); }
+        j.s("}");
+        if shown && !(placed && (border || nblocks > 0 || linked.contains(&id))) { continue; }
         if !first { out.s(","); }
         first = false;
         out.0.extend_from_slice(&j.0);

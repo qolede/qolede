@@ -72,7 +72,7 @@ export interface JtdxFrame { id: number; kind: number; item: number; x: number; 
 /* 【追加 0.1020】文字枠の線・塗り・影。fill: [位置 0〜1, 色] (1 つなら単色、2 つ以上なら angle 度のグラデーション)。shadow: [右 mm, 下 mm, 色] */
 export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; square?: boolean; shadow: [number, number, string] | null; }
 /* 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
-export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
+export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; next?: number /* 【追加 0.18231】つながった次の枠の番号 */; whole?: JtdxBlocks /* 【追加 0.18231】流す前の文章 (先頭の枠だけ) */; chain?: number[] /* 【追加 0.18231】流れた先の枠の番号 (先頭の枠だけ) */; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
 
 /* 【追加 0.1024】ページの背景。color: '#rrggbb'、pic: 用紙いっぱいに伸ばす絵 */
 export interface JtdxBackground { color: string | null; pic: { mime: string; data: Uint8Array } | null; }

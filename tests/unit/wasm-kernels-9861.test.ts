@@ -291,7 +291,9 @@ describe('0.9861 本文の組み立て (jtdx)', () => {
     for (let k = 0; k < Math.max(1, N >> 1); k++) {
       const t = rnd(12) ? ssmg(Array.from({ length: rnd(5) }, () => rnd(8) ? textV().d : bytes(rnd(20)))) : null;
       const s = rnd(5) ? boxBytes() : null, f = rnd(4) ? frameBytes() : null;
-      if (!noLine(() => RefJtdx.JtdX.textBoxes(t, s, f)) && !newWay(() => JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
+      // 【追加 0.18231】番号で枠を当てた時と、つながった枠は、前の TypeScript に無い (jtd-boxflow-18231.test.ts で確かめる)
+      const byId = (() => { try { return JtdX.textBoxes(t, s, f).some(b => b.next !== undefined || b.frame?.id === b.layout); } catch { return false; } })();
+      if (!byId && !noLine(() => RefJtdx.JtdX.textBoxes(t, s, f)) && !newWay(() => JtdX.textBoxes(t, s, f))) same('textBoxes ' + k, () => noSec(JtdX.textBoxes(t, s, f)), () => RefJtdx.JtdX.textBoxes(t, s, f));
     }
   });
 
