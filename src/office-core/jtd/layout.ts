@@ -746,7 +746,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
           // 【追加 0.14491】古い一太郎の本文の 1 バイトの字は固定幅 (全角の半分)。字ごとに幅を決めた箱に入れる (比べて確かめる前の試し)
           else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) {
-            const b = htmlEl('span', 'jtd-sx', c), w = westEm(c, narrow);
+            const w = westEm(c, narrow);
+            // 【変更 0.14681】縦書きでなければ、箱 (inline-block) を使わず字送りで半角の幅にする。箱を並べると語が画面内の検索で見つからなかった
+            if (!vert) {
+              const b = htmlEl('span', 'jtd-hw', c);
+              b.style.setProperty('--jtd-w', (w > 0 ? w : 0.5).toFixed(3) + 'em');
+              // 【追加 0.18211】字の形が半角より広い字は、半角の幅まで横に縮めて描く (元の字は見えなくして残し、検索と写しに使う)
+              if (w > 0.52) { b.classList.add('jtd-hwx'); b.dataset.c = c; b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3)); }
+              into.appendChild(b);
+              continue;
+            }
+            const b = htmlEl('span', 'jtd-sx', c);
             b.style.setProperty('--jtd-cw', '0.5');
             // 【追加 0.18211】字の形が半角の箱より広い字は、箱の幅まで横に縮める (箱の幅は変えない)。隣の字と重なっていた
             if (w > 0.52) { b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3)); b.style.inlineSize = 'calc(0.5em + var(--jtd-ls, 0em) * 0.5)'; }
