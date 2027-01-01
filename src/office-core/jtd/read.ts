@@ -3,11 +3,11 @@ import { JtdX } from './jtdx';
 import type { JtdxBlock, JtdxPageSetup, JtdxPara, JtdxStyle } from './jtdx';
 import type { Cfb } from '../common/cfb';
 import type { JtdVector } from './entry';
-import { jtdRead, jtdSheets, type JtdFigStore } from './wasm';   // 【追加 0.10652】(0.10731 jtdRead)
+import { jtdRead, jtdSheets, type JtdFigStore, jtdExpandFigures } from './wasm';   // 【追加 0.10652】(0.10731 jtdRead)
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /* 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: JtdFigStore[]; bg?: Uint8Array | null; note?: Uint8Array | null; lines?: Uint8Array | null; pageStyle?: Uint8Array | null; pageStyleHeader?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: JtdFigStore[]; expand?: { vec: Uint8Array; index: Uint8Array; main: Uint8Array | null } | null; bg?: Uint8Array | null; note?: Uint8Array | null; lines?: Uint8Array | null; pageStyle?: Uint8Array | null; pageStyleHeader?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
 // 【追加 0.12002】hana: 埋め込みの番号ごとに、その中の花子の元データから図を描く関数 (花子の図でなければ null を返す)
 // 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap, FDMIndex (【追加 0.12581】main_data だけ)]
 /* 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
@@ -142,6 +142,8 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
       if (formatted) formatted.figures = byFrame;
     }
   }
+  // 【追加 0.18201】図形の第 2 の入れ物 (ExpandData) は、枠に結ばず用紙の位置に重ねる
+  if (formatted && link?.expand) formatted.expand = jtdExpandFigures(link.expand.vec, link.expand.index, link.expand.main);
   const end = r.end();
   // 本文の参照位置と結び付けた画像 (placement)・図 (geometry、寸法の控え)。寸法の単位は 0.01mm
   for (const [vec, i, index, frameRef, x, y, width, height, anchorByte, ...crop] of end.place) {

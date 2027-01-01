@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[]; docByCount?: boolean } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { lines?: JtdxLine[]; blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; expand?: [number, string][]; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[]; docByCount?: boolean } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -2032,6 +2032,18 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       p.appendChild(img);
       place(p);
     }
+  }
+  // 【追加 0.18201】図形の第 2 の入れ物 (ExpandData) の線を、k 枚目の用紙に重ねる。単位は 1/40 mm で、本文の左上が (-16384, -16384)
+  if (ps && !urls?.closed) for (const [n, body] of fm?.expand || []) {
+    const el = pages[n]?.el;
+    if (!el) continue;
+    const u = 96 / 25.4 / 40, x = -16384 - (el.dataset.mirror ? padR : padL) / u, y = -16384 - padT / u;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + [x, y, paperW / u, paperH / u].map(Math.round).join(' ') + '" width="' + Math.round(paperW) + '" height="' + Math.round(paperH) + '" preserveAspectRatio="none">' + body + '</svg>';
+    const img = htmlEl('img', 'jtd-expand');
+    img.alt = ''; img.decoding = 'async';
+    img.style.cssText = 'position:absolute;pointer-events:none;left:0;top:0;width:' + paperW + 'px;height:' + paperH + 'px';
+    img.src = imageUrl({ svg });
+    el.appendChild(img);
   }
   return pages;
 }

@@ -592,6 +592,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jtd_layout_boxes(data: number, len: number, scan: number, limit: number): number;
   // 【追加 0.10651】一太郎の図形 (jtd/fig.rs。lim は u32 × 6 の上限、nums は f64 の並び)
   jtd_figures(data: number, len: number, bm: number, bl: number, lim: number): number;
+  jtd_expand_figures(data: number, len: number, index: number, il: number, main: number, ml: number, lim: number): number;
   jtd_frame_figures(nums: number, nl: number, data: number, dl: number, lim: number): number;
   // 【追加 0.10652】一太郎のシートの並び (jtd/sheets.rs。has: 1 SheetInfo・2 DocItemInfo・4 OleSheet/ItemInfo があるか)
   jtd_sheets(info: number, il: number, items: number, tl: number, oi: number, ol: number, has: number, dirs: number, dl: number): number;

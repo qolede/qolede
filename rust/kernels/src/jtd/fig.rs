@@ -604,6 +604,64 @@ fn figures_at(data: &[u8], bm: &[u8], lim: Lim) -> Vec<(i64, Fig)> {
     v
 }
 
+/// SVG の中の path の d の並び
+fn path_ds(svg: &str) -> impl Iterator<Item = &str> { svg.split("<path d=\"").skip(1).filter_map(|x| x.split('"').next()) }
+/// svg から、d が seen にある path (終わりが "/>") を除く
+fn drop_paths(svg: &str, seen: &std::collections::HashSet<&str>) -> String {
+    let mut parts = svg.split("<path d=\"");
+    let mut out = String::from(parts.next().unwrap_or(""));
+    for x in parts {
+        let dup = x.split('"').next().is_some_and(|d| seen.contains(d));
+        match x.find("/>") { Some(e) if dup => out.push_str(&x[e + 2..]), _ => { out.push_str("<path d=\""); out.push_str(x); } }
+    }
+    out
+}
+/// 【追加 0.18201】/FigureData/ExpandData の図形を用紙ごとの SVG の中身にする。index の並びは main_data の FDMIndex と同じで、k 番目が k 枚目の用紙。
+/// 座標は 1/40 mm で、本文の左上が (-16384, -16384)。main_data の図形と同じ線は、2 度描かないように除く。結果は [(用紙 (0 始まり), 中身)]
+fn expand_pages(data: &[u8], index: &[u8], main: &[u8], lim: Lim) -> Vec<(i64, String)> {
+    let (b, ix) = (B(data), B(index));
+    let mut out_pages: Vec<(i64, String)> = Vec::new();
+    let Some(m) = ix.be16(4) else { return out_pages };
+    if ix.be16(0) != Some(0x030b) || m < 1 { return out_pages; }
+    let main_figs = figures(main, &[], lim);
+    let seen: std::collections::HashSet<&str> = main_figs.iter().flat_map(|g| path_ds(&g.svg)).collect();
+    let (mut e, mut total, mut chars) = (8 + 6 * m, 0usize, 0usize);
+    for k in 0..m {
+        let (Some(st), Some(n)) = (ix.bei(8 + 6 * k), ix.be16(12 + 6 * k)) else { break };
+        let mut body = String::new();
+        for i in 0..n {
+            let Some(rel) = ix.bei(e + 22 * i) else { break };
+            let o = st + rel;
+            total += 1;
+            if total > lim.figures || chars > lim.chars { break; }
+            if o < 0 || o + 8 > b.len() { continue; }
+            let mut out = Out { s: String::new(), cmds: 0, ids: total as i64 * 1000, bm: &[], lim, hana: false, scale: 1.0 };
+            figure_rec(&b, o, 0, &mut out);
+            let s = drop_paths(&out.s, &seen);
+            chars += s.len();
+            body.push_str(&s);
+        }
+        if k > 0 && body.contains('<') { out_pages.push((k - 1, body)); }
+        e += 22 * n;
+    }
+    out_pages
+}
+/// 【jtd_expand_figures】→ [[用紙, 中身], …] の JSON。lim は jtd_figures と同じ
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_expand_figures(data: *const u8, len: usize, index: *const u8, il: usize, main: *const u8, ml: usize, lim: *const u8) -> u32 { unsafe {
+    let v = expand_pages(bytes(data, len), bytes(index, il), bytes(main, ml), lim_of(&lims(lim)));
+    let mut o = String::from("[");
+    for (i, (page, body)) in v.iter().enumerate() {
+        if i > 0 { o.push(','); }
+        let _ = write!(o, "[{page},");
+        json_str(&mut o, body);
+        o.push(']');
+    }
+    o.push(']');
+    set_result(o.into_bytes());
+    1
+}}
+
 /// JSON の文字列 (ASCII の SVG と数だけ)
 pub(crate) fn json_str(o: &mut String, s: &str) {
     o.push('"');
