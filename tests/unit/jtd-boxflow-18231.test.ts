@@ -53,5 +53,6 @@ test('大きい字 1 つだけの欄は、字の大きさ ÷ 4 の目盛りで�
   expect(bigTickShift(p('題', 30), { left: 8, right: 12 }, 10.5, unit)).toBeCloseTo(8 * (30 - 10.5) / 4 * 96 / 72, 3);
   expect(bigTickShift(p('題', 12), { left: 8, right: 12 }, 10.5, unit)).toBe(0);
   expect(bigTickShift(p('題名', 30), { left: 8, right: 12 }, 10.5, unit)).toBe(0);
+  expect(bigTickShift(p('28', 30), { left: 8, right: 12 }, 10.5, unit)).toBeGreaterThan(0);
   expect(bigTickShift(p('題', 30), { left: 8, right: 24 }, 10.5, unit)).toBe(0);
 });

@@ -35,7 +35,7 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
 const SIDE_ROOM_BAND = 98;   // 【追加 0.12571】語 25 に 4 のある絵は、横がこれ (mm) 以上空いていれば文字が横に並ぶ (一太郎の PDF のある 140 文書で、45・98・並ばせない の 3 通りを測って決めた)
-const LOGO_MAX_MM = 45, LOGO_GAP_MM = 2;   // 【追加 0.18231】重なる字だけを送る絵の幅の上限と、絵の左右のあき (語 20 = 200)
+const LOGO_MAX_MM = 15, LOGO_GAP_MM = 2;   // 【追加 0.18231】重なる字だけを送る絵の幅と高さの上限 (【変更 0.18271】45 → 15。小さい写真や図まで送っていた) と、絵の左右のあき (語 20 = 200)
 const SIDE_ROOM = 45;   // 【追加 0.12421】絵の横がこれ (mm) 以上空いていれば、文字は絵をよけて横に並ぶ (一太郎の PDF 503 件で数えた)
 /* 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
 function oldLine(el: HTMLElement, kind: number) {
@@ -109,12 +109,13 @@ function oldFace(el: HTMLElement, { strike, box, upright, tone }: NonNullable<Jt
   const t = OLD_TONES[tone];
   if (t) { el.style.backgroundImage = t[0]; el.style.backgroundSize = t[1]; el.style.printColorAdjust = 'exact'; }
 }
-// 【追加 0.18231】大きい字 1 つだけの欄を右へ送る量 (px)。unit: 本文の目盛り 1 つの幅 (px)、bodyPt: 本文の字の大きさ (0 は対象外)
+// 【追加 0.18231】大きい字が全角 1 字ぶんまで (【変更 0.18271】半角 2 字を含む) の欄を右へ送る量 (px)。unit: 本文の目盛り 1 つの幅 (px)、bodyPt: 本文の字の大きさ (0 は対象外)
 export function bigTickShift(p: JtdxPara, c: { left: number; right: number }, bodyPt: number, unit: number): number {
   if (!bodyPt || c.right - c.left > 4) return 0;
   const seen = p.runs.filter(r => /\S/.test(r.text));
+  const wide = [...seen.map(r => r.text).join('').trim()].reduce((n, ch) => n + (ch <= '\u00ff' || (ch >= '\uff61' && ch <= '\uff9f') ? 1 : 2), 0);
   const size = seen[0]?.style?.sizePt || 0;
-  if (seen.length !== 1 || [...seen[0]!.text.trim()].length !== 1 || size < bodyPt * 1.5) return 0;
+  if (!seen.length || wide > 2 || seen.some(r => r.style?.sizePt !== size) || size < bodyPt * 1.5) return 0;
   return Math.max(0, c.left * (size * 25.4 / 72 / 4 * 96 / 25.4 - unit));
 }
 // 【追加 0.18231】絵 img と重なる行は、重なる最初の字の前に空きを入れて「絵の右端 + あき」へ送る。空白は数えたまま、段落は寄せない
@@ -125,6 +126,7 @@ export function clearLogo(img: HTMLImageElement, gap: number) {
   const L = ir.left - gap * scale, R = ir.right + gap * scale;
   const rg = document.createRange();
   for (const p of page.querySelectorAll<HTMLElement>('.ofd-p')) {
+    if (p.closest('.jtd-tbox')) continue;   // 【追加 0.18271】文字枠の中の字は送らない
     const pr = p.getBoundingClientRect();
     if (pr.bottom <= ir.top || pr.top >= ir.bottom) continue;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -1467,7 +1469,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           img.style.clipPath = 'inset(' + ct + 'px ' + Math.max(0, fw - cl - w) + 'px ' + Math.max(0, fh - ct - hh) + 'px ' + cl + 'px)';
         }
         // 【追加 0.18231】語 21 = 1 の小さい絵 (ロゴ) は、段落を寄せず、組んだ後で重なる字だけを右へ送る
-        const logo = !vec && !inl && !fixed && !vert && t.frameRef !== undefined && overFrames.has(t.frameRef) && w <= LOGO_MAX_MM * MM && !a.closest('td');
+        const logo = !vec && !inl && !fixed && !vert && t.frameRef !== undefined && overFrames.has(t.frameRef) && w <= LOGO_MAX_MM * MM && hh <= LOGO_MAX_MM * MM && !a.closest('td');
         if (logo) logos.push(img as HTMLImageElement);
         // 【追加 0.1205】画像 (図形でないもの) を 1.5 倍より大きく広げるときは、点をぼかさない (ezpzfile-jtd 0.5.11。一太郎ビューアは
         // 小さなカットの GIF などを広げても点のまま見せる)。縮めるとき・図形はなめらかなまま
