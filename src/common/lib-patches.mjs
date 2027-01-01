@@ -286,7 +286,7 @@ export const CHART_CLIP = {
 
 // 【追加 0.13701】.xls の読みの部品は、平滑線でない散布図の系列に smooth を付けず、描く側は散布図を曲線にする。
 // 読みの結果 (シートの最後の塊の JSON) の平滑線でない散布図の系列に smooth:0 を付ける (描く側は CHART_CLIP の書き換え)。
-// 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/xls-axes.ts の控え ("QDXA") から入れる
+// 【追加 0.13711】読みが返さない散布図の横軸の指定は、office-core/excel/axes.ts の控え ("QDXA") から入れる
 // 【追加 0.13791】軸を反対の側に置いた図は、軸の題も同じ側に置く (CHART_CLIP が t.qdTm に印と元の帯の大きさを置く。置かない図は元のまま)
 export const CHART_TITLE = {
   id: 'ooxml-chart-title', lib: OOXML, part: 'plot-area-frame-6PNvOArX.js',
