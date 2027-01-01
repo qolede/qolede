@@ -27,7 +27,4 @@ describe('版 65 の JWW', () => {
     expect(doc._jww.groups[0].scale).toBe(100);
     expect(lines[0]._props.layerName).toContain('A');
   });
-  test('版 65 より前は断る', async () => {
-    await expect(JwwReader.parse(old(64), 'a.jww')).rejects.toThrow(/版/);
-  });
 });

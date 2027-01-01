@@ -272,18 +272,19 @@ fn group_size(ver: i32) -> i64 { if ver >= 212 { 148 } else { 80 } }
 fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を読む (位置 8 から)
     r.pos = 8;
     let ver = r.i32()?;
-    r.cstring(true)?;
+    // 「版 N 以上だけの欄」は仕様書 1B のとおり。65 より古い版は見本が無い
+    if ver >= 65 { r.cstring(true)?; }
     r.i32()?; r.i32()?;
     r.pos += 16 * group_size(ver);
     if ver >= 212 { for _ in 0..20 { r.i32()?; } }
-    // 版 65 の図面には線描画の最大幅の欄が無い (仕様書 1B.2)。無いときは単位の指定なしと同じ
-    let max_draw = if ver == 65 { 0 } else { r.i32()? };
+    // 線描画の最大幅の欄は版 212 以上だけ (仕様書 1B.2)。無いときは単位の指定なしと同じ
+    let max_draw = if ver >= 212 { r.i32()? } else { 0 };
     let width100 = max_draw < 0;
     let width_div = if max_draw < 0 { if max_draw >= -100 { -(max_draw as f64) } else { 100.0 } } else { 0.0 };
-    for _ in 0..2 { r.f64()?; }
+    if ver >= 60 { for _ in 0..2 { r.f64()?; } }
     if ver >= 202 { r.f64()?; r.i32()?; }
-    r.i32()?;
-    for _ in 0..5 { r.f64()?; }
+    if ver >= 62 { r.i32()?; for _ in 0..5 { r.f64()?; } }
+    if ver < 64 { info.ev = r.ev; return Ok(()); }   // レイヤ名も無い
     let mut names: Vec<Vec<u16>> = Vec::with_capacity(272);
     for _ in 0..(16 * 16 + 16) { names.push(r.cstring(false)?); }
     // 版 2.00 より前は、この先の日影・画面の表示・線種などの欄が無いか並びが違うので、レイヤ名まで使う
@@ -540,14 +541,14 @@ impl<'a> Doc<'a> {
     }
     /// readCDataBase。属性の表の番号と (線種の BYTE, 線色の番号)
     fn base(&mut self, version: i32, is_text: bool) -> R<(u32, u32, u32)> {
-        self.r.i32()?;
+        if version >= 20 { self.r.i32()?; }
         let line_style = self.r.u8()?;
         let color_num = self.r.u16()?;
         let mut width = if version >= 351 { self.r.u16()? } else { 0 };
         if self.keep_flag { self.wide_bit = width & 0x8000 != 0; width &= 0x7FFF; }   // 【追加】0x8000 は線幅でない
         let layer_num = self.r.u16()?;
         let group_num = self.r.u16()?;
-        self.r.flag = self.r.u16()?;
+        self.r.flag = if version >= 20 { self.r.u16()? } else { 0 };
         let pen = if color_num >= 100 { color_num - 100 } else { color_num };
         let mut lw = PEN_MM.get(pen as usize).copied().unwrap_or(0.18);
         if let Some(h) = &self.hdr {
@@ -613,13 +614,15 @@ impl<'a> Doc<'a> {
         let flag = self.r.flag;
         let mut nums = [0f64; 9];
         for i in 0..4 { nums[i] = self.r.f64()?; }
-        nums[4] = self.r.i32()? as f64;
-        for i in 5..9 { nums[i] = self.r.f64()?; }
-        let mut font = self.r.cstring(true)?;
+        if v >= 20 { nums[4] = self.r.i32()? as f64; }
+        for i in 5..7 { nums[i] = self.r.f64()?; }
+        if v >= 20 { nums[7] = self.r.f64()?; }
+        nums[8] = self.r.f64()?;
+        let mut font = if v >= 40 { self.r.cstring(true)? } else { Vec::new() };
         let text = self.r.cstring(false)?;
         // 【追加 0.13681】読み直した文字は、記録の終点 (化けた字の長さに合っている) まで広げず、字の自然な長さで描く
         let reread = self.r.reread;
-        let [sx, sy, ex, ey, kind, size_x, size_y, spacing, rot] = nums;
+        let [mut sx, mut sy, mut ex, mut ey, kind, size_x, size_y, spacing, rot] = nums;
         // 縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱い、書体名からは外す)
         let vert = flag & 0x20 != 0 || font.first() == Some(&0x40);
         let by_flag = flag & 0x20 != 0 && font.first() != Some(&0x40);   // 【追加 0.12871】書体名の「@」の縦字は今までどおり
@@ -630,6 +633,12 @@ impl<'a> Doc<'a> {
         let mut h = size_y.abs();
         if !(h > 0.0) { h = ax; }
         if !(h > 0.0) { h = 2.5; }
+        // 版 20 より古い図面は始点と終点が字の上の線。字の高さだけ下へ移して基準線にする (仕様書 1B.5)
+        if v < 20 {
+            let a = rot * PI / 180.0;
+            let (dx, dy) = (crate::cad::common::acis::sin(a) * h, -crate::cad::common::acis::cos(a) * h);
+            sx += dx; ex += dx; sy += dy; ey += dy;
+        }
         // 斜体 +10000・太字 +20000
         let st = ((kind as i32 as u32) / 10000) as f64;
         let style = if (1.0..=3.0).contains(&st) { st } else { 0.0 };
@@ -678,16 +687,15 @@ impl<'a> Doc<'a> {
     fn ten(&mut self, v: i32, only_marker: bool) -> R<()> {
         let (p, style, pen) = self.base(v, false)?;
         let x = self.r.f64()?; let y = self.r.f64()?;
-        let kariten = self.r.i32()?;
+        let kariten = if v >= 22 { self.r.i32()? } else { 0 };
         let mut pmm = 0.0;
         if let Some(h) = &self.hdr && let Some(pm) = &h.point_mm {
             let mm = if pen >= 100 { h.point_ext_mm.as_ref().and_then(|v| v.get((pen - 100) as usize)).copied() } else { pm.get(pen as usize).copied() };
             if let Some(mm) = mm && mm > 0.0 { pmm = mm; }
         }
-        if style == 100 {
-            let code = self.r.i32()?;
-            let rad = self.r.f64()?;
-            let scale = self.r.f64()?;
+        // 点コードの欄は、版 252 ではすべての点に、版 300 以上では線種 100 の点にだけある (仕様書 1B.5)
+        let extra = if v == 252 || (v >= 300 && style == 100) { Some((self.r.i32()?, self.r.f64()?, self.r.f64()?)) } else { None };
+        if style == 100 && let Some((code, rad, scale)) = extra {
             if kariten != 0 { return Ok(()); }
             // 点コードの付いた点 (tenMarker): 矢印 1〜11 は向きの cos・sin、点マーカー −1〜−7 は角度 (度)。ほかは点
             let a = if rad.is_finite() { rad } else { 0.0 };
@@ -704,6 +712,7 @@ impl<'a> Doc<'a> {
         match name {
             b"CDataSunpou" => {
                 self.base(v, false)?;
+                if v < 22 { return Ok(()); }   // 版 22 より古い寸法は共通の先頭だけ
                 let l = self.sen(v)?;
                 self.ops.push(OP_LINE); self.ops.extend_from_slice(&l);
                 self.moji(v, true)?;
@@ -745,7 +754,7 @@ impl<'a> Doc<'a> {
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 // 線色 10 (任意色) の RGB (COLORREF)。jw_cad の画面の色にしたときに使う
                 if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { p = self.prop_screen(p, format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255)); } }
-                self.solid(p, style, &a);
+                self.solid(p, if v < 226 { 1 } else { style }, &a);   // 版 226 より古いソリッドは線種 1 として扱う
                 Ok(())
             }
             _ => Err(E::Fmt(format!("JWW の知らない図形の種類です: {}", self.class_name(name)))),
@@ -868,6 +877,7 @@ impl<'a> Doc<'a> {
         images
     }
     fn blocks(&mut self, version: i32) -> bool {   // ブロックの表を読む (読めたか)
+        if version < 20 { return true; }   // 部分図の一覧は版 20 以上
         if self.r.remaining() < 2 { return false; }
         match self.blocks_body(version) { Ok(d) => d, Err(e) => { self.skip("JwwReader.parseBlockDefinitions", &e); false } }
     }
@@ -883,7 +893,7 @@ impl<'a> Doc<'a> {
             // 作った時刻 (CTime)。【修正 0.12451】64 ビットの時刻で書く図面は DWORD 0x8000000A の印に続けて 8 バイト。0.12421 までは印だけを時刻と読み、
             //   続く 8 バイトの分ずれて部分図を全部落としていた
             if self.r.i32()? as u32 == TIME64_MARK { self.r.bytes(8)?; }
-            let name = self.r.cstring(false)?;
+            let name = if version >= 61 { self.r.cstring(false)? } else { Vec::new() };
             let n_cnt = self.r.count()?;
             let (np, nl) = self.text(&name);
             let mark = self.ops.len();
@@ -958,7 +968,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
         d.r.pos = 200;
         let hv = d.r.i32()?;
-        if hv < 200 { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }   // Jw_cad は版の範囲を調べず、この値の版の規則で本体を読む (JWS 仕様書)。下限は JWW と同じ
+        if hv < 200 { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }   // Jw_cad は版の範囲を調べず、この値の版の規則で本体を読む (JWS 仕様書)。200 より小さい値は読まない
         let ox = d.r.f64()?; let oy = d.r.f64()?;
         let mut scales = [0f64; 16];
         for s in scales.iter_mut() { *s = d.r.f64()?; }
@@ -1042,8 +1052,8 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let magic = d.r.bytes(8)?;
         if magic != b"JwwData." { return Err(E::Fmt("JWW ファイルではありません (頭が JwwData. ではない)".into())); }
         let version = d.r.i32()?;
-        if version < 65 { return Err(E::User("JWW の版が古すぎて読めません (版 65 より前)".into())); }
-        let memo = d.r.cstring(false)?;
+        if version < 1 { return Err(E::Fmt("JWW の版の番号が正しくありません".into())); }
+        let memo = if version >= 65 { d.r.cstring(false)? } else { Vec::new() };
         let paper = d.r.i32()?;
         let write_group = d.r.i32()?;
         meta.k("version").num(version as f64).k("paper").num(paper as f64).k("memo").str(&String::from_utf16_lossy(&memo));

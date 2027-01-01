@@ -109,7 +109,8 @@ const mojiU = (v: number) => { const b = text(ascii('Z'), { base: cbase(v), x: n
 const moji0 = (v: number) => (rnd(6) === 0 ? mojiU(v) : text(sjText(), { base: cbase(v), x: num(), y: pick([num(), -1000]), ex: num(), ey: num(), kind: pick([1, 10001, 20002, 30003]), sx: pick([2.5, -3, 0, num()]), sy: pick([2.5, -3, 0, num()]), rot: num(), font: pick(['MS Gothic', '@MS Mincho', '']) }));
 const moji = moji0;
 function ten(v: number) {
-  const style = pick([1, 100, 100, 2]);
+  // 版 300 より前の点は点コードの欄を読まないように変えたので、比べる図面では線種 100 を使わない (jww-v23.test.ts)
+  const style = v >= 300 ? pick([1, 100, 100, 2]) : pick([1, 2]);
   const b = [...cbase(v, style), ...d(num()), ...d(num()), ...dw(rnd(3) ? 0 : 1)];
   if (style === 100) b.push(...dw(pick([0, 1, 5, 11, -1, -7, 99])), ...d(num()), ...d(pick([0, 1, 2])));
   return b;
