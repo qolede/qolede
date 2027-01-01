@@ -470,7 +470,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   const vs = r._vsize(), vc = r._screenToWorld(vs.w / 2, vs.h / 2);
   const params = new Float64Array([r.view.scale, r.view.tx, r.view.ty, compositionScale, r.isThumbnail ? 1 : 0, pxPerMm, pol.pxBaseMm || 0,
     pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0,
-    r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h), r._minFontPx(4)]);
+    r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h), r._minFontPx(4), r.doc._dcz && !r._printing ? 1 : 0]);
   const layers = sc.layers.map(ln => r.doc.layer(ln));
   const vis = new Uint8Array(segVisible(r, sc, layers).map(v => v ? 1 : 0));
   const k = kern();
