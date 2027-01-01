@@ -1147,6 +1147,21 @@ test('DczReader: 置いた部品の中のまとまりの参照からも、指さ
   }
 });
 
+test('DczReader: 中身の無い部品があっても、後ろの部品の中身は番号がずれない (rust と ref)', () => {
+  const entry = (start: number, n: number) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))];
+  nextId = 1;
+  const block = (def: Row[]) => [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, def.length), u32(u32(row(), 8, def.length), 12, 1), ...def];
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 2), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const parts = [[u32(row(), 4, 1), row()], block(line([1, 1], [2, 1])), block(line([1, 7], [9, 7]))];
+  let start = 0;
+  const table = parts.flatMap(p => { const e = entry(start, p.length); start += p.length; return e; });
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 50], [1, 50]), ...insert, ...table, ...parts.flat(), row()]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50], [101, 1]]);
+  }
+});
+
 test('DczReader: 枠のあるサブシート (0x22) だけ、番号の項の中身を移動量だけ動かして描く (rust と ref)', () => {
   const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const max = Number.MAX_VALUE;
