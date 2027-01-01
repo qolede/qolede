@@ -14,6 +14,7 @@ export interface MppProject {
   tasks: (PMore & PProgress & { uid: number; name: string; start: Date | null; finish: Date | null; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean })[];
   resources: (Amounts & { uid: number; name: string; initials: string; maxUnits: number; notes?: string; user?: UserValue[] })[];
   userNames?: UserNames;
+  tables?: TableColumns;
   currency?: PCurrency;
   assignments: { taskUid: number; resourceUid: number; units: number; notes?: string }[];
   calendars?: PCalendar[]; calendarName?: string;
@@ -28,6 +29,9 @@ export interface PMore {
 /* ユーザー設定の列の値。番号は 種類 (0 Text〜7 Flag) × 100 + 何番目。Duration は [日数, 単位] */
 export type UserValue = [number, string | number | Date | [number, string]];
 export interface UserNames { tasks: Record<number, string>; resources: Record<number, string>; }
+/* ファイルの表の列 1 つ。field は項目の番号 (ユーザー設定の列は 10000 + 番号)、width は文字数、align は 0 左・1 中央・ほか右、title は空なら既定の名前 */
+export interface TableColumn { field: number; width: number; align: number; title: string; }
+export interface TableColumns { tasks: TableColumn[]; resources: TableColumn[]; }
 /* 作業の実績と費用 (無いものは省く)。baselineDuration は日数 */
 export interface PProgress extends Amounts { actualStart?: Date | null; actualFinish?: Date | null; pctWork?: number; baselineDuration?: number; fixedCost?: number; }
 export interface PCurrency { symbol: string; digits: number; }
@@ -46,6 +50,7 @@ export interface PDoc { title: string; start: Date | null; finish: Date | null; 
   calendars?: PCalendar[]; calendar?: number;   // calendar はプロジェクトのカレンダーの UID
   currency?: PCurrency;
   userNames?: UserNames;   // ユーザー設定の列の別名
+  tables?: TableColumns;   // ファイルの表 (Entry) の列
   assignmentNotes?: { id: number; name: string; text: string }[];
 }   // 工程表の全体
 
@@ -151,6 +156,7 @@ export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
   const doc = finish(tasks, links, notes, p.title || '', p.start || null, resources);
   if (p.currency) doc.currency = p.currency;
   if (p.userNames) doc.userNames = p.userNames;
+  if (p.tables) doc.tables = p.tables;
   const byUid = new Map(doc.tasks.map(t => [t.uid, t] as const));
   addExtras(doc, cals, cals.find(c => c.resourceUid <= 0 && c.name === p.calendarName)?.uid ?? cals.find(c => c.resourceUid <= 0)?.uid,
     (p.assignments || []).flatMap(a => { const t = byUid.get(a.taskUid), r = resName.get(a.resourceUid); return a.notes && t && r ? [{ id: t.id, name: t.name + ' / ' + r, text: a.notes }] : []; }));

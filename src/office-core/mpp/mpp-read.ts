@@ -6,7 +6,7 @@
 import type { Cfb } from '../common/cfb';
 import { takeResult, withKernels } from '../../common/wasm/kernels';
 import { OfficeError } from '../common/prelude';
-import type { MppProject, TaskExtra, UserValue } from './model';
+import type { MppProject, TableColumn, TaskExtra, UserValue } from './model';
 import { money, mppCalendar, rtfPlain, toAmounts } from './extra';
 
 // rust/kernels/src/office/mpp.rs の流れの番号と同じ順
@@ -20,7 +20,9 @@ const LINKS = ['FF', 'FS', 'SF', 'SS'] as const;
 /* 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
 export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; extras: Map<number, TaskExtra> } {
   const ver = VERSIONS.find(v => cfb.has(v[0])) || VERSIONS[0];
-  const parts = [...NAMES.map(n => cfb.at(ver[0], ...n)), cfb.at('Props' + ver[1]), cfb.at(ver[0], 'TBkndTask', 'Props'), cfb.at(ver[0], 'TBkndRsc', 'Props')];   // 根の Props (合言葉の印) と、列の別名の Props
+  const parts = [...NAMES.map(n => cfb.at(ver[0], ...n)), cfb.at('Props' + ver[1]), cfb.at(ver[0], 'TBkndTask', 'Props'), cfb.at(ver[0], 'TBkndRsc', 'Props'),
+    ...KLASS.filter(n => !n.startsWith('Fixed2')).map(n => cfb.at(ver[0], 'TBkndOutlCode', n)),
+    ...['FixedData', 'VarMeta', 'Var2Data'].map(n => cfb.at('   2' + ver[0].trim().slice(1), 'CTable', n))];   // 根の Props (合言葉の印) と、列の別名の Props
   const head = parts.length * 8;
   const all = new Uint8Array(head + parts.reduce((s, p) => s + (p ? p.length : 0), 0));
   const dv = new DataView(all.buffer);
@@ -90,12 +92,19 @@ export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; ex
       const out: UserValue[] = [];
       for (let n = num(); n > 0; n--) {
         const code = num(), kind = Math.floor(code / 100);
-        out.push([code, kind === 0 ? str() : kind === 6 ? [num(), UNITS[num()]] : kind >= 3 && kind <= 5 ? new Date(num()) : num()]);
+        out.push([code, kind === 0 || kind === 8 ? str() : kind === 6 ? [num(), UNITS[num()]] : kind >= 3 && kind <= 5 ? new Date(num()) : num()]);
       }
       return out;
     };
     for (const t of project.tasks) { const u = values(); if (u.length) t.user = u; }
     for (const r of project.resources) { const u = values(); if (u.length) r.user = u; }
+    // 表の列の並び
+    const columns = () => {
+      const out: TableColumn[] = [];
+      for (let n = num(); n > 0; n--) out.push({ field: num(), width: num(), align: num(), title: str() });
+      return out;
+    };
+    project.tables = { tasks: columns(), resources: columns() };
     return { project, extras };
   });
 }
