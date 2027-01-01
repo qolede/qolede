@@ -25,10 +25,10 @@ describe('結果の字を持たない欄', () => {
     expect(fillEmptyFields(b, true)).toBe(1);
     expect(text(b)).toBe('☒');
   });
-  it('結果がある欄と、ほかの欄の命令の中の欄は変えない', () => {
+  it('結果がある欄は変えない。ほかの欄の命令の中の欄は取り除く (0.18501)', () => {
     const d = doc(fc('begin') + '<r><instrText> MACROBUTTON x 表示</instrText></r>' + fc('separate') + '<r><t>結果</t></r>' + fc('end')
       + fc('begin') + '<r><instrText> IF </instrText></r>' + field(' MACROBUTTON x 中 ') + fc('separate') + '<r><t>外</t></r>' + fc('end'));
-    expect(fillEmptyFields(d, true)).toBe(0);
+    expect(fillEmptyFields(d, true)).toBe(3);   // 中の欄の begin・instrText・end
     expect(text(d)).toBe('結果|外');
   });
 });
