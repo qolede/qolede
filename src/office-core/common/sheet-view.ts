@@ -35,8 +35,27 @@ function defaultRowPt(name: string | null | undefined, sz: number) {   // 標準
 const BORDER_CSS: Record<string, [number, string]> = {
   thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
-  mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
+  mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed'],
+  wavy: [4, 'solid'], hatched: [4, 'solid']   // 【追加 0.18191】三四郎の波線と斜線の帯。線は透明にして、背景の模様で描く (edgeArtCss)
 };
+/* 【追加 0.18191】波線・斜線の帯を、セルの辺に沿った背景で描く。側: 0 左・1 右・2 上・3 下。形は三四郎の印刷の絵に合わせた目安 */
+function edgeArtCss(td: HTMLElement, sides: (XlBorderSide | null | undefined)[]) {
+  const layers: string[][] = [];
+  sides.forEach((s, i) => {
+    if (!s || (s.style !== 'wavy' && s.style !== 'hatched')) return;
+    const up = i < 2, color = s.color || '#000000';
+    const shape = s.style === 'wavy' ? '<path d="M1 0Q4.4 1.5 2 3T1 6" fill="none" stroke="' + color + '"/>'
+      : '<path d="M0 0h1v1H0zM2 0h1v1H2zM1 1h1v1H1zM3 1h1v1H3zM0 2h1v1H0zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3z" fill="' + color + '"/><path d="M0 8L4 4M0 11L4 7" stroke="' + color + '"/>';
+    const len = s.style === 'wavy' ? 6 : 12, w = up ? 4 : len, h = up ? len : 4;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><g' + (up ? '' : ' transform="matrix(0 1 1 0 0 0)"') + '>' + shape + '</g></svg>';
+    layers.push(['url("data:image/svg+xml,' + encodeURIComponent(svg) + '")', ['left top', 'right top', 'left top', 'left bottom'][i]!, up ? 'repeat-y' : 'repeat-x']);
+  });
+  if (!layers.length) return;
+  td.style.backgroundImage = layers.map(l => l[0]).join(',');
+  td.style.backgroundPosition = layers.map(l => l[1]).join(',');
+  td.style.backgroundRepeat = layers.map(l => l[2]).join(',');
+  td.style.backgroundOrigin = 'border-box';
+}
 /* 【追加 0.13301】2 点を結ぶ線の SVG。クリックは下のセルへ通す */
 function lineSvg(a: { x: number; y: number }, b: { x: number; y: number }, l: Pick<XlLine, 'style' | 'color'>, arrow = 0) {   // arrow: 矢じり (1 = a の側、2 = b の側)
   const NS = 'http://www.w3.org/2000/svg';
@@ -91,7 +110,7 @@ function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: nu
 }
 function borderCss(b: XlBorderSide) {   // 罫線 1 本の CSS
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
-  return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
+  return s[0] + 'px ' + s[1] + ' ' + (b.style === 'wavy' || b.style === 'hatched' ? 'transparent' : b.color || '#000000');
 }
 /* 【追加 0.3483】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
 export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderSide | null | undefined): string {
@@ -804,6 +823,7 @@ export class SheetView {
       if (b?.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
       if (b?.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
       if (b?.up || b?.down) td.style.backgroundImage = diagonalCss(b.up, b.down);   // 【追加 0.3483】斜線
+      edgeArtCss(td, [c === this.vc[0] ? b?.l : null, re, r === this.vr[0] ? b?.t : null, be]);   // 【追加 0.18191】
       // 固定
       const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
       if (fzr || fzc) {

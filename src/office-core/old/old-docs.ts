@@ -312,9 +312,9 @@ interface RawJsd {   // 部品の返す、三四郎のブック
     merges: [number, number, number, number][]; lines: number[][]; notes: [number, number, string][]; buttons: [number, number, string][]; objs: number[][]; paper: number[] }[];
 }
 const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
-/* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
+/* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重・13 波線・15 斜線の帯) × 2^24 + 色。0 は線なし */
 function jsdBorder([l, r, t, b]: number[]): XlBorder {
-  const side = (n: number): XlBorderSide | null => n ? { style: ({ 2: 'medium', 3: 'thick', 4: 'dashed', 7: 'double' } as Record<number, string>)[n >>> 24] || 'thin', color: rgbHex(n & 0xFFFFFF) } : null;
+  const side = (n: number): XlBorderSide | null => n ? { style: ({ 2: 'medium', 3: 'thick', 4: 'dashed', 7: 'double', 13: 'wavy', 15: 'hatched' } as Record<number, string>)[n >>> 24] || 'thin', color: rgbHex(n & 0xFFFFFF) } : null;
   return { l: side(l!), r: side(r!), t: side(t!), b: side(b!) };
 }
 /* 【追加 0.12911】三四郎のそろえ。flags: 1 折り返し、2 列をまたいで中央、4 縦書き、8 × 縦の寄せ (1 上・2 中央・3 下・4 均等) */
