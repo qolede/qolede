@@ -4,7 +4,8 @@
 //
 //  ・文字: 型 001F は UTF-16LE。型 001E はコードページの文字 (PR_MESSAGE_CODEPAGE・PR_INTERNET_CPID。無ければ UTF-8 として
 //    正しければ UTF-8、でなければ Shift_JIS)。
-//  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。どちらも無く RTF (1009) だけのものは「本文.rtf」を添付にする。
+//  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。HTML が無ければ圧縮 RTF (1009) に包まれた元の HTML を取り出す
+//    (rtf_html.rs)。本文が 1 つも取れないものは「本文.rtf」を添付にする。
 //  ・添付: 中身 (37010102)。添付されたメール (3701000D) は message/rfc822 にする (入れ子は MSG_DEPTH まで)。
 //    OLE の埋め込み (ほかの 3701000D) は中身を取り出さない。
 //  ・読む量の合計は MSG_OUT の半分まで (base64 で 4/3 倍に増えるため)。超えた添付は名前に「(中身を取り出せません)」を付けて空で出す。壊れた入力で panic (abort) しないよう、長さは確かめてから読む。
@@ -12,6 +13,7 @@ use std::io::{Cursor, Read};
 
 use encoding_rs::Encoding;
 
+use super::rtf_html;
 use crate::set_result;
 
 const MSG_DEPTH: u32 = 5;
@@ -201,10 +203,9 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
     let cp = props.int(0x3FFD).or_else(|| props.int(0x3FDE));
     let mut out = Vec::new();
     if let Some(s) = text(cx, dir, 0x0037, cp) { header(&mut out, "Subject", &s); }
-    let from = address(
-        text(cx, dir, 0x0C1A, cp).or_else(|| text(cx, dir, 0x0042, cp)),
-        text(cx, dir, 0x5D01, cp).or_else(|| text(cx, dir, 0x0C1F, cp)),
-    );
+    // 差出人 (From) は代理で送ったときの本人 (PidTagSentRepresenting*)。無ければ送った人 (PidTagSender*)。名前と住所は同じ側から取る ([MS-OXCMAIL])
+    let from = address(text(cx, dir, 0x0042, cp), text(cx, dir, 0x5D02, cp).or_else(|| text(cx, dir, 0x0065, cp)))
+        .or_else(|| address(text(cx, dir, 0x0C1A, cp), text(cx, dir, 0x5D01, cp).or_else(|| text(cx, dir, 0x0C1F, cp))));
     if let Some(s) = from { header(&mut out, "From", &s); }
     // 宛先。__recip の入れ物があれば住所まで出し、無ければ表示用の名前の並び (0E04・0E03)
     let (mut to, mut cc) = (Vec::new(), Vec::new());
@@ -224,16 +225,25 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
     out.extend_from_slice(b"MIME-Version: 1.0\r\n");
 
     let level = |k: &str| format!("{depth}{k}");
-    let mut bodies = Vec::new();
-    if let Some(s) = text(cx, dir, 0x1000, cp) {
-        bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes()));
-    }
-    if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
+    let mut plain = text(cx, dir, 0x1000, cp);
+    let mut html = if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
         let cs = props.int(0x3FDE).and_then(code_page).map_or("utf-8", |e| e.name());
-        bodies.push(leaf(&format!("text/html; charset={cs}"), "", &h));
-    } else if let Some(s) = text(cx, dir, 0x1013, cp) {
-        bodies.push(leaf("text/html; charset=utf-8", "", s.as_bytes()));
+        Some(leaf(&format!("text/html; charset={cs}"), "", &h))
+    } else {
+        text(cx, dir, 0x1013, cp).map(|s| leaf("text/html; charset=utf-8", "", s.as_bytes()))
+    };
+    // HTML の本文が無いときは、圧縮 RTF に包まれた元の本文を取り出す ([MS-OXRTFEX])
+    let mut rtf = None;
+    if html.is_none() && let Some(bytes) = cx.bytes(&format!("{dir}__substg1.0_10090102")).and_then(|c| rtf_body(&c)) {
+        match rtf_html::deencapsulate(&bytes, &code_page) {
+            Some((true, s)) => html = Some(leaf("text/html; charset=utf-8", "", s.as_bytes())),
+            Some((false, s)) => { plain.get_or_insert(s); }
+            None => rtf = Some(bytes),
+        }
     }
+    let mut bodies = Vec::new();
+    if let Some(s) = plain { bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes())); }
+    bodies.extend(html);
     let mut parts = Vec::new();
     let no_body = bodies.is_empty();
     match bodies.len() {
@@ -241,10 +251,9 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
         1 => parts.append(&mut bodies),
         _ => parts.push(multipart("alternative", &level("a"), bodies)),
     }
-    if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102"))
-        && let Some(bytes) = rtf_body(&c) {
-            parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
-        }
+    if no_body && let Some(bytes) = rtf {
+        parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
+    }
     for (i, a) in children(cx, dir, "__attach_version1.0_").into_iter().enumerate() {
         let p = Props::read(cx, &a, 8);
         let name = text(cx, &a, 0x3707, cp).or_else(|| text(cx, &a, 0x3704, cp)).or_else(|| text(cx, &a, 0x3001, cp));
