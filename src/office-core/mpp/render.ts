@@ -40,8 +40,8 @@ function columns(doc: PDoc): Col[] {
   const out: Col[] = [], used = new Set<string>();
   for (const f of doc.tables?.tasks || []) {
     let c: Col | undefined = TASK_FIELDS[f.field];
-    if (f.field >= 10000) {
-      const code = f.field - 10000;
+    if (f.field < 0) {
+      const code = -f.field;
       c = { key: 'user' + code, title: doc.userNames?.tasks[code] || userName(code), w: 90, get: t => { const u = t.user?.find(x => x[0] === code); return u ? userText(doc, u) : ''; } };
     }
     if (!c || !f.width || used.has(c.key)) continue;
