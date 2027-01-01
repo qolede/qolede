@@ -587,7 +587,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
       const par = n.parentElement;
-      if (par?.closest('.jtd-sx, rt, .jtd-fit, .jtd-sp, .jtd-sf')) { chars.push({ t: n, i: -1, c: '' }); continue; }
+      if (par?.closest('.jtd-sx, .jtd-hw, rt, .jtd-fit, .jtd-sp, .jtd-sf')) { chars.push({ t: n, i: -1, c: '' }); continue; }
       const d = n.data;
       for (let i = 0; i < d.length; i++) chars.push({ t: n, i, c: d[i] });
     }
@@ -611,7 +611,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (n instanceof HTMLElement) { if (n.tagName === 'BR') { prev = ''; last = null; } continue; }
       const t = n.textContent || '', par = n.parentElement;
       if (!t || par?.closest('rt')) continue;
-      if (par?.closest('.jtd-fit, .jtd-sx, .jtd-tcy')) { prev = ''; last = null; continue; }
+      if (par?.closest('.jtd-fit, .jtd-sx, .jtd-hw, .jtd-tcy')) { prev = ''; last = null; continue; }
       const w = par?.classList.contains('jtd-w') ? par : null;
       if (w && GAPS.test(prev) && /^[0-9A-Za-z]/.test(t)) w.classList.add('jtd-wb');
       if (!w && last && GAPS.test(t[0]) && /[0-9A-Za-z]$/.test(last.textContent || '')) last.classList.add('jtd-wa');
@@ -748,12 +748,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           // 【追加 0.14491】古い一太郎の本文の 1 バイトの字は固定幅 (全角の半分)。字ごとに幅を決めた箱に入れる (比べて確かめる前の試し)
           else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) {
             const w = westEm(c, narrow);
-            // 【変更 0.14681】縦書きでなければ、箱 (inline-block) を使わず字送りで半角の幅にする。箱を並べると語が画面内の検索で見つからなかった
+            // 【変更 0.18281】縦書きでなければ、字の形は ::before の箱 (.jtd-sx と同じ寸法) で描き、字そのものは大きさ 0 で置いて検索と写しに使う。
+            // 箱 (inline-block) に字を入れて並べると、語が画面内の検索で見つからなかった。字送りだけで並べる形 (0.14681) は、広い字の高さと字の間がずれた
             if (!vert) {
-              const b = htmlEl('span', 'jtd-hw', c);
-              b.style.setProperty('--jtd-w', (w > 0 ? w : 0.5).toFixed(3) + 'em');
-              // 【追加 0.18211】字の形が半角より広い字は、半角の幅まで横に縮めて描く (元の字は見えなくして残し、検索と写しに使う)
-              if (w > 0.52) { b.classList.add('jtd-hwx'); b.dataset.c = c; b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3)); }
+              const b = htmlEl('span', 'jtd-hw');
+              b.appendChild(htmlEl('i', undefined, c));
+              b.dataset.c = c;
+              if (w > 0.52) b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3));
               into.appendChild(b);
               continue;
             }
