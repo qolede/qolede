@@ -96,7 +96,7 @@ interface DxfObjectsRead {
   acds: Map<string, Uint8Array> | null;
 }
 /* 【追加 0.10859】用紙空間の組み立ての読み (dxf/doc.rs の dxf_doc_paper)。ビューポートは値と、組の中の番号の文字を引く関数 */
-interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str: (k: number) => string }[]; sizes: { g: Float64Array; name: string; br: string | null }[] }
+interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str: (k: number) => string; codes: () => DxfCode[] }[]; sizes: { g: Float64Array; name: string; br: string | null }[] }
 /* 【追加 0.10621】部品 (dxf/tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
 interface DxfTablesJson {
   header: [string, string][];
@@ -288,7 +288,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let q = 0;
     for (let n = pv[q++]; n > 0; n--) {
       const nm = pv[q], sub = pv[q + 1] === 1, s0 = pv[q + 2], len = 15 + 2 * pv[q + 3 + 14];
-      paper.vps.push({ name: nm >= 0 ? at1(nm).trim() : 'null', sub, g: pv.subarray(q + 3, q + 3 + len), str: (j: number) => at1(s0 + j) });
+      paper.vps.push({ name: nm >= 0 ? at1(nm).trim() : 'null', sub, g: pv.subarray(q + 3, q + 3 + len), str: (j: number) => at1(s0 + j),
+        codes: () => { let e = s0; while (e < s0 + 10000 && e < b[1] && cut(e, e + 1)[0].code !== 0) e++; return cut(s0, e); } });
       q += 3 + len;
     }
     for (let n = pv[q++]; n > 0; n--, q += 11) {
@@ -374,7 +375,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const blockRecordHandles = this.blockRecordsOf(tj);
     const layoutPaperSizes = this.layoutPaperSizesOf(paper, blockRecordHandles);
-    let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);
+    let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes, this.viewportBordersOf(paper));
     if (paperLayouts.length === 0) {
       const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
       if (fallback) paperLayouts.push(fallback);
@@ -640,6 +641,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (paperSpace && currentType === "VIEWPORT") {
         const vp = this.viewportOf(geomRec.get(currentCodes)!, k => currentCodes[k].value, seenVp);   // 【変更 0.10859】値は部品 (dxf/doc.rs の viewport)
         if (vp) paperViewports.push(vp);
+        const border = this.viewportBorder(currentCodes, seenVp);
+        if (border) paperEntities.push(border);
         seenVp = true;
       } else {
         const e = this.handleEntity(currentType, currentCodes);
@@ -1511,6 +1514,26 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // 【削除 0.11002】skipHatchPaths。境界の道は部品が止まっても読み終えた形で返す
 
   // -------------------------------------------------------------------------------------------------
+  /* ビューポートの枠線。AutoCAD は枠をビューポートの画層・色・線種で描いて印刷する (印刷しない画層なら出ない。表示を切った窓の枠も出る。
+   *  公開の見本の AutoCAD の印刷と見比べた)。用紙そのものの窓と、切り抜いた窓 (境界の図形が別に描かれる) と、表示しない図形 (60) は作らない */
+  static viewportBorder(codes: DxfCode[], isSub: boolean): CadPolyline | null {
+    const n = (c: number) => { const gc = codes.find(x => x.code === c); return gc ? parseFloat(gc.value) : NaN; };
+    const id = n(69), x = n(10), y = n(20), w = n(40), h = n(41);
+    if (id === 1 || (!(id > 0) && !isSub) || !(w > 0) || !(h > 0) || !Number.isFinite(x) || !Number.isFinite(y) || n(60) === 1) return null;
+    const clip = codes.find(c => c.code === 340)?.value.trim();
+    if ((n(90) & 0x10000) && clip && clip !== '0') return null;
+    const v = (px: number, py: number) => new CadPolyline.Vertex(new Point2D(px, py), 0);
+    return new CadPolyline([v(x - w / 2, y - h / 2), v(x + w / 2, y - h / 2), v(x + w / 2, y + h / 2), v(x - w / 2, y + h / 2)], true, this.extractProps(codes));
+  }
+  /* *Paper_Space… のブロックの中のビューポートの枠線。ブロックの名前 → 枠 */
+  static viewportBordersOf(paper: DxfPaperRead) {
+    const res: Record<string, CadEntity[]> = {};
+    for (const v of paper.vps) {
+      const border = this.viewportBorder(v.codes(), v.sub);
+      if (border) (res[v.name] ||= []).push(border);
+    }
+    return res;
+  }
   static paperViewportsOf(paper: DxfPaperRead) {
     // 【変更 0.10859】*Paper_Space… のブロックの中のビューポートの読み (前の JS の状態の移り方) は部品 (dxf/doc.rs の dxf_doc_paper)
     const res: Record<string, CadViewport[]> = {};
@@ -1556,7 +1579,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
 
   // -------------------------------------------------------------------------------------------------
-  static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[]) {
+  static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[], borders: Record<string, CadEntity[]> = {}) {
     const sMap: Record<string, DxfPaperSize> = {};
     for (const s of sizes)
       if (s.bName) sMap[s.bName] = s;
@@ -1590,7 +1613,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const [bName, blk] of Object.entries(blocks)) {
       if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
       const sz = sMap[bName],
-        lay = build(blk.entities(), vpMap[bName] || [], sz);
+        lay = build(borders[bName] ? blk.entities().concat(borders[bName]) : blk.entities(), vpMap[bName] || [], sz);
       if (lay) res.push({
         tab: sz ? sz.tab : 999999,
         lay

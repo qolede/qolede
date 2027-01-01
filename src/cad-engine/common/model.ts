@@ -469,6 +469,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare paperH: number;
   declare modelCenterPt: Point2D;
   declare modelH: number;
+  declare off?: boolean;   // DWG: 表示を切ったビューポート (中身は描かないが、枠線は描く)
   declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
   declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
   declare frozen?: string[];   // 【追加 0.971】このビューポートだけで凍結した画層の名前 (DXF の VIEWPORT の 331・R12 の 1003)

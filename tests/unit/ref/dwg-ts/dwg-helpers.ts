@@ -10,6 +10,7 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from '../annot-ts';   // 【追加 0.973】
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.970】
+import { DwgHelpers as SrcHelpers } from '../../../../src/cad-engine/dwg/helpers';
 import { withKernels } from '../../../../src/common/wasm/kernels';   // 【追加 0.6991】
 
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のオブジェクトの表の読みで部品を使ったか ('kernel'・'ts') */
@@ -1089,10 +1090,13 @@ export class DwgHelpers {
       if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
       const psEnts = [];
       const viewports = [];
-      let sawVp = false;
+      let sawVp = false, anyVp = false;
       // エンティティとビューポートを振り分け
       for (const e of blk.entities()) {
         if (e instanceof CadViewport) {
+          const firstOfAll = !anyVp;
+          anyVp = true;
+          if (e.off) { if (!firstOfAll) SrcHelpers.pushViewportBorder(psEnts, e); continue; }
           // 【重大バグ修正】AutoCADが用紙空間に自動生成する「概要ページ
           // ビューポート」(モデル空間ではなく用紙全体をそのまま映す特殊な
           // 最初のビューポート)を除外する。以前はこれを通常のビューポートと
@@ -1122,6 +1126,7 @@ export class DwgHelpers {
           const overall = first ? DwgHelpers.isOverallPageViewport(e) : DwgHelpers.isOverallPageViewport(e, 0.001);
           if (!overall && !hasZeroPaperCenter) {
             viewports.push(e);
+            SrcHelpers.pushViewportBorder(psEnts, e);
           }
         } else {
           psEnts.push(e);

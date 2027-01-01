@@ -1177,8 +1177,8 @@ export class BaseDwgParser {
     }
     if (pend && pend.kind === 'viewport') {   // 【追加 0.1179】凍結した画層 (LAYER のハンドル) と切り抜きの境界の図形のハンドル
       const vp = ent0 as CadViewport;
-      // 消してあるビューポート (状態の 0x20000) は描かない (DXF の 90 と同じ)
-      if ((pend.vpStatus || 0) & 0x20000) return null;
+      // 消してあるビューポート (状態の 0x20000) は中身を描かない (DXF の 90 と同じ)。枠線は描くので印を付けて残す
+      if ((pend.vpStatus || 0) & 0x20000) vp.off = true;
       const n = pend.frozenCount || 0;
       if (n > 4096) return finish(vp);   // 壊れた数。後ろのハンドルは当てにしない
       const frozen: string[] = [];

@@ -630,6 +630,14 @@ export class DwgHelpers {
     }
   }
   // -------------------------------------------------------------------------------------------------
+  /* ビューポートの枠線 (DXF の viewportBorder と同じ)。切り抜いた窓は境界の図形が別に描かれるので作らない */
+  static pushViewportBorder(out: CadEntity[], vp: CadViewport) {
+    const props = (vp as unknown as { _props?: EntityProperties })._props, b = vp.paperBounds();
+    if (!props || vp.clipHandle || !(b.width() > 0) || !(b.height() > 0)) return;
+    const v = (x: number, y: number) => new CadPolyline.Vertex(new Point2D(x, y), 0);
+    out.push(new CadPolyline([v(b.minX, b.minY), v(b.maxX, b.minY), v(b.maxX, b.maxY), v(b.minX, b.maxY)], true, props));
+  }
+  // -------------------------------------------------------------------------------------------------
   static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
     // 【追加 0.4681】モデルの図形の並びに図形でないもの (持ち主の壊れた VIEWPORT など。CadViewport は CadEntity でない) を入れない (R1)。
     //   0.4661 までは、壊れた DWG で用紙のビューポートがモデルの図形として並び、描く所 (properties()) で止まって図面がまるごと出なかった
@@ -646,10 +654,14 @@ export class DwgHelpers {
       if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
       const psEnts = [];
       const viewports = [];
-      let sawVp = false;
+      let sawVp = false, anyVp = false;
       // エンティティとビューポートを振り分け
       for (const e of blk.entities()) {
         if (e instanceof CadViewport) {
+          // 表示を切った窓は中身を描かず、枠線だけ。最初の窓は用紙そのものの窓なので枠も描かない
+          const firstOfAll = !anyVp;
+          anyVp = true;
+          if (e.off) { if (!firstOfAll) DwgHelpers.pushViewportBorder(psEnts, e); continue; }
           // 【重大バグ修正】AutoCADが用紙空間に自動生成する「概要ページ
           // ビューポート」(モデル空間ではなく用紙全体をそのまま映す特殊な
           // 最初のビューポート)を除外する。以前はこれを通常のビューポートと
@@ -676,6 +688,7 @@ export class DwgHelpers {
           sawVp = true;
           if (!DwgHelpers.sheetViewport(e, first ? 0.2 : 0.001)) {
             viewports.push(e);
+            DwgHelpers.pushViewportBorder(psEnts, e);
           }
         } else {
           psEnts.push(e);
