@@ -1119,6 +1119,19 @@ test('DczReader: 削除の印の 0x22 だけが指す部品は、中の参照の
   }
 });
 
+test('DczReader: 先の部品の中身に印が無くても、配置は指す番号の区画だけを描く (rust と ref)', () => {
+  const entry = (start: number, n: number) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))];
+  nextId = 1;
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const small = [u32(row(), 4, 1), ...line([1, 1], [2, 1])];
+  const big = [u32(row(), 4, 1), ...line([0, 7], [9, 7], 1, 1, true), ...line([0, 8], [9, 8], 1, 1, true), ...line([0, 9], [9, 9], 1, 1, true)];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 50], [1, 50]), ...insert, ...entry(0, small.length), ...entry(small.length, big.length), ...small, ...big, ...Array.from({ length: 20 }, () => row())]));   // 後ろに行がある図面
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50], [101, 1]]);
+  }
+});
+
 test('DczReader: 枠のあるサブシート (0x22) だけ、番号の項の中身を移動量だけ動かして描く (rust と ref)', () => {
   const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const max = Number.MAX_VALUE;

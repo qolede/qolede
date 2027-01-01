@@ -236,13 +236,8 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
     for x in recs.iter() { if x.t == 0x10 && !x.part && x.n >= 7 { placed.insert(def_at(rs.u(x.r + 2, 4))); } }
     let top_ok = (first >= 0 || rows_all.is_some()) && top + pos <= n
         && span.iter().all(|sp| sp.is_some_and(|(s, _)| rs.u((top + s) as usize, 0) == 0 && rs.u((top + s) as usize, 4) == 1));
-    let empty_from = |b: i64, recs: &[Rec]| -> usize {
-        placed.iter().filter(|&&k| {
-            let sp = if k >= 0 && (k as usize) < span.len() { span[k as usize] } else { None };
-            match sp { None => true, Some((s, c)) => !recs.iter().any(|x| x.part && !x.hidden && x.r as i64 >= b + s && (x.r as i64) < b + s + c) }
-        }).count()
-    };
-    let base = if top_ok && (first + pos > n || empty_from(top, recs) < empty_from(first, recs)) { top } else { first };
+    // 部品の表の区画がすべて先頭の行から合えば、そこから数える。印のある最初の記録から数えると、先の部品に印が無い図面で次の部品の中身が混ざる
+    let base = if top_ok { top } else { first };
     let by_span = base >= 0 && span.iter().all(|s| s.is_some()) && base + pos <= n;
     let nd = defs.len();
     let span_of = |r: usize| -> Option<usize> {
