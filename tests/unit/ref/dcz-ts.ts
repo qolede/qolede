@@ -1355,6 +1355,12 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
       const sp = defs.map(d => { const n = U32(d.row - 6, 8); return n > 0 ? [0, n] as [number, number] : null; });
       const blk: number[] = [];
       { let at = defsEnd + 1; for (const x of sp) { blk.push(at); at += x ? x[1] : 0; } }
+      const found = defs.map(d => {
+        const s = U32(d.row - 6, 4), c = U32(d.row - 6, 8), from = defsEnd + 1 + s;
+        return c > 0 && from + c <= nRows && U32(from, 0) === 0 && U32(from, 4) === 1 ? [from, from + c] as [number, number] : null;
+      });
+      const at = found.every((v, i) => v && (!i || found[i - 1]![1] <= v[0])) ? found as [number, number][] : null;
+      if (at) blk.splice(0, blk.length, ...at.map(v => v[0]));
       let k = 0;
       for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
         // 【変更 0.1737】中身の前の表は「u32 0、表の行数 m、中身の行数の合計」の行と、m − 1 行の「0、始まり、行数、レイヤ」(レイヤごとの区分)。
@@ -1372,6 +1378,11 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         //   読まず、配置 7 か所を描かずに「中身が見つからない」と出し、中身を部品の形で図面の右上に 1 つ描いていた)。配置されない部品の
         //   塊は、次の部品へ進むだけで中身は図面の本体のままにする (同じ形の塊が図面の本体のことがある。作者の見本の数個)
         const exact = sp[k] !== null && q > blk[k] && q < blk[k] + 8 && q + m + tot === blk[k] + sp[k]![1] && U32(q, 12) === 0;
+        if (at) {
+          while (k < defs.length && at[k]![1] <= q) k++;
+          if (k >= defs.length) break;
+          if (q < at[k]![0] || q + m + tot > at[k]![1]) continue;
+        }
         if (!runTable({ U32 }, q, m, tot) || (m > 2 && !exact && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
         const from = q + m, to = from + tot, d = defs[k++];
         if (m > 2 && exact && !placed.has(k - 1) && !(defs[k - 1].prefixed && U32(q - 1, 4) === 1)) { q = Math.max(q, to - 1); continue; }

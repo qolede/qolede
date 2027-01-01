@@ -280,6 +280,14 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
         let sp: Vec<Option<i64>> = defs.iter().map(|d| { let c = rs.u(d.row - 6, 8) as i64; if c > 0 { Some(c) } else { None } }).collect();
         let mut blk: Vec<i64> = Vec::new();
         { let mut at = defs_end as i64 + 1; for x in &sp { blk.push(at); at += x.unwrap_or(0); } }
+        // 表の行数が全部の部品の区画 (始まりの順、先頭の行は u32 0、u32 1) と合う図面は、塊のある区画の部品に入れる。
+        // 順に入れると、中身の表の無い部品 (空の部品) から後ろが 1 つずつずれる
+        let at: Option<Vec<(i64, i64)>> = defs.iter().map(|d| {
+            let (s, c) = (rs.u(d.row - 6, 4) as i64, rs.u(d.row - 6, 8) as i64);
+            let from = defs_end as i64 + 1 + s;
+            (c > 0 && from + c <= n && rs.u(from as usize, 0) == 0 && rs.u(from as usize, 4) == 1).then_some((from, from + c))
+        }).collect::<Option<Vec<_>>>().filter(|v| v.windows(2).all(|w| w[0].1 <= w[1].0));
+        if let Some(v) = &at { blk = v.iter().map(|x| x.0).collect(); }
         let mut k = 0usize;
         let mut q = defs_end as i64 + 1;
         while q + 1 < n && k < defs.len() {
@@ -288,6 +296,11 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
             if rs.u(qu, 0) != 0 || !(2..=64).contains(&m) || tot < 1 || q + m + tot > n { q += 1; continue; }
             let exact = sp[k].is_some() && q > blk[k] && q < blk[k] + 8 && q + m + tot == blk[k] + sp[k].unwrap() && rs.u(qu, 12) == 0;
             let rt = rs.run_table(q as u64, m as u64, tot as u32).unwrap_or(false);
+            if let Some(v) = &at {
+                while k < defs.len() && v[k].1 <= q { k += 1; }
+                if k >= defs.len() { break; }
+                if q < v[k].0 || q + m + tot > v[k].1 { q += 1; continue; }
+            }
             if !rt || (m > 2 && !exact && !(defs[k].prefixed && rs.u(qu - 1, 0) == 0 && rs.u(qu - 1, 4) == 1 && rs.u(qu - 1, 8) & 0xff != 0 && rs.u(qu, 12) == 0)) { q += 1; continue; }
             let (from, to) = (q + m, q + m + tot);
             let dk = k;
