@@ -504,8 +504,10 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             cells.set(u("LineColor"), rgb(col)); setn(cells, "LineColorTrans", col[3] as f64 / 255.0);
             let v = r.u8()?; setn(cells, "LinePattern", v as f64);
             let v = r.num()?; setn(cells, "Rounding", v);
-            r.skip(1)?;
+            // 矢じりの大きさ (0〜6): +24 が終点、+28 が始点
+            let v = r.u8()?; if v <= 6 { setn(cells, "EndArrowSize", v as f64); }
             for n in ["BeginArrow", "EndArrow", "LineCap"] { let v = r.u8()?; setn(cells, n, v as f64); }
+            let v = r.u8()?; if v <= 6 { setn(cells, "BeginArrowSize", v as f64); }
         }
         0x86 => {
             let (fg, fgt, bg, bgt) = colour_pair(r, ctx)?;
@@ -531,7 +533,8 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
             let bi = r.u8()?;
             let col = if ctx.version < 6 { [0; 4] } else { r.rgba()? };
             if bi == 0 || bi == 0xff { setn(cells, "TextBkgnd", 0.0); }
-            else { let c = ctx.colors.get(bi as usize - 1).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| rgb(col)); cells.set(u("TextBkgnd"), c); }
+            // 色は記録の RGBA。全部 0 のときだけ番号で色の表を引く (番号の先が RGBA と違う色の図がある)
+            else { let c = if col != [0; 4] { rgb(col) } else { ctx.colors.get(bi as usize - 1).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| rgb(col)) }; cells.set(u("TextBkgnd"), c); }
             // 版 6 以降: 既定のタブの間隔と文字の向き
             if ctx.version >= 6 {
                 r.skip(1)?;
@@ -823,7 +826,7 @@ fn field_raw5(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {
     let mut r = R::new(d, 3);
     let _ = (|| -> Result<(), E> {
         o.ct = r.u8()?;
-        if o.ct == 232 { let k = r.u16()? as i16 as i64; o.str = Some(names.get(&k).cloned().unwrap_or_default()); return Ok(()); }
+        if o.ct == 232 { let k = r.u16()? as i16 as i64; o.str = names.get(&k).cloned(); return Ok(()); }
         o.str = None;
         o.v = r.f64()?;
         if d.get(16..19) == Some(&[2, 2, 0x62][..]) { r.pos = 19; o.fmt = r.u16()? as f64; }
@@ -881,7 +884,7 @@ fn field_raw(d: &[u8], names: &HashMap<i64, S>, version: u8) -> FieldRaw {   // 
     let _ = (|| -> Result<(), E> {
         r.skip(7)?;
         o.ct = r.u8()?;
-        if o.ct == 232 { let k = r.i32()? as i64; o.str = Some(names.get(&k).cloned().unwrap_or_default()); return Ok(()); }
+        if o.ct == 232 { let k = r.i32()? as i64; o.str = names.get(&k).cloned(); return Ok(()); }
         o.str = None;
         if o.ct == 233 && let Some((v, unit)) = area_of(d, version) { o.v = v; o.ct = 233; o.area = unit; o.fmt = 1.0; return Ok(()); }
         o.v = r.f64()?;
@@ -977,6 +980,8 @@ fn civil(z: i64) -> (i64, i64, i64) {
 }
 fn p2(n: i64) -> String { format!("{n:02}") }   // 数を 2 桁のゼロ埋めの文字にする
 fn field_text(f: &FieldRaw, base: Option<&FieldRaw>, page_unit: u8) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
+    // 232 の番号が自分の名前の表に無いとき (マスターから受け継いだ欄) は、元の項目の文字
+    if f.ct == 232 { return f.str.clone().or_else(|| base.and_then(|b| b.str.clone())).unwrap_or_default(); }
     if let Some(s) = &f.str { return s.clone(); }
     let v = f.v;
     if !v.is_finite() { return Vec::new(); }

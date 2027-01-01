@@ -15,11 +15,44 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 
 const DAY = 86400000;
 const ROW = 22, HEAD = 40, FONT = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
-type Col = { key: keyof PTask | 'idText' | 'mark'; title: string; w: number; align?: 'end' };
+type Col = { key: string; title: string; w: number; align?: 'end' | 'middle'; get?: (t: PTask) => string };
 /* 期限より後に終わる作業 */
 const late = (t: PTask) => !!t.deadline && !!t.finish && t.finish.getTime() > t.deadline.getTime();
-/* 表の列。追加の項目の列は、値のある作業があるときだけ */
+/* ファイルの表の項目の番号 → この画面の列。1285〜1287 は手入力の表示用の列で、値は 35・36・29 を出す */
+const TASK_FIELDS: Record<number, Col> = {
+  23: { key: 'idText', title: 'ID', w: 40 }, 205: { key: 'mark', title: '印', w: 28 }, 16: { key: 'wbs', title: 'WBS', w: 60 },
+  1280: { key: 'mode', title: 'タスク モード', w: 80, get: t => (t.manual ? '手動' : '自動') }, 14: { key: 'name', title: '作業名', w: 280 },
+  29: { key: 'duration', title: '期間', w: 70 }, 1287: { key: 'duration', title: '期間', w: 70 },
+  35: { key: 'start', title: '開始日', w: 86 }, 1285: { key: 'start', title: '開始日', w: 86 },
+  36: { key: 'finish', title: '終了日', w: 86 }, 1286: { key: 'finish', title: '終了日', w: 86 },
+  47: { key: 'preds', title: '先行作業', w: 70 }, 49: { key: 'resources', title: 'リソース名', w: 120 },
+  32: { key: 'pct', title: '達成率', w: 60, get: t => t.pct + '%' }, 86: { key: 'uid', title: '一意 ID', w: 60 },
+  437: { key: 'deadline', title: '期限', w: 86 }, 25: { key: 'priority', title: '優先度', w: 50 },
+  41: { key: 'actualStart', title: '実績開始日', w: 86 }, 42: { key: 'actualFinish', title: '実績終了日', w: 86 },
+};
+const DATE_KEYS = new Set(['start', 'finish', 'deadline', 'actualStart', 'actualFinish']);
+/* ファイルの表の幅 (文字数) を画面の幅に */
+const fileWidth = (n: number) => Math.max(28, Math.min(420, Math.round(n * 7)));
+const alignOf = (a: number) => (a === 0 ? undefined : a === 1 ? 'middle' as const : 'end' as const);
+/* 表の列。ファイルの表があればその並び・幅・見出しにし、表に無くて値のある列は後ろに足す */
 function columns(doc: PDoc): Col[] {
+  const base = defaultColumns(doc);
+  const out: Col[] = [], used = new Set<string>();
+  for (const f of doc.tables?.tasks || []) {
+    let c: Col | undefined = TASK_FIELDS[f.field];
+    if (f.field >= 10000) {
+      const code = f.field - 10000;
+      c = { key: 'user' + code, title: doc.userNames?.tasks[code] || userName(code), w: 90, get: t => { const u = t.user?.find(x => x[0] === code); return u ? userText(doc, u) : ''; } };
+    }
+    if (!c || !f.width || used.has(c.key)) continue;
+    used.add(c.key);
+    out.push({ ...c, title: f.title || c.title, w: fileWidth(f.width), align: alignOf(f.align) });
+  }
+  if (!out.length) return base;
+  for (const c of base) if (!used.has(c.key)) { if (c.key === 'idText') out.unshift(c); else out.push(c); }
+  return out;
+}
+function defaultColumns(doc: PDoc): Col[] {
   const has = (f: (t: PTask) => unknown) => doc.tasks.some(t => f(t) !== undefined && f(t) !== '');
   const opt = (on: boolean, c: Col): Col[] => (on ? [c] : []);
   return [
@@ -61,6 +94,9 @@ function text(svg: Element, x: number, y: number, s: string, o: { size?: number;
   svg.appendChild(t);
 }
 
+/* 列の左端 cx から、揃えに応じた字の位置 */
+const colX = (c: Col, cx: number) => (c.align === 'end' ? cx + c.w - 4 : c.align === 'middle' ? cx + c.w / 2 : cx + 4);
+
 /* 1 ページの SVG */
 function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof ganttScale>, pageNo: number) {
   const n = to - from;
@@ -87,7 +123,8 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
   svg.appendChild(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(HEAD), fill: '#F2F2F2' }));
   cx = 0;
   COLS.forEach(c => {
-    text(svg, c.align ? cx + c.w - 4 : cx + 4, HEAD - 8, c.title, { anchor: c.align ? 'end' : 'start', bold: true });
+    const cp = 'mpp' + pageNo + 'c' + COLS.indexOf(c);
+    text(svg, colX(c, cx), HEAD - 8, c.title, { anchor: c.align || 'start', bold: true, clip: cp });
     svg.appendChild(svgEl('line', { x1: String(cx + c.w + 0.5), y1: '0', x2: String(cx + c.w + 0.5), y2: String(H), stroke: '#C8C8C8' }));
     cx += c.w;
   });
@@ -137,10 +174,11 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
       else if (c.key === 'mark') {   // メモの印 (乗せると本文) と、期限より後に終わる印
         if (t.notes) { text(svg, cx + 4, base, '✎', { fill: '#2E75B6' }); (svg.lastChild as Element).appendChild(svgEl('title', {})).textContent = t.notes; }
         if (late(t)) text(svg, cx + 17, base, '!', { bold: true, fill: '#C00000' });
-      } else if (c.key === 'start' || c.key === 'finish' || c.key === 'deadline') v = ymd(t[c.key] ?? null);
-      else v = String(t[c.key] ?? '');
+      } else if (c.get) v = c.get(t);
+      else if (DATE_KEYS.has(c.key)) v = ymd((t[c.key as keyof PTask] as Date | null | undefined) ?? null);
+      else v = String(t[c.key as keyof PTask] ?? '');
       const indent = c.key === 'name' ? Math.min(10, t.level - 1) * 14 : 0;
-      if (v) text(svg, c.align ? cx + c.w - 4 : cx + 4 + indent, base, v, { anchor: c.align ? 'end' : 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci, ...(t.inactive ? { fill: '#808080', strike: true } : {}) });
+      if (v) text(svg, colX(c, cx) + indent, base, v, { anchor: c.align || 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci, ...(t.inactive ? { fill: '#808080', strike: true } : {}) });
       cx += c.w;
     });
     if (t.deadline) {   // 期限の日の、下向きの白抜きの矢印
@@ -247,22 +285,23 @@ function progressTable(doc: PDoc) {
   return rows.length ? sparse(rows, [['ID', t => String(t.id)], ['作業名', t => t.name]], fields) : null;
 }
 
-const USER_KINDS = ['Text', 'Number', 'Cost', 'Date', 'Start', 'Finish', 'Duration', 'Flag'];
+const USER_KINDS = ['Text', 'Number', 'Cost', 'Date', 'Start', 'Finish', 'Duration', 'Flag', 'Outline Code'];
+const userName = (code: number) => USER_KINDS[Math.floor(code / 100)] + (code % 100);
+/* ユーザー設定の列の値の字 */
+function userText(doc: PDoc, [code, x]: NonNullable<PTask['user']>[number]) {
+  const kind = Math.floor(code / 100);
+  if (kind === 7) return 'はい';
+  if (x instanceof Date) return ymd(x);
+  if (Array.isArray(x)) return durationText(x[0], x[1], false);
+  return typeof x === 'string' ? x : kind === 2 ? moneyText(doc)(x) : round(x);
+}
 /* ユーザー設定の列の表 (値が 1 つでもある列だけ。見出しは別名、無ければ Text1 など) */
 function userTable<T extends PResource | PTask>(doc: PDoc, items: T[], names: Record<number, string>, head: Field<T>[]) {
   const rows = items.filter(x => x.user?.length);
   const codes = [...new Set(rows.flatMap(x => x.user!.map(u => u[0])))].sort((a, b) => a - b);
   if (!codes.length) return null;
-  const m = moneyText(doc);
-  const shown = (v: NonNullable<PTask['user']>[number]) => {
-    const [code, x] = v, kind = Math.floor(code / 100);
-    if (kind === 7) return 'はい';
-    if (x instanceof Date) return ymd(x);
-    if (Array.isArray(x)) return durationText(x[0], x[1], false);
-    return typeof x === 'string' ? x : kind === 2 ? m(x) : round(x);
-  };
-  const byRow = new Map(rows.map(x => [x, new Map(x.user!.map(u => [u[0], shown(u)]))]));
-  const cols: Field<T>[] = codes.map(c => [names[c] || USER_KINDS[Math.floor(c / 100)] + (c % 100), x => byRow.get(x)!.get(c) || '']);
+  const byRow = new Map(rows.map(x => [x, new Map(x.user!.map(u => [u[0], userText(doc, u)]))]));
+  const cols: Field<T>[] = codes.map(c => [names[c] || userName(c), x => byRow.get(x)!.get(c) || '']);
   return sparse(rows, head, cols);
 }
 
@@ -315,7 +354,16 @@ export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[
   };
   if (doc.resources.length && !(stale && stale())) {
     const head: Field<PResource>[] = [['ID', r => String(r.id)], ['リソース名', r => r.name], ['略称', r => r.initials], ['最大単位', r => (r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%')]];
-    tablePage('リソース', [sparse(doc.resources, head, amountFields<PResource>(doc)) ?? { head: head.map(([h]) => h), rows: doc.resources.map(r => head.map(([, f]) => f(r))) }]);
+    // ファイルのリソースの表があれば、その並びと見出しに (ここに無い列は後ろに)
+    const ids: Record<number, number> = { 0: 0, 1: 1, 2: 2, 4: 3 }, used = new Set<number>(), ordered: Field<PResource>[] = [];
+    for (const f of doc.tables?.resources || []) {
+      const i = ids[f.field];
+      if (i === undefined || !f.width || used.has(i)) continue;
+      used.add(i);
+      ordered.push([f.title || head[i][0], head[i][1]]);
+    }
+    head.forEach((h, i) => { if (!used.has(i)) ordered.push(h); });
+    tablePage('リソース', [sparse(doc.resources, ordered, amountFields<PResource>(doc)) ?? { head: ordered.map(([h]) => h), rows: doc.resources.map(r => ordered.map(([, f]) => f(r))) }]);
   }
   const progress = progressTable(doc);
   if (progress && !(stale && stale())) tablePage('実績と費用', [progress]);

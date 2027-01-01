@@ -106,3 +106,12 @@ describe('.vsd の一覧の順', () => {
     expect(draw()).not.toBe(ordered);
   });
 });
+
+test('.vsd の矢じりの大きさと、文字の背景の色は記録の RGBA', () => {
+  const line = [...num(0.01), 0, 0, 0, 0, 0, 1, ...num(0), 4, 2, 13, 0, 1];
+  const bg = [...num(0), ...num(0), ...num(0), ...num(0), 1, 3, 255, 255, 255, 0, 0, ...f64(0.5), ...zeros(12), 0];
+  const s = readVsd(file([...chunk(0x15, 0, [...zeros(8), ...u32(0xFFFFFFFF)]), ...chunk(0x48, 1, head), ...chunk(0x85, 2, line), ...chunk(0x87, 2, bg)])).doc.pages[0].shapes[0];
+  expect(s.cells.get('EndArrowSize')).toBe('4');
+  expect(s.cells.get('BeginArrowSize')).toBe('1');
+  expect(s.cells.get('TextBkgnd')!.toUpperCase()).toBe('#FFFFFF');
+});

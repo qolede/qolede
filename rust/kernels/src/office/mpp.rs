@@ -106,7 +106,9 @@ const S_CAL: usize = 21;   // TBkndCal の FixedMeta・FixedData・VarMeta・Var
 const S_ROOT: usize = 25;   // 根の Props14・Props12・Props9
 const S_ALIAS_T: usize = 26;   // TBkndTask/Props (2007 以降の列の別名)
 const S_ALIAS_R: usize = 27;   // TBkndRsc/Props
-const N_STREAMS: usize = 28;
+const S_OUTL: usize = 28;   // TBkndOutlCode の FixedMeta・FixedData・VarMeta・Var2Data (アウトラインコードの値の名前)
+const S_TABLE: usize = 32;   // 版の番号が 2 で始まるフォルダーの CTable の FixedData・VarMeta・Var2Data (表の列)
+const N_STREAMS: usize = 35;
 
 type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
@@ -388,8 +390,8 @@ fn duration(tenths: f64, units: u16, c: &Cal) -> (f64, f64) {   // 期間 (1/10 
     }
 }
 
-// ユーザー設定の列。番号 (code) は 種類 × 100 + 何番目。種類は 0 Text・1 Number・2 Cost・3 Date・4 Start・5 Finish・6 Duration・7 Flag
-const KIND_COUNT: [u16; 8] = [30, 20, 10, 10, 10, 10, 10, 20];
+// ユーザー設定の列。番号 (code) は 種類 × 100 + 何番目。種類は 0 Text・1 Number・2 Cost・3 Date・4 Start・5 Finish・6 Duration・7 Flag・8 Outline Code
+const KIND_COUNT: [u16; 9] = [30, 20, 10, 10, 10, 10, 10, 20, 10];
 /// 項目の番号 (task は作業、でなければリソース)。n は 1 から。Duration は単位の項目の番号も返す
 fn user_field(task: bool, kind: u16, n: u16) -> (u16, u16) {
     let pick = |t: u16, r: u16| if task { t } else { r };
@@ -401,7 +403,8 @@ fn user_field(task: bool, kind: u16, n: u16) -> (u16, u16) {
         4 => match n { 1..=5 => pick(49 + n * 3, 101 + n), _ => pick(270 + n * 2, 214 + n) },
         5 => match n { 1..=5 => pick(50 + n * 3, 106 + n), _ => pick(271 + n * 2, 184 + n) },
         6 => match n { 1..=3 => pick(102 + n, 116 + n), _ => pick(271 + n, 179 + n) },
-        _ => match n { 1..=9 => pick(71 + n, 126 + n), 10 => pick(81, 126), _ => pick(281 + n, 184 + n) },
+        7 => match n { 1..=9 => pick(71 + n, 126 + n), 10 => pick(81, 126), _ => pick(281 + n, 184 + n) },
+        _ => pick(414 + n * 2, 276 + n * 2),   // アウトラインコード (値の鍵はこの番号 + 1)
     };
     let units = if kind != 6 { 0 } else if n <= 3 { pick(182 + n, 119 + n) } else { pick(333 + n, 241 + n) };
     (f, units)
@@ -421,6 +424,7 @@ fn alias_slot(task: bool, at: usize) -> Option<u16> {
         if let Some(n) = r(184, 10) { return code(3, n); }
         if let Some(n) = r(278, 10) { return code(2, n); }
         if let Some(n) = r(237, 20) { return code(7, n); }
+        if let Some(n) = r(227, 10) { return code(8, n); }
     } else {
         if let Some(n) = r(52, 30) { return code(0, n); }
         if let Some(n) = r(82, 10) { return code(4, n); }
@@ -432,8 +436,62 @@ fn alias_slot(task: bool, at: usize) -> Option<u16> {
         if let Some(n) = r(166, 9) { return code(7, n); }
         if a == 165 { return code(7, 10); }
         if let Some(n) = r(175, 10) { return code(7, n + 10); }
+        if let Some(n) = r(155, 10) { return code(8, n); }
     }
     None
+}
+/// 項目の番号からユーザー設定の列の番号 (種類 × 100 + 何番目)
+fn user_code(task: bool, field: u16) -> Option<u16> {
+    (0..9u16).flat_map(|k| (1..=KIND_COUNT[k as usize]).map(move |n| (k, n))).find(|&(k, n)| user_field(task, k, n).0 == field).map(|(k, n)| k * 100 + n)
+}
+/// アウトラインコードの値の番号 → (親の番号, 名前)
+struct Outline<'a> { k: Option<Klass<'a>>, parent: HashMap<u32, u32> }
+impl Outline<'_> {
+    /// 値の番号 v の名前。階層は親をたどって「親.子」(10 段まで)
+    fn name(&self, mut v: u32) -> Vec<u16> {
+        let mut parts: Vec<Vec<u16>> = Vec::new();
+        let Some(k) = &self.k else { return Vec::new() };
+        for _ in 0..10 {
+            if v == 0 { break; }
+            let Some(b) = k.var(v, 22).ok().flatten() else { break };
+            parts.push(unicode(b));
+            match self.parent.get(&v) { Some(&p) if p != v => v = p, _ => break }
+        }
+        parts.reverse();
+        parts.join(&(b'.' as u16))
+    }
+}
+/// 表の列の並び。作業 (task) かリソースの表で名前が Entry・入力の物、無ければ最初の物。返り: (列の番号, 幅, 中身の揃え, 見出し)
+fn table_columns(task: bool, ver: u32, st: &[Option<&[u8]>]) -> Vec<(u16, u8, u8, Vec<u16>)> {
+    let Some(fixed) = st[S_TABLE] else { return Vec::new() };
+    let size = if ver == 9 { if fixed.len() % 115 == 0 { 115 } else { 110 } } else { 230 };
+    let kind = if task { 0 } else { 1 };
+    let tables: Vec<&[u8]> = fixed.chunks_exact(size).take(500).filter(|r| u16_at(r, 108) == kind).collect();
+    let entry = tables.iter().find(|r| {
+        let name = String::from_utf16_lossy(&unicode(&r[4..104])).replace('&', "");
+        name == "Entry" || name == "入力"
+    }).or(tables.first());
+    let Some(entry) = entry else { return Vec::new() };
+    let Ok(k) = Klass::new(FieldMap { fixed: HashMap::new(), var: HashMap::new(), bit: HashMap::new(), size: 0 }, st[S_TABLE + 1], st[S_TABLE + 2], ver) else { return Vec::new() };
+    let types: &[u16] = if ver == 9 { &[2, 1] } else { &[8, 7, 6] };
+    let Some(d) = types.iter().find_map(|&t| k.var(u32_at(entry, 0), t).ok().flatten()) else { return Vec::new() };
+    if d.len() < 8 { return Vec::new(); }
+    let n = (u16_at(d, 4) as usize + 1).min(200);
+    let (start, step) = if ver == 14 { (12, 115) } else { (8, 12) };
+    let head: u32 = if task { 0x0B40 } else { 0x0C40 };
+    let mut out = Vec::new();
+    for c in d.get(start..).unwrap_or(&[]).chunks_exact(step).take(n) {
+        let id = u32_at(c, 0);
+        if id >> 16 != head { continue; }
+        let (width, align, title) = if ver == 14 {
+            (c[4], c[7], unicode(&c[13..]))
+        } else {
+            let at = u16_at(c, 6) as usize;
+            (c[4], c[10], if at == 0 { Vec::new() } else { d.get(at..).map_or_default(unicode) })
+        };
+        out.push((id as u16, width, align & 0x0F, title));
+    }
+    out
 }
 /// 列の別名 (code → 名前)。2007 以降は TBkndTask・TBkndRsc の Props、2000〜2003 は本体の Props の文字の並び
 fn aliases(task: bool, ver: u32, props: &HashMap<u32, &[u8]>, own: Option<&[u8]>) -> Vec<(u16, Vec<u16>)> {
@@ -454,23 +512,34 @@ fn aliases(task: bool, ver: u32, props: &HashMap<u32, &[u8]>, own: Option<&[u8]>
             if id >> 16 != head || pos.saturating_add(4) >= size { continue; }
             let name = unicode(&d[pos + 4..size]);
             let field = id as u16;
-            let code = (0..8u16).flat_map(|k| (1..=KIND_COUNT[k as usize]).map(move |n| (k, n))).find(|&(k, n)| user_field(task, k, n).0 == field).map(|(k, n)| k * 100 + n);
+            let code = user_code(task, field);
             if let Some(code) = code && !name.is_empty() { out.insert(code, name); }
         }
     }
     out.into_iter().collect()
 }
 /// 記録 i (番号 uid) のユーザー設定の列の値。値のある物だけ: [数][code, 値 (文字は位置と長さ、Duration は日数と単位)]…
-fn user_values(k: &Klass, i: usize, uid: u32, task: bool, ver: u32, cal: &Cal, out: &mut Vec<f64>, strs: &mut Vec<u16>) {
+fn user_values(k: &Klass, i: usize, uid: u32, task: bool, ver: u32, cal: &Cal, ol: &Outline, out: &mut Vec<f64>, strs: &mut Vec<u16>) {
     let at = out.len();
     out.push(0.0);
     let mut count = 0;
-    for kind in 0..8u16 {
+    for kind in 0..9u16 {
         for n in 1..=KIND_COUNT[kind as usize] {
             let (f, uf) = user_field(task, kind, n);
             let code = (kind * 100 + n) as f64;
             if kind == 7 {
                 if k.flag(i, f) { out.extend_from_slice(&[code, 1.0]); count += 1; }
+                continue;
+            }
+            if kind == 8 {
+                // 値は項目の表に無い可変の値 (MPP9 は調べていないので出さない)
+                if ver == 9 { continue; }
+                let Some(b) = k.var(uid, f + 1).ok().flatten().filter(|b| b.len() >= 6) else { continue };
+                let s = ol.name(u32_at(b, 2));
+                if s.is_empty() { continue; }
+                out.extend_from_slice(&[code, strs.len() as f64, s.len() as f64]);
+                strs.extend_from_slice(&s);
+                count += 1;
                 continue;
             }
             if !k.known(f, ver) { continue; }
@@ -777,10 +846,29 @@ fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()
             strs.extend_from_slice(&name);
         }
     }
-    for t in tasks.iter().filter(|t| t.uid != 0) { user_values(&tk, t.rec, t.uid, true, ver, &cal, out, strs); }
+    let mut ol = Outline { k: Klass::new(FieldMap { fixed: HashMap::new(), var: HashMap::new(), bit: HashMap::new(), size: 0 }, st[S_OUTL + 2], st[S_OUTL + 3], ver).ok(), parent: HashMap::new() };
+    if let (Some(m), Some(d)) = (st[S_OUTL], st[S_OUTL + 1])
+        && let Ok(metas) = parse_fixed_meta(m, 10) {
+        let at = if old { 8 } else { 10 };
+        for meta in metas.iter().take(20000) {
+            let Some(r) = d.get(u32_at(meta, 4) as usize..).and_then(|r| r.get(..12)) else { continue };
+            ol.parent.insert(u16_at(r, 4) as u32, u16_at(r, at) as u32);
+        }
+    }
+    for t in tasks.iter().filter(|t| t.uid != 0) { user_values(&tk, t.rec, t.uid, true, ver, &cal, &ol, out, strs); }
     for u in rsc.chunks_exact(6) {
         let uid = u[0] as u32;
-        match rmap_of.get(&uid) { Some(&i) => user_values(&rk, i, uid, false, ver, &cal, out, strs), None => out.push(0.0) }
+        match rmap_of.get(&uid) { Some(&i) => user_values(&rk, i, uid, false, ver, &cal, &ol, out, strs), None => out.push(0.0) }
+    }
+    // 表の列 (作業、リソース)。ユーザー設定の列は 10000 + 番号にする
+    for task in [true, false] {
+        let cols = table_columns(task, ver, &st);
+        out.push(cols.len() as f64);
+        for (field, width, align, title) in cols {
+            let code = user_code(task, field).map_or(field as f64, |c| 10000.0 + c as f64);
+            out.extend_from_slice(&[code, width as f64, align as f64, strs.len() as f64, title.len() as f64]);
+            strs.extend_from_slice(&title);
+        }
     }
     Ok(())
 }
