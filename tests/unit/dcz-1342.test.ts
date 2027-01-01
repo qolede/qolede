@@ -1132,6 +1132,21 @@ test('DczReader: 先の部品の中身に印が無くても、配置は指す番
   }
 });
 
+test('DczReader: 置いた部品の中のまとまりの参照からも、指されていない部品の中の線は描かない (rust と ref)', () => {
+  const entry = (start: number, n: number) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))];
+  nextId = 1;
+  const ref = () => [...head(0x20, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [0x20]), 4, 1)];
+  const insert = [...head(0x10, 7, 1, 1, [95, -5], [105, 5]), bytes(u32(P(0x10, 100, 0), 4, 1), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const arrow = [u32(row(), 4, 1), ...ref(), ...line([1, 1], [2, 1], 1, 1, true)];
+  const inGroup = line([0, 7], [9, 7]), other = line([0, 8], [9, 8]), n = inGroup.length;
+  const unused = [u32(row(), 4, 1), u32(u32(row(), 4, 3), 8, n + other.length), u32(u32(u32(row(), 0, 0x200), 4, 0), 8, n), u32(u32(u32(row(), 0, 0x200), 4, n), 8, other.length), ...inGroup, ...other];
+  const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 50], [1, 50]), ...ref(), ...insert, ...entry(0, arrow.length), ...entry(arrow.length, unused.length), ...arrow, ...unused]));
+  for (const R of [DczReader, Ref.DczReader]) {
+    const es = R.parse(u8.slice().buffer).entities().filter(e => e instanceof CadLine) as CadLine[];
+    expect(es.map(l => [l.start().x, l.start().y])).toEqual([[0, 50], [101, 1]]);
+  }
+});
+
 test('DczReader: 枠のあるサブシート (0x22) だけ、番号の項の中身を移動量だけ動かして描く (rust と ref)', () => {
   const entry = (start: number, n: number, label: string) => [f64(u32(u32(row(), 4, start), 8, n), 0, 0), f64(u32(row(), 4, 1), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(label))];
   const max = Number.MAX_VALUE;

@@ -394,7 +394,8 @@ fn unplaced_parts(rs: &Rows, recs: &mut [Rec], defs: &[Def], defs_end: usize, by
         }
         let mut i = lower(recs, from as u64);
         while i < recs.len() && recs[i].r < to { let x = &mut recs[i]; if !x.sub && !matches!(x.t, 0x98 | 0x21 | 0x22) { x.part = true; }
-            if matches!(x.t, 0x20 | 0x21 | 0x90 | 0x94) { x.hidden = true; }   // 中の参照 (寸法・ハッチングなど) からまとまりを辿らない
+            // 中の参照 (寸法・ハッチングなど) からまとまりを辿らない。まとまりの中身になっている線なども描かない (まとまりの参照は部品の印を見ない)
+            if x.part || matches!(x.t, 0x20 | 0x21 | 0x90 | 0x94) { x.hidden = true; }
             i += 1; }
     }
 }
