@@ -66,6 +66,7 @@ export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
   pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
+  chart?: OdfChart;       // グラフ (1-2-3)。箱の大きさで描く
   button?: boolean;       // 【追加 0.18001】text を押しボタンの見た目で出す (三四郎。押せない)
   text?: string;          // 【追加 0.13541】文字の枠 (三四郎の貼り付けた文字の枠、出せない物の名前)
   behind?: boolean;   // 【追加 0.13541】セルの後ろに置く

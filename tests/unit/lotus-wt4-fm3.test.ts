@@ -168,3 +168,15 @@ test('.wk4 の地図の図 (形 17): 埋め込みの物の後ろの絵を、左�
   const d = (await open(file)).sh.drawings[0]!;
   expect(d).toMatchObject({ kind: 'oneCellAnchor', from: { r: 2, c: 1 }, ext: { cx: 200 * 12700, cy: 100 * 12700 }, pic: { kind: 'wmf' } });
 });
+
+test('.wk4 のグラフの形 (形 9): 名前の合うグラフを表の上の場所に置く', async () => {
+  const name = (n: string) => { const b = new Array(45).fill(0); z(n).forEach((c, i) => b[i] = c); return rec(0xB7, b); };
+  const def = new Array(178).fill(0); def[0] = 1; z('G1').forEach((c, i) => def[1 + i] = c); def[44] = 1;
+  const range = rec(0x0A, [0, 0, 0x19, 1, 0x47, 0x39, ...new Array(12).fill(0), ...w(0), 0, 0, ...w(1), 0, 0]);
+  const place = (r: number) => rec(0xCC, [...w(r), 0, ...w(0, 0), ...w(r + 4), 3, ...w(50, 6), ...w(0, 0), 0]);
+  const shape = () => { const b = new Array(47).fill(0); b[1] = 9; return rec(0xCA, b); };
+  const file = bytes(bof(0x1002), num(0, 0, 1), num(1, 0, 2), rec(0x11, def), range, rec(1, []), bof(0x8007), rec(0xC9, [0]), shape(), name('G1'), place(1), shape(), name('<BITMAP>'), place(8), rec(1, []));
+  const d = (await open(file)).sh.drawings;
+  expect(d.length).toBe(1);
+  expect(d[0]).toMatchObject({ from: { r: 1 }, chart: { series: [{ values: [1, 2] }] } });
+});

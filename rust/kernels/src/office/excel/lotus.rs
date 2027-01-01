@@ -750,6 +750,11 @@ fn read_shapes(b: &[u8], mut i: usize, bk: &mut Book) {
                         if (2..=2000).contains(&n) && 47 + 4 * n <= len { s.pts = Some((p + 47, n)); s.ends = (u16_at(b, p + 45) & 3) as i32; }
                     }
                 }
+                // グラフ (形 9) の名前: 直後の記録の先頭の NUL 終わりの文字。グラフの定義 (0x0011) の名前と同じ
+                0xB7 if len >= 1 => if let Some(s) = pending.as_mut() && s.kind == 9 {
+                    let t = &b[p..end];
+                    s.text = Some((p, t.iter().position(|&c| c == 0).unwrap_or(t.len())));
+                },
                 0xCC if len >= 19 => if let Some(mut s) = pending.take() && count < SHAPES {
                     count += 1;
                     let w = |o: usize| u16_at(b, p + o);
