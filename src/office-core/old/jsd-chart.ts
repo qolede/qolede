@@ -2,39 +2,66 @@
 // 並びの説明は docs/formats/sanshiro-jsd.md。描くのは表計算と同じグラフの模型 (odf/chart.ts)。描けない種類は控えの値を字で出す
 import type { XlDrawing } from '../ooxml/xlsx';
 import { chartImage, type ChartSeries, type OdfChart } from '../odf/chart';
+import { safeFormat } from '../ooxml/xlsx';
 import type { OfficeUrls } from '../common/prelude';
 
 const RANGES = 256, VALUES = 4096;   // 読む範囲の数と、1 つの範囲の値の数の上限
 const COLORS = ['#0066FF', '#FF9900', '#009933'];   // 色の指定の無い系列 (4 番目より後は、描く側の標準の色)
 type Value = number | string | null;
 
-/* 「Cel」の番地の付いた値の並び (印 0x4003 の番地の後の 0x1004・0x1006) */
-export function jsdRanges(b: Uint8Array): { at: string; values: Value[] }[] {
+/* 「Cel」の値の並び (印 0x1004・0x1006)。ふつうは番地 (印 0x4003) の後ろにある。
+   【変更 0.18151】番地は "シート名"! の付く形も読む。番地の記録が 1 つも無いグラフは、値の並びだけを読む。
+   印 0x1002 (系列の数) があれば split に「その後の最初の並びの番号」を入れる (前が項目、後が系列) */
+export interface JsdRange { at: string; values: Value[]; tag: number; format: string | null }
+export function jsdRanges(b: Uint8Array): JsdRange[] & { split?: number } {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const u16 = (p: number) => p + 2 <= b.length ? dv.getUint16(p, true) : -1;
   const text = (p: number, n: number) => new TextDecoder('utf-16le').decode(b.subarray(p, p + (n & ~1))).split('\0')[0]!;
-  const out: { at: string; values: Value[] }[] = [];
+  const out: JsdRange[] & { split?: number } = [];
+  const list = (at: string, q: number) => {   // q の印 0x1004・0x1006 から値を読み、終わりの位置を返す
+    const tag = u16(q), count = Math.min(u16(q + 2), VALUES), values: Value[] = [];
+    let format: string | null = null;
+    for (q += 4; values.length < count && q + 2 <= b.length;) {
+      const t = u16(q), len = u16(q + 2);
+      if (t === 0x3000 && q + 10 <= b.length) { values.push(dv.getFloat64(q + 2, true)); q += 10; }
+      else if (t === 0x4001 && len >= 0) { values.push(text(q + 4, len)); q += 4 + len; }
+      else if (t === 0x100E) { values.push(null); q += 4; }
+      else if (t === 0x100F) q += 4;   // 【追加 0.18191】値の後ろに入る印 (u16 が 1 つ続く) は読み飛ばす
+      else if (t === 0x4005 && len >= 0) { format ??= text(q + 4, len); q += 4 + len; }
+      else if (t === 0x0003) q += 2;
+      else break;
+    }
+    out.push({ at, values, tag, format });
+    return q;
+  };
+  const mark = (from: number, to: number) => {   // from から to の手前までにある印 0x1002
+    for (let p = from; p + 2 <= to && out.split === undefined; p++) if (u16(p) === 0x1002) out.split = out.length;
+  };
+  let end = 0;
   for (let p = 0; p + 4 <= b.length && out.length < RANGES;) {
     if (u16(p) !== 0x4003) { p++; continue; }
     const n = u16(p + 2), at = text(p + 4, n);
-    if (!/^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/.test(at)) { p++; continue; }
+    if (!/^(?:"[^"]*"!|'[^']*'!|[^"'!]+!)?\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/.test(at)) { p++; continue; }
+    if (end) mark(end, p); else mark(4, p);
     p += 4 + n;
     // 値の並びは、番地のすぐ後 (知らない印が挟まる時は、次の番地までの間で探す)
     let q = p;
     while (q + 4 <= b.length && u16(q) !== 0x1004 && u16(q) !== 0x1006 && u16(q) !== 0x4003) q++;
     if (u16(q) !== 0x1004 && u16(q) !== 0x1006) continue;
-    const count = Math.min(u16(q + 2), VALUES), values: Value[] = [];
-    for (q += 4; values.length < count && q + 2 <= b.length;) {
-      const tag = u16(q), len = u16(q + 2);
-      if (tag === 0x3000 && q + 10 <= b.length) { values.push(dv.getFloat64(q + 2, true)); q += 10; }
-      else if (tag === 0x4001 && len >= 0) { values.push(text(q + 4, len)); q += 4 + len; }
-      else if (tag === 0x100E) { values.push(null); q += 4; }
-      else if (tag === 0x4005 && len >= 0) q += 4 + len;
-      else if (tag === 0x0003) q += 2;
-      else break;
-    }
-    out.push({ at, values });
-    p = Math.max(p, q);
+    mark(p, q);
+    end = list(at, q);
+    p = Math.max(p, end);
+  }
+  if (out.length) return out;
+  // 番地の無いグラフ: 0x1001, 0x1006 (項目), 0x1002 m, 0x1006 (値) × m。先頭 4 バイトと、元の表の場所 (0x4004) は読み飛ばす
+  let start = 4;
+  if (u16(start) === 0x4004 && u16(start + 2) >= 0) start += 4 + u16(start + 2);
+  for (let p = start, from = start; p + 4 <= b.length && out.length < RANGES;) {
+    if (u16(p) !== 0x1006 && u16(p) !== 0x1004) { p++; continue; }
+    const size = out.length, q = list('', p);
+    if (!out[size]!.values.length) { out.pop(); p++; continue; }
+    out.pop(); mark(from, p); list('', p);
+    p = from = q;
   }
   return out;
 }
@@ -64,15 +91,18 @@ export function jsdForm(b: Uint8Array | null): { type: number; arrange: number; 
 }
 
 /* 値の並びを、項目名と系列に分ける。よくある順は、見出しの列、系列ごとの「名前のセル 1 個」と「値の範囲」 */
-export function jsdSeries(ranges: { values: Value[] }[]): { categories: string[]; series: { name: string; values: (number | null)[] }[] } {
+export function jsdSeries(ranges: { values: Value[]; tag?: number; format?: string | null }[], split?: number): { categories: string[]; series: { name: string; values: (number | null)[] }[] } {
   let categories: string[] = [], name = '';
   const series: { name: string; values: (number | null)[] }[] = [];
-  for (const { values } of ranges) {
+  const label = (v: Value, format?: string | null) => v === null ? '' : typeof v === 'number' && format ? safeFormat(v, format).text : String(v);
+  ranges.forEach(({ values, tag, format }, i) => {
     const numbers = values.some(v => typeof v === 'number');
-    if (values.length === 1 && !numbers) name = String(values[0] ?? '');
-    else if (!numbers) { if (!categories.length) categories = values.map(v => v === null ? '' : String(v)); }
+    // 【追加 0.18151】印 0x1002 より前の並びは項目 (日付などの数でも系列にしない)
+    if (split !== undefined && i < split) { if (values.length > 1 || (numbers && !categories.length)) categories = values.map(v => label(v, format)); else name = label(values[0] ?? null, format); return; }
+    if (values.length === 1 && (split !== undefined ? tag === 0x1004 || !numbers : !numbers)) name = String(values[0] ?? '');
+    else if (!numbers) { if (split === undefined && !categories.length) categories = values.map(v => v === null ? '' : String(v)); else name = ''; }   // 数の 1 つも無い系列は出さない (推測)
     else { series.push({ name, values: values.map(v => typeof v === 'number' && Number.isFinite(v) ? v : null) }); name = ''; }
-  }
+  });
   return { categories, series };
 }
 
@@ -80,7 +110,9 @@ export function jsdSeries(ranges: { values: Value[] }[]): { categories: string[]
 export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChart | null {
   const { type, arrange, colors, lines, dashes } = jsdForm(form);
   const kind = ({ 0: 'bar', 1: 'bar', 2: 'line', 3: 'line', 4: 'area', 5: 'line', 6: 'bar', 7: 'circle', 10: 'scatter', 13: 'bar', 14: 'line' } as Record<number, string>)[type];
-  const data = jsdSeries(jsdRanges(cel));
+  // 種類 5 は株価とみられる (推測) が、系列の順 (始値・高値・安値・終値) が分からないので、折れ線で描く (推測)
+  const ranges = jsdRanges(cel);
+  const data = jsdSeries(ranges, kind === 'scatter' ? undefined : ranges.split);   // 散布図は並びの組で読む (分けない)
   if (!kind || !data.series.length) return null;
   // 【変更 0.14491】散布図は、数の並び 2 つで 1 本の系列 (横軸の値、縦軸の値。名前は縦軸の側)。並びが奇数の時は、始めの並びを共通の横軸にする
   let list: { name: string; values: (number | null)[]; xs: (number | null)[] | null }[] = data.series.map(s => ({ ...s, xs: null }));
@@ -93,7 +125,7 @@ export function jsdChartModel(cel: Uint8Array, form: Uint8Array | null): OdfChar
   const series: ChartSeries[] = list.map((s, i) => ({ name: s.name, values: s.values, xs: s.xs, color: (stroked ? lines : colors).get(i) ?? COLORS[i] ?? null, kind: null,
     ...(stroked ? { marks: false, ...(dashes.has(i) ? { dash: dashes.get(i)! } : {}) } : {}) }));
   const band = type === 1;   // 帯グラフは横向きの 100% 積み上げ
-  return { kind, horizontal: band, stacked: band || arrange === 4, percent: band, lines: true, symbols: false,
+  return { kind, horizontal: band, stacked: band || (arrange === 4 && type !== 5), percent: band, lines: true, symbols: false,
     title: '', subtitle: '', xTitle: '', yTitle: '', legend: series.some(s => s.name) || kind === 'circle' ? 'top' : null,
     categories: data.categories.length ? data.categories : Array.from({ length: long }, (_, i) => String(i + 1)), series, w: 0, h: 0 };
 }

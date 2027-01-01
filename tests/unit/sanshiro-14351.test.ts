@@ -67,3 +67,24 @@ test('グラフ: 見出しの列と系列を分け、種類と色を読む', () 
   const styled = jsdChartModel(two, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 10), 0x30, 0x46, 0x10, ...w(0), 0x05, 0x20, 0, 0, 255, 0, 0x04, 0x20, 255, 0, 0, 0, 0x05, 0x10, ...w(3)]))!;
   expect(styled.series[0]).toMatchObject({ color: '#FF0000', dash: 3, marks: false });
 });
+
+test('グラフ: シート名の付く番地と、番地の無い形を読む。印 0x1002 の後が系列', () => {
+  const num = (v: number) => [...w(0x3000), ...new Uint8Array(new Float64Array([v]).buffer)];
+  const str = (s: string) => [...w(0x4001, s.length * 2 + 2), ...u(s), 0, 0];
+  const list = (tag: number, ...vals: number[][]) => [...w(tag, vals.length), ...vals.flat(), ...w(2)];
+  const at = (a: string) => [...w(0x4003, a.length * 2 + 2), ...u(a), 0, 0];
+  const form = new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 2)]);
+  const named = new Uint8Array([2, 2, 2, 0, ...w(0x1001, 1), ...at('"表 1"!A2:A3'), ...list(0x1006, num(1), num(2)), ...w(0x1002, 1),
+    ...at('"表 1"!B1'), ...list(0x1004, str('甲')), ...at('"表 1"!B2:B3'), ...list(0x1006, num(10), num(20))]);
+  expect(jsdChartModel(named, form)).toMatchObject({ categories: ['1', '2'], series: [{ name: '甲', values: [10, 20] }] });
+  const bare = new Uint8Array([2, 2, 2, 0, ...w(0x1001, 1), ...list(0x1006, str('月'), str('火')), ...w(0x1002, 2), ...list(0x1006, num(3), num(4)), ...list(0x1006, num(5), num(6))]);
+  expect(jsdChartModel(bare, form)).toMatchObject({ categories: ['月', '火'], series: [{ values: [3, 4] }, { values: [5, 6] }] });
+});
+
+test('グラフ: 値の後ろの印 0x100F は読み飛ばし、株価は積み上げない', () => {
+  const num = (v: number) => [...w(0x3000), ...new Uint8Array(new Float64Array([v]).buffer), ...w(0x100F), ...w(2), ...w(3)];
+  const cel = new Uint8Array([2, 2, 2, 0, ...w(0x1001, 1), ...w(0x1006, 2), ...num(1), ...num(2), ...w(2), ...w(0x1002, 1), ...w(0x1006, 2), ...num(10), ...num(20), ...w(2)]);
+  const c = jsdChartModel(cel, new Uint8Array([...new Array(24).fill(0), ...w(0x1035, 5), ...w(0x1033, 4)]))!;
+  expect(c.series).toMatchObject([{ values: [10, 20] }]);
+  expect(c.stacked).toBe(false);
+});
