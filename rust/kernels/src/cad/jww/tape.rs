@@ -248,6 +248,7 @@ struct Hdr {
     pen_ext_mm: Option<Vec<f64>>,
     line_types: BTreeMap<u32, Vec<f64>>,
     order: Option<(i32, i32, bool)>,
+    order_keys: (i32, i32),   // レイヤ順・線色順の印刷 (1 順・-1 逆順・0 無)。ソリッドの順 6 で使う
     text_bg: Option<(i32, f64)>,
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
@@ -353,6 +354,8 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             //   (1 = 字の輪郭、2 = 文字の範囲)。増寸法は −1〜10 mm の外なら 0。textBg の mode は今までの値 (2 = 輪郭、3 = 範囲)
             let v = if moji_bg > 0 { (moji_bg - 1) % 100 } else { 0 };
             info.order = Some((flags[2] % 10, flags[2] / 10, v >= 10));
+            let key = |f: i32| if f == 1 || f == -1 { f } else { 0 };
+            info.order_keys = (key(flags[6]), key(flags[7]));
             let way = v % 10;
             if way == 1 || way == 2 { info.text_bg = Some((way + 1, if (-1.0..=10.0).contains(&moji_pad) { moji_pad } else { 0.0 })); }
             // 【変更 0.13871】画面は 0 番、印刷は 1 番 (前は 1 番を画面にも使っていた。Jw_cad の画面で確かめた)
@@ -1021,7 +1024,9 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
             for c in pc { meta.sep().str(c); }
             meta.raw("]}");
         }
-        if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" }).raw("}"); }
+        if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" });
+            if s == 6 { meta.k("byLayer").num(hdr.order_keys.0 as f64).k("byColor").num(hdr.order_keys.1 as f64); }
+            meta.raw("}"); }
         if let Some((m, p)) = hdr.text_bg { meta.k("textBg").raw("{").k("mode").num(m as f64).k("pad").num(p).raw("}"); }
         if let Some(rl) = &hdr.random {
             meta.k("randomLines").raw("[");

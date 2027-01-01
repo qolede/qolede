@@ -1,8 +1,10 @@
 // JWW の版ごとの欄の有無 (線描画の最大幅は版 212 以上、版 252 の点の欄、65 より古い図面)。入力はこの中で組み立てる
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww/reader';
+import { CadColor, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/common/model';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadLine, CadPoint, CadText } from '../../src/cad-engine/common/model';
-import { ascii, buf, cs, d, dw, newClass, w } from './jww-make';
+import { ascii, buf, cs, d, dw, newClass, fullHeader, w } from './jww-make';
 
 /** 版 211 以下の見出し (版 212 以上の欄と線描画の最大幅は無い) の後に、図形の一覧を置く */
 function old(version: number, items: number[][]) {
@@ -58,5 +60,27 @@ describe('JWW の版ごとの欄', () => {
     const e = await read(buf(b));
     expect(e.filter(x => x instanceof CadPoint).length).toBe(1);
     expect(e.filter(x => x instanceof CadLine).length).toBe(1);
+  });
+});
+
+describe('ソリッドの順 6 (印刷の順の指定に従う)', () => {
+  const solid = (layer: string, pen: number) => {
+    const p = EntityProperties.of(layer, CadColor.fromHex('#000000', CadColor.RGB), '', 0.18);
+    p.penNumber = pen;
+    return new CadSolid(new Point2D(0, 0), new Point2D(1, 0), new Point2D(0, 1), new Point2D(1, 1), p);
+  };
+  test('見出しの [4]・[5] を読む', async () => {
+    const doc: any = await JwwReader.parse(buf([...fullHeader({ lineTypes: { 2: [0x99999999, 4, 5, 5] }, drawFirst: 61, flags: { 2: 61, 6: 1, 7: 0xFFFFFFFF } }), ...w(0), ...w(0), ...dw(0)]), 'a.jww');
+    expect(doc._jww.order).toEqual({ first: 1, solidOrder: 6, textLast: false, byLayer: 1, byColor: -1 });
+  });
+  test.each([
+    [0, 0, [0, 1, 2]],     // どちらも無ければ並びの順
+    [1, 0, [1, 2, 0]],     // レイヤ順 (同じレイヤは並びの順)
+    [0, -1, [0, 2, 1]],    // 線色の逆順
+    [1, -1, [2, 1, 0]],    // レイヤが先、同じレイヤは線色
+  ] as Array<[number, number, number[]]>)('レイヤ %i・線色 %i', (byLayer, byColor, want) => {
+    const list = [solid('0-2', 5), solid('0-1', 1), solid('0-1', 3)];
+    const out = CadRenderer.jwwSequence({ '': list }, { first: 1, solidOrder: 6, textLast: false, byLayer, byColor });
+    expect(out.map(e => list.indexOf(e as CadSolid))).toEqual(want);
   });
 });

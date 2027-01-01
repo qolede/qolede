@@ -20,7 +20,7 @@ export interface JwwImage { name: string; data: Uint8Array }
 interface JwwHdrJson {
   groupNames: string[]; screen: string[] | null;
   print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
-  order?: { first: number; solidOrder: number; textLast: boolean };
+  order?: { first: number; solidOrder: number; textLast: boolean; byLayer?: number; byColor?: number };
   textBg?: { mode: number; pad: number };
   randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>;
   dashPrint?: number;
@@ -293,9 +293,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /*
    * 【追加 0.14351】描く順が 1・2 の図面の 3 段の分け方 (JWW の仕様書 4B)。head は先に描く画像とソリッド (1 は画像 → ソリッド、2 はソリッド → 画像)、
    * rest はその他 (並びの順)。点マーク (jwwMark) はその他。画像どうしはレイヤの小さい順、ソリッドどうしはソリッドの順 (0 レイヤ順、
-   * 1・2 同じレイヤを線色の昇順・降順、3〜5 レイヤの大きい順で同様、ほかはレイヤ順)。skip が真の図形は分けない (ブロックから展開した図形)
+   * 1・2 同じレイヤを線色の昇順・降順、3〜5 レイヤの大きい順で同様、6 印刷の順の指定 (レイヤ、次に線色。どちらも無ければ並びの順)、ほかはレイヤ順)。skip が真の図形は分けない (ブロックから展開した図形)
    */
-  static stages(list: CadEntity[], jo: { first: number; solidOrder: number }, skip?: (e: CadEntity) => boolean) {
+  static stages(list: CadEntity[], jo: { first: number; solidOrder: number; byLayer?: number; byColor?: number }, skip?: (e: CadEntity) => boolean) {
     const imgs: CadEntity[] = [], solids: CadEntity[] = [], rest: CadEntity[] = [];
     for (const e of list) {
       const p = e.properties();
@@ -307,7 +307,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };   // レイヤ名の頭の「グループ-レイヤ」から番号を作る (無ければ 256)
     const o = jo.solidOrder, rev = o >= 3 && o <= 5, col = o >= 0 && o <= 5 ? o % 3 : 0;
     const key = solids.map((e, i) => ({ e, i, l: layerNo(e), c: e.properties().penNumber || 0 }));
-    key.sort((a, b) => (rev ? b.l - a.l : a.l - b.l) || (col === 1 ? a.c - b.c : col === 2 ? b.c - a.c : 0) || a.i - b.i);
+    const byL = o === 6 ? jo.byLayer || 0 : rev ? -1 : 1, byC = o === 6 ? jo.byColor || 0 : col === 1 ? 1 : col === 2 ? -1 : 0;
+    key.sort((a, b) => byL * (a.l - b.l) || byC * (a.c - b.c) || a.i - b.i);
     const im = imgs.map((e, i) => ({ e, i, l: layerNo(e) })).sort((a, b) => a.l - b.l || a.i - b.i).map(k => k.e), so = key.map(k => k.e);
     return { head: jo.first === 2 ? so.concat(im) : im.concat(so), rest };
   }

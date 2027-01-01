@@ -1611,7 +1611,7 @@ export class CadRenderer {
    * 2: ソリッド → 画像 → ほか (分け方と順は JwwReader.stages)。ブロックから展開した図形は「ほか」(ブロックの中の順は読むときに直してある)。
    * textLast なら文字は全部その後 (同じ並びのまま)
    */
-  static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean }): CadEntity[] {
+  static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean; byLayer?: number; byColor?: number }): CadEntity[] {
     const all: CadEntity[] = [];
     for (const ln in cache) for (const e of cache[ln]) all.push(e);
     const { head, rest } = JwwReader.stages(all, jo, e => !!e.properties().jwwInBlock);
