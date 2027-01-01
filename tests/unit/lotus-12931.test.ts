@@ -85,3 +85,12 @@ test('【追加 0.13871】後ろの、初めの名前 (Sheet + 番号) のまま
   expect(names(name(1, 'Sheet2'), name(2, 'Sheet3'))).toHaveLength(1);
   expect(names(name(1, 'Sheet2'), name(2, 'memo'), name(3, 'Sheet4'))).toEqual([expect.any(String), 'Sheet2', 'memo']);
 });
+
+test('表示形式の飾り: 負の値の赤とかっこ、右の空のセルにまたがる寄せ', async () => {
+  for (const [deco, fmt, across] of [[1, '0.00;[Red]-0.00', false], [2, '0.00;(0.00)', false], [3, '0.00;[Red](0.00)', false], [0x10, '0.00', true]] as const) {
+    const { wb } = readLotus(file(cell(0, 0, -1), cell(1, 1, 2), sheetDefault, formats(4, [0x82, deco, 0, 0])));
+    const sh = await wb.sheets[0]!.load(), x = wb.xfs[sh.rows.get(1)!.cells.get(1)!.s]!;
+    expect(x.fmt).toBe(fmt);
+    expect(!!x.align?.across).toBe(across);
+  }
+});
