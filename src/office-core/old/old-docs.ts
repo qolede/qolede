@@ -188,9 +188,13 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
     }),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
-      return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s, pic) };
+      return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s, pic, chartOf) };
     })
   };
+  function chartOf(name: string): OdfChart | null {
+    const c = (r.charts || []).find(c => c.name === name);
+    return c ? lotusChart(c) : null;
+  }
   // 【追加 0.13311】.wk4 のグラフは、シートの後ろに 1 つずつグラフのシートにする (紙の上の置き場所は分かっていない)
   (r.charts || []).forEach((c, i) => {
     const chart = lotusChart(c);
@@ -221,10 +225,14 @@ const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 
 const lotusAlign = (n: number): XlAlign | null => n & 8 ? { ...(align(n & 7) || { h: null, v: null, wrap: false, indent: 0, rot: 0, shrink: false }), across: true } : align(n);
 /* .wk4・.wt4 の図形。形は 1 直線、6・7・8 四角・角丸・楕円、13 ボタン、14 文字の箱、16 セルの枠飾り。2 は折れ線。ほかの形 (曲線・弧・グラフ・まとまり) は描かない。
    ボタンは見た目だけで、押しても何も起きない。横の位置は 1/100 文字 (1 字は列の幅と同じ px)、縦は pt */
-function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text, ends = -1, pts = []]: RawLotusShape, pic?: (at: number, len: number) => OfficeMediaRef): XlDrawing[] {
-  if (![1, 2, 6, 7, 8, 13, 14, 16, 17].includes(kind)) return [];
+function lotusShape([kind, r1, c1, x1, y1, r2, c2, x2, y2, ink, style, width, fill, text, ends = -1, pts = []]: RawLotusShape, pic?: (at: number, len: number) => OfficeMediaRef, chartOf?: (name: string) => OdfChart | null): XlDrawing[] {
+  if (![1, 2, 6, 7, 8, 9, 13, 14, 16, 17].includes(kind)) return [];
   const at = (r: number, c: number, x: number, y: number) => ({ r, c, rOff: y * 12700, cOff: Math.round(x / 100 * maxDigitWidth('ＭＳ ゴシック', 11) * 9525) });
   const d: XlDrawing = { kind: 'twoCellAnchor', from: at(r1, c1, x1, y1), to: at(r2, c2, x2, y2), ext: null, pos: null };
+  if (kind === 9) {   // グラフ: 名前の合うグラフを元の場所にも出す (グラフのシートも残す)
+    const chart = text ? chartOf?.(text) : null;
+    return chart ? [{ ...d, chart }] : [];
+  }
   if (kind === 17) {
     const [from, len, w, h] = pts;
     if (!pic || !len) return [];
@@ -280,7 +288,7 @@ function borderOf([l, r, t, b]: number[], ink?: number[]): XlBorder {
   return { l: side(l, 0), r: side(r, 1), t: side(t, 2), b: side(b, 3) };
 }
 // シート 1 枚の物を作る (番号は 0 始まりから 1 始まりに)
-function sheetOf(s: RawLotus['sheets'][number], pic?: (at: number, len: number) => OfficeMediaRef): XlSheet {
+function sheetOf(s: RawLotus['sheets'][number], pic?: (at: number, len: number) => OfficeMediaRef, chartOf?: (name: string) => OdfChart | null): XlSheet {
   const rows = new Map<number, XlRow>();
   const rowOf = (r: number) => {   // r 行目 (無ければ作る)
     let row = rows.get(r + 1);
@@ -293,7 +301,7 @@ function sheetOf(s: RawLotus['sheets'][number], pic?: (at: number, len: number) 
     row.cells.set(c + 1, cell);
   }
   for (const [r, h] of s.heights) rowOf(r).ht = h;
-  const drawings = (s.shapes || []).flatMap(o => lotusShape(o, pic));
+  const drawings = (s.shapes || []).flatMap(o => lotusShape(o, pic, chartOf));
   const chars = (pt: number) => Math.round(pt * 96 / 72 / 7.33 * 100) / 100;   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
   const defw = s.defpt ? chars(s.defpt) : s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);

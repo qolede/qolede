@@ -1,4 +1,5 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { chartSvg } from '../odf/chart';
 import { makeCondFormat } from '../ooxml/xlsx-cf';
 import type { XlCfHit } from '../ooxml/xlsx-cf';
 import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
@@ -1110,6 +1111,7 @@ export class SheetView {
         layer.appendChild(e);
         continue;
       }
+      if (d.chart) { layer.appendChild(picBox({ url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(d.chart, Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)))), kind: 'svg' }, box)); continue; }
       if (d.pic) { layer.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
         if (d.tree === undefined || !d.ctx) continue;
