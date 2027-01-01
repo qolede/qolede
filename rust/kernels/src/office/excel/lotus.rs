@@ -223,7 +223,7 @@ impl Charts {
         v
     }
 }
-struct Book { charts: Charts, cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
+struct Book { charts: Charts, cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face>, shapes_at: Option<usize> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
 impl Book {
     fn sheet(&mut self, i: usize) -> &mut Sheet { while self.sheets.len() <= i { self.sheets.push(Sheet::default()); } &mut self.sheets[i] }   // i 枚目のシート (無ければ足す。i は 255 まで)
     // セルを置く (同じ場所は後のもの)
@@ -658,7 +658,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
         }
     }
     for (sh, l) in drawn { if let Some(s) = bk.sheets.get_mut(sh) { s.lines.push(l); } }
-    if ended && u16_at(b, 4) == 0x1002 { read_shapes(b, i + 4 + u16_at(b, i + 2), bk); }
+    if ended && u16_at(b, 4) == 0x1002 { bk.shapes_at = Some(i + 4 + u16_at(b, i + 2)); }
     0
 }
 
@@ -669,6 +669,41 @@ fn line_ends(b: &[u8], p: usize) -> i32 {
     let (x0, y0, x1, y1) = (w(47), w(49), w(51), w(53));
     if x0 == x1 && y0 == y1 { return -1; }
     (w(45) & 3) as i32 | ((x0 > x1) as i32) << 2 | ((y0 > y1) as i32) << 3 | ((x1 > x0) as i32) << 4 | ((y1 > y0) as i32) << 5
+}
+
+/// .wk4 の入れ物 (Bento): 末尾 24 バイトが見出し (印 8 バイト、8 バイト、目次の位置と長さ)。値は何か所かに分かれることがある。
+/// at を含む値が分かれていれば、at からの残りと続きの断片をつないで返す。分かれていない・目次が無い・壊れているときは None
+fn bento_joined(b: &[u8], at: usize) -> Option<Vec<u8>> {
+    let head = b.len().checked_sub(24)?;
+    if b[head..head + 8] != [0xA4, 0x43, 0x4D, 0xA5, 0x48, 0x64, 0x72, 0xD7] { return None; }
+    let (from, len) = (u32_at(b, head + 16) as usize, u32_at(b, head + 20) as usize);
+    let toc = b.get(from..from.checked_add(len)?)?;
+    // 値 (物, 性質) ごとの断片 (位置, 長さ) を目次の順に集める
+    let (mut i, mut object, mut property) = (0, 0, 0);
+    let mut values: HashMap<(u32, u32), Vec<(usize, usize)>> = HashMap::new();
+    while i < toc.len() {
+        let code = toc[i];
+        i += 1;
+        let size = match code { 1 => 12, 2 | 5 | 6 => 8, 3 | 4 | 0x0A..=0x0D => 4, 0x18 => 0, _ => break };
+        if i + size > toc.len() { break; }
+        match code {
+            1 => { object = u32_at(toc, i); property = u32_at(toc, i + 4); }
+            2 => property = u32_at(toc, i),
+            5 | 6 => {
+                let (p, n) = (u32_at(toc, i) as usize, u32_at(toc, i + 4) as usize);
+                if p.checked_add(n).is_some_and(|e| e <= b.len()) { values.entry((object, property)).or_default().push((p, n)); }
+            }
+            _ => {}
+        }
+        i += size;
+    }
+    let parts = values.values().filter(|v| v.len() > 1).find(|v| v[0].0 <= at && at < v[0].0 + v[0].1)?;
+    let mut out = b[at..parts[0].0 + parts[0].1].to_vec();
+    for &(p, n) in &parts[1..] {
+        if out.len() + n > b.len() { break; }   // 同じ所を何度も指す目次で大きくしない
+        out.extend_from_slice(&b[p..p + n]);
+    }
+    Some(out)
 }
 
 /// .wk4・.wt4 の図形: 終わりの記録の後ろの、版 0x8007 の記録の流れ (0x00C9 シート、図形ごとに 0x00CA 形・0x00D1 文字・0x00CC 場所の順。場所は直前の形のもの)。崩れた所で止める
@@ -864,7 +899,7 @@ fn initial_name(name: &str) -> bool {
 pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usize, cap: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let side = if m > 0 { bytes(q, m) } else { &[] };
-    let mut bk = Book { charts: Charts::default(), cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new() };
+    let mut bk = Book { charts: Charts::default(), cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new(), shapes_at: None };
     let r = match release(b) {
         2 => read_r2(b, &mut bk),
         3 => read_r3(b, &mut bk),
@@ -872,12 +907,19 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
     };
     if r != 0 { return r; }
     // .FM3 は、書体の名前を本体と同じ位置の数え方で指せるように、本体の後ろにつなぐ (版 0x1000 のファイルだけ)
-    let joined;
+    let (joined, shapes);
     let mut all: &[u8] = b;
     if !side.is_empty() && release(b) == 3 && u16_at(b, 4) == 0x1000 {
         joined = [b, side].concat();
         all = &joined;
         if let Some(fm) = parse_fm3(all, n) { apply_fm3(all, fm, &mut bk); }
+    }
+    // .wk4 の図形の流れは、入れ物の中で分かれていることがある。分かれていればつないだものを本体の後ろに置いて読む
+    if let Some(at) = bk.shapes_at {
+        match bento_joined(b, at) {
+            Some(rest) => { shapes = [b, &rest].concat(); all = &shapes; read_shapes(all, b.len(), &mut bk); }
+            None => read_shapes(b, at, &mut bk),
+        }
     }
     bk.map = HashMap::new();
     // 日本語版か: 0x80 以上のバイトのある文字のうち、Shift_JIS として読めるものが 9 割以上
@@ -917,10 +959,10 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, q: *const u8, m: usi
             for v in sh.at { j.sep().num(v as f64); }
             // 色の番号は画面で確かめていない (セルと同じ 256 色の表とみる)。線の色が 240 以上なら黒、面は塗らない
             j.sep().num(painted(sh.ink as u16).map_or(0.0, |v| v as f64)).sep().num(sh.style as f64).sep().num(sh.width as f64 + 1.0).sep()
-                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&b[a..a + l]))).sep().num(sh.ends as f64).sep().raw("[");
+                .num(fill_of(sh).map_or(-1.0, |v| v as f64)).sep().str(&sh.text.map_or_else(String::new, |(a, l)| shape_text(&all[a..a + l]))).sep().num(sh.ends as f64).sep().raw("[");
             // 折れ線の点は、x・y の最大値が四角の右端・下端になる割合
             if let Some((at, n)) = sh.pts {
-                let xy = |k: usize| (u16_at(b, at + 4 * k), u16_at(b, at + 4 * k + 2));
+                let xy = |k: usize| (u16_at(all, at + 4 * k), u16_at(all, at + 4 * k + 2));
                 let (mx, my) = (0..n).map(xy).fold((1, 1), |m, v| (m.0.max(v.0), m.1.max(v.1)));
                 for (x, y) in (0..n).map(xy) { j.sep().num(x as f64 / mx as f64).sep().num(y as f64 / my as f64); }
             }
