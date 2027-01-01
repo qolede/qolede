@@ -776,9 +776,6 @@
       .jtd-page .jtd-toc > .jtd-toc-n { flex: none; text-indent: 0; white-space: nowrap; }
       .jtd-page .jtd-ldr-100 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .3333em 100% repeat-x; }
       .jtd-page .jtd-ldr-101 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .5em 100% repeat-x; }
-      .jtd-page .jtd-charbox { outline: max(1px, .25mm) solid currentColor; }   /* 【追加 0.18161】字の囲み線 */
-      .jtd-page .jtd-charbox-2 { outline-width: max(1px, .45mm); }
-      .jtd-page .jtd-charbox-3 { outline-width: .8mm; }
       .jtd-page .jtd-ldr-201 { background: linear-gradient(currentColor, currentColor) left center / 100% max(1px, .2mm) no-repeat; }   /* 【追加 0.18161】区切り線 (細) */
       .jtd-page .jtd-ldr-203 { background: linear-gradient(currentColor, currentColor) left center / 100% 1.2mm no-repeat; min-block-size: 1.2mm; }   /* 【追加 0.18161】区切り線 (太) */
       .jtd-page .jtd-ldr-1 { background: linear-gradient(currentColor, currentColor) left center / 100% max(1px, .05em) no-repeat; }
