@@ -280,13 +280,13 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
         let sp: Vec<Option<i64>> = defs.iter().map(|d| { let c = rs.u(d.row - 6, 8) as i64; if c > 0 { Some(c) } else { None } }).collect();
         let mut blk: Vec<i64> = Vec::new();
         { let mut at = defs_end as i64 + 1; for x in &sp { blk.push(at); at += x.unwrap_or(0); } }
-        // 表の行数が全部の部品の区画 (始まりの順、先頭の行は u32 0、u32 1) と合う図面は、塊のある区画の部品に入れる。
-        // 順に入れると、中身の表の無い部品 (空の部品) から後ろが 1 つずつずれる
+        // 中身の無い部品 (区画が 2 行以下) があり、全部の部品の区画 (始まりの順、先頭の行は u32 0、u32 1) が表の行数と合う図面は、
+        // 塊のある区画の部品に入れる。順に入れると、空の部品から後ろが 1 つずつずれる
         let at: Option<Vec<(i64, i64)>> = defs.iter().map(|d| {
             let (s, c) = (rs.u(d.row - 6, 4) as i64, rs.u(d.row - 6, 8) as i64);
             let from = defs_end as i64 + 1 + s;
             (c > 0 && from + c <= n && rs.u(from as usize, 0) == 0 && rs.u(from as usize, 4) == 1).then_some((from, from + c))
-        }).collect::<Option<Vec<_>>>().filter(|v| v.windows(2).all(|w| w[0].1 <= w[1].0));
+        }).collect::<Option<Vec<_>>>().filter(|v| v.iter().any(|x| x.1 - x.0 <= 2) && v.windows(2).all(|w| w[0].1 <= w[1].0));
         if let Some(v) = &at { blk = v.iter().map(|x| x.0).collect(); }
         let mut k = 0usize;
         let mut q = defs_end as i64 + 1;

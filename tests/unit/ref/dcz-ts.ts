@@ -1359,7 +1359,7 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         const s = U32(d.row - 6, 4), c = U32(d.row - 6, 8), from = defsEnd + 1 + s;
         return c > 0 && from + c <= nRows && U32(from, 0) === 0 && U32(from, 4) === 1 ? [from, from + c] as [number, number] : null;
       });
-      const at = found.every((v, i) => v && (!i || found[i - 1]![1] <= v[0])) ? found as [number, number][] : null;
+      const at = found.every((v, i) => v && (!i || found[i - 1]![1] <= v[0])) && found.some(v => v![1] - v![0] <= 2) ? found as [number, number][] : null;
       if (at) blk.splice(0, blk.length, ...at.map(v => v[0]));
       let k = 0;
       for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
