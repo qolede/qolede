@@ -41,6 +41,9 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10899】持ち主
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
         2012 => raster_vars(&mut r, ver, flags),                     // 【追加 0.13901】RASTERVARIABLES
+        2013 => dictionary(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 辞書 (名前とハンドル)
+        2014 => dictionary_var(&mut r, sr.as_mut(), ver, flags, &mut out),   // DICTIONARYVAR の値
+        2015 => scale(&mut r, sr.as_mut(), ver, flags, &mut out),            // 尺度 (SCALE)
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.10902】ビューポートの表 (保存時の画面)
@@ -381,6 +384,55 @@ fn raster_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
     tbl_head(r, v, flags)?;
     r.bl()?;
     rec()[8] = r.bs()? as f64;
+    Ok(())
+}
+
+/// 辞書 (DICTIONARY、ODA 20.4.44)。見出しの後の 数 BL・(R14 は RC、R2000 からは BS と RC)・名前 × 数、ハンドルの区画の 持ち主・反応・
+/// 外部辞書・中身のハンドル × 数。REC 8 = 数。OUT_F64 = 名前 (種類・位置・長さ) × 数、ハンドル (put_h と同じ 5 つの数) × 数
+#[allow(clippy::too_many_arguments)]
+fn dictionary(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+    let has_sr = sr.is_some();
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
+    f.clear();
+    let n = r.bl()?;
+    rec()[8] = 0.0;
+    if !(n > 0 && n <= 4096) { return Ok(()); }
+    if v >= 15 { r.bs()?; r.ub()?; } else if v == 14 { r.ub()?; }
+    for _ in 0..n {
+        let (k, (o, len)) = match sr.as_deref_mut() { Some(s) => (2.0, s.tu_raw(out)?), None => (1.0, r.text_raw(out)?) };
+        f.extend_from_slice(&[k, o as f64, len as f64]);
+    }
+    match hr {
+        Some(h) => dict_handles(h, reac, xdm, n, f)?,
+        None => { handle_section(r, v, start, ds, has_sr)?; dict_handles(r, reac, xdm, n, f)? }
+    }
+    rec()[8] = n as f64;
+    Ok(())
+}
+fn dict_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {   // 辞書の末尾のハンドル群を読む
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    for _ in 0..n { let x = h.handle()?; push_h(f, x); }
+    Ok(())
+}
+
+/// DICTIONARYVAR (ODA 20.4.92)。見出しの後の RC と値の文字。REC 5〜7 = 値
+fn dictionary_var(r: &mut Bits, sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.ub()?;
+    name(r, sr, out, 5)
+}
+
+/// 尺度 (SCALE、ODA 20.4.93)。見出しの後の BS・名前・用紙の単位 BD・図面の単位 BD。REC 5〜7 = 名前、8 = 用紙、9 = 図面
+fn scale(r: &mut Bits, sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.bs()?;
+    name(r, sr, out, 5)?;
+    rec()[8] = r.bd()?;
+    rec()[9] = r.bd()?;
     Ok(())
 }
 

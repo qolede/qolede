@@ -453,6 +453,35 @@ fn raster_frame(d: &Doc, s: usize, e: usize) -> bool {
     }
     false
 }
+/// モデルの線種に掛ける注釈の尺度 (MSLTSCALE が 0 でないとき。既定の 1 は書かれない。今の注釈尺度 CANNOSCALE の 図面の単位 ÷ 用紙の単位)。無ければ 1
+fn ms_lt_scale(d: &Doc, s: usize, e: usize) -> f64 {
+    let (mut ms_h, mut cs_h) = (String::new(), String::new());
+    let mut vars: std::collections::HashMap<String, &str> = std::collections::HashMap::new();
+    let mut scales: Vec<(&str, f64, f64)> = Vec::new();
+    let (mut kind, mut h, mut key) = ("", String::new(), "");
+    for i in s..e {
+        if d.is(i, 0) {
+            kind = tv(d, i); h.clear(); key = "";
+            if kind == "SCALE" { scales.push(("", f64::NAN, f64::NAN)); }
+        } else if d.is(i, 5) { h = tv(d, i).to_uppercase(); }
+        else if kind == "DICTIONARY" {
+            if d.is(i, 3) { key = tv(d, i); }
+            else if d.is(i, 350) || d.is(i, 360) {
+                if key.eq_ignore_ascii_case("MSLTSCALE") { ms_h = tv(d, i).to_uppercase(); }
+                else if key.eq_ignore_ascii_case("CANNOSCALE") { cs_h = tv(d, i).to_uppercase(); }
+                key = "";
+            }
+        } else if kind == "DICTIONARYVAR" && d.is(i, 1) { vars.insert(h.clone(), tv(d, i)); }
+        else if kind == "SCALE" && let Some(x) = scales.last_mut() {
+            if d.is(i, 300) { x.0 = tv(d, i); }
+            else if d.is(i, 140) { x.1 = parse_float(d.val(i)); }
+            else if d.is(i, 141) { x.2 = parse_float(d.val(i)); }
+        }
+    }
+    if vars.get(&ms_h).map(|v| v.trim()) == Some("0") { return 1.0; }   // 書かれていなければ既定の 1
+    let Some(name) = vars.get(&cs_h) else { return 1.0 };
+    match scales.iter().find(|x| x.0 == *name) { Some(&(_, p, w)) if p > 0.0 && w > 0.0 && (w / p).is_finite() => w / p, _ => 1.0 }
+}
 /// 定義のハンドル (大文字) → ファイル名 (1)。IMAGEDEF (parseImageDefs) と下敷きの定義 (parseUnderlayDefs)
 fn defs(d: &Doc, s: usize, e: usize, is_def: fn(&str) -> bool, j: &mut Json) {
     j.raw("[");
@@ -536,6 +565,8 @@ pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usi
     j.k("dimStyles"); dim_styles(d, ts, te, &d0, &brh, &mut j, &mut styles);
     j.k("wipeoutFrame").raw(if wipeout_frame(d, os, oe) { "1" } else { "0" });
     j.k("rasterFrame").raw(if raster_frame(d, os, oe) { "1" } else { "0" });
+    let ms = ms_lt_scale(d, os, oe);
+    if ms != 1.0 { j.k("msLtScale"); num(&mut j, ms); }
     j.k("imageDefs"); defs(d, os, oe, |v| v == "IMAGEDEF", &mut j);
     j.k("underlays"); defs(d, os, oe, |v| v == "PDFDEFINITION" || v == "DWFDEFINITION" || v == "DGNDEFINITION", &mut j);
     j.k("mlineStyles"); mline_styles(d, os, oe, &mut j);

@@ -193,7 +193,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             let i = pats.get(dp);
             if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
             pat = i;
-            lts = pr.ltScale || 1;
+            lts = (pr.ltScale || 1) * r._ltMul;
             if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts * (r._printing && !pr.lineTypeName.startsWith('JWW_SXF') ? jw.dashPrint || 1 : 1);   // 【追加 0.12991】負は Jw_cad の点線・鎖線 (直線は伸び縮みさせる)。印刷はドット単位の図面の長さにする
             if (screenPx) lts = k === K_LINE ? R.JWW_SCREEN_FIT : 0;   // 【追加 0.14061】直線は模様を整数個に伸ばす
           }
