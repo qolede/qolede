@@ -1032,7 +1032,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     s.data = (ptr, data.len());
     // 版 5000・5800 の 2 進は、頭の版が 3000 のままで、FBXHeaderExtension の FBXVersion が本当の版
     let mut version = version;
-    if binary && version >= 3000.0 && version < 6000.0 {
+    if binary && (3000.0..6000.0).contains(&version) {
         let hv = s.kid(s.kid(Some(0), "FBXHeaderExtension"), "FBXVersion").and_then(|k| s.nodes[k as usize].props.first());
         if let Some(PV::Num(x)) = hv && *x > version && *x < 6000.0 { version = *x; }
     }
@@ -1049,7 +1049,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
         let creator = s.str_(hdr, "Creator").or_else(|| s.str_(Some(0), "Creator")).unwrap_or_default();
         s.blender = has_ci(&creator, "blender");
     }
-    let old = version >= 3000.0 && version < 6000.0;   // Objects・Connections の無い作り (版 6000 より前)
+    let old = (3000.0..6000.0).contains(&version);   // Objects・Connections の無い作り (版 6000 より前)
     if old { warns.push(xml::u(&format!("FBX {} (2006 年より前の作り) は、形と色だけを描いています (質感と動きは描きません)", js_to_fixed(version / 1000.0, 1)))); }
     else if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
     if version > 7700.0 { warns.push(xml::u(&format!("FBX の版 {} は確かめた版 (7300〜7700) より新しいものです", js_num_str(version)))); }
