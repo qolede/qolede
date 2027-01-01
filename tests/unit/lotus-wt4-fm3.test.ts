@@ -129,7 +129,7 @@ test('.wk4 の図形の面: 模様 2 は位置 9 の色、27 は 2 色の平均'
 test('.wk4 の文字の枠の中の改行 (01 0D 01 0A) を改行にする', async () => {
   const place = rec(0xCC, [...w(1), 0, ...w(0, 0), ...w(3), 2, ...w(50, 6), ...w(0, 0), 0]);
   const b = new Array(53).fill(0); b[1] = 14;
-  const body = [...z('ab').slice(0, -1), 1, 13, 1, 10, ...z('cd').slice(0, -1)];
+  const body = [...z('ab').slice(0, -1), 1, 13, 1, 10, ...z('cd').slice(0, -1), 1, 13, 1, 10, 1, 13, 1, 10];
   const { sh } = await open(wk4(bof(0x8007), rec(0xC9, [0]), rec(0xCA, b), rec(0xD1, [...w(body.length + 1), ...body, 0, 0]), place, rec(1, [])));
   expect(sh.drawings[0]!.text).toBe('ab\ncd');
 });
