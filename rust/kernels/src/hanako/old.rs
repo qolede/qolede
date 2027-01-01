@@ -254,7 +254,7 @@ fn text_json([x0, y0, w, h]: [i64; 4], turn: i64, vertical: bool, lines: &[Line]
         let y = if known { top } else { i as i64 * pitch };
         top += tall + gap;
         let along = if i == 0 { width.clamp(0, 65535) } else { 0 };
-        let _ = write!(o, "[0,{},{along},{tall},[", y);
+        let _ = write!(o, "[0,{y},{along},{tall},[");
         for (k, (t, (c, own))) in l.iter().enumerate() {
             if k > 0 { o.push(','); }
             o.push('[');

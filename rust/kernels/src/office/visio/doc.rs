@@ -634,7 +634,7 @@ fn bullet_str(d: &[u8], mut at: usize, wide: bool) -> S {   // 段落の後ろ�
         // 中身: 1 バイト (飛ばす)、字数、文字
         if h[4] == 2 && h[5] == 8 && len >= 8 {
             let n = h[7] as usize * if wide { 2 } else { 1 };
-            return h.get(8..8 + n).filter(|_| 8 + n <= len).map(|b| decode_text(b, wide, false)).unwrap_or_default();
+            return h.get(8..8 + n).filter(|_| 8 + n <= len).map_or_default(|b| decode_text(b, wide, false));
         }
         at += len;
     }
@@ -644,7 +644,7 @@ fn tab_row(d: &[u8], sections: &mut OMap<Sec>) -> bool {   // タブの記録 [�
     let Some(&n) = d.get(4) else { return false };
     if d.len() < 5 + 11 * n as usize { return false; }
     let rw = row(sec(sections, "Tabs", ""), "0", "");
-    for (i, t) in d[5..].chunks_exact(11).take(n as usize).enumerate() {
+    for (i, t) in d[5..].as_chunks::<11>().0.iter().take(n as usize).enumerate() {
         let mut r = R::new(t, 1);
         let (Ok(pos), Ok(align)) = (r.f64(), r.u8()) else { return false };
         rw.cells.set(u(&format!("Position{i}")), fmt(pos));
