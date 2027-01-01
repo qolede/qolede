@@ -387,6 +387,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
       // 実装なので、実質レイヤーの線幅・線種が一度も効いていなかった。
       layers[name] = new CadLayer((l as any).name, CadColor.of((l as any).color), (l as any).visible, (l as any).plottable,
         (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
+      if ((l as { frozen?: boolean }).frozen) layers[name].frozen = true;
       if (typeof (l as any).alpha === 'number') layers[name].alpha = (l as any).alpha;   // 【追加 0.1182】
     }
   }
