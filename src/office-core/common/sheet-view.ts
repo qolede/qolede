@@ -223,6 +223,7 @@ export class SheetView {
   // 【追加 0.962】行の仮想化 (見える行 × 列が SHEET_VIRTUAL_CELLS を超える表)。win は今作ってある行の範囲 (vr の添字、a 以上 b 未満)。
   // clipAt は、作る範囲の上端で切った結合 (左上のセルの番号 → 上端から始まる結合)
   declare virtual: boolean;
+  declare countCols: number;   // 行数を決めるときに数える列の数 (グラフを置くためだけに広げた列は数えない)
   declare win: { a: number; b: number; f?: number } | null;   // 【変更 0.4881】f: 作ったときの固定した行の数
   declare clipAt: Map<number, SvMerge>;
   declare printing: boolean;
@@ -316,9 +317,10 @@ export class SheetView {
       if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;
       maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2);
     }
+    let dataC = maxC;   // グラフの他の物までの右端
     for (const d of sh.drawings) {
       const e = d.to || d.from;
-      if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); }
+      if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); if (!d.chart) dataC = Math.max(dataC, e.c + 1); }
     }
     this.cut = maxC > 1024;
     maxC = Math.min(maxC, 1024);
@@ -351,8 +353,9 @@ export class SheetView {
     rowTop[maxR + 1] = y;
     this.totalH = y;
     this.vc = vc;
+    this.countCols = Math.max(1, vc.filter(c => c <= dataC).length);
     this.vr = vr;
-    this.virtual = vr.length * Math.max(1, vc.length) > SHEET_VIRTUAL_CELLS;   // 【追加 0.962】
+    this.virtual = vr.length * this.countCols > SHEET_VIRTUAL_CELLS;   // 【追加 0.962】
     this.colLeft = colLeft;
     this.rowTop = rowTop;
     this.vcIdx = new Map(vc.map((c, i) => [c, i]));
@@ -645,17 +648,15 @@ export class SheetView {
     const total = this.vr.length;
     if (!this.virtual || this.dead) return { rows: Math.min(this.next, total), total, end: () => {} };
     this.printing = true;
-    const n = Math.min(total, Math.max(1, Math.floor(cells / Math.max(1, this.vc.length))));
+    const n = Math.min(total, Math.max(1, Math.floor(cells / this.countCols)));
     this.clipAt = new Map();
     this._renderRange(0, 0, n);
     return { rows: n, total, end: () => { this.printing = false; if (!this.dead) this._window(true); } };
   }
   // 続きの行をひとまとまり (セルの数でおよそ 6,000〜12,000) 作って足す
   _renderChunk(firstChunk: boolean) {
-    const vc = this.vc;
     const budget = firstChunk ? 6000 : 12000;
-    const perRow = Math.max(1, vc.length);
-    let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / perRow));
+    let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / this.countCols));
     const frag = document.createDocumentFragment();
     let end = Math.min(this.vr.length, this.next + n);
     if (firstChunk && this.thumbPx > 0) end = this._thumbEnd(end);
