@@ -1,6 +1,7 @@
 // .vsd の文字の飾り・箇条書き・タブ・影の読み取りの試験。中身は架空の最小の物 (圧縮しない流れ)。
 import { describe, expect, test } from 'vitest';
 import { readVsd } from '../../src/office-core/visio/vsd';
+import { layoutPage } from '../../src/office-core/visio/model';
 
 const u16 = (n: number) => [n & 0xFF, (n >> 8) & 0xFF];
 const u32 = (n: number) => [...u16(n & 0xFFFF), ...u16(n >>> 16)];
@@ -9,7 +10,7 @@ const num = (v: number) => [0, ...f64(v)];   // 単位 1 バイトと f64
 const zeros = (n: number): number[] => new Array(n).fill(0);
 const utf16 = (s: string) => [...s].flatMap(c => u16(c.charCodeAt(0)));
 /* 版 11 のチャンク: 頭 19 バイト、中身、添え物 (一覧の 0x69〜0x6B は 12、ページの設定は 4) */
-const chunk = (type: number, level: number, body: number[]) => [...u32(type), ...u32(0), ...u32(0), ...u32(body.length), ...u16(level), 0x50, ...body,
+const chunk = (type: number, level: number, body: number[], id = 0) => [...u32(type), ...u32(id), ...u32(0), ...u32(body.length), ...u16(level), 0x50, ...body,
   ...zeros(type >= 0x69 && type <= 0x6B ? 12 : type === 0x92 ? 4 : 0)];
 
 function file(chunks: number[]) {
@@ -79,5 +80,29 @@ describe('.vsd の文字の飾り・箇条書き・タブ・影 (版 11)', () =>
     for (let n = 0x40; n < b.length; n += 5) {
       try { readVsd(b.slice(0, n)); } catch (e) { expect(e).toBeInstanceOf(Error); }
     }
+  });
+});
+
+describe('.vsd の一覧の順', () => {
+  // 添え物: u32 飛ばす長さ、u32 順の表の長さ、順の表 (行の番号)
+  const order = (ids: number[]) => [...u32(0), ...u32(ids.length * 4), ...ids.flatMap(u32)];
+  const list = (type: number, level: number, ids: number[]) => [...u32(type), ...u32(0), ...u32(1), ...u32(order(ids).length), ...u16(level), 0x50, ...order(ids), ...zeros(12)];
+  test('形の行は番号の順でなく順の表の順', () => {
+    const pt = (id: number, t: number, x: number, y: number) => chunk(t, 3, [...num(x), ...num(y)], id);
+    const chunks = [
+      ...chunk(0x15, 0, [...zeros(8), ...u32(0xFFFFFFFF)]),
+      ...chunk(0x48, 1, head),
+      ...chunk(0x9b, 2, [...num(2), ...num(2), ...num(4), ...num(4), ...num(2), ...num(2), ...num(0), 0, 0]),
+      // 順の表は長くても最後まで読む
+      ...list(0x6c, 2, [1, 2, 3, 4, 6, 5]),
+      ...pt(1, 0x8a, 0, 0), ...pt(2, 0x8b, 1, 0), ...pt(3, 0x8b, 1, 1), ...pt(4, 0x8b, 2, 1), ...pt(5, 0x8b, 4, 0), ...pt(6, 0x8b, 4, 4),
+    ];
+    const r = readVsd(file(chunks));
+    expect(r.doc.pages[0].shapes[0].sections.get('Geometry:0')!.cells.get('_Order')).toBe('1,2,3,4,6,5');
+    // 順の表を外すと描く形が変わる
+    const draw = () => JSON.stringify(layoutPage(structuredClone(r.doc), structuredClone(r.doc.pages[0]), { maxItems: 100 }).items);
+    const ordered = draw();
+    r.doc.pages[0].shapes[0].sections.get('Geometry:0')!.cells.delete('_Order');
+    expect(draw()).not.toBe(ordered);
   });
 });

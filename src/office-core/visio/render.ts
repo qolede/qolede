@@ -152,7 +152,8 @@ function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls
     dv.setUint32(36, Math.max(1, Math.round(w / 96 * 2540)), true);
     dv.setUint32(40, Math.max(1, Math.round(h / 96 * 2540)), true);
     wrap.set(body, 48);
-    v = Jtd.wmfSvg(wrap);
+    // Office の表やグラフの WMF は中に EMF を注釈 (WMFC) で持つ。その形は wmfSvg が読まないので、一太郎の貼った図と同じ読みにする
+    v = Jtd.wmfSvg(wrap) || Jtd.parseEmbeddedPress(wrap);
   }
   if (!v || urls.closed) return null;
   const u = URL.createObjectURL(new Blob([v.svg], { type: IMG_MIME.svg }));

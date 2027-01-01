@@ -113,6 +113,7 @@ const USED_CELLS = new Set([
   'BeginX', 'ObjType', 'QuickStyleType', 'QuickStyleVariation', 'QuickStyleFontColor', 'QuickStyleFontMatrix',
   'TextBkgnd', 'TextBkgndTrans', 'TextDirection', 'DefaultTabStop', 'IndFirst', 'IndLeft', 'IndRight', 'SpBefore', 'SpAfter', 'SpLine', 'Bullet', 'BulletStr',
   'Case', 'Pos', 'Strikethru', 'DoubleStrikethrough', 'DblUnderline', 'Overline', 'FontScale', 'Letterspace', 'AsianFont',
+  '_Order',
 ]);
 const TAB_CELL = /^(?:Position|Alignment)\d*$/;   // タブの区画の行のセル
 /* 引く区画 (鍵の頭か区画の名前) */
