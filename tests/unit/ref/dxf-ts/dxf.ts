@@ -328,7 +328,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const blockRecordHandles = this.parseBlockRecordHandles(tables);
     const layoutPaperSizes = this.parseLayoutPaperSizes(sections['OBJECTS'] || [], blockRecordHandles);
-    let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);
+    let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes, this._vpBorders);
     if (paperLayouts.length === 0) {
       const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
       if (fallback) paperLayouts.push(fallback);
@@ -1041,6 +1041,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (paperSpace && currentType === "VIEWPORT") {
         const vp = this.parseViewportCodes(currentCodes, seenVp);
         if (vp) paperViewports.push(vp);
+        const border = this.viewportBorder(currentCodes, seenVp);
+        if (border) paperEntities.push(border);
         seenVp = true;
       } else {
         const e = this.handleEntity(currentType, currentCodes);
@@ -2275,8 +2277,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return hatch;
   }
   // -------------------------------------------------------------------------------------------------
+  declare static _vpBorders: Record<string, CadEntity[]>;
+  static viewportBorder(codes: DxfCode[], isSub: boolean): CadPolyline | null {
+    const n = (c: number) => { const gc = codes.find(x => x.code === c); return gc ? parseFloat(gc.value) : NaN; };
+    const id = n(69), x = n(10), y = n(20), w = n(40), h = n(41);
+    if (id === 1 || (!(id > 0) && !isSub) || !(w > 0) || !(h > 0) || !Number.isFinite(x) || !Number.isFinite(y) || n(60) === 1) return null;
+    const clip = codes.find(c => c.code === 340)?.value.trim();
+    if ((n(90) & 0x10000) && clip && clip !== '0') return null;
+    const v = (px: number, py: number) => new CadPolyline.Vertex(new Point2D(px, py), 0);
+    return new CadPolyline([v(x - w / 2, y - h / 2), v(x + w / 2, y - h / 2), v(x + w / 2, y + h / 2), v(x - w / 2, y + h / 2)], true, this.extractProps(codes));
+  }
   static parsePaperSpaceViewports(codes: DxfCode[]) {
     const res: Record<string, CadViewport[]> = {};
+    const borders: Record<string, CadEntity[]> = this._vpBorders = {};
+    const addBorder = (name: string, c: DxfCode[], sub: boolean) => { const b = this.viewportBorder(c, sub); if (b) (borders[name] ||= []).push(b); };
     let cBlk: string | null = null,
       isPS = false,
       inHdr = false,
@@ -2286,7 +2300,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const gc of codes) {
       if (gc.code === 0 && gc.value.trim() === "BLOCK") {
         if (isPS && cType === "VIEWPORT" && eCodes.length) {
-          const vp = this.parseViewportCodes(eCodes, seenVp);
+          addBorder(cBlk!, eCodes, seenVp);
+            const vp = this.parseViewportCodes(eCodes, seenVp);
           if (vp) {
             res[cBlk!] = res[cBlk!] || [];
             res[cBlk!].push(vp);
@@ -2315,6 +2330,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       } else if (!inHdr && isPS) {
         if (gc.code === 0) {
           if (cType === "VIEWPORT") {
+            addBorder(cBlk!, eCodes, seenVp);
             const vp = this.parseViewportCodes(eCodes, seenVp);
             if (vp) {
               res[cBlk!] = res[cBlk!] || [];
@@ -2342,7 +2358,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     }
     if (isPS && cType === "VIEWPORT" && eCodes.length) {
-      const vp = this.parseViewportCodes(eCodes, seenVp);
+      addBorder(cBlk!, eCodes, seenVp);
+            const vp = this.parseViewportCodes(eCodes, seenVp);
       if (vp) {
         res[cBlk!] = res[cBlk!] || [];
         res[cBlk!].push(vp);
@@ -2550,7 +2567,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return sz.sort((a, b) => a.tab - b.tab);
   }
   // -------------------------------------------------------------------------------------------------
-  static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[]) {
+  static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[], borders: Record<string, CadEntity[]> = {}) {
     const sMap: Record<string, DxfPaperSize> = {};
     for (const s of sizes)
       if (s.bName) sMap[s.bName] = s;
@@ -2584,7 +2601,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const [bName, blk] of Object.entries(blocks)) {
       if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
       const sz = sMap[bName],
-        lay = build(blk.entities(), vpMap[bName] || [], sz);
+        lay = build(borders[bName] ? blk.entities().concat(borders[bName]) : blk.entities(), vpMap[bName] || [], sz);
       if (lay) res.push({
         tab: sz ? sz.tab : 999999,
         lay
