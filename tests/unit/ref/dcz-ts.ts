@@ -1315,15 +1315,8 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
     for (const rec of recs) if (rec.t === 0x10 && !rec.part && rec.n >= 7) placed.add(defAt(U32(rec.r + 2, 4)));
     // 【変更 0.6732】角度の付いた表の行のある図面は、印の付いた記録が無くても表のすぐ後を頭にしてよい (作者の見本の 1 つは印が 1 つも無い)
     const topOk = (first >= 0 || !!rowsAll) && top + pos <= nRows && span.every(sp => sp && U32(top + sp[0], 0) === 0 && U32(top + sp[0], 4) === 1);
-    const emptyFrom = (b: number) => {
-      let n = 0;
-      for (const k of placed) {
-        const sp = span[k];
-        if (!sp || !recs.some(rec => rec.part && !rec.hidden && rec.r >= b + sp[0] && rec.r < b + sp[0] + sp[1])) n++;
-      }
-      return n;
-    };
-    const base = topOk && (first + pos > nRows || emptyFrom(top) < emptyFrom(first)) ? top : first;
+    // 部品の表の区画がすべて先頭の行から合えば、そこから数える。印のある最初の記録から数えると、次の部品の中身が混ざることがある
+    const base = topOk ? top : first;
     const bySpan = base >= 0 && span.every(s => s) && base + pos <= nRows;
     // 【変更 0.3771】範囲 (始まりの順に隙間なく並ぶ) は二分探索で引く。0.3761 までは記録ごとに部品の表を頭から探し、
     //   部品の多い図面 (p1-2 など) で記録の数 × 部品の数の手間だった
