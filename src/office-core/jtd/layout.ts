@@ -827,6 +827,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       el.append(head, ldr, tocNum);
       dest = head;
     }
+    // 【追加 0.18171】段落の背景の色は、字の後ろだけでなく段落の幅いっぱいの帯で塗る (帯の高さは行の高さのまま)
+    const band = runs.find(r => r.style?.back)?.style.back;
+    if (band) el.style.backgroundColor = band;
     for (const r of runs) {
       if (r.leader !== undefined) { if (tocNum) dest = tocNum; continue; }
       if (r.lineBreak) {
@@ -895,7 +898,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.color) sp.style.color = st.color;
         // 【追加 0.18161】反転の字は字の色 (指定が無ければ黒) で後ろを塗り、字を白に。段落の背景の色は後ろに塗る
         if (st.reverse) { sp.style.backgroundColor = st.color || '#000000'; sp.style.color = '#ffffff'; }
-        else if (st.shade || st.back) sp.style.backgroundColor = st.shade || st.back!;
+        else if (st.shade) sp.style.backgroundColor = st.shade;
         if (csMm < 0 && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', +csMm.toFixed(3) + 'mm'); }   /* 【追加 0.12631】字の字間 */
         if (shiftMm && !fm?.oldFigs) { sp.style.position = 'relative'; sp.style.insetBlockStart = +shiftMm.toFixed(2) + 'mm'; }   // 【追加 0.12681】上下の位置 (行の高さは変えない)
         if (st.underline) { sp.style.textDecoration = 'underline'; sp.classList.add('jtd-ul'); if (st.ulColor) sp.style.textDecorationColor = st.ulColor; if (fm?.oldFigs) { if (st.underline === 2) sp.style.textDecorationThickness = '2px'; oldLine(sp, st.underline); } else lineKind(sp, st.underline & 15); }   // 【変更 0.12751】新しい一太郎は線の種類 (lineKind)   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
