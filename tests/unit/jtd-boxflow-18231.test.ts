@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 import { flowTextBoxes } from '../../src/office-core/jtd/box-flow';
 import { JtdX } from '../../src/office-core/jtd/jtdx';
+import { bigTickShift } from '../../src/office-core/jtd/layout';
 
 const para = (text: string) => ({ type: 'paragraph', runs: [{ text, style: {}, ruby: null, inline: true }] });
 const box = (id: number, blocks: object[], next?: number) => ({ layout: id, blocks, pad: [200, 200, 100, 100], vertical: false, sizePt: 10.5, lineGap: null, halfChars: 8, textColor: null, border: null,
@@ -44,4 +45,13 @@ test('文章は番号が同じ枠に入れ、つながった先の枠も置く',
     new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, ...link(0xffffffff, 7), ...link(5, 0xffffffff), ...link(0xffffffff, 0xffffffff)]),
     new Uint8Array([0, 1, 0, 4, 0, 2, 0, 1, ...frameRec(5), ...frameRec(7), ...frameRec(9)]));
   expect(tb.map(b => [b.layout, b.frame!.id, b.next, b.blocks.length])).toEqual([[9, 9, undefined, 1], [5, 5, 7, 1], [7, 7, undefined, 0]]);
+});
+
+test('大きい字 1 つだけの欄は、字の大きさ ÷ 4 の目盛りで右へ送る', () => {
+  const p = (t: string, sizePt: number) => ({ type: 'paragraph', runs: [{ text: t, style: { sizePt }, ruby: null, inline: true }] }) as any;
+  const unit = 10.5 / 4 * 96 / 72;
+  expect(bigTickShift(p('題', 30), { left: 8, right: 12 }, 10.5, unit)).toBeCloseTo(8 * (30 - 10.5) / 4 * 96 / 72, 3);
+  expect(bigTickShift(p('題', 12), { left: 8, right: 12 }, 10.5, unit)).toBe(0);
+  expect(bigTickShift(p('題名', 30), { left: 8, right: 12 }, 10.5, unit)).toBe(0);
+  expect(bigTickShift(p('題', 30), { left: 8, right: 24 }, 10.5, unit)).toBe(0);
 });
