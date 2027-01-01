@@ -3123,7 +3123,7 @@ export class CadRenderer {
   /* 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
   _styleFamily(style: string | null | undefined): string | null {
     const tf = this.doc && this.doc._textFonts;
-    return tf && style ? tf[String(style).toUpperCase()] || null : null;
+    return tf ? tf[String(style || 'STANDARD').toUpperCase()] || null : null;   // 名前の無い文字は STANDARD (DXF の 7 の既定)
   }
   /* 【追加】JWW の文字の枠を背景色で塗る (文字と同じ向き・裏返し)。pad は四方に広げる長さ (mm、負なら縮める) */
   _paintJwwTextFrame(ent: CadText, pad: number) {
