@@ -66,8 +66,8 @@ describe('JWK (DOS 版 Jw_cad の図形)', () => {
     expect(e.filter(x => x instanceof CadPoint).length).toBe(1);
     const t = e.filter(x => x instanceof CadText);
     expect(t.map(x => x.text())).toEqual(['ABC', 'ＡＢ']);
-    // 字の大きさは始点と終点の長さから: "ABC" は 10 mm・間隔 0.5、"ＡＢ" は 5 mm・間隔 0
-    expect(t[0].height()).toBeCloseTo((10 - 1 * 0.5) / 1.5);
+    // 字の大きさは始点と終点の長さから (間隔は 0 とみなす): "ABC" は 10 mm、"ＡＢ" は 5 mm
+    expect(t[0].height()).toBeCloseTo(10 / 1.5);
     expect(t[1].height()).toBeCloseTo(2.5);
     expect(t[1]._props.layerName).toBe('2-1');
     const v = doc.header().variables;
@@ -152,12 +152,13 @@ describe('JWK の文字の字送り', () => {
     return ents(await JwkReader.parse(u8.buffer)).find(x => x instanceof CadText) as any;
   };
   test('始点と終点の長さに字送りを合わせる。高さは幅と同じ', async () => {
-    const t = await one(800, 'ABCD');   // 用紙の 8 mm、半角 4 字、間隔 0.5
-    expect(t.height()).toBeCloseTo(3.625);   // 字送りの合計が 8 mm になる幅 (最後が半角なので引く間隔は半分)
+    const t = await one(800, 'ABCD');   // 用紙の 8 mm、半角 4 字 = 全角 2 字分
+    expect(t.height()).toBeCloseTo(4);   // 表の間隔は使わない
   });
-  test('長さが無い・大きさがおかしい・^ の指定がある文字は、文字種の表の大きさ', async () => {
+  test('長さが無い・表の字の幅の 0.05 倍より短い・^ の指定がある文字は、文字種の表の大きさ', async () => {
     expect((await one(0, 'ABCD')).height()).toBeCloseTo(3);
-    expect((await one(100000, 'AB')).height()).toBeCloseTo(3);
+    expect((await one(10, 'AB')).height()).toBeCloseTo(3);   // 0.1 mm < 3 × 0.05
+    expect((await one(100000, 'AB')).height()).toBeCloseTo(1000);   // 上の限りは無い
     expect((await one(800, 'm^u2')).height()).toBeCloseTo(3);
   });
 });
