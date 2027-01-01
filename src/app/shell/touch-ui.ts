@@ -61,7 +61,7 @@ type TouchGesture =
   | { n: 1; sx: number; sy: number; lx: number; ly: number; t0: number; lock: string | null; moved: boolean }
   | { n: 2; cx: number; cy: number; d: number; lock?: undefined; moved?: boolean };
 const TouchUi_ = {
-  DRAWER_MQ: '(max-width: 900px)',
+  DRAWER_MQ: '(width <= 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
   // 【追加 0.982】いつも「…」へ移すボタン 【変更 0.993】納品の比べ合わせも
