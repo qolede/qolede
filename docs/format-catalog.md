@@ -100,7 +100,7 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| mpp, mpt | MS Project の計画 | Microsoft Project の計画・テンプレート。作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダーとメモの印) とガントチャート、リソースの一覧、実績と費用 (値があるもの)、メモ、カレンダーを出す。Project 98 以降の形式を読む。XML (MSPDI) で保存したものも同じく見る。 | 非公開（OLE の中の Project の内部形式。読み方は mppwriter (MIT) と MPXJ (LGPL-2.1 以降) を参考にした）。XML は Microsoft Project XML Schema (MSPDI) | https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference https://github.com/kevinmcaleer/pymppwriter https://github.com/joniles/mpxj |
+| mpp, mpt | MS Project の計画 | Microsoft Project の計画・テンプレート。作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名。あれば WBS・期限・制約・優先度・カレンダーとメモの印) とガントチャート、リソースの一覧、実績と費用 (値があるもの)、ユーザー設定の列 (値があるもの)、メモ、カレンダーを出す。Project 98 以降の形式を読む。XML (MSPDI) で保存したものも同じく見る。 | 非公開（OLE の中の Project の内部形式。読み方は mppwriter (MIT) と MPXJ (LGPL-2.1 以降) を参考にした）。XML は Microsoft Project XML Schema (MSPDI) | https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference https://github.com/kevinmcaleer/pymppwriter https://github.com/joniles/mpxj |
 
 ## 3. 画像
 
