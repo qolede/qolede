@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, PPTX_SMALL_CAPS, applyPptxSmallCaps, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, PPTX_NUM_MARK, applyPptxNumMark, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, PPTX_SMALL_CAPS, applyPptxSmallCaps, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -116,6 +116,15 @@ describe('実行時の書き換え', () => {
     expect(() => applyEmfTextExtent('const a = 1;', EMF_TEXT_EXT.part)).toThrow(/0 か所/);
   });
   // 【追加 0.14361】
+  test('ODP の番号の印は、形に合わせた字にする', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(PPTX_NUM_MARK.find)).map(([n]) => n)).toEqual([PPTX_NUM_MARK.part]);
+    expect(applyPptxNumMark(parts[PPTX_NUM_MARK.part], PPTX_NUM_MARK.part)).toContain(PPTX_NUM_MARK.replace);
+    const f = new Function(PPTX_NUM_MARK.helpers + 'return qdNumMark;')() as (label: string) => string;
+    const ch = (label: string) => f(label);
+    expect([ch('\uE000c3'), ch('\uE000c21'), ch('\uE000f(12).'), ch('\uE000a2.'), ch('\uE000i3'), ch('\uE000k第21章'), ch('\uE000s1'), ch('●'), ch('3.')])
+      .toEqual(['③', '㉑', '(１２).', 'イ.', 'ハ', '第二十一章', '甲', '●', '3.']);
+  });
+
   test('東アジアの書体の指定が無い日本語の字は MS ゴシック・MS 明朝にする', () => {
     expect(Object.entries(parts).filter(([, s]) => s.includes(PPTX_EA_FONT.find)).map(([n]) => n)).toEqual([PPTX_EA_FONT.part]);
     expect(applyPptxEaFont(parts[PPTX_EA_FONT.part], PPTX_EA_FONT.part)).toContain(PPTX_EA_FONT.replace);
