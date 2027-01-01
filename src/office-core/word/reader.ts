@@ -255,7 +255,9 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   // 【追加 0.3530】E5: 日本語版などの Word 95 は本文を UTF-16 で持つことがある (fExtChar)
   const ext6 = w6 && !!(flags & 0x1000);
   const cp6n = w6 ? word6Codepage(dv.getUint16(6, true), ffn6.map(f => f.chs)) : 1252;
-  const cp6 = w6 ? codepageDecoder(cp6n) : null;   // 書体の名前など
+  // Macintosh 版の Word 6.0 は文字セット (FIB の 0x14) が 256。言語や書体の文字セットで決まらないときは MacRoman で読む
+  const mac = w6 && dv.getUint16(0x14, true) === 256;
+  const cp6 = !w6 ? null : mac && cp6n === 1252 ? new TextDecoder('macintosh') : codepageDecoder(cp6n);   // 書体の名前など
   const dec6 = ext6 ? null : cp6;   // 本文
   // 【追加 0.3530】fExtChar の文字は 2 バイトの単位で、0x3000 以上は 2 バイト文字 (上位・下位の順のコードページの文字)、
   // それより下は下位の 1 バイトが書体のコードページの文字 (LibreOffice の ww8par.cxx と同じ読み方)
@@ -745,7 +747,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   };
   const fontCp = new Map<string, TextDecoder>();
   if (ext6) for (const f of ffn6) { const cp = charsetCodepage(f.chs); if (cp && cp !== 1252) fontCp.set(cp6!.decode(f.name), codepageDecoder(cp)); }
-  const decWest = new TextDecoder('windows-1252');
+  const decWest = new TextDecoder(mac ? 'macintosh' : 'windows-1252');
   if (ext6) {
     // Word 6.0 / 95 で本文を 2 バイト単位で持つ文書 (fExtChar): 1 バイトのまま残した文字を、その文字の書体のコードページ
     // (分からなければ Windows-1252) で読み直す
