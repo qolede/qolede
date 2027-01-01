@@ -11,7 +11,6 @@ function record(x: number, y: number, z: number): Uint8Array {
   v.setUint32(22, (3 * 2 ** 30) + (512 | (512 << 10) | (512 << 20)), true);   // 省いたのは w (ほぼ 1)
   return b;
 }
-const cat = (...a: Uint8Array[]) => new Uint8Array(a.flatMap(x => [...x]));
 function scene(levels: number[][][], fileType = 'Portable', env: Uint8Array | null = null): { lcc: Blob; files: Record<string, Blob> } {
   // levels[組][段階] = 点の位置の並び
   const L = levels[0].length, index = new Uint8Array(levels.length * (4 + L * 16)), v = new DataView(index.buffer), parts: Uint8Array[] = [];
@@ -24,7 +23,8 @@ function scene(levels: number[][][], fileType = 'Portable', env: Uint8Array | nu
   }));
   const splats = levels[0].map((_, l) => levels.reduce((a, u) => a + u[l].length / 3, 0));
   const lcc = new Blob([JSON.stringify({ totalLevel: L, splats, fileType, attributes: [{ name: 'scale', min: [0.1, 0.1, 0.1], max: [0.5, 0.5, 0.5] }, { name: 'shcoef', min: [-1, -1, -1], max: [1, 1, 1] }] })]);
-  const data = cat(...parts);
+  const data = new Uint8Array(parts.length * 32);
+  parts.forEach((x, i) => data.set(x, i * 32));   // 50 万点でも組めるように 1 つずつ写す
   const files: Record<string, Blob> = { 'index.bin': new Blob([index]), 'data.bin': new Blob([data]) };
   if (fileType === 'Quality') files['shcoef.bin'] = new Blob([new Uint8Array(data.length * 2).fill(0x5a)]);
   if (env) files['environment.bin'] = new Blob([env as Uint8Array<ArrayBuffer>]);
@@ -56,6 +56,17 @@ describe('LCC', () => {
     const s = scene([[[1, 2, 3]]], 'Quality');
     const r = await readLcc(s.lcc, deps(s.files));
     expect(r.k.gs_sh_degree()).toBe(3);
+  });
+  test('1 回分より大きい升目は分けて読み、点の並びは変わらない', async () => {
+    const n = 500_003, pts = Array.from({ length: n * 3 }, (_, i) => i % 3 === 0 ? Math.floor(i / 3) : 0);
+    const s = scene([[pts], [[7, 0, 0]]], 'Quality');
+    const r = await readLcc(s.lcc, deps(s.files));
+    expect(r.k.gs_count()).toBe(n + 1);
+    expect([splat(r.k, 499_999)[0], splat(r.k, 500_000)[0], splat(r.k, n - 1)[0], splat(r.k, n)[0]]).toEqual([499_999, 500_000, n - 1, 7]);
+  }, 60_000);
+  test('attributes が並びでない目録は断る', async () => {
+    const s = scene([[[1, 2, 3]]]);
+    await expect(readLcc(new Blob([JSON.stringify({ totalLevel: 1, splats: [1], attributes: { name: 'scale' } })]), deps(s.files))).rejects.toThrow('内容が正しくありません');
   });
   test('index.bin が data.bin の外を指すと断る', async () => {
     const s = scene([[[1, 2, 3]]]);
