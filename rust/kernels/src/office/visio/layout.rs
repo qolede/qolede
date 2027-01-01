@@ -374,6 +374,12 @@ impl<'a> Res<'a> {
                 m
             }).collect();
             rkeys.sort_by(|a, b| num_cmp(a, b));
+            // .vsd の一覧の順 (_Order のセル。行の番号をコンマで並べた物) があれば、その順にする。無い番号は後ろ
+            if let Some(order) = sec_cell(&secs, "_Order") {
+                let mut at = std::collections::HashMap::new();
+                for (i, k) in order.split(|&c| c == u16::from(b',')).enumerate() { at.insert(k, i); }
+                rkeys.sort_by_key(|k| at.get(*k).copied().unwrap_or(usize::MAX));
+            }
             let mut rows = Vec::new();
             for rk in rkeys {
                 let rs: Vec<Option<&'a Row<'a>>> = maps.iter().map(|m| m.get(rk).copied()).collect();
