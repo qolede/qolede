@@ -41,14 +41,14 @@ const Runner = {
   seq: 0,
   waits: new Map<number, (m: Msg) => void>(),
   idle: 0 as ReturnType<typeof setTimeout> | 0,
-  stop() {   // Worker を止める
+  stop(aborted?: number) {   // Worker を止める。aborted は中止する仕事の番号 (ほかに待っていた仕事は起こし直した Worker でやり直す)
     const w = Runner.worker;
     Runner.worker = null;
     if (w) w.terminate();
     // 止めた Worker で待っていたものは失敗にする
     const ws = [...Runner.waits.entries()];
     Runner.waits.clear();
-    for (const [id, f] of ws) f({ id, type: 'error', kind: 'abort', message: '中止しました' });
+    for (const [id, f] of ws) f({ id, type: 'error', kind: id === aborted ? 'abort' : 'restart', message: '中止しました' });
   },
   start(): Worker | null {   // Worker を起こす (使えなければ null)
     if (Runner.worker || Runner.broken) return Runner.worker;
@@ -82,7 +82,7 @@ async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f:
     Runner.waits.set(id, m => {
       if (m.type === 'progress') {
         // 中止は Worker ごと止める (詰め替えの途中は Worker が手を離さない)。止めると待っているものは中止で返る
-        if (onProgress && !onProgress(m.f)) Runner.stop();
+        if (onProgress && !onProgress(m.f)) Runner.stop(id);
         return;
       }
       Runner.waits.delete(id);
@@ -105,8 +105,8 @@ export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progre
     const d = await ask(w, { mod, file, from, playable }, f => { if (opts.stale?.()) return false; opts.progress?.(f); return true; });
     if (d.type === 'error') {
       if (d.kind === 'abort') throw abortError();
-      if (d.kind !== 'worker') throw new FormatError(d.message);
-      return ffmpegRemux(file, from, opts);   // Worker が落ちた。以後は本体で
+      if (d.kind !== 'worker' && d.kind !== 'restart') throw new FormatError(d.message);
+      return ffmpegRemux(file, from, opts);   // Worker が落ちた (以後は本体で) か、ほかの仕事の中止で止めた (起こし直してやり直す)
     }
     if (d.type !== 'done') throw new FormatError('再生できる形に直せません。');
     r = { blob: d.blob, notes: d.notes };
@@ -133,6 +133,7 @@ export async function ffmpegProbe(file: Blob): Promise<FfProbeInfo | null> {
   if (w) {
     const d = await ask(w, { mod, file, probe: true });
     if (d.type === 'probe') return d.info;
+    if (d.type === 'error' && d.kind === 'restart') return ffmpegProbe(file);
     if (!(d.type === 'error' && d.kind === 'worker')) return null;
   }
   const all = new Uint8Array(await file.slice(0, PROBE_WHOLE_BYTES).arrayBuffer());
