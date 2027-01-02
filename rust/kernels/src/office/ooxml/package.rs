@@ -114,6 +114,7 @@ pub(crate) fn rels_of(text: &[u16], part: &[u16]) -> Option<Vec<Rel>> {
     let d = parse(text);
     root_ok(&d)?;
     let mut out: Vec<Rel> = Vec::new();
+    let mut seen: std::collections::HashMap<Vec<u16>, usize> = std::collections::HashMap::new();   // Id → out の番号 (同じ Id は後の方)
     for r in all(&d, "Relationship") {
         let ty = d.attr(r, &u("Type")).unwrap_or(&[]);
         let target = d.attr(r, &u("Target")).unwrap_or(&[]);
@@ -122,7 +123,7 @@ pub(crate) fn rels_of(text: &[u16], part: &[u16]) -> Option<Vec<Rel>> {
         let ty = ty[ty.iter().rposition(|&c| c == 0x2F).map_or(0, |i| i + 1)..].to_vec();
         let target = if ext { target.to_vec() } else { resolve_part(part, target) };
         let rel = Rel { id: id.to_vec(), ty, target, ext };
-        if let Some(o) = out.iter_mut().find(|o| o.id == rel.id) { *o = rel; } else { out.push(rel); }
+        match seen.get(&rel.id) { Some(&i) => out[i] = rel, None => { seen.insert(rel.id.clone(), out.len()); out.push(rel); } }
     }
     Some(out)
 }
