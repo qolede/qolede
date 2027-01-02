@@ -24,7 +24,7 @@ import { CadWipeout, CadXline } from '../common/model';   // 【追加 0.973】
 import { propsWith } from '../common/dim-build';
 import { dwgLineTexts, lineTypeOf } from '../common/linetype-text';
 import type { LineTypeText, LineTypeTexts } from '../common/linetype-text';
-import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf } from '../common/annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildShapeMark, buildMesh, dstyleOverrides, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf } from '../common/annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline } from '../common/mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../common/mline';
 import { proxyGraphicsEntities } from '../common/proxy-graphics';   // 【追加 0.1086】代理図形
@@ -814,7 +814,7 @@ export class BaseDwgParser {
   _openEntity(off: number): DwgEntityHead {
     const info = this.getObjectReaderAndType(off);
     const r = info.reader, v = this.ver, K = this._dwgK!;
-    const flags = (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0) | (info.type === 44 ? 4 : 0);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
+    const flags = (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0) | (info.type === 44 || info.type === 45 ? 4 : 0);   // MTEXT (段組み) と LEADER (寸法の変数の上書き) の拡張データは控える
     const R = K.head(r.position(), r.endBit, v, flags, CAD_PROXY_GFX_BYTES);
     r.positionSet(R[1]);
     if (!Number.isNaN(R[2])) info.ds = R[2];
@@ -1200,6 +1200,16 @@ export class BaseDwgParser {
         } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
       }
       // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
+      // 図形の上書き (拡張データ ACAD の DSTYLE: 40 DIMSCALE・41 DIMASZ・176 DIMCLRD・341 DIMLDRBLK) を寸法スタイルより先に使う (DXF と同じ)
+      const ov = dstyleOverrides(o.info?.eed);
+      if (ov.size) {
+        const d: { scale: number; asz: number; clrd?: number; ldrBlk: string | null } = { scale: 0, asz: 0, ldrBlk: null, ...ds };
+        if (ov.has(40)) d.scale = Number(ov.get(40)) > 0 ? Number(ov.get(40)) : 1;
+        if (ov.has(41)) d.asz = Number(ov.get(41));
+        if (ov.has(176)) { const c = Number(ov.get(176)); d.clrd = c > 0 && c < 256 ? c : undefined; }
+        if (ov.has(341)) { const h = BigInt('0x' + (ov.get(341) || '0')); d.ldrBlk = h ? this.readBlockHeaderName(h) || null : null; }
+        ds = d;
+      }
       const hv = this.headerVars;
       const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
       const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;

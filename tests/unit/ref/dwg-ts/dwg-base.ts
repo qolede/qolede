@@ -24,7 +24,7 @@ import { ttfFamily } from '../../../../src/cad-engine/common/text-font';   // �
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from '../../../../src/cad-engine/common/model';   // 【追加 0.973】
-import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../annot-ts';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildShapeMark, buildMesh, dstyleOverrides, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../annot-ts';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline, mlineFlagsFromDwg } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
 import { propsWith } from '../../../../src/cad-engine/common/dim-build';
@@ -900,7 +900,7 @@ export class BaseDwgParser {
     if (info.selfHandleAndEedConsumed) selfH = info.selfH as bigint;
     else {
       selfH = DwgHelpers.resolveHandle(r.readHandle(), 0n);
-      info.eed = DwgHelpers.readEed(r, v, info.type === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
+      info.eed = DwgHelpers.readEed(r, v, info.type === 44 || info.type === 45);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
     }
     // 【バグ修正 0.580】R2010 以降の代理図形の大きさは BLL (0.579 は RL で読み、代理図形を持つ図形が落ちていた)
     // 【変更 0.1086】代理図形を読み捨てずに控える (上限より大きいもの・ファイルに残りが足りないものは今までどおり飛ばす)
@@ -1301,6 +1301,16 @@ export class BaseDwgParser {
         } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
       }
       // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
+      // 図形の上書き (拡張データ ACAD の DSTYLE: 40 DIMSCALE・41 DIMASZ・176 DIMCLRD・341 DIMLDRBLK) を寸法スタイルより先に使う (DXF と同じ)
+      const ov = dstyleOverrides(o.info?.eed);
+      if (ov.size) {
+        const d: { scale: number; asz: number; clrd?: number; ldrBlk: string | null } = { scale: 0, asz: 0, ldrBlk: null, ...ds };
+        if (ov.has(40)) d.scale = Number(ov.get(40)) > 0 ? Number(ov.get(40)) : 1;
+        if (ov.has(41)) d.asz = Number(ov.get(41));
+        if (ov.has(176)) { const c = Number(ov.get(176)); d.clrd = c > 0 && c < 256 ? c : undefined; }
+        if (ov.has(341)) { const h = BigInt('0x' + (ov.get(341) || '0')); d.ldrBlk = h ? this.readBlockHeaderName(h) || null : null; }
+        ds = d;
+      }
       const hv = this.headerVars;
       const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
       const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
