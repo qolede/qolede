@@ -628,7 +628,7 @@ const PrintUi_ = {
   // 「ファイルを開いてから」ではなく、この表示が印刷できないことを伝える
   noneText(fd: FileRec | null): string {
     return fd && fd.type !== 'folder'
-      ? 'この表示は印刷できません (点群・3D・動画・音声・対応していない形式・読み込めなかったファイルなど)。'
+      ? 'この表示は印刷できません (点群・一部の 3D 表示・動画・音声・対応していない形式・読み込めなかったファイルなど)。'
       : '印刷できるものを表示していません。ファイルを開いてから印刷してください。';
   },
   // ---- パネル ----
@@ -722,7 +722,7 @@ const PrintUi_ = {
         const what = cur.kind === 'md' && TextView.mode === 'map' ? '地図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'draw' ? '図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'tree' ? '木 (開いている枝のまま)' : cur.kind === 'md' && !TextView.isMd ? '表示 (画面のまま)' : { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];   // 【変更 0.390】
         h += '<p class="pr-what">' + what + ': ' + name + '</p>';
         const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
-        if (isWordPages) note.push('Word の文書は、文書の用紙の大きさで全ページを印刷します。');
+        if (isWordPages) note.push('用紙の大きさで全ページを印刷します。');   // 【変更 0.14801】一太郎・花子・PowerPoint などもここを通る
         else {
           h += row('用紙', opt('docPaper', p.docPaper, papers.slice(0, 3)));
           h += row('向き', opt('docOrient', p.docOrient, [['port', '縦'], ['land', '横']]));
