@@ -716,9 +716,11 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
     let steps = 4000usize.min(16usize.max(poles.len() * 16));
     let mut out = Vec::with_capacity(steps + 1);
     let mut d: Vec<[f64; 3]> = vec![[0.0; 3]; deg + 1];
+    let (mut k, mut last) = (deg, f64::NAN);
     for s in 0..=steps {
         let u = lo + (hi - lo) * s as f64 / steps as f64;
-        let mut k = deg;
+        if !(u >= last) { k = deg; }   // 【変更】u が増える間は前の節点の番号から探す (結果は同じ)
+        last = u;
         while k < pp.len() - 1 && u >= tt(k + 1) { k += 1; }
         for i in 0..=deg { d[i] = pp[k - deg + i]; }
         for r in 1..=deg {
@@ -807,6 +809,7 @@ impl<'a> Cfb<'a> {
         }
         c.fat = fat;
         let dir_secs = chain(u32le(u, 48), &c.fat)?;
+        if dir_secs.len() as u64 * c.ss > (len * 4).max(16 << 20) { return bad(4); }   // 【追加】目次だけがファイルより大きくなる形は壊れている
         let mut dir = vec![0u8; dir_secs.len() * c.ss as usize];
         for (i, &s) in dir_secs.iter().enumerate() {
             let o = c.sector(s);
