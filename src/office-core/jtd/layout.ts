@@ -911,7 +911,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         continue; }
       const face = r.style?.font !== undefined ? fontNames.get(r.style.font) : undefined;   // 【追加 0.261】書体
       varied = VARIED.test(face || docFont);
-      narrow = (face ? fontStack([face, ...docFaces()]) : baseFont) || 'serif';
+      // 【変更 0.18321】書体の指定が無い字は、頁の表示の書体 (30-viewers.css の .jtd-page) で測る。host (画面の側) の書体で測ると、
+      // 表示と違う書体の幅になり、固定幅で描く半角がゴシックになった
+      narrow = face ? fontStack([face, ...docFaces()]) : docFont || '"Yu Mincho", "游明朝", "MS Mincho", serif';
       const own = isWest(face) && !vert ? face : '';   // 【追加 0.12221】
       const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';   // 名前 n の書体を先にした font-family (n が空なら空)
       west = stack(face ? own : docWest); westD = stack(face ? own : docDigit); runMm = (r.style?.sizePt || basePt || boxPt || ps?.fontPt || 10) * 25.4 / 72;
