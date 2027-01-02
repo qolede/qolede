@@ -185,6 +185,8 @@ pub unsafe extern "C" fn dbf_text_bytes(rows: *const u8, len: usize, record_len:
     let fs: &[i32] = if nf == 0 { &[] } else { std::slice::from_raw_parts(fields, 5 * nf) };
     let tf: Vec<(usize, usize)> = (0..nf).filter(|&k| fs[5 * k] == b'C' as i32 || fs[5 * k] == b'V' as i32).map(|k| (fs[5 * k + 1] as usize, fs[5 * k + 2] as usize)).collect();
     if tf.is_empty() || (tf.len() == nf && hidden == 0) { return 1; }
+    // 行の中にある所だけを取り出す (行の外から始まる欄の区切りまで書くと、壊れた表で行数×欄数の大きな確保になる)
+    let tf: Vec<(usize, usize)> = tf.iter().filter(|t| t.0 < record_len).map(|&(fo, fl)| (fo, fl.min(record_len - fo))).filter(|t| t.1 > 0).collect();
     let per: usize = tf.iter().map(|t| t.1 + 1).sum();
     let nr = r.len().checked_div(record_len).unwrap_or(0);
     let mut out = vec![0u8; nr * per];

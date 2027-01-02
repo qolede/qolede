@@ -300,6 +300,7 @@ function cutBetween(pts: V3[], a: V3, b: V3, closed: boolean): V3[] {
     return bi;
   };
   const i0 = near(a), i1 = near(b);
+  if (i0 === i1) return [a, b];
   const part = i0 <= i1 ? pts.slice(i0, i1 + 1) : pts.slice(i1, i0 + 1).reverse();
   part[0] = a; part[part.length - 1] = b;
   return part;
