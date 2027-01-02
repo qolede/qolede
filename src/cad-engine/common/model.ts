@@ -1272,6 +1272,7 @@ function mtextPlain(txt: string, h: number) {
   return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replaceAll('\u00a0', ' ').trim();
 }
 const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
+const mtextPlainCache = new WeakMap<object, { txt: string; h: number; plain?: string; marked?: string }>();
 const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.3434】範囲に使う折り返しの行の数
 // 複数行の文字 (MTEXT)。txt は書式の符号を含んだまま持ち、書式を外した字・折り返しの行は覚えておいて使い回す
 /*
@@ -1379,7 +1380,10 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     // 【変更 0.3431】書式の読み取りを cad-engine/mtext の parseMtext 1 つにした (描く側も同じものを使う)。0.2281 までの正規表現は
     //   { } の中の積み上げ (\S) を消し、\N の後ろを ; まで消し、\X をそのまま出した (dxf-oss-1212 の E3〜E5)
     // 【変更 0.2843】marked のときは飾り (\L・\O・\K・%%u など) を印にして残す (decoLines が使う)
-    return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);
+    // 【変更】描くたびに部品で読み直さないように覚える (文字と高さが変わらない限り同じ)
+    let c = mtextPlainCache.get(this);
+    if (!c || c.txt !== this.txt || c.h !== this.h) mtextPlainCache.set(this, c = { txt: this.txt, h: this.h });
+    return marked ? (c.marked ??= mtextPlain(markCadDeco(this.txt), this.h)) : (c.plain ??= mtextPlain(this.txt, this.h));
   }
   /* 【追加 0.3431】書式を段落と字の並びに分けたもの (描く側が使う。文字が変わらない限り作り直さない) */
   paragraphs(base?: Partial<MtStyle>): MtPara[] {
