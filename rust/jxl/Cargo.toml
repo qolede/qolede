@@ -7,7 +7,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-# 【追加 0.1018】JPEG XL の復号。jxl-oxide (MIT OR Apache-2.0) と、ICC の色の変換に moxcms (BSD-3-Clause OR Apache-2.0)。
-# Worker・スレッドは使わない (rayon を外す)。版は Cargo.lock で固定する。
+# 【追加 0.1018】JPEG XL の復号。jxl-rs (crate 名は jxl。BSD-3-Clause) と、ICC の色の変換の moxcms (BSD-3-Clause OR Apache-2.0)。
+# Worker・スレッドは使わない (threads を外す)。版は Cargo.lock で固定する。
 [dependencies]
-jxl-oxide = { version = "=0.12.6", default-features = false, features = ["moxcms"] }
+# 公開版の 0.8.0 は、細い画像などの squeeze の戻しを誤る (右の端に縞が出る・止まる) ので、直った後のコミットに固定する。直りを含む版が出たら版の指定に戻す
+jxl = { git = "https://github.com/libjxl/jxl-rs", rev = "468ea68a584f716f1a7e34766558c6d4ad9dc5ee", default-features = false, features = ["simd128"] }
+moxcms = "=0.9.3"

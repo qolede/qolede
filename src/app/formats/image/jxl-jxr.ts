@@ -2,8 +2,8 @@
 // 【追加 0.736】JPEG XL (.jxl) と JPEG XR (.jxr .hdp .wdp) を自前で表示する (JxlJxr)
 //
 // Edge・Chrome は JPEG XL も JPEG XR も表示できない。復号の部品を同梱し、開いたときだけ起こす。
-//   ・JPEG XL: 【変更 0.1018】jxl-oxide 0.12.6 (Rust) を rust/jxl で WASM にした部品。8 ビットの sRGB の RGBA が返る
-//     (色の管理は moxcms。ICC の CMYK・Display P3 なども sRGB に直す)。0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
+//   ・JPEG XL: 【変更 0.1018】jxl-rs (Rust。0.8.0 の後のコミット 468ea68。前は jxl-oxide 0.12.6) を rust/jxl で WASM にした部品。8 ビットの sRGB の RGBA が返る
+//     (色の管理は moxcms。HDR は rust/jxl で SDR の明るさに収める。ICC の CMYK・Display P3 なども sRGB に直す)。0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
 //   ・JPEG XR: @kreijstal/jxrlib-wasm 1.1.0-build.1 (Microsoft の jxrlib 1.1)。画素は元の形式のまま返るので、
 //     8 ビットの RGBA へはここで直す (jxrToRgba)。整数の形式はそのまま縮め、固定小数点・半精度・単精度の浮動小数点と
 //     RGBE は scRGB (線形) なので sRGB の曲線にかける (jxrlib の JXRGluePFC の変換と同じ考え)。CMYK は TIFF の自前の

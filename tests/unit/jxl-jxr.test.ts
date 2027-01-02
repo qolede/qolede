@@ -1,7 +1,7 @@
 // 【追加 0.736】JPEG XL・JPEG XR の自前の表示 (src/app/formats/image/jxl-jxr.ts) の試験。
 //   ・中身の先頭での見分け (TIFF・PNG を取り違えない)。先頭の欄から読む幅と高さ。
 //   ・見本 (tests/fixtures/jxl-jxr。tests/fixtures/jxl-jxr-make.py で作った) を同梱の部品で復号し、作った式の値と比べる。
-//     JPEG XL は可逆・非可逆・透明・16 ビットの灰色 (箱の形)。JPEG XR は 8 ビット・RGBA・灰色 8/16 ビット・16 ビット RGB・
+//     JPEG XL は可逆・非可逆・透明・16 ビットの灰色 (箱の形)・乗算済みの透明・特色・HDR。JPEG XR は 8 ビット・RGBA・灰色 8/16 ビット・16 ビット RGB・
 //     CMYK 8/16 ビット・半精度・単精度・白黒。
 //   ・壊れたファイル・偽装したファイル・大きさを偽ったファイルは、理由つきのエラーで止まり、その後も復号できる。
 // jxrlib の接続部は Node だと data: URL から require を作ろうとして止まるので、試験の間だけ process.type を
@@ -93,9 +93,49 @@ describe.skipIf(!HAVE_FX)('JPEG XL の復号', () => {
   });
   test('16 ビットの灰色 (箱の形) は 8 ビットの灰色の値になる', async () => {
     const img = await decodeJxlJxr(blob(bytes('gray16.jxl')));
-    // imagecodecs は 16 ビットの灰色を線形 (ガンマ 1) として書く。libjxl はそれを sRGB に直して返す
+    // 見本を作る imagecodecs の版で、16 ビットの灰色の色の印が違う (古い版は線形 = libjxl が sRGB に直して返す、新しい版は sRGB のまま)。どちらかに合えばよい
     const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-    expect(maxDiff(img, (x, y) => { const v = Math.round(srgb((x * 1800 + y * 3) / 65535) * 255); return [v, v, v]; })).toBeLessThanOrEqual(1);
+    const diff = (curve: (v: number) => number) => maxDiff(img, (x, y) => { const v = Math.round(curve((x * 1800 + y * 3) / 65535) * 255); return [v, v, v]; });
+    expect(Math.min(diff(srgb), diff(v => v))).toBeLessThanOrEqual(1);
+  });
+});
+
+// 乗算済みの透明と特色。見本は式で作った 8 × 8 を libjxl で符号にしたもので、小さいのでここに書く (見本の置き場が無くても試す)
+describe('JPEG XL の乗算済みの透明と特色', () => {
+  const decode = (b64: string) => decodeJxlJxr(blob(new Uint8Array(Buffer.from(b64, 'base64'))));
+  // 左半分は不透明、右半分は透明度 128。色は R = 200、G = y * 30、B = x * 30 を透明度で乗算して符号にした
+  const PREMULTIPLIED = '/wpBwAAoAQgAEABYAksoNBYehZOCgpKiACPSEMMYhBg81Qu2IgYTEIMQY4yN8WKMF6MYo2Jw3AUECABYRwAg05dOJSGGFaaM83i+XP9YgPsDaP9Gw729f///2/9u87/b/O0239bt97uO/19x/n/l+a+V5//if/+L//0r/vcH9N/fekQ0rU1Q0zQzY02Dbqqg0Wi0yGAajUZNCTWRtDszlAJ4DQ==';
+  // 白の上に赤の特色 (濃さ 0.5)。特色の面は左の 4 列が 255、次の 2 列が 128、残りが 0
+  const SPOT = '/wpBwAgAAB4AAAAAABwJCAAQAHAASxiLFcIJY1wP/gIyANwfwPpfglJAAAAAAAAAAA==';
+  test('乗算済みの透明は、乗算していない色で返す', async () => {
+    const img = await decode(PREMULTIPLIED);
+    expect(img.alpha).toBe(true);
+    expect(maxDiff(img, (x, y) => [200, y * 30, x * 30])).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 64; i++) expect(img.rgba[i * 4 + 3]).toBe(i % 8 < 4 ? 255 : 128);
+  });
+  test('特色は色に重ねて描く', async () => {
+    const img = await decode(SPOT);
+    expect(maxDiff(img, x => { const v = x < 4 ? 128 : x < 6 ? 191 : 255; return [255, v, v]; })).toBeLessThanOrEqual(1);
+  });
+});
+
+// HDR (PQ、4000 nit)。32 × 8 の階段を libjxl で符号にしたもの。SDR の明るさに収めて返す (収めないと 255 nit より明るい所がみな白になる)
+describe('JPEG XL の HDR', () => {
+  // 灰色の階段 (0〜255)
+  const GRAY = '/woBhgCCogd6DQAAAAABCAIBAJQASyg31h+8V1AwAYpV6r8EIRy5rqwEQDhVQQABAboHAQSEvyLreg==';
+  // BT.2100 の原色: R は 0 → 255、G は 255 → 0、B は 128
+  const RGB = '/woBhgAC8uiBXgMAAABACAIBAHwBSxiTjoODKRHFBoRjA2IMTsYYI8IY0RiDBWOMvECAAAQxAgC4xCAggIAE9YEAAkLLpF99Uv1I9j7V73//fg/8/h4AoAMEuAVoigACyOIWCKLf7Q5bb4JQDo+6vcdmoAY=';
+  const at = async (b64: string) => {
+    const img = await decodeJxlJxr(blob(new Uint8Array(Buffer.from(b64, 'base64'))));
+    expect([img.width, img.height]).toEqual([32, 8]);
+    return [0, 8, 16, 24, 31].map(x => Array.from(img.rgba.subarray(x * 4, x * 4 + 3)));
+  };
+  const close = (got: number[][], want: number[][]) => got.forEach((p, i) => p.forEach((v, k) => expect(Math.abs(v - want[i][k]), `${i},${k}: ${v}`).toBeLessThanOrEqual(1)));
+  test('灰色の階段が白くつぶれない', async () => {
+    close(await at(GRAY), [0, 42, 169, 251, 255].map(v => [v, v, v]));
+  });
+  test('色つきは明るさを収めて sRGB に直す', async () => {
+    close(await at(RGB), [[0, 255, 0], [0, 255, 62], [187, 144, 162], [255, 0, 128], [255, 0, 41]]);
   });
 });
 
