@@ -763,7 +763,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const h = headJson<{ err?: [number, string]; bodyAt: number; data: string; dataRaw: string; fields: string[]; sizes: string[]; types: string[]; counts: string[]; npts: string; idx: number[] }>(
     (k, p, n) => k.pcd_head(p, n), head);
   const bodyAt = h.bodyAt, data = h.data, fields = h.fields, types = h.types;
-  const sizes = h.sizes.map(Number), counts = h.counts.map(Number), npts = Number(h.npts);
+  const sizes = h.sizes.map(Number), counts = h.counts.map(Number), npts = Number(h.npts) || 0;
   const [ix, iy, iz, irgb, iint] = h.idx;
   const sp = new Sampler(o.cap, npts, irgb >= 0, iint >= 0, false);
   const k = sp.step;

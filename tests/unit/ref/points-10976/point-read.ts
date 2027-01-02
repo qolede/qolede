@@ -892,7 +892,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const h: Record<string, string[]> = {};
   for (const l of ('\n' + txt).slice(0, m.index + 1).split(/\r?\n/)) { const t = l.trim().split(/\s+/); if (t[0] && !t[0].startsWith('#')) h[t[0].toUpperCase()] = t.slice(1); }
   const fields = h.FIELDS || [], sizes = (h.SIZE || []).map(Number), types = h.TYPE || [], counts = (h.COUNT || fields.map(() => '1')).map(Number);
-  const npts = Number((h.POINTS || [])[0]) || Number((h.WIDTH || ['0'])[0]) * Number((h.HEIGHT || ['1'])[0]);
+  const npts = (Number((h.POINTS || [])[0]) || Number((h.WIDTH || ['0'])[0]) * Number((h.HEIGHT || ['1'])[0])) || 0;
   const data = m[1].toLowerCase();
   const fi = (n: string) => fields.indexOf(n);
   const ix = fi('x'), iy = fi('y'), iz = fi('z');
