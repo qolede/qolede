@@ -545,6 +545,7 @@ export const IfcView = {
     if (retry.length) {
       info.textContent = infoText(' ・ 形の取れなかった ' + retry.length.toLocaleString('ja-JP') + ' 件を IfcOpenShell で取り直しています…');
       const got = new Set<number>();
+      let lastEye = 0;
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());   // 【変更 0.3981】取り直すときだけ読む
         if (!alive()) return;
@@ -556,13 +557,15 @@ export const IfcView = {
           if (!add.elems) return;
           r.elems += add.elems; r.tris += add.tris;
           got.add(e.id); IfcView.noShape.delete(e.id);
-          IfcView.refreshEyes();   // 【追加 0.10811】
+          // 【変更】目の印は木全体を数え直すので、取り直した 1 件ごとではなく間をあけて直す (終わりにもう 1 度)
+          if (performance.now() - lastEye > 500) { lastEye = performance.now(); IfcView.refreshEyes(); }
           if (IfcView.sel === e.id) IfcView.lightUp(e.id);
         });
         if (!rr || !alive()) return;
       } catch (e) {
         console.warn('IFC の形の取り直し (IfcOpenShell):', e);
       }
+      if (alive() && got.size) IfcView.refreshEyes();
       if (!alive()) return;
       r.empty = r.empty.filter(id => !got.has(id));
       r.failed = r.failed.filter(id => !got.has(id));
