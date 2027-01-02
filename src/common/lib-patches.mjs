@@ -20,7 +20,7 @@ export const CHART_ENGINE = { name: '@silurus/ooxml', version: '0.91.2', entry: 
 export const LEGACY_PREV = { name: '@silurus/ooxml-legacy-office', version: '0.91.2', formats: ['ppt'] };
 // 【削除 0.1481】EZJWW (ezjww 0.7.14 の WASM と接続部)。JWC は TypeScript の読み取り (src/cad-engine/jwc.ts) になった
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
-export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
+export const JXL_RS = { name: 'jxl', version: '0.8.0' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。jxl-rs (crate 名は jxl)。前は jxl-oxide 0.12.6、さらに前は @jsquash/jxl 1.3.0
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 // 【削除 0.1503】LIBJPEG_TURBO (@cornerstonejs/codec-libjpeg-turbo-8bit の版)。JPEG の予備は TypeScript の復号 (app/formats/image/jpeg-decode.ts) になった
 // 【削除 0.12071】OPENJPEG (@cornerstonejs/codec-openjpeg の版)。大きな JPEG 2000 の縮めた復号は rust/jpx (rusty_jpx) にした
