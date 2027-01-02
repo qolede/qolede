@@ -142,6 +142,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
     let mut note_text: std::collections::HashMap<u32, Vec<u16>> = std::collections::HashMap::new();
     // メモ: (行, 列, 作者, 本文)。同じセルは始めの位置のまま中身を差し替える (JS の Map と同じ)。BIFF5 の続きは最後のメモに足す
     // (BIFF5 の続きは別々に返す: JS がそれぞれをコードページで読んで足すのと同じにするため)
+    let mut note_total = 0usize;
     let mut notes: Vec<(f64, f64, Option<Vec<u8>>, Vec<Vec<u8>>)> = Vec::new();
     let mut note_at: std::collections::HashMap<(u32, u32), usize> = std::collections::HashMap::new();   // 注の (行, 列) → 並びの場所 (0.14101: 注の多いシートで並びを毎回探さない)
     let mut last_note: Option<usize> = None;
@@ -251,7 +252,8 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
                 } else if n >= 8 {
                     let id = w(6) as u32;
                     let author = if n > 10 { match biff_string(d, 8, false, &[]) { Some(a) => Some(a), None => continue } } else { Some(Vec::new()) };
-                    let tb: Vec<u8> = note_text.get(&id).map_or_default(|v| v.iter().flat_map(|c| c.to_le_bytes()).collect());
+                    note_total = note_total.saturating_add(note_text.get(&id).map_or(0, |v| v.len() * 2));
+                    let tb: Vec<u8> = note_text.get(&id).filter(|_| note_total <= 64 << 20 /* 【追加】同じ本文を指す注の写しは合わせて 64 MiB まで */).map_or_default(|v| v.iter().flat_map(|c| c.to_le_bytes()).collect());
                     let ab: Vec<u8> = author.unwrap_or_default().iter().flat_map(|c| c.to_le_bytes()).collect();
                     let key = (r + 1.0, c + 1.0);
                     match note_at.get(&(key.0 as u32, key.1 as u32)) { Some(&i) => notes[i] = (key.0, key.1, Some(ab), vec![tb]), None => { note_at.insert((key.0 as u32, key.1 as u32), notes.len()); notes.push((key.0, key.1, Some(ab), vec![tb])) } }

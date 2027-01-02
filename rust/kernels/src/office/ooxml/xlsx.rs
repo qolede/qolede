@@ -620,10 +620,12 @@ pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *co
     let mut urls: Vec<S> = Vec::new();
     let mut at: std::collections::HashMap<(u64, u64), usize> = std::collections::HashMap::new();
     let mut ranges = String::new();
+    let mut rel_of = std::collections::HashMap::new();   // 【変更】番号 → 関係 (リンク 1 件ごとに表を探すと件数の 2 乗)
+    for r in &rels { rel_of.entry(&r.id[..]).or_insert(r); }
     for hl in kids(d, kid(d, Some(ws), "hyperlinks"), Some("hyperlink")) {
         let id = rel_id(d, Some(hl), "id").filter(|x| !x.is_empty());
         let rf = oa(d, Some(hl), "ref");
-        let rr = id.and_then(|id| rel_get(&rels, id));
+        let rr = id.and_then(|id| rel_of.get(id).copied());
         let loc = oa(d, Some(hl), "location").filter(|x| !x.is_empty());
         let ext = rr.filter(|r| r.ext).and_then(|r| safe_url(&r.target));
         let url: Option<S> = match ext {
