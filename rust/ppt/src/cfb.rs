@@ -65,7 +65,7 @@ impl<'a> Cfb<'a> {
             let p = (s as usize + 1) * self.ssz;
             if p >= self.d.len() { break; }
             out.extend_from_slice(&self.d[p..(p + self.ssz).min(self.d.len())]);
-            if out.len() as u64 >= limit { break; }
+            if out.len() as u64 >= limit || out.len() >= self.d.len() { break; }   // 【追加】流れはファイルより長くならない (FAT を重ねた細工)
             seen += 1;
             s = match self.fat.get(s as usize) { Some(&n) => n, None => break };
         }

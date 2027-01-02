@@ -182,8 +182,10 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
                         let skip: HashSet<usize> = [cp].into_iter().collect();
                         let mut objs: Vec<(u32, usize)> = map.iter().map(|(&k, &v)| (k, v)).filter(|(_, v)| !skip.contains(v)).collect();
                         objs.sort();
+                        let mut work = 0usize;
                         for (id, off) in objs {
                             if off + 8 > s.len() { continue; }
+                            if work > s.len().saturating_mul(4) { break; }   // 【追加】重なる参照を大量に並べた細工で 2 乗にならないように
                             let mut rc = key.block(id);
                             let mut hd = [0u8; 8];
                             hd.copy_from_slice(&s[off..off + 8]);
@@ -192,6 +194,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
                             s[off..off + 8].copy_from_slice(&hd);
                             let end = (off + 8).saturating_add(len).min(s.len());
                             rc.apply(&mut s[off + 8..end]);
+                            work = work.saturating_add(end - off);
                         }
                     }
     // 文書
