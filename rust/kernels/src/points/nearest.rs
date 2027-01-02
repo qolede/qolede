@@ -34,17 +34,17 @@ unsafe fn nearest(n: &Near, x: f64, y: f64, z: f64, max_dist: f64) -> f64 { unsa
     let mut best = max_dist * max_dist; let mut dz = 0.0f64; let mut found = false;
     let (ox, oy, oz) = (n.org[0], n.org[1], n.org[2]);
     let mut r = r0;
-    while (r as f64) <= rmax {
+    let rlast = ci.max(nx - 1 - ci).max(cj.max(ny - 1 - cj));   // これより外の輪は格子に掛からない
+    while (r as f64) <= rmax && r <= rlast {
         if found && ((r - 1) as f64) * c >= best.sqrt() { break; }   // 輪の内側の端 ((r - 1) 升) がもう今の最短より遠ければ終わり
-        for j in (cj - r)..=(cj + r) {
-            if j < 0 || j >= ny { continue; }
+        for j in (cj - r).max(0)..=(cj + r).min(ny - 1) {
             let gy = (if j > cj { (j as f64 - fy) * c } else if j < cj { (fy - j as f64 - 1.0) * c } else { 0.0 }) - eps;   // 行 j の升までの y の距離 (同じ行なら 0)。誤差で取りこぼさないよう少し (升の 100 万分の 1) 近く見る
             let gy2 = if gy > 0.0 { gy * gy } else { 0.0 };
             if gy2 > best { continue; }
             let edge = j == cj - r || j == cj + r;
             let step = if edge { 1 } else if r == 0 { 1 } else { 2 * r };   // 輪の上下の行は全部の升、間の行は左右の端の升だけを見る
-            let mut i = ci - r;
-            while i <= ci + r {
+            let (mut i, last) = if step == 1 { ((ci - r).max(0), (ci + r).min(nx - 1)) } else { (ci - r, ci + r) };
+            while i <= last {
                 if i >= 0 && i < nx {
                     let gx = (if i > ci { (i as f64 - fx) * c } else if i < ci { (fx - i as f64 - 1.0) * c } else { 0.0 }) - eps;
                     if !(gy2 + (if gx > 0.0 { gx * gx } else { 0.0 }) > best) {
