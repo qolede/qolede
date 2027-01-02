@@ -11,6 +11,9 @@ const EXT_MAKEUP: [(u16, &str); 13] = [(1792, "00000001000"), (1856, "0000000110
 
 /// 長さ別の引き表 (長さ 2〜14: 符号値 → 長さ。無ければ -1)
 struct Table { by_len: Vec<Vec<i32>> }
+// 表は 1 度だけ作る (ブロック・領域ごとに作ると、行の少ない絵で表作りが大半になる)
+static WHITE_TABLE: std::sync::LazyLock<Table> = std::sync::LazyLock::new(|| build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]));
+static BLACK_TABLE: std::sync::LazyLock<Table> = std::sync::LazyLock::new(|| build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]));
 fn build(lists: &[&[(u16, &str)]]) -> Table {   // 符号の表を長さ別の引き表にする
     let mut by_len: Vec<Vec<i32>> = (0..15).map(|l| vec![-1; 1usize << l]).collect();
     for list in lists { for &(run, bits) in list.iter() { let v = bits.bytes().fold(0usize, |a, c| a * 2 + (c - b'0') as usize); by_len[bits.len()][v] = run as i32; } }
@@ -154,8 +157,7 @@ fn skip_eol(br: &mut Br) -> bool {   // 行の終わりの印 EOL (000000000001)
 /// CCITT を展開し、行ごとの変化点を返す。result は i32 の並び: 行ごとに [変化点の数, 変化点…]。返すのは行の数。
 /// mode: 2 = MH、3 = G3、4 = G4
 pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> (Vec<i32>, i32) {   // 【変更 0.6931】中身は前の ccitt。tiff_page (ブロックを絵にする) からも呼ぶ
-    let wt = build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]);
-    let bt = build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]);
+    let (wt, bt) = (&*WHITE_TABLE, &*BLACK_TABLE);
     let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
     let width = width as i64;
     let mut rf: Vec<i64> = vec![width, width];   // 前の行の変化点 (初めの行は全部白なので、幅だけ)
@@ -188,8 +190,7 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
 /// 【追加 0.12361】JBIG2 の中の MMR (T.6) を解き、1 画素 1 ビット (1 = 黒、行はバイトに詰める) の絵と、使ったバイトの数を返す。
 /// 終わりの印 (EOFB) があれば飛ばし、バイトの境目まで進める (中間調の面は続けて並ぶので、次の面の位置が要る)
 pub(crate) fn mmr_bitmap(d: &[u8], width: usize, height: usize) -> (Vec<u8>, usize) {
-    let wt = build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]);
-    let bt = build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]);
+    let (wt, bt) = (&*WHITE_TABLE, &*BLACK_TABLE);
     let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
     let bpl = width.div_ceil(8);
     let mut out = vec![0u8; bpl * height];
