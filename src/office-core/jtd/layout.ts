@@ -793,19 +793,28 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
           // 【追加 0.14491】古い一太郎の本文の 1 バイトの字は固定幅 (全角の半分)。字ごとに幅を決めた箱に入れる (比べて確かめる前の試し)
           else if (fm?.oldFigs && tabPitch && !west && !westD) { for (const c of y) {
-            const w = westEm(c, narrow);
+            let w = westEm(c, narrow), fixed = '';
+            // 【追加 0.18291】比例幅の書体の m や W を半角に縮めると、約 6 割になって線が薄く n のように見える。そういう字は、
+            // 半角の形を持つ固定幅の書体 (ＭＳ 明朝・ＭＳ ゴシック) の方が狭ければそちらで描く
+            if (w > 0.6) {
+              const f = /ゴシック|Gothic|sans-serif/i.test(narrow) ? '"ＭＳ ゴシック", "MS Gothic", monospace' : '"ＭＳ 明朝", "MS Mincho", monospace';
+              const v = westEm(c, f);
+              if (v < w) { w = v; fixed = f; }
+            }
             // 【変更 0.18281】縦書きでなければ、字の形は ::before の箱 (.jtd-sx と同じ寸法) で描き、字そのものは大きさ 0 で置いて検索と写しに使う。
             // 箱 (inline-block) に字を入れて並べると、語が画面内の検索で見つからなかった。字送りだけで並べる形 (0.14681) は、広い字の高さと字の間がずれた
             if (!vert) {
               const b = htmlEl('span', 'jtd-hw');
               b.appendChild(htmlEl('i', undefined, c));
               b.dataset.c = c;
+              if (fixed) b.style.fontFamily = fixed;
               if (w > 0.52) b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3));
               into.appendChild(b);
               continue;
             }
             const b = htmlEl('span', 'jtd-sx', c);
             b.style.setProperty('--jtd-cw', '0.5');
+            if (fixed) b.style.fontFamily = fixed;
             // 【追加 0.18211】字の形が半角の箱より広い字は、箱の幅まで横に縮める (箱の幅は変えない)。隣の字と重なっていた
             if (w > 0.52) { b.style.setProperty('--jtd-sx', (0.5 / w).toFixed(3)); b.style.inlineSize = 'calc(0.5em + var(--jtd-ls, 0em) * 0.5)'; }
             into.appendChild(b);
