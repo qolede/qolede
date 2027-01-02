@@ -109,6 +109,14 @@ function oldFace(el: HTMLElement, { strike, box, upright, tone }: NonNullable<Jt
   const t = OLD_TONES[tone];
   if (t) { el.style.backgroundImage = t[0]; el.style.backgroundSize = t[1]; el.style.printColorAdjust = 'exact'; }
 }
+// 【追加 0.18231】大きい字 1 つだけの欄を右へ送る量 (px)。unit: 本文の目盛り 1 つの幅 (px)、bodyPt: 本文の字の大きさ (0 は対象外)
+export function bigTickShift(p: JtdxPara, c: { left: number; right: number }, bodyPt: number, unit: number): number {
+  if (!bodyPt || c.right - c.left > 4) return 0;
+  const seen = p.runs.filter(r => /\S/.test(r.text));
+  const size = seen[0]?.style?.sizePt || 0;
+  if (seen.length !== 1 || [...seen[0]!.text.trim()].length !== 1 || size < bodyPt * 1.5) return 0;
+  return Math.max(0, c.left * (size * 25.4 / 72 / 4 * 96 / 25.4 - unit));
+}
 // 【追加 0.18231】絵 img と重なる行は、重なる最初の字の前に空きを入れて「絵の右端 + あき」へ送る。空白は数えたまま、段落は寄せない
 export function clearLogo(img: HTMLImageElement, gap: number) {
   const page = img.parentElement, ir = img.getBoundingClientRect();
@@ -1094,6 +1102,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (smallMm > 0) { el.style.lineHeight = smallMm.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', smallMm.toFixed(2) + 'mm'); el.style.removeProperty('--jtd-dy'); }
           const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;
           if (back > 0) el.style.translate = vert ? `0 ${(-back).toFixed(1)}px` : `${(-back).toFixed(1)}px 0`;
+          // 【追加 0.18231】大きい字の行は、字の位置の目盛りが「字の大きさ ÷ 4」に広がる (背表紙の題名の列が重ならない)。
+          // 1 字だけの全角 1 字分の欄に限る。罫線は本文の目盛りのまま、字は欄からはみ出してよい
+          const big = bigTickShift(p, c, ps && !vert && !boxPt ? ps.fontPt : 0, unit);
+          if (big > 0) el.style.translate = `${(big - back).toFixed(1)}px 0`;
           td.appendChild(el);
         }
         // 【追加 0.11961】古い一太郎の罫線のある行は、字を行の高さの中央に置く (行の境の横線が、上下の字のちょうど間を通る)
