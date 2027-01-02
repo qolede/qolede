@@ -455,6 +455,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfGeo) rdoc._sxfGeo = plain._sxfGeo;   // 【追加 0.7901】SXF の測地座標系の部分図
   if (plain._drawOrder) rdoc._drawOrder = true;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた
   if (plain._lineTexts) rdoc._lineTexts = plain._lineTexts;
+  if (plain._msLtScale) rdoc._msLtScale = plain._msLtScale;
   if (plain._textFonts) rdoc._textFonts = plain._textFonts;   // 【追加 0.4062】文字スタイルの TrueType の書体名
   return rdoc;
 }

@@ -120,6 +120,7 @@ export class CadRenderer {
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
   declare _fromBlock: BlockRuns | null;   // 【追加 0.1352】【変更 0.12243】展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)。0.12242 までは WeakMap
   declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)
+  declare _ltMul: number;   // 線種の模様に掛ける倍率 (モデルの表示の注釈の尺度)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
@@ -513,6 +514,7 @@ export class CadRenderer {
     this._insertPts = [];   // 【追加 0.1354】
     // 線の中に字のある線種は、線に沿って字を置く。textScale = 用紙に置くときの倍率 (線の模様と同じに縮める)
     let textScale = 1;
+    this._ltMul = 1;   // 注釈の尺度はモデルの表示にだけ掛ける
     const textBudget = lineTextBudget();
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {   // 図形をレイヤごとの並びに入れる
       pushOne(cache, ent);
@@ -521,7 +523,7 @@ export class CadRenderer {
       const p = ent.properties();
       let name = p.lineTypeName || '';
       if (name === '' || name.toLowerCase() === 'bylayer') name = doc.layer(p.layerName)?.lineTypeName || '';
-      if (Object.hasOwn(lts, name)) for (const t of lineTexts(ent, lts[name], (p.ltScale || 1) * textScale, textBudget)) pushOne(cache, t);
+      if (Object.hasOwn(lts, name)) for (const t of lineTexts(ent, lts[name], (p.ltScale || 1) * textScale * this._ltMul, textBudget)) pushOne(cache, t);
     };
     const pushOne = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
@@ -678,6 +680,7 @@ export class CadRenderer {
       this._viewBounds = CadRenderer.sheetViewBounds(layout, this._sheetRect);
     } else {
       // renderModelSpace() 相当(従来の挙動)
+      this._ltMul = doc._msLtScale || 1;   // MSLTSCALE: モデルの線種に注釈の尺度を掛ける (AutoCAD の表示と見比べた)
       for (const e of doc.entities()) expandAndPush(this._byLayerCache, e);
     }
     // レイヤーパネルから表示/非表示を切り替えられるよう、
@@ -2648,7 +2651,7 @@ export class CadRenderer {
     let dashKey = '';
     // 【追加 0.2161】線種ごとに、最後に換算した尺度と結果を覚えておく。0.2141 までは破線の図形ごとに配列を 2 つ作り、
     //   比べるための文字 (join) も毎回作っていた。尺度 (表示の倍率 × 用紙の縮め × 図形の線種の尺度) が同じなら結果も同じ
-    let lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
+    let lts0 = dashPattern ? (ent.properties().ltScale || 1) * this._ltMul : 1;
     // 【追加 0.12991】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
     const stretched = !!(dashPattern && jw && jw.dashStretch && ent instanceof CadLine && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
     // 【追加 0.12991】Jw_cad の点線・鎖線: 印刷はドット単位の図面の長さに直し、画面は 1 ドットを 1 画素より小さくしない

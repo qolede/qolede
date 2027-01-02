@@ -110,6 +110,7 @@ interface DxfTablesJson {
   dimStyles: [string, DxfDimVars][];
   wipeoutFrame: number;
   rasterFrame?: number;
+  msLtScale?: number;
   imageDefs: [string, string][];
   underlays: [string, string][];
   dimVars?: DxfDimVars[];   // 【追加 0.10852】図形の寸法の変数 (計画の記録が番号で指す)
@@ -382,6 +383,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
     if (Object.keys(lineTypeTexts).length) doc._lineTexts = lineTypeTexts;
+    if (tj.msLtScale) doc._msLtScale = tj.msLtScale;
     if (this._rasters?.length) doc._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体を SXF・JWW のラスタと同じ経路で描く
     this._rasters = null;
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
