@@ -35,6 +35,7 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
 const SIDE_ROOM_BAND = 98;   // 【追加 0.12571】語 25 に 4 のある絵は、横がこれ (mm) 以上空いていれば文字が横に並ぶ (一太郎の PDF のある 140 文書で、45・98・並ばせない の 3 通りを測って決めた)
+const LOGO_MAX_MM = 15, LOGO_GAP_MM = 2;   // 【追加 0.18231】重なる字だけを送る絵の幅と高さの上限 (【変更 0.18271】45 → 15。小さい写真や図まで送っていた) と、絵の左右のあき (語 20 = 200)
 const SIDE_ROOM = 45;   // 【追加 0.12421】絵の横がこれ (mm) 以上空いていれば、文字は絵をよけて横に並ぶ (一太郎の PDF 503 件で数えた)
 /* 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
 function oldLine(el: HTMLElement, kind: number) {
@@ -107,6 +108,51 @@ function oldFace(el: HTMLElement, { strike, box, upright, tone }: NonNullable<Jt
   if (strike) { const s = htmlEl('s'); s.append(...el.childNodes); el.append(s); }
   const t = OLD_TONES[tone];
   if (t) { el.style.backgroundImage = t[0]; el.style.backgroundSize = t[1]; el.style.printColorAdjust = 'exact'; }
+}
+// 【追加 0.18231】大きい字が全角 1 字ぶんまで (【変更 0.18271】半角 2 字を含む) の欄を右へ送る量 (px)。unit: 本文の目盛り 1 つの幅 (px)、bodyPt: 本文の字の大きさ (0 は対象外)
+export function bigTickShift(p: JtdxPara, c: { left: number; right: number }, bodyPt: number, unit: number): number {
+  if (!bodyPt || c.right - c.left > 4) return 0;
+  const seen = p.runs.filter(r => /\S/.test(r.text));
+  const wide = [...seen.map(r => r.text).join('').trim()].reduce((n, ch) => n + (ch <= '\u00ff' || (ch >= '\uff61' && ch <= '\uff9f') ? 1 : 2), 0);
+  const size = seen[0]?.style?.sizePt || 0;
+  if (!seen.length || wide > 2 || seen.some(r => r.style?.sizePt !== size) || size < bodyPt * 1.5) return 0;
+  return Math.max(0, c.left * (size * 25.4 / 72 / 4 * 96 / 25.4 - unit));
+}
+// 【追加 0.18231】絵 img と重なる行は、重なる最初の字の前に空きを入れて「絵の右端 + あき」へ送る。空白は数えたまま、段落は寄せない
+export function clearLogo(img: HTMLImageElement, gap: number) {
+  const page = img.parentElement, ir = img.getBoundingClientRect();
+  if (!page || !(ir.width > 0)) return;
+  const scale = ir.width / (parseFloat(img.style.width) || ir.width);
+  const L = ir.left - gap * scale, R = ir.right + gap * scale;
+  const rg = document.createRange();
+  for (const p of page.querySelectorAll<HTMLElement>('.ofd-p')) {
+    if (p.closest('.jtd-tbox')) continue;   // 【追加 0.18271】文字枠の中の字は送らない
+    const pr = p.getBoundingClientRect();
+    if (pr.bottom <= ir.top || pr.top >= ir.bottom) continue;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const done = new Set<number>();   // 送った行 (字の上端)
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    for (let node of nodes) {
+      for (let at = 0; at < node.length;) {
+        const len = node.data.codePointAt(at)! > 0xffff ? 2 : 1;
+        if (!/[\s\u200b]/.test(node.data.slice(at, at + len))) {
+          rg.setStart(node, at); rg.setEnd(node, at + len);
+          const r = rg.getBoundingClientRect(), mid = (r.top + r.bottom) / 2, line = Math.round(r.top);
+          if (mid > ir.top && mid < ir.bottom && r.right > L && r.left < R && !done.has(line)) {
+            done.add(line);
+            const sp = htmlEl('span', 'jtd-logo-gap');
+            sp.style.display = 'inline-block';
+            sp.style.width = ((R - r.left) / scale).toFixed(1) + 'px';
+            const rest = at ? node.splitText(at) : node;
+            rest.before(sp);
+            node = rest; at = 0;
+          }
+        }
+        at += len;
+      }
+    }
+  }
 }
 export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() => boolean) | null | undefined, urls: JtdUrls | null | undefined, sheetNote: string) {   // 【変更 0.252】urls: 画像の URL (0.253 sheetNote: シートの説明)
   const pages: JtdPage[] = [];
@@ -1058,6 +1104,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (smallMm > 0) { el.style.lineHeight = smallMm.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', smallMm.toFixed(2) + 'mm'); el.style.removeProperty('--jtd-dy'); }
           const al = c.align || p.align, back = al === 'center' ? gapPx / 2 : al === 'right' ? gapPx : 0;
           if (back > 0) el.style.translate = vert ? `0 ${(-back).toFixed(1)}px` : `${(-back).toFixed(1)}px 0`;
+          // 【追加 0.18231】大きい字の行は、字の位置の目盛りが「字の大きさ ÷ 4」に広がる (背表紙の題名の列が重ならない)。
+          // 1 字だけの全角 1 字分の欄に限る。罫線は本文の目盛りのまま、字は欄からはみ出してよい
+          const big = bigTickShift(p, c, ps && !vert && !boxPt ? ps.fontPt : 0, unit);
+          if (big > 0) el.style.translate = `${(big - back).toFixed(1)}px 0`;
           td.appendChild(el);
         }
         // 【追加 0.11961】古い一太郎の罫線のある行は、字を行の高さの中央に置く (行の境の横線が、上下の字のちょうど間を通る)
@@ -1141,6 +1191,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!own && page.n > 1) { el.remove(); page.n--; newPage(); page.body.appendChild(el); page.n++; }
   };
   const wraps: { pg: JtdPage; y1: number; y2: number; sp?: HTMLElement }[] = [];
+  const logos: HTMLImageElement[] = [];   // 【追加 0.18231】重なる字だけをよけさせる小さい絵
   // 回り込む枠: 目印の前に枠の大きさの空の浮き (float) を置き、本文をその横へ回す。置いた浮きを返し、
   // 回り込めない (表・文字枠の中、書式なし、ほかの浮きと重なる、用紙からあふれる) ときは null
   const wrapAround = (a: HTMLElement, lineTop: number, x: number, y: number, w: number, hh: number, box: boolean): HTMLElement | null => {
@@ -1428,6 +1479,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           img.style.transform = 'translate(' + -cl + 'px, ' + -ct + 'px)';   // 位置 (left・top) は枠のまま。回り込みは枠で測る
           img.style.clipPath = 'inset(' + ct + 'px ' + Math.max(0, fw - cl - w) + 'px ' + Math.max(0, fh - ct - hh) + 'px ' + cl + 'px)';
         }
+        // 【追加 0.18231】語 21 = 1 の小さい絵 (ロゴ) は、段落を寄せず、組んだ後で重なる字だけを右へ送る
+        const logo = !vec && !inl && !fixed && !vert && t.frameRef !== undefined && overFrames.has(t.frameRef) && w <= LOGO_MAX_MM * MM && hh <= LOGO_MAX_MM * MM && !a.closest('td');
+        if (logo) logos.push(img as HTMLImageElement);
         // 【追加 0.1205】画像 (図形でないもの) を 1.5 倍より大きく広げるときは、点をぼかさない (ezpzfile-jtd 0.5.11。一太郎ビューアは
         // 小さなカットの GIF などを広げても点のまま見せる)。縮めるとき・図形はなめらかなまま
         if (!vec) img.addEventListener('load', () => { if (img.naturalWidth > 0 && img.naturalWidth * 1.5 <= w) img.classList.add('jtd-px'); }, { once: true });
@@ -1435,7 +1489,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (vec && (o as JtdVector).frameId !== undefined) img.dataset.frame = String((o as JtdVector).frameId);   // 【追加 0.1023】図形の枠の番号
         stackAt(img, t.frameRef);
         page.el.appendChild(img);
-        const sp = avoids(w, parseFloat(img.style.left)) ? wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false) : null;   // 【追加 0.1022】
+        const sp = !logo && avoids(w, parseFloat(img.style.left)) ? wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false) : null;   // 【追加 0.1022】
         if (sp?.style.clear) img.style.top = Math.min(wraps[wraps.length - 1].y1, PH - hh) + 'px';   // 【追加 0.12001】上の図のすぐ下へ
       }
     }
@@ -2146,6 +2200,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       place(p);
     }
   }
+  for (const img of logos) clearLogo(img, LOGO_GAP_MM * MM);
   return pages;
 }
 // 【変更 0.253】sheets: [{ name, model }] (2 枚以上のとき)、active: 一太郎で開いたときに表示するシート。
