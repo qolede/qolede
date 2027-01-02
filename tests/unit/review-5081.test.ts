@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.5081】誤り・安定のレビュー 9 巡目 2 回目 (94 回目): BCJ2 の 7z の塊を 1 度だけ展開する (S1)。
-//   rust/sevenz の bcj2_folder。0.5061 までは 1 件ごとに塊を頭から展開し直し、小さな exe・dll 2,000 個の書庫で 66 秒ページが固まった
+//   (【変更】今は sevenz-rust2 が塊を 1 度だけ展開する。その前は rust/sevenz の bcj2_folder)。0.5061 までは 1 件ごとに塊を頭から展開し直し、小さな exe・dll 2,000 個の書庫で 66 秒ページが固まった
 import { describe, expect, it } from 'vitest';
 import { readArchive } from '../../src/common/archive/archive';
 import '../../src/common/wasm/sevenz-pack';

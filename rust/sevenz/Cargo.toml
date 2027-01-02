@@ -7,14 +7,13 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-# 【追加 0.1193】7z 書庫の目次と取り出し。zesven (MIT OR Apache-2.0、純 Rust) とその依存 (lzma-rust2・ppmd-rust・bzip2 (libbz2-rs-sys)・
-# flate2 (zlib-rs) など)。並列 (rayon)・sysinfo・AES・wasm-bindgen は使わない。版は Cargo.lock で固定する。
+# 【追加 0.1193】7z 書庫の目次と取り出し。【変更】zesven 3.2.0 → sevenz-rust2 0.30.0 (Apache-2.0、純 Rust。patches の写し) とその依存 (lzma-rust2・
+# ppmd-rust・bzip2 (libbz2-rs-sys)・flate2 (zlib-rs) など)。AES (暗号化)・書き込み・wasm-bindgen は使わない。版は Cargo.lock で固定する。
 [dependencies]
-zesven = { version = "=3.2.0", default-features = false, features = ["lzma", "lzma2", "deflate", "bzip2", "ppmd"] }
-# 【追加 0.5081】BCJ2 の塊を 1 度だけ展開するのに使う (どちらも zesven の依存で、版は Cargo.lock のもの。lzma-rust2 は patches の写し)
-# 【変更 0.12102】ZIP の Deflate 以外の方式 (zipm.rs) に XZ も使う
-lzma-rust2 = { version = "0.15", default-features = false, features = ["std", "xz"] }
-# 【追加 0.12102】zipm.rs が直接使う (bzip2・ppmd-rust は zesven の依存と同じ版、ruzstd は kernels と同じ版。新しい crate は ruzstd の使い回しだけ)
+sevenz-rust2 = { version = "=0.30.0", default-features = false, features = ["bzip2", "ppmd", "deflate"] }
+# 【追加 0.12102】ZIP の Deflate 以外の方式 (zipm.rs) の LZMA・XZ に使う (sevenz-rust2 の依存と同じ版)
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz"] }
+# 【追加 0.12102】zipm.rs が直接使う (bzip2・ppmd-rust は sevenz-rust2 の依存と同じ版、ruzstd は kernels と同じ版。新しい crate は ruzstd の使い回しだけ)
 bzip2 = "0.6"
 ppmd-rust = "1.6"
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }

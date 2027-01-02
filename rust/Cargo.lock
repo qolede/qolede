@@ -254,6 +254,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -285,12 +291,6 @@ checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
 ]
-
-[[package]]
-name = "crc64fast"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26bb92ecea20291efcf0009e2713d64b7e327dedb8ce780545250f24075429e2"
 
 [[package]]
 name = "crypto-common"
@@ -343,6 +343,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.3",
+ "const-oid",
  "crypto-common 0.2.2",
  "ctutils",
 ]
@@ -428,16 +429,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "filetime"
-version = "0.2.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
-dependencies = [
- "cfg-if",
- "libc",
 ]
 
 [[package]]
@@ -758,7 +749,7 @@ dependencies = [
  "earcut",
  "encoding_rs",
  "image-webp",
- "lzma-rust2",
+ "lzma-rust2 0.15.8",
  "md-5",
  "ruzstd",
  "saphyr-parser",
@@ -807,16 +798,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
-name = "log"
-version = "0.4.35"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
 name = "lzma-rust2"
 version = "0.15.8"
 dependencies = [
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+dependencies = [
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1136,10 +1130,21 @@ version = "0.0.0"
 dependencies = [
  "bzip2",
  "crc32fast",
- "lzma-rust2",
+ "lzma-rust2 0.27.0",
  "ppmd-rust",
  "ruzstd",
- "zesven",
+ "sevenz-rust2",
+]
+
+[[package]]
+name = "sevenz-rust2"
+version = "0.30.0"
+dependencies = [
+ "bzip2",
+ "crc32fast",
+ "flate2",
+ "lzma-rust2 0.27.0",
+ "ppmd-rust",
 ]
 
 [[package]]
@@ -1402,23 +1407,6 @@ version = "0.0.0"
 dependencies = [
  "ezpzxdw-core",
  "serde_json",
-]
-
-[[package]]
-name = "zesven"
-version = "3.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf017af931bcf11b9b0ddb710b6a8a29dd8d6cb88281cd439857d36a8ec8506c"
-dependencies = [
- "bzip2",
- "crc32fast",
- "crc64fast",
- "filetime",
- "flate2",
- "log",
- "lzma-rust2",
- "ppmd-rust",
- "thiserror",
 ]
 
 [[package]]
