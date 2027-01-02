@@ -834,13 +834,11 @@ impl<'a> Ctx<'a> {
         let left = or0(len_tw(rget(&tp.table, "margin-left")));
         // 列の幅 (列のまとまりの入れ子はくり返しでたどる)
         let mut widths: Vec<f64> = Vec::new();
-        let mut stk: Vec<(usize, usize)> = vec![(el, 0)];
-        while let Some(&(p, i)) = stk.last() {
-            let ks = kids(d, Some(p));
-            let Some(&c) = ks.get(i) else { stk.pop(); continue };
-            stk.last_mut().unwrap().1 += 1;
+        let mut stk = vec![kids(d, Some(el)).into_iter()];   /* 【変更】子の並びは 1 度だけ作る (1 つ進むたびに作り直して、行数の 2 乗だった) */
+        while let Some(top) = stk.last_mut() {
+            let Some(c) = top.next() else { stk.pop(); continue };
             let kn = lname(d, c);
-            if kn == "table-columns" || kn == "table-header-columns" || kn == "table-column-group" { stk.push((c, 0)); continue; }
+            if kn == "table-columns" || kn == "table-header-columns" || kn == "table-column-group" { stk.push(kids(d, Some(c)).into_iter()); continue; }
             if kn != "table-column" { continue; }
             let rep = jmax(1.0, jmin(self.lim.cols, attr_num(d, c, "number-columns-repeated", 1.0)));
             let cp = Box::new(props_of(d, &self.st, "table-column", oas(d, Some(c), "style-name").as_deref(), true));
@@ -850,13 +848,11 @@ impl<'a> Ctx<'a> {
         }
         // 行 (見出しの行・行のまとまりも)
         let mut row_els: Vec<usize> = Vec::new();
-        let mut stk: Vec<(usize, usize)> = vec![(el, 0)];
-        while let Some(&(p, i)) = stk.last() {
-            let ks = kids(d, Some(p));
-            let Some(&c) = ks.get(i) else { stk.pop(); continue };
-            stk.last_mut().unwrap().1 += 1;
+        let mut stk = vec![kids(d, Some(el)).into_iter()];   /* 【変更】子の並びは 1 度だけ作る (1 つ進むたびに作り直して、行数の 2 乗だった) */
+        while let Some(top) = stk.last_mut() {
+            let Some(c) = top.next() else { stk.pop(); continue };
             let kn = lname(d, c);
-            if kn == "table-rows" || kn == "table-header-rows" || kn == "table-row-group" { stk.push((c, 0)); }
+            if kn == "table-rows" || kn == "table-header-rows" || kn == "table-row-group" { stk.push(kids(d, Some(c)).into_iter()); }
             else if kn == "table-row" { let rep = jmax(1.0, jmin(self.lim.row_repeat, attr_num(d, c, "number-rows-repeated", 1.0))); let mut i = 0.0; while i < rep { row_els.push(c); i += 1.0; } }
         }
         let n_cols = (widths.len().max(1)) as f64;
