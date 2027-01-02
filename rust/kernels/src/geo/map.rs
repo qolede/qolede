@@ -21,7 +21,7 @@ fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 �
 fn ci(c: u16, a: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&a) }   // 大小の字を問わず ASCII の a か
 /// s[i..] が w (英字は大小を問わない) で始まるか
 fn ci_at(s: &[u16], i: usize, w: &str) -> bool { i + w.len() <= s.len() && w.bytes().enumerate().all(|(k, b)| ci(s[i + k], b)) }
-fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }   // s の位置 i が w と一致するか
+fn at(s: &[u16], i: usize, w: &str) -> bool { let mut k = i; for c in w.encode_utf16() { if s.get(k) != Some(&c) { return false; } k += 1; } k <= s.len() }   // s の位置 i が w と一致するか
 fn ci_has(s: &[u16], w: &str) -> bool { (0..=s.len()).any(|i| ci_at(s, i, w)) }   // s の中に w が (大文字小文字を区別せず) あるか
 fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 fn word(c: u16) -> bool { dig(c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か下線か
