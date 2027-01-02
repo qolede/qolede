@@ -1533,7 +1533,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /* *Paper_Space… のブロックの中のビューポートの枠線。ブロックの名前 → 枠 */
   static viewportBordersOf(paper: DxfPaperRead) {
-    const res: Record<string, CadEntity[]> = {};
+    const res: Record<string, CadEntity[]> = Object.create(null);   // 名前はファイルの中身 (constructor などで止まらないように、元の持ち物の無い表)
     for (const v of paper.vps) {
       const border = this.viewportBorder(v.codes(), v.sub);
       if (border) (res[v.name] ||= []).push(border);
@@ -1542,7 +1542,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   static paperViewportsOf(paper: DxfPaperRead) {
     // 【変更 0.10859】*Paper_Space… のブロックの中のビューポートの読み (前の JS の状態の移り方) は部品 (dxf/doc.rs の dxf_doc_paper)
-    const res: Record<string, CadViewport[]> = {};
+    const res: Record<string, CadViewport[]> = Object.create(null);
     for (const v of paper.vps) {
       const vp = this.viewportOf(v.g, v.str, v.sub);
       if (vp) (res[v.name] ||= []).push(vp);
