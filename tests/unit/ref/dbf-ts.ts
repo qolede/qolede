@@ -82,12 +82,13 @@ export const Dbf = {
   textBytes(h: DbfHead, rows: Uint8Array): Uint8Array {
     const tf = h.fields.filter(f => f.type === 'C' || f.type === 'V');
     if (!tf.length || tf.length === h.fields.length && !h.hidden) return rows;
-    const per = tf.reduce((n, f) => n + f.len + 1, 0), n = Math.floor(rows.length / h.recordLen);
+    const used = tf.filter(f => f.off < h.recordLen).map(f => ({ off: f.off, len: Math.min(f.len, h.recordLen - f.off) })).filter(f => f.len > 0);
+    const per = used.reduce((n, f) => n + f.len + 1, 0), n = h.recordLen ? Math.floor(rows.length / h.recordLen) : 0;
     const out = new Uint8Array(n * per);
     let p = 0;
     for (let i = 0; i < n; i++) {
       const at = i * h.recordLen;
-      for (const f of tf) { out.set(rows.subarray(at + f.off, Math.min(at + h.recordLen, at + f.off + f.len)), p); p += f.len; out[p++] = 0x20; }
+      for (const f of used) { out.set(rows.subarray(at + f.off, Math.min(at + h.recordLen, at + f.off + f.len)), p); p += f.len; out[p++] = 0x20; }
     }
     return out.subarray(0, p);
   },

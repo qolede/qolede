@@ -16,16 +16,26 @@ impl<'a> Bits<'a> {
     #[inline]
     fn at(&self, b: usize) -> u32 { if b < self.total { ((self.d[b >> 3] >> (7 - (b & 7))) & 1) as u32 } else { 0 } }   // b ビット目 (終わりを越えたら 0。-lh1- の先読みで使う)
     #[inline]
-    fn read(&mut self, n: u32) -> R<u32> {   // n ビット読む。足りなければ「途中で終わっている」
+    fn peek16(&self) -> u32 {   // 次の 16 ビットを読まずに見る (終わりを越えた分は 0)
+        let i = self.bit >> 3;
+        let v = match self.d.get(i..i + 3) {
+            Some(x) => (x[0] as u32) << 16 | (x[1] as u32) << 8 | x[2] as u32,
+            None => (0..3).fold(0, |v, k| v << 8 | *self.d.get(i + k).unwrap_or(&0) as u32),
+        };
+        (v >> (8 - (self.bit & 7))) & 0xFFFF
+    }
+    #[inline]
+    fn read(&mut self, n: u32) -> R<u32> {   // n ビット (16 まで) 読む。足りなければ「途中で終わっている」
         if self.bit + n as usize > self.total { return Err(Why::Truncated); }
-        let mut v = 0u32;
-        for _ in 0..n { v = (v << 1) | self.at(self.bit); self.bit += 1; }
+        let v = self.peek16() >> (16 - n);
+        self.bit += n as usize;
         Ok(v)
     }
 }
 
 /// ハフマン符号の読み手 (single は表が 1 つの記号だけのとき)
-struct Tree { count: [i32; 17], order: Vec<u16>, single: Option<u32> }
+struct Tree { count: [i32; 17], order: Vec<u16>, single: Option<u32>, fast: Vec<u16>, root: u32 }
+const ROOT_BITS: u32 = 12;   // 表引きで読む符号の長さの上限 (これより長い符号は長さの順にたどる)
 impl Tree {
     fn new(lens: &[u32]) -> R<Tree> {   // 長さの並びから表を作る。長さは 16 まで、符号の数がちょうど満ちる (多すぎも足りなさすぎも壊れ) ときだけ認める
         let mut count = [0i32; 17];
@@ -36,21 +46,38 @@ impl Tree {
         if left != 0 { return Err(Why::TableShort); }
         let mut order = Vec::with_capacity(used as usize);
         for n in 1..=16u32 { for (s, &m) in lens.iter().enumerate() { if m == n { order.push(s as u16); } } }
-        Ok(Tree { count, order, single: None })
+        // 表引き: 次の root ビットで引くと (記号 << 5 | 符号の長さ)。0 は root より長い符号
+        let longest = (1..=16).rev().find(|&n| count[n] != 0).unwrap_or(1) as u32;
+        let root = longest.min(ROOT_BITS);
+        let mut fast = vec![0u16; 1 << root];
+        let (mut at, mut k) = (0usize, 0usize);
+        for n in 1..=root {
+            let step = 1usize << (root - n);
+            for _ in 0..count[n as usize] { fast[at..at + step].fill(order[k] << 5 | n as u16); at += step; k += 1; }
+        }
+        Ok(Tree { count, order, single: None, fast, root })
     }
     fn single(v: u32, symbols: u32) -> R<Tree> {   // 記号が 1 つだけの表 (読まずに v を返す)。v が記号の数を超えたら壊れ
         if v >= symbols { return Err(Why::Symbol); }
-        Ok(Tree { count: [0; 17], order: Vec::new(), single: Some(v) })
+        Ok(Tree { count: [0; 17], order: Vec::new(), single: Some(v), fast: Vec::new(), root: 0 })
     }
     #[inline]
-    fn decode(&self, b: &mut Bits) -> R<u32> {   // 記号を 1 つ読む。1 ビットずつ読み、符号の長さの順に、その長さの符号の範囲に入ったら記号を返す
+    fn decode(&self, b: &mut Bits) -> R<u32> {   // 記号を 1 つ読む。短い符号は表引き、長い符号は長さの順に範囲を調べる
         if let Some(v) = self.single { return Ok(v); }
-        let (mut code, mut first, mut index) = (0i32, 0i32, 0i32);
-        for n in 1..=16 {
-            code |= b.read(1)? as i32;
-            let c = self.count[n];
-            if code - first < c { return Ok(self.order[(index + code - first) as usize] as u32); }
-            index += c; first = (first + c) << 1; code <<= 1;
+        let next = b.peek16();
+        let e = self.fast[(next >> (16 - self.root)) as usize];
+        let (sym, len) = if e != 0 { ((e >> 5) as u32, (e & 31) as u32) } else { self.long(next)? };
+        if b.bit + len as usize > b.total { return Err(Why::Truncated); }
+        b.bit += len as usize;
+        Ok(sym)
+    }
+    fn long(&self, next: u32) -> R<(u32, u32)> {   // (記号, 符号の長さ)
+        let (mut first, mut index) = (0i32, 0i32);
+        for n in 1..=16u32 {
+            let code = (next >> (16 - n)) as i32;
+            let c = self.count[n as usize];
+            if code - first < c { return Ok((self.order[(index + code - first) as usize] as u32, n)); }
+            index += c; first = (first + c) << 1;
         }
         Err(Why::Code)
     }
@@ -109,7 +136,8 @@ fn lh5(data: &[u8], size: usize, np: u32, pbit: u32) -> R<Vec<u8>> {   // -lh5-�
         let dist = (if p == 0 { 0 } else { (1usize << (p - 1)) + b.read(p - 1)? as usize }) + 1;
         if dist > pos { return Err(Why::TooFar); }
         if pos + len > size { return Err(Why::TooLong); }
-        for _ in 0..len { out[pos] = out[pos - dist]; pos += 1; }
+        if dist >= len { out.copy_within(pos - dist..pos - dist + len, pos); pos += len; }
+        else { for _ in 0..len { out[pos] = out[pos - dist]; pos += 1; } }
     }
     if remaining != 0 { return Err(Why::BlockLeft); }   // 終わりの確かめ: 区切りの記号を使い切り、残りのビットは 7 ビット以下で、すべて 0 (lh5.ts と同じ順に見る)
     let pad = b.total - b.bit;

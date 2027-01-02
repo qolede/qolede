@@ -968,8 +968,15 @@ impl<'a> Ctx<'a> {
             let lp = &self.loops[l as usize];
             for k in 0..lp.len() { let a = self.xy(lp[k]); let b = self.xy(lp[(k + 1) % lp.len()]); if a.0 != b.0 || a.1 != b.1 { edges.push((a, b)); } }
         }
-        let nb = jmax(1.0, jmin(1024.0, edges.len() as f64));
-        let hy = { let v = (max_y - min_y) / nb; if v == 0.0 || v.is_nan() { 1.0 } else { v } };
+        let mut nb = jmax(1.0, jmin(1024.0, edges.len() as f64));
+        // 長い辺ばかりの外形は帯ごとの一覧が「辺の数 × 帯の数」になるので、多すぎるときは帯を減らす (調べる辺が増えるだけで結果は同じ)
+        let (hy, nb) = loop {
+            let hy = { let v = (max_y - min_y) / nb; if v == 0.0 || v.is_nan() { 1.0 } else { v } };
+            let band = |y: f64| jmax(0.0, jmin(nb - 1.0, ((y - min_y) / hy).floor()));
+            let total: f64 = edges.iter().map(|(a, b)| jmax(0.0, band(jmax(a.1, b.1)) - band(jmin(a.1, b.1))) + 1.0).sum();
+            if nb <= 1.0 || total <= 8.0 * edges.len() as f64 + 1_000_000.0 { break (hy, nb); }
+            nb = (nb / 2.0).floor();
+        };
         let band = |y: f64| jmax(0.0, jmin(nb - 1.0, ((y - min_y) / hy).floor()));
         let mut bands: Vec<Vec<usize>> = vec![Vec::new(); nb as usize];
         for (k, (a, b)) in edges.iter().enumerate() {

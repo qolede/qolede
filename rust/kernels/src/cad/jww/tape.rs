@@ -456,6 +456,7 @@ struct Doc<'a> {   // JWW を図形の並びにする作業の状態
     key_at: FxMap<Vec<u16>, u32>,
     lg: Vec<(u32, u32)>,             // layerGroupOf (名前の番号 → グループ、最初に出た順)
     lg_seen: Vec<bool>,
+    layer_id: [Option<u32>; 256],   // layerKey を引いた組の番号
     props: Vec<Prop>,
     prop_at: FxMap<(u32, String, String, u64, Option<String>, u32, u32, bool), u32>,
     ops: Vec<f64>,
@@ -506,6 +507,8 @@ impl<'a> Doc<'a> {
     }
     /// layerKey: 図形のレイヤの名前 (見出しの名前が無ければ 16 進の番号)。layerGroupOf に覚える
     fn layer_key(&mut self, g: u32, l: u32) -> u32 {
+        let slot = if g < 16 && l < 16 { Some((g * 16 + l) as usize) } else { None };
+        if let Some(id) = slot.and_then(|s| self.layer_id[s]) { return id; }   // 一度引いた組は名前を写さない
         let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).is_none_or(|x| x.is_empty()) {
             self.layer_keys[(g * 16 + l) as usize].clone()
         } else {
@@ -516,6 +519,7 @@ impl<'a> Doc<'a> {
         let id = self.key_id(k);
         if self.lg_seen.len() <= id as usize { self.lg_seen.resize(id as usize + 1, false); }
         if !self.lg_seen[id as usize] { self.lg_seen[id as usize] = true; self.lg.push((id, g)); }
+        if let Some(s) = slot { self.layer_id[s] = Some(id); }
         id
     }
     fn text(&self, u: &[u16]) -> (f64, f64) { crate::text_push_u16(u) }   // UTF-16 の文字を文字の置き場へ入れて (位置, 長さ) を返す
@@ -672,10 +676,9 @@ impl<'a> Doc<'a> {
             sets.extend_from_slice(&[SET_TXT, fp2, fl2, SET_HA, 5.0, SET_ALIGN, ex, ey, SET_WF, wf]);
             n += 4;
         } else {
-            let (print, screen) = self.palette();
             let mut push = |u: &[u16]| crate::text_push_u16(u);
-            n += shape(&mut sets, &text, ax, h, spacing, end, rot, vert, true, &|p| print.get(p as usize).cloned().filter(|c| !c.is_empty()).unwrap_or_else(|| "#000000".into()),
-                &|p| screen.get(p as usize).cloned(), &mut push);
+            n += shape(&mut sets, &text, ax, h, spacing, end, rot, vert, true, &|p| Some(self.print_color(p as usize)).filter(|c| !c.is_empty()).unwrap_or("#000000").to_string(),
+                &|p| self.screen_color(p as usize).map(String::from), &mut push);
         }
         if by_flag { sets.push(SET_UPRIGHT); n += 1; }
         if fit.is_none() && dist > 0.0 && !reread { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
@@ -764,11 +767,16 @@ impl<'a> Doc<'a> {
         }
     }
     /// penPalette: 線色 0〜9 の印刷向けの色 (カラー印刷ならプリンタ出力色) と画面の色 (見出しの画面の色)
-    fn palette(&self) -> (Vec<String>, Vec<String>) {
-        let mut print: Vec<String> = PRINT_COLORS.iter().map(|s| s.to_string()).collect();
-        if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { for n in 1..=8 { if pc.get(n).is_some_and(|c| !c.is_empty()) { print[n] = pc[n].clone(); } } }
-        let screen = match self.hdr.as_ref().and_then(|h| h.screen.as_ref()) { Some(s) => s.clone(), None => SCREEN_COLORS.iter().map(|s| s.to_string()).collect() };
-        (print, screen)
+    /// 印刷の色の i 番目 (見出しの 1〜8 の色を優先。無ければ空)。文字ごとに色の表を作らない
+    fn print_color(&self, i: usize) -> &str {
+        if (1..=8).contains(&i) {
+            if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { if let Some(c) = pc.get(i).filter(|c| !c.is_empty()) { return c; } }
+        }
+        PRINT_COLORS.get(i).map_or("", |c| c)
+    }
+    /// 画面の色の i 番目
+    fn screen_color(&self, i: usize) -> Option<&str> {
+        match self.hdr.as_ref().and_then(|h| h.screen.as_ref()) { Some(s) => s.get(i).map(|c| c.as_str()), None => SCREEN_COLORS.get(i).copied() }
     }
     /// 属性に jw_cad の画面の色を持たせた属性 (ソリッドの任意色)
     fn prop_screen(&mut self, id: u32, hex: String) -> u32 {
@@ -954,7 +962,7 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
 fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {   // バイト列 b から空の Doc を作る
-    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false, wide_bit: false }
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0, reread: false }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), layer_id: [None; 256], props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false, keep_flag: false, wide_bit: false }
 }
 fn err_of(e: E) -> (&'static str, String) {   // エラーを (JS の種類名, メッセージ) にする
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }

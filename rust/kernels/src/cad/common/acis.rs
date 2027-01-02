@@ -502,6 +502,7 @@ fn cut_between(pts: Vec<V3>, a: V3, b: V3, closed: bool) -> Vec<V3> {
         bi
     };
     let i0 = near(a); let i1 = near(b);
+    if i0 == i1 { return vec![a, b]; }   // 点の間隔より短い辺は両端を結ぶ (1 点にすると描かれない)
     let mut part: Vec<V3> = if i0 <= i1 { pts[i0..=i1].to_vec() } else { let mut v = pts[i1..=i0].to_vec(); v.reverse(); v };
     part[0] = a;
     let l = part.len() - 1;
