@@ -14,7 +14,7 @@ static mut DOC: Option<Doc> = None;
 fn be(d: &[u8], at: usize, n: usize) -> usize { (0..n).fold(0, |v, i| (v << 8) | d.get(at + i).copied().unwrap_or(0) as usize) }   // n バイトの数 (上の桁が先)
 /// at にある塊の (名前 4 字, 中身の範囲, 次の塊の位置)。長さがファイルの終わりを越えるときは終わりまで
 fn chunk(d: &[u8], at: usize, end: usize) -> Option<([u8; 4], Range, usize)> {
-    if at + 8 > end { return None; }
+    if at.saturating_add(8) > end { return None; }
     let from = at + 8;
     let to = from.saturating_add(be(d, at + 4, 4)).min(end);
     Some(([d[at], d[at + 1], d[at + 2], d[at + 3]], from..to, to + (to & 1)))   // 塊は偶数の位置から始まる
