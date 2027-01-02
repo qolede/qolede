@@ -16,7 +16,7 @@ fn s16(b: &[u8], o: usize) -> i32 { i16::from_le_bytes([b[o], b[o + 1]]) as i32 
 fn ima_block(b: &[u8], ch: usize, spb: f64, out: &mut Vec<i16>) {
     if b.len() < 4 * ch { return; }
     let base = out.len();
-    let cap = (spb * ch as f64) as usize;
+    let cap = ((spb * ch as f64) as usize).min((1 + 8 * ((b.len() - 4 * ch) / (4 * ch))).saturating_mul(ch));   // 【変更】塊の長さから出る数より多くは取らない (結果は同じ)
     out.resize(base + cap, 0);
     let mut pred = vec![0i32; ch];
     let mut idx = vec![0i32; ch];
@@ -51,7 +51,7 @@ fn ima_block(b: &[u8], ch: usize, spb: f64, out: &mut Vec<i16>) {
 fn ms_block(b: &[u8], ch: usize, spb: f64, coefs: &[(i32, i32)], out: &mut Vec<i16>) {
     if b.len() < 7 * ch || !(spb >= 2.0) { return; }
     let base = out.len();
-    let cap = (spb * ch as f64) as usize;
+    let cap = ((spb * ch as f64) as usize).min(2 * ch + 2 * (b.len() - 7 * ch));   // 【変更】同上
     out.resize(base + cap, 0);
     let (mut c1, mut c2, mut delta, mut s1, mut s2) = (vec![0i32; ch], vec![0i32; ch], vec![0i32; ch], vec![0i32; ch], vec![0i32; ch]);
     for c in 0..ch {
