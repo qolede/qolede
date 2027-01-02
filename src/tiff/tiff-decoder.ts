@@ -764,7 +764,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     let mime = 'image/jpeg', jRaw = false, useKernel = false;
     if (comp === 50001) mime = 'image/webp';
     else if (comp === 34933) mime = 'image/png';   // 【追加 0.12651】ブロックごとに 1 つの PNG
-    else if (isJxl(comp)) { /* 下で rust/jxl (jxl-oxide) が読む */ }
+    else if (isJxl(comp)) { /* 下で rust/jxl (jxl-rs) が読む */ }
     else if (isJp2k(comp)) { /* 下で rust/jpx (rusty_jpx) が読む */ }
     else {
       // 【変更 0.7972】ブラウザで読めない JPEG (12 ビット・可逆) は、rust/kernels の JPEG の復号 (libjpeg-turbo 3.1 を写したもの) で読む
@@ -945,7 +945,7 @@ function jp2kBlockRgba(bytes: Uint8Array, maxPixels: number, comp: number, photo
   });
   return { width, height, data };
 }
-// JPEG XL の部品 (rust/jxl の jxl-oxide)。本体が組み立てた WebAssembly.Module を Worker が provideJxl で渡す (JPEG XL の TIFF のときだけ)。
+// JPEG XL の部品 (rust/jxl の jxl-rs)。本体が組み立てた WebAssembly.Module を Worker が provideJxl で渡す (JPEG XL の TIFF のときだけ)。
 // 起こした部品は使い回し、中で止まったら (JxlTrap) 捨てて次のブロックで起こし直す
 let jxlModule: WebAssembly.Module | null = null;
 let jxlInst: JxlMod | null = null;

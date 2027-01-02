@@ -1,6 +1,6 @@
 // 【追加 0.736】JPEG XL と JPEG XR の復号部品 (wasm と接続の JS) を、src/vendor/jxl・src/vendor/jxr に Brotli + base64 (【変更 0.9712】0.9711 までは gzip) で置き、使用許諾の注釈を作る。
 //   node tools/jxl-jxr-pack.mjs     (node_modules の @kreijstal/jxrlib-wasm から作る。package.json で版を固定している)
-// 【変更 0.1018】JPEG XL は @jsquash/jxl をやめ、rust/jxl (jxl-oxide) を npm run wasm -- --only jxl で src/vendor/jxl に置く。
+// 【変更 0.1018】JPEG XL は @jsquash/jxl をやめ、rust/jxl (jxl-rs) を npm run wasm -- --only jxl で src/vendor/jxl に置く。
 // ここでは JPEG XL の注釈だけを作る (大きさとハッシュは docs/wasm.txt、使用許諾は rust/jxl/LICENSES.txt から)。
 // JPEG XR の接続の JS は書き換えずに入れる (ES モジュールで export default を持つ)。
 // 部品の呼び方は src/app/formats/image/jxl-jxr.ts。版が台帳 (src/common/lib-patches.mjs) と違えば、何も書かずに止まる。
@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { root, srcDir } from './assemble.mjs';
-import { JXL_OXIDE, JXRLIB_WASM } from '../src/common/lib-patches.mjs';
+import { JXL_RS, JXRLIB_WASM } from '../src/common/lib-patches.mjs';
 import { encodePack } from './pack-codec.mjs';   // 【追加 0.9712】
 
 const nm = path.join(root, 'node_modules');
@@ -49,17 +49,17 @@ const jxlRec = text(path.join(root, 'docs', 'wasm.txt')).split('\n').find(l => l
 if (!jxlRec) throw new Error('docs/wasm.txt に jxl の行がありません (npm run wasm -- --only jxl を先に)');
 const [, jxlBytes, , jxlSha] = jxlRec.split(' ');
 const lockText = text(path.join(root, 'rust', 'Cargo.lock'));
-if (!new RegExp('name = "jxl-oxide"\nversion = "' + JXL_OXIDE.version.replaceAll('.', '\\.') + '"').test(lockText)) throw new Error('rust/Cargo.lock の jxl-oxide の版が台帳と違います');
+if (!new RegExp('name = "jxl"\nversion = "' + JXL_RS.version.replaceAll('.', '\\.') + '"').test(lockText)) throw new Error('rust/Cargo.lock の jxl (jxl-rs) の版が台帳と違います');
 const jxlLicenses = safe(text(path.join(root, 'rust', 'jxl', 'LICENSES.txt')).replace(/^#.*\n/gm, '').trim()) + '\n';
 const jxrLicense = safe(text(path.join(jxrPkg, 'LICENSES', 'jxrlib-LICENSE')));
 
 fs.writeFileSync(path.join(srcDir, 'html', '23-jxl-jxr-note.html'), `    <!-- =================================================================================================
      【追加 0.736】JPEG XL と JPEG XR の復号部品。どちらも、そのファイルを開いたとき (src/app/formats/image/jxl-jxr.ts) に初めて展開する。起動時には読まない。作り方は tools/jxl-jxr-pack.mjs。
 
-     ・JPEG XL: 【変更 0.1018】${JXL_OXIDE.name} ${JXL_OXIDE.version} (MIT OR Apache-2.0。Wonwoo Choi、https://github.com/tirr-c/jxl-oxide) と、ICC の色の変換の
-       moxcms (BSD-3-Clause OR Apache-2.0。Radzivon Bartoshyk、https://github.com/awxkee/moxcms) を、rust/jxl の接続部と一緒に Rust で WebAssembly にしたもの
-       (jxl.wasm、${Number(jxlBytes).toLocaleString()} バイト、SHA-256 ${jxlSha}。作り方は npm run wasm -- --only jxl、使う crate の版は rust/Cargo.lock)。
-       0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
+     ・JPEG XL: 【変更 0.1018】jxl-rs ${JXL_RS.version} (crate 名は jxl。BSD-3-Clause。JPEG XL の作者たち、https://github.com/libjxl/jxl-rs) と、ICC の色の変換の
+       jxl_cms・moxcms (moxcms は BSD-3-Clause OR Apache-2.0。Radzivon Bartoshyk、https://github.com/awxkee/moxcms) を、rust/jxl の接続部と一緒に Rust で
+       WebAssembly にしたもの (jxl.wasm、${Number(jxlBytes).toLocaleString()} バイト、SHA-256 ${jxlSha}。作り方は npm run wasm -- --only jxl、使う crate の版は rust/Cargo.lock)。
+       前は jxl-oxide 0.12.6、0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
      ・JPEG XR: ${JXRLIB_WASM.name} ${JXRLIB_WASM.version} (BSD-2-Clause。https://www.npmjs.com/package/@kreijstal/jxrlib-wasm)。
        Microsoft の jxrlib 1.1 (https://github.com/4creators/jxrlib のコミット f7521879862b9085318e814c6157490dd9dbbdb4) の復号の部分を Emscripten で WASM にしたもの
        (jxrlib.wasm、${jxrWasm.length.toLocaleString()} バイト、SHA-256 ${sha(jxrWasm)}、と接続の JS の jxrlib.mjs。作り方は包みの build/build.sh)。

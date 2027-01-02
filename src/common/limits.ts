@@ -352,7 +352,7 @@ export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むた
 export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
 export const TIFF_DECODE_WAIT_MS = 20000;              // 【追加 0.8521】TIFF の Worker の復号を待つ時間 (0.8501 までは formats/image/tiff-queue の 20000 の書き込み)
 export const TIFF_JXL_MS_PER_PIXEL = 0.001;           // 【追加 0.8521】JPEG XL 圧縮の TIFF の復号を待つ時間 (1 画素あたりのミリ秒 = 100 万画素あたり 1 秒。部品は 1 スレッドで 100 万画素に 0.3〜0.4 秒。TIFF_DECODE_WAIT_MS より短くはしない)
-export const JXL_WORK_BYTES = mb(3000);              // 【追加 0.1018】JPEG XL の部品 (jxl-oxide) が作業用の面に使ってよい大きさ。WASM の 4 GB より下に抑え、超えたら断る
+export const JXL_WORK_BYTES = mb(3000);              // 【追加 0.1018】JPEG XL の部品 (jxl-rs) が作業用の面に使ってよい大きさ (部品はこの 1/4 を画素の数の上限にする)。WASM の 4 GB より下に抑え、超えたら断る
 export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
 export const JXR_DECODE_BYTES = mb(500);            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
