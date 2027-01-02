@@ -69,7 +69,7 @@ describe('ビルド時の書き換えと埋め込み', () => {
       expect(r.stderr).toContain('ooxml-worker-file 2 (台帳は 7)');
       expect(r.stderr).toContain('ooxml-config-length 2 (台帳は 4)');
       expect(r.stderr).toContain('ooxml-config-data 2 (台帳は 10)');
-      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 874)');
+      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 875)');
       expect(fs.existsSync(out)).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
