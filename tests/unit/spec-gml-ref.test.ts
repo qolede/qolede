@@ -35,3 +35,13 @@ describe('GML の参照', () => {
     expect(() => read(`<gml:CompositeCurve gml:id="a">${cm('b')}</gml:CompositeCurve><gml:CompositeCurve gml:id="b">${cm('a')}</gml:CompositeCurve><ksj:H><ksj:g xlink:href="#a"/></ksj:H>`)).not.toThrow();
   });
 });
+
+describe('GML の参照の上限', () => {
+  test('長い曲線を何度も指すデータは、写す点の数を上限で打ち切る', () => {
+    const pos = Array.from({ length: 5000 }, (_, i) => `35.${1000 + i} 134.${1000 + i}`).join(' ');
+    const f = read(curve('a', pos) + `<gml:CompositeCurve gml:id="c">${cm('a').repeat(5000)}</gml:CompositeCurve><ksj:H><ksj:g xlink:href="#c"/></ksj:H>`);
+    const total = f.reduce((n, x) => n + (x.geometry.coordinates as unknown[]).length, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThan(500_000);   // 打ち切らないと 2,500 万点になる
+  });
+});

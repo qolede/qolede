@@ -477,6 +477,7 @@ struct Gml<'a, 'b> {   // GML の図形を読む作業 (座標系・座標の順
     unknown: Vec<Vec<u16>>, memo: Vec<(Vec<u16>, bool)>,
     ids: std::collections::HashMap<Vec<u16>, usize>,   // gml:id → 要素 (xlink:href の行き先)
     budget: usize,   // 参照をたどれる残りの回数 (同じ物を何重にも指す壊れた文書で終わらなくならないように)
+    points: usize,   // つないで写せる残りの点の数 (長い曲線を何度も指す壊れた文書でメモリーを使い切らないように)
 }
 impl Gml<'_, '_> {
     fn srs_of(&self, e: Option<usize>) -> Vec<u16> {   // 要素 e かその祖先の srsName (無ければ空)
@@ -588,20 +589,20 @@ impl Gml<'_, '_> {
         self.ids.get(id).or_else(|| id.strip_prefix(&[0x5F]).and_then(|rest| self.ids.get(rest))).copied()
     }
     fn member(&self, m: usize) -> Option<usize> { self.href(m).or_else(|| self.x.children(m).first().copied()) }   // curveMember などの中身 (参照先か、中の要素)
-    fn join(line: &mut Vec<P>, ps: Vec<P>) { for q in ps { if line.last().is_none_or(|last| last[0] != q[0] || last[1] != q[1]) { line.push(q); } } }   // 続きの点をつなぐ (継ぎ目の同じ点は 1 つ)
+    fn join(&mut self, line: &mut Vec<P>, ps: Vec<P>) { if ps.len() > self.points { self.points = 0; return; } self.points -= ps.len(); for q in ps { if line.last().is_none_or(|last| last[0] != q[0] || last[1] != q[1]) { line.push(q); } } }   // 続きの点をつなぐ (継ぎ目の同じ点は 1 つ)
     fn line_of(&mut self, c: usize, depth: u32) -> Vec<P> {   // 曲線・輪の要素の点の並び (LineString・Curve・CompositeCurve・Ring・OrientableCurve)
         let x = self.x;
-        if depth > REF_DEPTH || self.budget == 0 { return Vec::new(); }
+        if depth > REF_DEPTH || self.budget == 0 || self.points == 0 { return Vec::new(); }
         self.budget -= 1;
         let mut line: Vec<P> = Vec::new();
         if x.is(c, "Curve") {
             let segs = x.by_local(Some(c), "segments").first().copied();
             let parts: Vec<Vec<P>> = match segs { Some(s) => x.children(s).into_iter().map(|sg| self.pts(sg, None)).collect(), None => vec![self.pts(c, None)] };
-            for ps in parts { Self::join(&mut line, ps); }
+            for ps in parts { self.join(&mut line, ps); }
         } else if x.is(c, "Ring") || x.is(c, "CompositeCurve") {
             for m in x.children(c) {
                 if !x.is(m, "curveMember") { continue; }
-                if let Some(t) = self.member(m) { let ps = self.line_of(t, depth + 1); Self::join(&mut line, ps); }
+                if let Some(t) = self.member(m) { let ps = self.line_of(t, depth + 1); self.join(&mut line, ps); }
             }
         } else if x.is(c, "OrientableCurve") {
             if let Some(t) = x.children(c).into_iter().find(|&m| x.is(m, "baseCurve")).and_then(|m| self.member(m)) { line = self.line_of(t, depth + 1); }
@@ -648,7 +649,7 @@ pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) 
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
     let x = X::new(&d);
-    let mut gm = Gml { x: &x, zone, swap: swap != 0, zones: Vec::new(), need: false, tokyo: false, outside: 0, saw_plane: false, uneven: 0, unknown: Vec::new(), memo: Vec::new(), ids: Default::default(), budget: x.all().len() * 4 + 1000 };
+    let mut gm = Gml { x: &x, zone, swap: swap != 0, zones: Vec::new(), need: false, tokyo: false, outside: 0, saw_plane: false, uneven: 0, unknown: Vec::new(), memo: Vec::new(), ids: Default::default(), budget: x.all().len() * 4 + 1000, points: n.saturating_mul(2) + 100_000 };
     for &e in x.all() {
         if let Some(id) = d.attr_ns(e, &u(GML32), &u("id")).filter(|v| !v.is_empty()).or_else(|| x.attr_nz(e, "gml:id")) { gm.ids.entry(id.to_vec()).or_insert(e); }
     }
