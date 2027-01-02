@@ -1248,18 +1248,18 @@ test('レイヤの表の行がファイルの外でも、図形は落とさな�
   expect(kinds(Ref.DczReader.parse(u8.slice().buffer))).toEqual(['CadCircle']);
 });
 
-test('版 7: 高さの行の無い字は枠の高さから、引出線の字は外形の上の端から大きさを決め、矢を描く (rust と ref)', () => {
+test('版 7: 高さの行の無い字は、2 行は枠の高さから、1 行は枠の 0.8 倍。引出線の字は 3 で、矢を描く (rust と ref)', () => {
   nextId = 1;
-  const t = text('AB', 0, 0, 7, 40);
-  t[11] = bytes(row(), 0, [0x8e]);   // 高さの行を無くす
+  const t = text('A\nB', 0, 0, 14.875, 40), one = text('EF', 60, 0, 5, 20);
+  t[11] = bytes(row(), 0, [0x8e]); one[11] = bytes(row(), 0, [0x8e]);   // 高さの行を無くす
   // 引出線 (9 行): 字の位置、矢の長さと角度の行は 0、3 点 (1 点目の行に点の数)、本文
   const count = f64(bytes(u32(row(), 4, 3), 0, [0x93]), 2, 2);
   const leader = [...head(0x93, 9, 1, 1, [0, 0], [50, 25]), bytes(row(), 0, [0x93]), P(0x93, 20, 20), bytes(row(), 0, [0x93]), count, P(0x93, 15, 19), P(0x93, 40, 19), bytes(u32(bytes(row(), 0, [0x93]), 4, 1), 8, sj('CD'))];
-  const u8 = build([...layers(['テスト']), ...t, ...leader]);
+  const u8 = build([...layers(['テスト']), ...t, ...one, ...leader]);
   new Uint8Array(u8).set([0x37, 0x20], 7);   // 「DynaCAD7」
   for (const R of [DczReader, Ref.DczReader]) {
     const es = R.parse(u8.slice(0)).entities() as unknown as Array<{ txt?: string; height: () => number }>;
-    expect(es.filter(e => e.txt).map(e => +e.height().toFixed(6))).toEqual([7, 5]);
+    expect(es.filter(e => e.txt).map(e => +e.height().toFixed(6))).toEqual([7, 7, 4, 3]);
     expect(es.filter(e => e.constructor.name === 'CadPolyline').length).toBe(2);
   }
 });

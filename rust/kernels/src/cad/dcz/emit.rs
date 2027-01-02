@@ -447,10 +447,10 @@ impl Em<'_> {
         let text = crlf(&self.str(body, 8, body_rows as f64));
         let text = text.trim_end_matches(js_ws).to_string();
         if text.is_empty() { return Ok(true); }
-        // 版 7 は高さの行が無い。枠の高さ = 行の高さ × 行数 + 行の間 (高さの 1/8) × (行数 − 1)
+        // 版 7 は高さの行が無い。2 行以上は 枠の高さ = 行の高さ × 行数 + 行の間 (高さの 1/8) × (行数 − 1)。1 行は下の pitch × 0.8
         if self.st.v7 && !found && let (Some(tl), Some(bl)) = (tl, bl) {
             let l = text.split('\n').count() as f64;
-            ch = hypot(tl.x - bl.x, tl.y - bl.y) / (l + (l - 1.0) / 8.0);
+            ch = if l > 1.0 { hypot(tl.x - bl.x, tl.y - bl.y) / (l + (l - 1.0) / 8.0) } else { 0.0 };
         }
         if let (Some(tl), Some(tr), Some(bl)) = (tl, tr, bl) { self.place_text(&text, tl, tr, bl, ch, xf, sx, rot_deg); } else {
             let (at, ang) = (self.pt(h0 + 2)?, self.x(h0 + 4)?);
@@ -560,8 +560,6 @@ impl Em<'_> {
         let rows_n = self.u(t_row, 4)? as u64;
         let mut h = 0.0;
         for q in t_row + 1..h0 + n { if self.u(q, 0)? == 0 && self.u(q, 4)? == 5 { h = self.y(q)?; break; } }
-        // 版 7 は高さの行が無い。外形の上の端が字の上の端
-        if self.st.v7 && !(h > 0.1 && h < 1000.0) && let (Some(at), Some(max)) = (at, self.pt(h0 + 1)?) { h = max.y - at.y; }
         if !(h > 0.1 && h < 1000.0) { h = 3.0; }
         if let Some(at) = at
             && rows_n >= 1 && rows_n < n as u64 {
