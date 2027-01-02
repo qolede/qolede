@@ -50,7 +50,7 @@ pub extern "C" fn gs_lod_pick(ex: f32, ey: f32, ez: f32, budget: usize) -> usize
     }
     let d: Vec<f32> = (0..nodes).map(|i| dist2(&l.boxes[i * 6..i * 6 + 6], [ex, ey, ez])).collect();
     let mut order: Vec<u32> = (0..nodes as u32).collect();
-    order.sort_by(|&a, &b| d[a as usize].total_cmp(&d[b as usize]).then(a.cmp(&b)));
+    order.sort_unstable_by(|&a, &b| d[a as usize].total_cmp(&d[b as usize]).then(a.cmp(&b)));
     for v in (0..lv.saturating_sub(1)).rev() {
         for &i in &order {
             let i = i as usize;

@@ -618,7 +618,7 @@ pub unsafe extern "C" fn gs_extent() { unsafe {
     out.clear();
     for a in 0..3 {
         let mut v: Vec<f32> = (0..n).map(|i| o[i * 16 + a]).collect();
-        v.sort_by(|x, y| x.total_cmp(y));
+        v.sort_unstable_by(|x, y| x.total_cmp(y));
         for q in 0..=100usize { out.push(if n == 0 { 0.0 } else { v[(q * (n - 1)) / 100] as f64 }); }
     }
 }}
