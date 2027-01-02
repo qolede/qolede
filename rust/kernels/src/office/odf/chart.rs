@@ -304,7 +304,7 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
             let n = clamp_rep(oattr(d, Some(dp), "repeated"));
             if n.fract() != 0.0 { return -2; }
             let c = hex6(pget(st(d, &props, Some(dp)), "fill-color"));
-            for _ in 0..n as usize { point_colors.push(c.clone()); }
+            for _ in 0..(n as usize).min(CHART_VALUES - point_colors.len()) { point_colors.push(c.clone()); }   // 点の数の上限まで
         }
     }
     let circle = eq(&kind, "circle") || eq(&kind, "ring");
