@@ -370,14 +370,16 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
 /* 【追加 0.14691】割り付けの幅より自然な幅が広い横書きの行は、字の間だけを詰めると字が重なる (太字の欧文の数字で「50」が「8」に見えた) ので、
    字の幅も合わせて縮める。自然な幅は置いた後でないと分からないので、ここで測る */
 export function squeezeGlyphs(svg: SVGElement) {
-  for (const t of svg.querySelectorAll<SVGTextElement>('text[textLength]:not([lengthAdjust])')) {
-    const len = t.getAttribute('textLength')!;
-    if (typeof t.getComputedTextLength !== 'function' || !/[!-~]/.test(t.textContent || '')) continue;
-    t.removeAttribute('textLength');
-    const natural = t.getComputedTextLength();
+  const lines = [...svg.querySelectorAll<SVGTextElement>('text[textLength]:not([lengthAdjust])')]
+    .filter(t => typeof t.getComputedTextLength === 'function' && /[!-~]/.test(t.textContent || ''))
+    .map(t => ({ t, len: t.getAttribute('textLength')! }));
+  // 外すのと戻すのをまとめて行い、配置の作り直しを 1 回にする (1 行ずつ交互に行うと行の数の 2 乗で遅くなる)
+  for (const l of lines) l.t.removeAttribute('textLength');
+  const natural = lines.map(l => l.t.getComputedTextLength());
+  lines.forEach(({ t, len }, i) => {
     t.setAttribute('textLength', len);
-    if (natural > Number(len) * 1.02) t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-  }
+    if (natural[i]! > Number(len) * 1.02) t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  });
 }
 
 /* 読んだ図面を、頁を縦に並べる文書の表示にする。picture: 貼り付けた物の番号から絵の URL */
