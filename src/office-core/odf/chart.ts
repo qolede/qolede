@@ -78,7 +78,7 @@ export function readOdfChartShown(content: Document | Element, styles: Document 
   const reversed = (dim: string) => odfDescendants(root, 'axis').some(a => odfAttr(a, 'dimension') === dim && odfAttr(of(a), 'reverse-direction') === 'true');
   const cw = reversed('y');
   const used = [...odfDescendants(root, 'plot-area'), ...odfDescendants(root, 'series')].map(e => odfAttr(of(e), 'angle-offset')).find(v => v !== null);
-  const m = /^\s*(-?[\d.]+)\s*(deg|grad|rad)?\s*$/.exec(used ?? '');
+  const m = /^(-?[\d.]+)(?:\s*(deg|grad|rad))?$/.exec((used ?? '').trim());   // 空白の並びで照合が 2 乗にならない形
   const angle = m ? Number(m[1]) * (m[2] === 'rad' ? 180 / Math.PI : m[2] === 'grad' ? 0.9 : 1) : 90;
   c.pieTurn = { angle: Number.isFinite(angle) ? angle : 90, cw, outerFirst: reversed('x') };
   return c;
