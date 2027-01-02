@@ -278,6 +278,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
                         if !f.lossless { for c in f.comps.iter_mut() { let n = (if stream { (if single { 1 } else { c.v }) * c.bw } else { c.bw * c.bh }) * 64; c.coef = vec![0; n]; } }
                     }
                     scans += 1;
+                    if scans > 1000 { warnings.push("走査が多すぎるので、途中までを描いています".to_string()); return Ok(true); }   // 走査を何千も並べた細工で固まらない
                     let end_pos = if f.lossless { scan_lossless(d, f, &sc, ss, al, end, ri, &dc_h, &mut warnings)? } else {
                         scan_dct(d, f, &sc, ss, se, ah, al, end, stream, ri, &dc_h, &ac_h, &arith_l, &arith_u, &arith_k, &mut warnings)?
                     };
