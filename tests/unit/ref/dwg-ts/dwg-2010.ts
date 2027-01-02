@@ -129,7 +129,7 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     const dR = new DwgBitReader(this.objectsData, dataStartBit, strStart);
     const type = dR.readOT();
     const selfH = DwgHelpers.resolveHandle(dR.readHandle(), 0n);
-    const eed = DwgHelpers.readEed(dR, this.ver, this._canonType(type) === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
+    const eed = DwgHelpers.readEed(dR, this.ver, [44, 45].includes(this._canonType(type)));   // MTEXT と LEADER の拡張データは控える
     const sR = strStart < strEnd ? new DwgBitReader(this.objectsData, strStart, strEnd) : null;
     const hR = new DwgBitReader(this.objectsData, handleStartBit, (pos + size) * 8);
     return {

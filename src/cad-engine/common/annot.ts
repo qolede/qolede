@@ -93,6 +93,18 @@ export function annotArrow(tip: Point2D, from: Point2D, size: number, block: str
  * AutoCAD と同じく矢印を描かない (QCAD の作者の説明「矢印の大きさが最初の線分の半分より大きいと矢印は消える」、DXF・DWG の決まり)。
  * 0.4060 までは長さ 1.8 の線に長さ 36 の矢印 (模型空間の寸法スタイルを用紙空間で使った引出線) を描き、landscape_plan の右に黒い大きな三角が出て、
  * その三角まで図枠に入れたので用紙もずれた (【変更 0.11056】計算は cad_build.rs) */
+/* 拡張データ ACAD の DSTYLE の上書き (寸法の変数の番号 → 値の文字)。DWG の引出線で使う (DXF は dxf/tables.rs の dim_vars_index) */
+export function dstyleOverrides(eed: { code: number; value: string }[] | null | undefined): Map<number, string> {
+  const out = new Map<number, string>();
+  const i = eed ? eed.findIndex(x => x.code === 1000 && x.value.toUpperCase() === 'DSTYLE') : -1;
+  if (i < 0) return out;
+  for (let k = i + 1; k + 1 < eed!.length; k++) {
+    if (eed![k].code === 1002 && eed![k].value === '}') break;
+    if (eed![k].code === 1070) { out.set(Number(eed![k].value), eed![k + 1].value); k++; }
+  }
+  return out;
+}
+
 export function leaderArrow(pts: Point2D[], size: number, block: string | null | undefined, props: EntityProperties): CadEntity[] {
   return entitiesOf(call(2, [size, pts.length, ...pts.flatMap(xy)], typeof block === 'string' ? block : null), pts, props, { block: block || '' });
 }

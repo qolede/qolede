@@ -91,7 +91,7 @@ export class DwgWasm {   // DWG のビット読みの部品と、置いた中身
   setMtextTypes(classMap: Map<number, number> | null | undefined) {
     if (this.mtextOf === (classMap ?? null)) return;
     this.mtextOf = classMap ?? null;
-    const t = [44];
+    const t = [44, 45];   // 45 = LEADER (拡張データの DSTYLE の上書き)
     if (classMap) for (const [raw, c] of classMap) if (raw >= 500 && c === 44) t.push(raw);
     const p = this.k.alloc8(t.length * 4) >>> 0;
     new Int32Array(this.k.memory.buffer, p, t.length).set(t);
