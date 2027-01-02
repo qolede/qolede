@@ -112,7 +112,8 @@ fn next_mark(d: &[u8], p: usize) -> Option<usize> {
         while q + 1 < d.len() { if d[q] == 0xFF { if d[q + 1] != 0 { return Some(q); } q += 2; } else { q += 1; } }
         return None;
     }
-    let n = match d[p + 1] { 2..=4 => 2, 5 => 6, 6 => 8, 7 if p + 6 <= d.len() => 6 + be32(d, p + 2) as usize, _ => return None };
+    // 長さが大きすぎると 32 ビットで回り込み、同じ所を読み続けるので足す前に確かめる
+    let n = match d[p + 1] { 2..=4 => 2, 5 => 6, 6 => 8, 7 if p + 6 <= d.len() => (be32(d, p + 2) as usize).checked_add(6)?, _ => return None };
     let e = p.checked_add(n)?;
     if e <= d.len() { Some(e) } else { None }
 }
