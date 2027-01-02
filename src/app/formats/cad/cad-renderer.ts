@@ -1,5 +1,5 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/common/model';   // 【追加 0.706】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { lineTexts, lineTextBudget } from '../../../cad-engine/common/linetype-text';
 import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.3343】
 import { diffColor, diffEntities } from './cad-diff';   // 【追加 0.3345】
@@ -582,7 +582,7 @@ export class CadRenderer {
         const vpCache = Object.create(null);
         // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51): モデルを目標点のまわりに反時計回りに回してから用紙へ置く
         // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
-        const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
+        const twisted = vp.twist || vp.tilt ? CadRenderer.viewEntities(doc, vp) : doc.entities();
         // 【追加 0.971】このビューポートで凍結した画層の図形は出さない (VIEWPORT の 331)。名前は大文字小文字を区別しない
         const frz = vp.frozen?.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
         // 【追加 0.977】凍結した画層に挿入したブロックは、中身 (別の画層の図形) ごと出さない。展開した後の図形の画層だけを見ていた
@@ -2398,8 +2398,19 @@ export class CadRenderer {
   }
   // 【追加 0.706】モデルの図形を点 c のまわりに deg 度回す (部分図の展開と同じ変換を使う。文字・円弧の向きも合う)
   static twistEntities(doc: CadDocument, deg: number, c: Point2D) {
-    const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
-    return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
+    return CadRenderer.moveEntities(doc, doc.entities(), c, c, 1, deg);
+  }
+  static moveEntities(doc: CadDocument, ents: CadEntity[], from: Point2D, to: Point2D, sy: number, deg: number) {
+    const blk = new CadBlock('*VIEWTWIST', from, ents);
+    return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', to, 1, sy, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
+  }
+  /* ビューポートの見る向き (tilt) と傾き (twist) をモデルの図形に当てる。順は 向きの回転 → 縦を縮める → ビューの傾き (どれも目標点が中心) */
+  static viewEntities(doc: CadDocument, vp: CadViewport) {
+    const c = vp.target || new Point2D(0, 0), t = vp.tilt;
+    if (!t) return CadRenderer.twistEntities(doc, vp.twist || 0, c);
+    let ents: CadEntity[] = t.rot ? CadRenderer.moveEntities(doc, doc.entities(), c, c, 1, t.rot) : doc.entities();
+    ents = CadRenderer.moveEntities(doc, ents, c, new Point2D(c.x, c.y + t.dy), t.k, 0);
+    return vp.twist ? CadRenderer.moveEntities(doc, ents, c, c, 1, vp.twist) : ents;
   }
   /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ)。
      【変更 0.12991】振幅とピッチは用紙の mm (印刷の値。mm が true)。分からない図面だけ画面の値 (画素) */

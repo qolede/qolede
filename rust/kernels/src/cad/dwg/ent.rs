@@ -499,14 +499,14 @@ fn viewport(r: &mut Bits, v: i32) -> R<()> {
     }
     if v <= 14 { return Ok(()); }
     let t = r.bd3()?;
-    r.bd3()?;
+    let dir = r.bd3()?;   // 見る向き (目標点からカメラへ)
     let twist = r.bd()?;
     let vh = r.bd()?;
     for _ in 0..4 { r.bd()?; }
     let c = r.rd2()?;
     {
         let o = rec();
-        o[6] = 1.0; o[7] = t[0]; o[8] = t[1]; o[9] = t[2]; o[10] = twist; o[11] = vh; o[12] = c[0]; o[13] = c[1];
+        o[6] = 1.0; o[7] = t[0]; o[8] = t[1]; o[9] = t[2]; o[10] = twist; o[11] = vh; o[12] = c[0]; o[13] = c[1]; o[17] = dir[0]; o[18] = dir[1]; o[19] = dir[2];
     }
     let tail = (|| -> R<(i32, i32)> {
         r.rd2()?; r.rd2()?; r.rd2()?;

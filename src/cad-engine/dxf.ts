@@ -288,7 +288,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const paper: DxfPaperRead = { vps: [], sizes: [] };
     let q = 0;
     for (let n = pv[q++]; n > 0; n--) {
-      const nm = pv[q], sub = pv[q + 1] === 1, s0 = pv[q + 2], len = 15 + 2 * pv[q + 3 + 14];
+      const nm = pv[q], sub = pv[q + 1] === 1, s0 = pv[q + 2], len = 19 + 2 * pv[q + 3 + 14];
       paper.vps.push({ name: nm >= 0 ? at1(nm).trim() : 'null', sub, g: pv.subarray(q + 3, q + 3 + len), str: (j: number) => at1(s0 + j),
         codes: () => { let e = s0; while (e < s0 + 10000 && e < b[1] && cut(e, e + 1)[0].code !== 0) e++; return cut(s0, e); } });
       q += 3 + len;
@@ -1546,7 +1546,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return res;
   }
   /* 【変更 0.10859】ビューポートを作る。値の読み (R12 の拡張データ MVIEW も) は部品 (dxf/doc.rs の viewport):
-   *  [69, 10, 20, 40, 41, 見る中心 x, y, 17, 27, 45, 51, 68, 90, 340 の位置, 凍結した画層の数, (種類, 位置)…]。str(位置) は組の値。
+   *  [69, 10, 20, 40, 41, 見る中心 x, y, 17, 27, 45, 51, 68, 90, 340 の位置, 凍結した画層の数, 16, 26, 36, 37, (種類, 位置)…]。str(位置) は組の値。
    *  isSub: 同じ空間の 2 つ目以降 (1 つ目 (番号 1 か 0) は用紙そのものの窓なので作らない) */
   static viewportOf(g: Float64Array, str: (k: number) => string, isSub: boolean) {
     const [id, cx, cy, w, h, vx, vy, tx, ty, mh, tw, st, sf] = g;
@@ -1556,9 +1556,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(vx, vy), mh);
     // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
     if (Number.isFinite(tw) && Math.abs(tw % 360) > 1e-9) { vp.twist = tw; vp.target = new Point2D(tx, ty); }
+    const tilt = CadViewport.tiltOf(g[15], g[16], g[17], g[18]);   // 見る向きの傾き (16・26・36)
+    if (tilt) { vp.tilt = tilt; vp.target = new Point2D(tx, ty); }
     // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)
     const frozen: string[] = [];
-    for (let k = 0, o = 15; k < g[14]; k++, o += 2) {
+    for (let k = 0, o = 19; k < g[14]; k++, o += 2) {
       const v = str(g[o + 1]).trim();
       if (g[o] === 0) frozen.push(v);
       else { const n = this._layerHandles?.get(v.toUpperCase()); if (n) frozen.push(n); }
