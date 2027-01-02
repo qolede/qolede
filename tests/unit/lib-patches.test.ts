@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, PPTX_NUM_MARK, applyPptxNumMark, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, PPTX_SMALL_CAPS, applyPptxSmallCaps, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { CHART_LABEL_BREAKS, CHART_FORMAT_LENGTH, applyChartLimits, BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, PPTX_NUM_MARK, applyPptxNumMark, CHART_CLIP, CHART_TITLE, EMF_TEXT_EXT, applyEmfTextExtent, FONT_NAME_CLASS, FONT_NAME_CLASS_PPTX, FONT_NAME_CLASS_XLSX, applyFontNameClass, LINK_GUARD, MATH_ENGINE_URL, OOXML, PPTX_EA_FONT, PPTX_SMALL_CAPS, applyPptxSmallCaps, applyPptxEaFont, RUNTIME_PATCHES, WEBIFC, XLS_SMOOTH, XLSX_HEADER_FONT, XLSX_STRIKE, applyXlsxHeaderFont, applyXlsSmooth, applyXlsxStrike, applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -176,6 +176,19 @@ describe('実行時の書き換え', () => {
     const out = applyXlsxStrike(parts[XLSX_STRIKE.part], XLSX_STRIKE.part);
     for (const e of XLSX_STRIKE.edits) expect(out).toContain(e.replace);
     expect(() => applyXlsxStrike('const a = 1;', XLSX_STRIKE.part)).toThrow(/0 か所/);
+  });
+  test('グラフの描き手の上限は、対象の部品に 1 か所ずつあり、直した部品は構文が通る', () => {
+    for (const p of [CHART_LABEL_BREAKS, CHART_FORMAT_LENGTH]) {
+      expect(Object.entries(parts).filter(([, s]) => s.includes(p.find)).map(([n]) => n)).toEqual([p.part]);
+      const out = applyChartLimits(parts[p.part], p.part);
+      expect(out).toContain(p.replace);
+      expect(spawnSync(process.execPath, ['--check', '--input-type=module'], { input: out, encoding: 'utf8' }).stderr).toBe('');
+      expect(() => applyChartLimits('const a = 1;', p.part)).toThrow(/0 か所/);
+    }
+    // 札の前後の改行の取り方は、長さの普通の文字では元と同じ
+    const re = (x: string) => new RegExp(x.slice(1, -2), 'g');
+    for (const t of ['a', '\r\n\ra\nb\n\r\n', '\n', 'a\r', '\n\na'])
+      expect(t.replace(re(CHART_LABEL_BREAKS.replace), '')).toBe(t.replace(re(CHART_LABEL_BREAKS.find), ''));
   });
   test('使う側が渡す部品 (数式・新しいグラフ・3-D・地図・TIFF) は同梱していて、それぞれの名前で出す', () => {
     for (const [key, part] of [['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs']]) {
