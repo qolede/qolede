@@ -587,7 +587,7 @@ fn page_size(d: &[u8], p: usize) -> (Option<(f64, f64)>, bool) {
                 } else { None };
                 if let Some(v) = v && (10.0..=14400.0).contains(&v.0) && (10.0..=14400.0).contains(&v.1) { got = Some(v); }
             }
-            Op::Eop | Op::Post | Op::Bad => break,
+            Op::Eop | Op::Post | Op::Bad | Op::Bop => break,   /* 【追加】次の頁の始めでも打ち切る (EOP の無い BOP が並ぶと 2 乗だった) */
             _ => {}
         }
     }
