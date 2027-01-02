@@ -1,0 +1,22 @@
+// @vitest-environment happy-dom
+// 【追加 0.18301】古い一太郎の半角で、強く縮む字 (比例幅の書体の m など) のある語は、語の全部を固定幅の書体で描く
+import { expect, test, vi } from 'vitest';
+import { renderJtd } from '../../src/office-core/jtd/layout';
+
+test('強く縮む字のある語は、語の全部を固定幅の書体にする', async () => {
+  const ctx = { font: '', measureText(this: { font: string }, s: string) { return { width: (/Mincho"|Gothic"/.test(this.font) ? 50 : s === 'm' ? 83 : 50) * s.length }; } };
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  const page = { paperMm: [210, 297], marginsMm: [20, 20, 20, 20], charsPerLine: 40, linesPerPage: 40, fontPt: 12, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
+  const blocks = [{ type: 'paragraph', align: 'left', runs: [{ text: 'km Hr', style: {}, ruby: null, inline: true }] }];
+  const model: any = { formatted: { page, blocks, fonts: new Map(), oldFigs: true }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  await renderJtd(model, host, null, null, '');
+  const [k, m, h] = [...host.querySelectorAll<HTMLElement>('.jtd-hw')];
+  expect(k!.style.fontFamily).toContain('MS Mincho');
+  expect(h!.style.fontFamily).toBe('');
+  expect(m!.style.fontFamily).toContain('MS Mincho');
+  expect(m!.style.getPropertyValue('--jtd-sx')).toBe('');
+  spy.mockRestore();
+  host.remove();
+});
