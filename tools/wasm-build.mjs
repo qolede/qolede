@@ -1,6 +1,6 @@
 // 【追加 0.594】rust/ の部品を WebAssembly に組み立て、Brotli + base64 にして src/vendor/<名前> に置く (【変更 0.9712】0.9711 までは gzip。brotli と draco は gzip、kernels は縮めない)。
 //   npm run wasm          (Rust と wasm32-unknown-unknown が要る。リンカーは要らない)
-//   【変更 0.1018】jxl は外の crate (jxl-oxide・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
+//   【変更 0.1018】jxl は外の crate (jxl-rs・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
 //   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。kernels なども外の crate を使う
 //   npm run wasm -- --check   (作り直して、コミットされた pack と同じバイトか確かめる。書き換えない)
 //   npm run wasm -- --only jxl   (【追加 0.1018】名前を挙げた部品だけ書く・確かめる。Rust の版が違うと、ほかの部品のバイトも変わるため)
@@ -55,7 +55,8 @@ for (const simd of [false, true]) {
   if (!names.length) continue;
   const env = { ...process.env, CARGO_TARGET_DIR: targetOf({ simd }) };
   if (simd) env.RUSTFLAGS = ((process.env.RUSTFLAGS || '') + ' -C target-feature=+simd128').trim();
-  const r = spawnSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', ...names.flatMap(n => ['-p', n])], { cwd: path.join(root, 'rust'), stdio: 'inherit', shell: false, env });
+  // jxl は、使う jxl-rs の crate の名前も jxl なので、版を付けて自分の部品を指す
+  const r = spawnSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', ...names.flatMap(n => ['-p', n === 'jxl' ? 'jxl@0.0.0' : n])], { cwd: path.join(root, 'rust'), stdio: 'inherit', shell: false, env });
   if (r.status !== 0) { console.error('cargo build が通りませんでした: ' + (r.error ? r.error.message : '終了コード ' + r.status)); process.exit(1); }
 }
 // 【追加 0.4842】C だけの部品 (rar) を wasi-sdk の clang で wasm32-wasip1 の reactor に組む。wasi-sdk の置き場は環境変数 QD_WASI_SDK

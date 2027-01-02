@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 【追加 0.8521】JPEG XL で圧縮した TIFF (Compression 50002 = GDAL・imagecodecs、52546 = DNG 1.7) を、同梱の JPEG XL の部品
-// (rust/jxl の jxl-oxide) でブロックごとに読む所の試験。見本は tests/fixtures/tiff-jxl-make.py が作る (無ければ飛ぶ。npm run fixtures)。
+// (rust/jxl の jxl-rs) でブロックごとに読む所の試験。見本は tests/fixtures/tiff-jxl-make.py が作る (無ければ飛ぶ。npm run fixtures)。
 // 正解は可逆のものは元の値、非可逆のものは imagecodecs (libjxl) で読んだ値
 import fs from 'node:fs';
 import path from 'node:path';
