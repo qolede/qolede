@@ -137,7 +137,7 @@ pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
             let (Some(n), Some(si)) = (n, si) else { break; };
             if si as usize >= list.len() { break; }
             let d = &list[si as usize].1;
-            total += (n * 2).min(d.len() as u64);
+            total += d.len() as u64;   /* 【変更】残り (書式) の写しも数える */
             if total > limit { return None; }
             out.push(piece(d, n));
             k += 1;
