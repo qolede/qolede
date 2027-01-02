@@ -102,12 +102,12 @@ impl Doc {
         let s = s.split(|&b| b == 0).next().unwrap_or(s);
         Some(form_at(self.d, *self.files.get(s)?)?.1)
     }
-    fn dict(&mut self, form: &Range, depth: u32) -> R<Option<Rc<Dict>>> {   // FORM の中 (か、その INCL の先) の共有の辞書
+    fn dict(&mut self, form: &Range, depth: u32, included: &mut u32) -> R<Option<Rc<Dict>>> {   // FORM の中 (か、その INCL の先) の共有の辞書
         if let Some(x) = self.dicts.get(&form.start) { return Ok(Some(x.clone())); }
         if depth > 8 { return bad("共有の辞書が入れ子になりすぎています"); }
         let mut found = None;
         for (id, r) in chunks(self.d, form) {
-            if &id == b"INCL" { if let Some(f) = self.include(&r) && let Some(x) = self.dict(&f, depth + 1)? { found = Some(x); } }
+            if &id == b"INCL" { if *included < 64 && let Some(f) = self.include(&r) { *included += 1; if let Some(x) = self.dict(&f, depth + 1, included)? { found = Some(x); } } }   /* 【追加】取り込みは合わせて 64 回まで (自分を何度も取り込むと呼び出しが指数で増えた) */
             else if &id == b"Djbz" { found = Some(Rc::new(jb2(&self.d[r], false, found)?.dict)); }
         }
         if let Some(x) = &found {
@@ -123,7 +123,7 @@ impl Doc {
                 b"INCL" if depth < 8 && to.included < 1000 => if let Some(f) = self.include(&r) { to.included += 1; self.layers(&f, false, to, pixels, depth + 1)?; },   // 【変更 0.14101】取り込みは合わせて 1000 回まで (自分を何度も取り込む壊れた文書で終わらなくなっていた)
                 b"TXTa" | b"TXTz" if to.text.is_none() => to.text = Some((r, id[3] == b'z')),
                 _ if !pixels => {}
-                b"Sjbz" if to.mask.is_none() => { let base = self.dict(form, 0)?; to.mask = Some(jb2(&d[r], true, base)?); }
+                b"Sjbz" if to.mask.is_none() => { let base = self.dict(form, 0, &mut 0)?; to.mask = Some(jb2(&d[r], true, base)?); }
                 b"Smmr" if to.mask.is_none() => to.mask = Some(mmr(&d[r])?),
                 b"BG44" => to.bg44.get_or_insert_default().chunk(&d[r])?,
                 b"PM44" | b"BM44" if iw => to.bg44.get_or_insert_default().chunk(&d[r])?,
