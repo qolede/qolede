@@ -213,8 +213,9 @@ impl<'a> Tex<'a> {
 
     // ── 出す ──
     fn span(&mut self) {   // 今の書体の span にする
+        let same = match &self.open { Some(o) => *o == self.st, None => self.st == Style::default() };
+        if same { return; }   // 変わらないときは写しを作らない (字ごとに呼ぶ)
         let want = if self.st == Style::default() { None } else { Some(self.st.clone()) };
-        if self.open == want { return; }
         if self.open.take().is_some() { self.out.push_str("</span>"); }
         if let Some(s) = want {
             let mut c = Vec::new();
@@ -811,7 +812,7 @@ impl<'a> Tex<'a> {
                     if self.src.len() < 20_000_000 { self.push(&s); }
                 }
             }
-            "import" | "subimport" => { let d = self.arg(); let f = self.arg(); if let Some(s) = self.include(&format!("{}/{f}", d.trim_end_matches('/')), ".tex") { let s = text(&uncomment(&s)); self.push(&s); } }
+            "import" | "subimport" => { let d = self.arg(); let f = self.arg(); if let Some(s) = self.include(&format!("{}/{f}", d.trim_end_matches('/')), ".tex") { let s = text(&uncomment(&s)); if self.src.len() < 20_000_000 { self.push(&s); } } }
             "verb" => { self.star(); let Some(d) = self.src.pop() else { return }; let s = self.until(&d.to_string()); self.raw(&format!("<code>{}</code>", esc(&s))); }
             "lstinline" | "mintinline" => { self.opt(); if n == "mintinline" { self.arg(); } let s = if self.src.last() == Some(&'{') { self.arg() } else { let Some(d) = self.src.pop() else { return }; self.until(&d.to_string()) }; self.raw(&format!("<code>{}</code>", esc(&s))); }
             "lstinputlisting" | "verbatiminput" | "inputminted" => { self.opt(); if n == "inputminted" { self.arg(); } let f = self.arg(); if let Some(s) = self.include(&f, "") { self.block(&format!("<pre>{}</pre>\n", esc(&s))); } }
