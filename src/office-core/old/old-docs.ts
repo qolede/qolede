@@ -307,7 +307,7 @@ function sheetOf(s: RawLotus['sheets'][number], pic?: (at: number, len: number) 
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
   for (const [c, pt] of s.wide || []) widths.set(c, chars(pt));
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);
-  drawings.push(...lotusLines(s));
+  for (const d of lotusLines(s)) drawings.push(d);   // 直線がとても多いと push(...) は例外になる
   const cols = [...widths].sort((a, b) => a[0] - b[0]).map(([c, w]) => ({ min: c + 1, max: c + 1, width: w, hidden: w === 0 || hidden.has(c), s: 0 }));
   return { rows, cols, merges: [], links: new Map(), drawings, freeze: null, showGrid: true, showZeros: true, defRowHt: s.defh || null, defColW: defw, baseColW: defw, zeroHeight: false };
 }

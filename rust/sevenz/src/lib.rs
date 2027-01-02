@@ -168,7 +168,8 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // �
             done[pos] = true;
             total += (o.len() - start) as u64;
             ix.extend_from_slice(&[pos as u32, start as u32, (o.len() - start) as u32, why]);
-            Ok(why != 1)   // 壊れていたら、この塊の残りは読まない
+            // 壊れていたら、この塊の残りは読まない。上限で飛ばした件が塊の最後なら、残りを展開しても使わないので打ち切る
+            Ok(why == 0 || (why != 1 && ar.stream_map.file_block_index.get(pos + 1) == Some(&Some(b))))
         };
         match zstd_folder(d, &ar, b, total_limit as u64) {
             Some(Ok(v)) => {
