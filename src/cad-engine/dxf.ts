@@ -1368,7 +1368,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)。直して 0 に近いか 85 度以上なら NaN (部品が決める)
     if (!Number.isNaN(g[10])) t.oblique = g[10];
     // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
-    if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
+    if (this._verticalStyles?.has((t.style || 'STANDARD').toUpperCase())) t.isVert = true;
     return t;
   }
   /* 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
