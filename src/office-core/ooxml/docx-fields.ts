@@ -91,7 +91,7 @@ function eqNodes(instr: string, runAt: (i: number) => Element): Element[] | null
     else if (c === ')' && depth) depth--;
     else if ((c === ',' || c === ';' || c === ')') && !depth) {
       const prev = args.length ? args[args.length - 1] : null;
-      const at = prev ? instr.indexOf(',', prev.at + prev.text.length) + 1 || from : from;
+      const at = prev ? prev.at + prev.text.length + 1 : from;   // 区切りは , か ; の 1 字
       args.push({ text: instr.slice(at, i), at });
       if (c === ')') break;
     }

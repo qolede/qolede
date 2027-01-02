@@ -20,6 +20,10 @@ describe('0.18501 EQ の欄と、命令の中の欄', () => {
     expect(r.text).toBe('○|秘');
     expect(spacing(r.els('spacing'))).toEqual(['-260', '60']);
   });
+  it('区切りが ; でも、後の字は後の字の書式を使う', () => {
+    const r = run(fc('begin') + it_(' eq \\o\\ac(') + it_('○', '32') + it_(';秘)', '20') + fc('end'));
+    expect(spacing(r.els('spacing'))).toEqual(['-260', '60']);
+  });
   it('ふりがなの形は w:ruby、分数は a/b', () => {
     const r = run(fc('begin') + it_(' EQ \\* jc2 \\* "Font:X" \\* hps10 \\o\\ad(\\s\\up 9(かんじ),漢字)') + fc('end'));
     expect(r.els('ruby').length).toBe(1);
