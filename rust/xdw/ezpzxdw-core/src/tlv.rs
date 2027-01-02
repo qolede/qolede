@@ -61,7 +61,9 @@ pub fn read(b: &[u8], at: usize, limit: usize) -> Result<Tlv> {
         let bytes = b.get(at + 2..at + 2 + k).ok_or_else(|| bad("short length"))?;
         (bytes.iter().fold(0usize, |a, &x| (a << 8) | x as usize), at + 2 + k)
     };
-    if value + len > limit.min(b.len()) {
+    // qolede: compare by subtraction (the sum can wrap on wasm32)
+    let lim = limit.min(b.len());
+    if value > lim || len > lim - value {
         return Err(bad("element runs past its parent"));
     }
     Ok(Tlv { tag, start: at, value, len })

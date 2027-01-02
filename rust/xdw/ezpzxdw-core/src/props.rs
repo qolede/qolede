@@ -203,7 +203,7 @@ fn element(b: &[u8], at: usize, end: usize) -> Result<(u8, u32, usize, usize, us
         }
     }
     let len = read_len(b, &mut i)?;
-    if i + len > end {
+    if i > end || len > end - i {
         return Err(bad(at));
     }
     Ok((first & 0xe0, tag, i, len, i + len))

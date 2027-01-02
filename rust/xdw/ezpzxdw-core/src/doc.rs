@@ -328,15 +328,15 @@ impl Document {
         // attributes 301…400, the rest are named "#pd" with their position
         let n = r.get(300).map_or(0, |a| a.value.iter().rev().fold(0u32, |acc, &x| (acc << 8) | x as u32));
         let defs = self.defs(record);
-        (1..=n)
-            .filter_map(|k| {
-                if k <= 100 {
-                    r.get(300 + k)
-                } else {
-                    let d = defs.iter().find(|d| d.name == "#pd" && d.index == k as i64)?;
-                    r.get(d.tag)
-                }
-            })
+        // qolede: walk the numbers that are defined, not every number up to `n` (which a
+        // broken file can make 4 billion)
+        let mut extra = std::collections::BTreeMap::new();
+        for d in defs.iter().filter(|d| d.name == "#pd" && d.index > 100 && d.index <= n as i64) {
+            extra.entry(d.index).or_insert(d.tag);
+        }
+        (1..=n.min(100))
+            .filter_map(|k| r.get(300 + k))
+            .chain(extra.into_values().filter_map(|tag| r.get(tag)))
             .filter_map(|a| write::read_ref(&a.value))
             .map(|(i, _)| self.body(i as usize).and_then(|b| b.data()).unwrap_or_default())
             .collect()
