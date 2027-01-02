@@ -419,7 +419,8 @@ impl Em<'_> {
         let (tl, tr, bl) = (self.pt(h0 + 5)?, self.pt(h0 + 6)?, self.pt(h0 + 8)?);
         let mut ch = 0.0;
         for k in 9..n { let q = h0 + k; if self.u(q, 0)? == 0 && self.u(q, 4)? == 5 { ch = self.y(q)?; break; } }
-        if !(ch > 0.0 && ch < 1000.0) { ch = self.y(h0 + 11)?; }
+        let found = ch > 0.0 && ch < 1000.0;
+        if !found { ch = self.y(h0 + 11)?; }
         let (mut body, mut body_rows) = (None, 0u32);
         let b0 = self.b(h0, 0).unwrap() as u32;
         for k in 11..n {
@@ -446,6 +447,11 @@ impl Em<'_> {
         let text = crlf(&self.str(body, 8, body_rows as f64));
         let text = text.trim_end_matches(js_ws).to_string();
         if text.is_empty() { return Ok(true); }
+        // 版 7 は高さの行が無い。枠の高さ = 行の高さ × 行数 + 行の間 (高さの 1/8) × (行数 − 1)
+        if self.st.v7 && !found && let (Some(tl), Some(bl)) = (tl, bl) {
+            let l = text.split('\n').count() as f64;
+            ch = hypot(tl.x - bl.x, tl.y - bl.y) / (l + (l - 1.0) / 8.0);
+        }
         if let (Some(tl), Some(tr), Some(bl)) = (tl, tr, bl) { self.place_text(&text, tl, tr, bl, ch, xf, sx, rot_deg); } else {
             let (at, ang) = (self.pt(h0 + 2)?, self.x(h0 + 4)?);
             let Some(at) = at.filter(|_| ch > 0.0) else { return err("文字の位置が読めない") };
@@ -540,7 +546,8 @@ impl Em<'_> {
         if vs.len() >= 2 {
             let v: Vec<P> = vs.iter().map(|&p| pm(p, xf)).collect();
             self.pline(false, &v, -1);
-            let (len, ang, tip, nx) = (self.x(h0 + 4)?, self.y(h0 + 4)?, vs[0], vs[1]);
+            let (mut len, mut ang, tip, nx) = (self.x(h0 + 4)?, self.y(h0 + 4)?, vs[0], vs[1]);
+            if self.st.v7 && len == 0.0 && ang == 0.0 { (len, ang) = (3.0, 20.0); }   // 版 7 は矢の大きさを持たないので、決まった細い矢を描く
             let dl = hypot(nx.x - tip.x, nx.y - tip.y);
             if len > 0.0 && len < 100.0 && ang > 0.0 && ang < 90.0 && dl > 0.0 {
                 let (ux, uy, half) = ((nx.x - tip.x) / dl, (nx.y - tip.y) / dl, (ang / 2.0) * PI / 180.0);
@@ -553,6 +560,8 @@ impl Em<'_> {
         let rows_n = self.u(t_row, 4)? as u64;
         let mut h = 0.0;
         for q in t_row + 1..h0 + n { if self.u(q, 0)? == 0 && self.u(q, 4)? == 5 { h = self.y(q)?; break; } }
+        // 版 7 は高さの行が無い。外形の上の端が字の上の端
+        if self.st.v7 && !(h > 0.1 && h < 1000.0) && let (Some(at), Some(max)) = (at, self.pt(h0 + 1)?) { h = max.y - at.y; }
         if !(h > 0.1 && h < 1000.0) { h = 3.0; }
         if let Some(at) = at
             && rows_n >= 1 && rows_n < n as u64 {

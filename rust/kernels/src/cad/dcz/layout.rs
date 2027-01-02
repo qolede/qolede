@@ -448,6 +448,7 @@ pub(crate) struct State {
     pub reached: HashSet<u64>,
     pub owner: HashMap<u64, usize>,
     pub members: HashMap<u64, Vec<usize>>,
+    pub v7: bool,   // 版 7
 }
 pub(crate) static mut STATE: Option<State> = None;
 
@@ -578,7 +579,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> 
         STATE = Some(State {
             defs: defs.into_iter().map(|d| (d.base, d.ents)).collect(), by_no, grp, recs, shift,
             reached: reached.into_iter().collect(), owner: owner.into_iter().collect(),
-            members: mem_keys.iter().map(|g| (*g, members[g].clone())).collect(),
+            members: mem_keys.iter().map(|g| (*g, members[g].clone())).collect(), v7: v7 != 0,
         });
     }
     0
