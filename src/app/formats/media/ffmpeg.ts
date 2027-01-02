@@ -88,7 +88,7 @@ async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f:
       Runner.waits.delete(id);
       res(m);
     });
-    try { w.postMessage({ id, ...payload }); } catch (e) { Runner.waits.delete(id); res({ id, type: 'error', kind: 'worker', message: String((e as Error)?.message || e) }); }
+    try { w.postMessage({ id, ...payload }); } catch (e) { Runner.waits.delete(id); Runner.broken = true; Runner.stop(); res({ id, type: 'error', kind: 'worker', message: String((e as Error)?.message || e) }); }
   });
   if (!Runner.waits.size && Runner.worker) Runner.idle = setTimeout(() => { Runner.idle = 0; if (!Runner.waits.size) Runner.stop(); }, 30000);
   return d;
