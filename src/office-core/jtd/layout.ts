@@ -795,7 +795,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           else if (fm?.oldFigs && tabPitch && !west && !westD) {
             // 【追加 0.18301】比例幅の書体の m や W を半角に縮めると、約 6 割になって線が薄く n のように見える。そういう字のある語は、語の
             // 全部を、半角の形を持つ固定幅の書体 (ＭＳ 明朝・ＭＳ ゴシック) で描く (1 字だけ書体を替えると、語の中で太さが混じって見えた)
-            const mono = /ゴシック|Gothic|sans-serif/i.test(narrow) ? '"ＭＳ ゴシック", "MS Gothic", monospace' : '"ＭＳ 明朝", "MS Mincho", monospace';
+            // 【変更 0.18311】ゴシックか明朝かは、並びの初めの書体の名前で決める (後ろの既定の書体や総称まで見ると、明朝の文書でも
+            // ゴシックになった)。名前で分からないときだけ、並びの総称を見る
+            const head = narrow.split(',')[0]!;
+            const mono = /ゴシック|Gothic/i.test(head) || (!/明朝|Mincho|Times|Century/i.test(head) && /sans-serif\s*$/.test(narrow)) ? '"ＭＳ ゴシック", "MS Gothic", monospace' : '"ＭＳ 明朝", "MS Mincho", monospace';
             const font = [...y].some(c => { const w = westEm(c, narrow); return w > 0.75 && westEm(c, mono) < w; }) ? mono : '';
             for (const c of y) {
             const w = westEm(c, font || narrow);
