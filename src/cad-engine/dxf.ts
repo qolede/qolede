@@ -371,6 +371,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     try { this.buildMissingDimBlocks([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], blocks); } catch (e) { ParseWarn.skip('DxfReader.dimBlocks', e); }
     DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities);
+    for (const e of entResult.paperEntities) if (e instanceof CadDimension) referenced.add(e.blockName());   // 用紙の寸法の *D をモデルに出さない
     const expanded = [...modelEntities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
@@ -1588,7 +1589,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[], borders: Record<string, CadEntity[]> = {}) {
     const sMap: Record<string, DxfPaperSize> = {};
     for (const s of sizes)
-      if (s.bName) sMap[s.bName] = s;
+      if (s.bName) sMap[s.bName.toUpperCase()] = s;
     const res: { tab: number; lay: PaperLayout }[] = [];
     const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {   // 用紙の図形とビューポートから、レイアウトを 1 つ作る
       const validVps = vps.filter(v => v.modelHeight() > 0);
@@ -1609,7 +1610,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         sz ? { units: sz.units, margins: sz.margins } : null);
     };
     if (pEnts.length || pVps.length) {
-      const sz = sMap["*Paper_Space"];
+      const sz = sMap["*PAPER_SPACE"];
       const lay = build(pEnts, pVps, sz);
       if (lay) res.push({
         tab: sz ? sz.tab : 0,
@@ -1617,8 +1618,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       });
     }
     for (const [bName, blk] of Object.entries(blocks)) {
-      if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
-      const sz = sMap[bName],
+      const up = bName.toUpperCase();
+      if (!up.startsWith("*PAPER_SPACE") || up === "*PAPER_SPACE") continue;
+      const sz = sMap[up],
         lay = build(borders[bName] ? blk.entities().concat(borders[bName]) : blk.entities(), vpMap[bName] || [], sz);
       if (lay) res.push({
         tab: sz ? sz.tab : 999999,
