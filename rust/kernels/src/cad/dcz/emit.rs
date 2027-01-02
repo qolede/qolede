@@ -139,8 +139,10 @@ impl Xf {
 fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } }   // 変換があれば点 p を写す (無ければそのまま)
 fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }   // 座標として使える大きさの有限の数か
 
+/// 出す知らせの数の上限
+const WARN_MAX: u32 = 100_000;
 struct Em<'a> {   // 記録を図形の並びにする作業の状態 (本体・節の位置・読んだ表・出力・文字・残りの手間)
-    host: f64,   // 【追加 0.13221】描いている部品を置いた側のレイヤの番号 (置いていないときは NaN)
+    host: f64, parts: u64, part_max: u64, warns: u32,   // 【追加 0.13221】描いている部品を置いた側のレイヤの番号 (置いていないときは NaN)
     d: &'a [u8], n: usize, sec: &'a [i32], st: &'a State,
     out: Vec<f64>, strs: Vec<String>, budget: i64,
 }
@@ -180,6 +182,8 @@ impl Em<'_> {
         self.out.extend_from_slice(&[TEXT, p.x, p.y, h, i, rot, ha, va, align, pos, fit]);
     }
     fn warn(&mut self, place: String, e: E) {   // 場所 place の警告を出力に足す
+        self.warns += 1;
+        if self.warns > WARN_MAX { return; }   // 壊れた部品を何度も置く図面で、知らせが際限なく増えない
         let w = self.s(place);
         let m = match e { E::Msg(m) => self.s(m), E::Range => -1.0 };
         self.out.extend_from_slice(&[WARN, w, m]);
@@ -566,6 +570,8 @@ impl Em<'_> {
         self.count(C::Leader); Ok(true)
     }
     /// 部品の配置 (drawInsert)
+    /// 部品の中身を 1 つ進める。図形の上限を越えたか、図形にならない部品を上限の 2 倍まで読んだら真
+    fn full(&mut self) -> bool { self.parts += 1; self.budget < 0 || self.parts > self.part_max }
     fn draw_insert(&mut self, h0: usize, n: usize, mv: Option<(f64, f64)>) -> R<()> {
         self.out.push(INSERT);
         if n < 7 { return err("部品の配置の記録が短い"); }
@@ -585,6 +591,7 @@ impl Em<'_> {
         let placed = self.attr_row(h0);
         self.host = self.sec.get(placed).map_or(f64::NAN, |&v| v as f64);
         for &(t, q, nn, via) in &d.1 {
+            if self.full() { break; }
             if t == 0x20 && via { if nn >= 3 { let g = self.u(q + 2, 4)? as u64; self.draw_group(g, 1, &mut HashSet::new(), &xf, sx, rot_deg)?; } continue; }
             if let Err(e) = self.emit(t, q, nn, Some(&xf), sx, rot_deg) { self.warn(format!("{q} 行目 (部品の中)"), e); }
         }
@@ -597,6 +604,7 @@ impl Em<'_> {
         let st = self.st;
         let Some(ms) = st.members.get(&g) else { return Ok(()) };
         for &i in ms {
+            if self.full() { break; }
             let m = st.recs[i];
             if m.hidden { continue; }
             if m.t == 0x20 { if m.n >= 3 { let g2 = self.u(m.r + 2, 4)? as u64; self.draw_group(g2, depth + 1, seen, xf, sx, rot_deg)?; } continue; }
@@ -636,7 +644,7 @@ fn crlf(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
 pub extern "C" fn dcz_emit(budget: f64) -> u32 {
     let (d, _) = body_and_tables();
     let st = unsafe { STATE.as_ref().unwrap() };
-    let mut em = Em { d, n: d.len() / ROW, sec: sec(), st, out: Vec::new(), strs: Vec::new(), budget: budget as i64, host: f64::NAN };
+    let mut em = Em { d, n: d.len() / ROW, sec: sec(), st, out: Vec::new(), strs: Vec::new(), budget: budget as i64, host: f64::NAN, parts: 0, part_max: (budget as u64).saturating_mul(2), warns: 0 };
     for i in 0..st.recs.len() {
         if em.budget <= 0 { em.warn("図形".into(), E::Msg(format!("図形の数が上限 ({}) を超えたので読むのをやめた", ja_int(budget as u64)))); break; }
         let rec = st.recs[i];
