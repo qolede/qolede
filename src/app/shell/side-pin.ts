@@ -81,6 +81,7 @@ export const SidePin = {
   },
   // 今の表示を写し取って左に残す
   async pin() {
+    const name = SidePin.nameOfCurrent(), gen = AppState.datasetGeneration;   // 写し取りを待つ間に次のファイル・別のフォルダーへ移ることがある
     let c: HTMLCanvasElement | string;
     try { c = await SidePin.capture(); }
     catch (e) { showToast(failText('今の表示', e, '写し取り'), 'error'); return; }
@@ -88,6 +89,7 @@ export const SidePin = {
     const blob = await new Promise<Blob | null>(res => { try { c.toBlob(res, 'image/png'); } catch { res(null); } });
     const w = c.width, h = c.height;
     c.width = c.height = 1;
+    if (gen !== AppState.datasetGeneration) return;
     if (!blob) { showToast('今の表示を写し取れませんでした', 'warning'); return; }
     const el = SidePin.ensure();
     if (SidePin.url) URL.revokeObjectURL(SidePin.url);
@@ -95,8 +97,8 @@ export const SidePin = {
     SidePin.iw = w; SidePin.ih = h;
     const img = el.querySelector('img') as HTMLImageElement;
     img.src = SidePin.url;
-    (el.querySelector('.sp-name') as HTMLElement).textContent = SidePin.nameOfCurrent();
-    (el.querySelector('.sp-name') as HTMLElement).title = SidePin.nameOfCurrent();
+    (el.querySelector('.sp-name') as HTMLElement).textContent = name;
+    (el.querySelector('.sp-name') as HTMLElement).title = name;
     el.hidden = false;
     SidePin.sync();
     requestAnimationFrame(() => SidePin.fit());

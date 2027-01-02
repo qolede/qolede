@@ -230,7 +230,9 @@ export const FullText = {
   // 【変更 0.5041】pre: 先に読み始めたバイト列 (文字のファイルだけ。R1)
   async read(t: { path: string; file: File; kind: Kind }, pre?: Promise<ArrayBuffer>, early?: Promise<Part[] | null>): Promise<Part[] | null> {
     if (FullText.cache.has(t.path)) return FullText.cache.get(t.path)!;
+    const cache = FullText.cache;   // 読んでいる間に別のフォルダーを開いたら (reset で入れ替わる)、古い本文を覚えない
     const parts = await (early ?? FullText.parse(t, pre));
+    if (cache !== FullText.cache) return parts;
     const n = parts ? parts.reduce((a, p) => a + p.text.length, 0) : 0;
     if (FullText.chars + n <= FULLTEXT_CACHE_CHARS) { FullText.cache.set(t.path, parts); FullText.chars += n; }
     return parts;
@@ -390,7 +392,7 @@ export const FullText = {
       await new Promise(r => setTimeout(r, 100));
     }
   },
-  reset() { FullText.found = []; FullText.syncZip(); FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },   // 別の成果品を開くとき、結果と覚えた本文を消す
+  reset() { FullText.found = []; FullText.syncZip(); FullText.close(); FullText.cache = new Map(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },   // 別の成果品を開くとき、結果と覚えた本文を消す
   init() {   // 本文で探す欄の操作を用意する
     FullText.el = document.getElementById('overlay-fts');
     document.getElementById('tb-fts')?.addEventListener('click', () => FullText.open());
