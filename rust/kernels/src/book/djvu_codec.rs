@@ -332,7 +332,7 @@ impl Jb2Dec<'_> {
     }
     fn size(&mut self, w: i32, h: i32) -> R<(usize, usize)> {   // 形の大きさを確かめる
         if !(0..65536).contains(&w) || !(0..65536).contains(&h) { return bad("JB2 の形の大きさが正しくありません"); }
-        self.pixels += w as usize * h as usize;
+        self.pixels = self.pixels.saturating_add(w as usize * h as usize);
         if self.pixels > SHAPE_PIXELS { return bad("JB2 の形が大きすぎます"); }
         Ok((w as usize, h as usize))
     }

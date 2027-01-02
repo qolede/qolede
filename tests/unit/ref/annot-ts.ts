@@ -212,7 +212,7 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
   const boxes: Array<(mg: number) => Point2D[]> = [];
   if (!lines.join('').trim()) return null;
   if (cs && cs.type > 0 && cs.width > 0) {
-    const cnt = Math.max(1, cs.count || cs.heights.length || 1);
+    const cnt = Math.min(Math.max(1, cs.count || cs.heights.length || 1), 1000);
     for (let i = 0; i < cnt; i++) {
       const ch = cs.heights.length ? cs.heights[Math.min(i, cs.heights.length - 1)] : (mt.defH || H);
       const x0c = i * (cs.width + cs.gutter);

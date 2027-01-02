@@ -444,7 +444,7 @@ fn mtext_bg(o: &mut Out, d: &[f64], text: &[u16]) {
     let mut nb = 0usize;
     if has_cols && ctype > 0.0 && cwidth > 0.0 {
         let c0 = if ccount != 0.0 && !ccount.is_nan() { ccount } else if !heights.is_empty() { heights.len() as f64 } else { 1.0 };
-        let cnt = js_max(1.0, c0);
+        let cnt = js_min(js_max(1.0, c0), 1000.0);   // 壊れた・作り込んだ段の数で枠を作り続けない
         let mut i = 0.0;
         while i < cnt {
             let ch = if !heights.is_empty() { heights[(i as usize).min(heights.len() - 1)] } else if def_h != 0.0 && !def_h.is_nan() { def_h } else { hh };
