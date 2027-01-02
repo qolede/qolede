@@ -155,6 +155,8 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
                         }
                     } else {
                         let cch = u16_at(t, r)?;
+                        // 名前の長さを偽った壊れた表で、表より大きい量を何万回も写してメモリーを使い切らない
+                        if blob.len() as f64 > len as f64 * 2.0 + 65536.0 { return Err(Oob); }
                         let mut k = 0.0;
                         while k < cch { blob.extend_from_slice(&(u16_at(t, r + 2.0 + k * 2.0)? as u16).to_le_bytes()); k += 1.0; }
                         r += 2.0 + cch * 2.0 + 2.0;

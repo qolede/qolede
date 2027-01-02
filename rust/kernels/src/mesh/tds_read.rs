@@ -130,6 +130,7 @@ impl Rd<'_> {
                 obj.verts = Some((0..n * 3).map(|i| f32le(b8, b + 2 + i * 4)).collect());
             } else if id == 0x4120 && e - b >= 2 {
                 let n = (u16le(b8, b) as usize).min((e - b - 2) / 8);
+                obj.smooth = None;   // 面の塊が 2 つある壊れたファイルで、前の面の数の滑らかさを読み越さない
                 obj.faces = Some((0..n * 4).map(|i| u16le(b8, b + 2 + i * 2)).collect());
                 let mut q = b + 2 + n * 8;
                 while q + 6 <= e {
