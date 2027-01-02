@@ -487,7 +487,11 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
             let (Some(ln), Some(n)) = (b.be16(o + 4), b.be16(o + 6)) else { return };
             for k in 0..n & 0x7FFF {
                 let Some(c) = b.be16(o + 52 + 2 * k) else { break };
-                if c > 0 && c + 8 <= ln { piece(b, o + c, depth + 1, out, fonts, pages, put, room, parts); }
+                // 【追加 0.14751】子の先頭が 0xFF で +1 の 0x10 が立つ点 (0x6000)・円弧 (0x6004)・折れ線 (0x6005) は、寸法などが内側に持つ
+                // 基準の図形で、花子ビューアは描かない (塗りの輪郭には当てない。唯一の輪郭が消える)
+                let guide = usize::try_from(o + c).ok().and_then(|a| b.0.get(a..a + 2)).is_some_and(|h| h[0] == 0xFF && h[1] & 0x10 != 0)
+                    && matches!(b.le16(o + c + 2), Some(0x6000 | 0x6004 | 0x6005));
+                if c > 0 && c + 8 <= ln && !guide { piece(b, o + c, depth + 1, out, fonts, pages, put, room, parts); }
             }
         }
         // 部品を置く記録: 指す定義 (まとめた図形) を、ずらし・倍率・回転をかけて描く
