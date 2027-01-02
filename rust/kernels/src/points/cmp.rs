@@ -35,9 +35,12 @@ pub unsafe extern "C" fn tin_build(pts: *const f64, np: usize, tri: *const u32, 
     let h = jmax(y1 - y0, 1e-9);
     let ntf = nt as f64 / 3.0;
     let cells = jmax(1.0, jmin(max_cells, ntf));
-    let cell = jmax((w * h / cells).sqrt(), 1e-6);
-    let nx = jmax(1.0, (w / cell).ceil());
-    let ny = jmax(1.0, (h / cell).ceil());
+    let mut cell = jmax((w * h / cells).sqrt(), 1e-6);
+    let across = |c: f64| (jmax(1.0, (w / c).ceil()), jmax(1.0, (h / c).ceil()));
+    let (mut nx, mut ny) = across(cell);
+    // 点がほぼ一直線に並ぶと、升が細くなって数千万個になる (数百 MB)。長い方の辺を cells に割る大きさに広げる
+    let n = nx * ny;
+    if n > 16e6 && n > 4.0 * cells + 1024.0 && n <= 2147483647.0 { cell = jmax(w, h) / cells; (nx, ny) = across(cell); }   // 2^31 を超える時は今までどおり誤り
     let ncf = nx * ny;
     if ncf.is_nan() {   // 範囲が無限大などで升の数が数にならないときは、JS では長さ 0 の表になる (升は何も数えない)
         OUT_F64 = vec![x0, y0, cell, nx, ny, 0.0, 0.0];

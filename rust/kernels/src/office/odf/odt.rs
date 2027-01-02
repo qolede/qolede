@@ -400,6 +400,7 @@ enum Item { Text(S, usize), Br, Note(usize, usize), Img(usize) }   // 段落の�
 struct Para { pap: Pap, items: Vec<Item> }   // 段落 1 つ (書式と中の並び)
 enum Block { P(usize, f64), Row(Vec<Vec<usize>>, f64, Vec<Cell>, f64) }   // 本文のかたまり (P 段落と表の深さ・Row 表の行)
 struct Frame { w: f64, h: f64, obj: Option<usize>, ole: bool, imgs: Vec<(Option<String>, Option<S>)> }   // 図の枠 1 つ (大きさ・中の文書・画像の候補)
+const TABLE_DEPTH: usize = 200;   // 表の中の表をたどる深さの上限 (1000 段あまりで部品のスタックが尽きる)
 struct Lim { blocks: f64, span: f64, depth: usize, cols: f64, row_repeat: f64, cells: f64, nest_text: usize }   // 段落・列・行の繰り返し・セル・入れ子の上限
 #[derive(Clone)]
 struct ListCtx { style: Option<String>, level: f64, cont: bool }   // 今の箇条書き (スタイル・段・番号を続けるか)
@@ -905,6 +906,7 @@ impl<'a> Ctx<'a> {
                     let mut cps: Vec<usize> = Vec::new();
                     for c in kids(d, Some(ce)) {
                         if lname(d, c) == "table" {
+                            if depth >= TABLE_DEPTH { continue; }
                             self.table(c, depth + 1)?;
                             let inner: Vec<Block> = self.blocks.drain(save..).collect();
                             for b in inner {

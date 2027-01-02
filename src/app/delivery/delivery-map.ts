@@ -19,6 +19,7 @@ import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
+const EXIF_BATCH = 8;
 const HEAD = 131072;
 interface Spot { idx: number; name: string; lat: number; lon: number; inside: boolean | null; datum: string; }   // 地図に出す点 1 つ (写真などの位置)
 
@@ -97,17 +98,21 @@ export const DeliveryMap = {
     }
     // 写真 (JPEG) の撮影位置
     const photos = AppState.files.map((fd, idx) => ({ fd, idx })).filter(x => x.fd?.file && x.fd.type !== 'folder' && /\.(jpe?g)$/i.test(x.fd.name));
-    let n = 0, none = 0, skipped = 0, outside = 0, tokyo = 0;
+    let none = 0, outside = 0, tokyo = 0;
+    const skipped = Math.max(0, photos.length - DMAP_PHOTOS), target = photos.slice(0, DMAP_PHOTOS);
     const spots: Spot[] = [];
-    for (const { fd, idx } of photos) {
-      if (++n > DMAP_PHOTOS) { skipped++; continue; }
-      if (n % 20 === 0) {
-        sum.textContent = '写真の撮影位置を読んでいます… ' + n + ' / ' + Math.min(photos.length, DMAP_PHOTOS);
+    const readExif = async ({ fd }: typeof photos[number]): Promise<Record<string, any> | null> => {
+      try { return Exif.fromJpeg(await fd.file!.slice(0, HEAD).arrayBuffer()); } catch (e) { ignored('Exif の読めない写真は位置なし', e); return null; }
+    };
+    let exifs: (Record<string, any> | null)[] = [];
+    for (const [i, { fd, idx }] of target.entries()) {
+      if (i % EXIF_BATCH === 0) {   // 頭の読み取りは EXIF_BATCH 枚ずつ同時に
+        if (i) sum.textContent = '写真の撮影位置を読んでいます… ' + i + ' / ' + target.length;
+        exifs = await Promise.all(target.slice(i, i + EXIF_BATCH).map(readExif));
         await yieldToMain();
         if (g !== DeliveryMap.gen) return;
       }
-      let ex: Record<string, any> | null = null;
-      try { ex = Exif.fromJpeg(await fd.file!.slice(0, HEAD).arrayBuffer()); } catch (e) { ignored('Exif の読めない写真は位置なし', e); }
+      const ex = exifs[i % EXIF_BATCH]!;
       const gp = gpsOf(ex);
       if (!gp) { none++; continue; }
       const ins = insideAny(boxes, gp.lat, gp.lon);

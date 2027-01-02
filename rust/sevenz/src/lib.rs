@@ -143,10 +143,11 @@ fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, c
         if size > cap { return None; }
         let props = cd.properties.as_deref().unwrap_or(&[]);
         let mut v = Vec::new();
+        let need = size.clamp(4096, u64::from(u32::MAX)) as u32;   // 辞書は出る大きさより大きくしない (見出しの値のまま確保すると 4 GB になる)
         let r = match cd.method_id.as_slice() {
             [0x00] => { v.extend_from_slice(src); Ok(v.len()) }
             [0x03, 0x01, 0x01] if props.len() >= 5 => {
-                let dict = u32::from_le_bytes([props[1], props[2], props[3], props[4]]);
+                let dict = u32::from_le_bytes([props[1], props[2], props[3], props[4]]).min(need);
                 match lzma_rust2::LzmaReader::new_with_props(src, size, props[0], dict, None) {
                     Ok(rd) => rd.take(size).read_to_end(&mut v), Err(e) => return Some(Err(e.to_string())),
                 }
@@ -155,7 +156,7 @@ fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, c
                 let p = props[0] as u32;
                 if p > 40 { return Some(Err("bad LZMA2 dictionary".into())); }
                 let dict = if p == 40 { u32::MAX } else { (2 | (p & 1)) << (p / 2 + 11) };
-                lzma_rust2::Lzma2Reader::new(src, dict, None).take(size).read_to_end(&mut v)
+                lzma_rust2::Lzma2Reader::new(src, dict.min(need), None).take(size).read_to_end(&mut v)
             }
             _ => return None,
         };

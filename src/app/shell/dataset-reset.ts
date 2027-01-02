@@ -1,6 +1,7 @@
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { djvuForget } from '../formats/djvu/djvu-read';   // 【追加 0.12341】
+import { xdwForget } from '../formats/xdw/xdw-read';
 import { DjvuOff } from '../formats/djvu/djvu-offload';   // 【追加 0.12461】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
@@ -38,6 +39,7 @@ import { SvgParse } from '../formats/image/svgz';   // 【追加 0.3421】
 // =================================================================================================
 export function resetAppState() {
   void djvuForget();   // 【追加 0.12341】開いていた DjVu の文書を手放す
+  void xdwForget();    // DocuWorks の文書も
   DjvuOff.stop();   // 【追加 0.12461】外の Worker の分も
   NativePdf.stop();
   if (PdfMetadata.cancel) PdfMetadata.cancel();

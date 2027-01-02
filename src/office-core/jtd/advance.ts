@@ -8,6 +8,16 @@ import { htmlEl } from '../../common/text/html';
 
 const N = 40;   // 測る字の数 (1 字の誤差を小さくする)
 
+/* window の知らせで測り直す。弱い参照で持つ (閉じた文書の DOM を window が抱えない。別の関数にするのは、作る所の this を閉じ込めないため) */
+function followWindow(ref: WeakRef<JtdAdvance>) {
+  const again = () => {
+    const a = ref.deref();
+    if (!a) for (const e of ['resize', 'beforeprint']) window.removeEventListener(e, again);
+    else if (a.connected) a.refit();
+  };
+  for (const e of ['resize', 'beforeprint']) window.addEventListener(e, again);
+}
+
 export class JtdAdvance {   // 組ごとの字間の不足を測って host の変数に置く
   private readonly keys = new Map<string, { font: string; pt: number; bold: boolean }>();
   private readonly host: HTMLElement;
@@ -18,11 +28,11 @@ export class JtdAdvance {   // 組ごとの字間の不足を測って host の�
     // 拡大率 (host の zoom) と画面の細かさ (ブラウザの拡大) が変わったら測り直す
     new MutationObserver(() => this.refit()).observe(host, { attributes: true, attributeFilter: ['style'] });
     // (印刷の直前も。印刷の用意で zoom を外した後、見張りの知らせを待たずに紙へ組まれることがある)
-    const again = () => { if (host.isConnected) this.refit(); else for (const e of ['resize', 'beforeprint']) window.removeEventListener(e, again); };
-    for (const e of ['resize', 'beforeprint']) window.addEventListener(e, again);
+    followWindow(new WeakRef(this));
   }
+  get connected() { return this.host.isConnected; }
   private now() { return (this.host.style.zoom || '1') + '/' + window.devicePixelRatio; }   // 今の拡大率と画面の細かさ (測り直すかを見る)
-  private refit() {   // 測ったときと倍率が違えば、全部の組を測り直す
+  refit() {   // 測ったときと倍率が違えば、全部の組を測り直す
     const s = this.now();
     if (s === this.scale) return;
     this.scale = s;

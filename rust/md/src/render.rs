@@ -406,7 +406,7 @@ impl<'s> R<'s> {
         let arena = Arena::new();
         let opts = options();
         let root = parse_document(&arena, text, &opts);
-        let mut r = R { out: String::new(), src: text, lines: line_starts(text), doc: self.doc, hidden_last: false, notes: Vec::new(), fnum: Fnum::default(), after_sp: false, core_ok: true, skip: None, lead: None, raw_from: None, depth: 0 };
+        let mut r = R { out: String::new(), src: text, lines: line_starts(text), doc: self.doc, hidden_last: false, notes: Vec::new(), fnum: Fnum::default(), after_sp: false, core_ok: true, skip: None, lead: None, raw_from: None, depth: self.depth };   // 深さを引き継ぐ (引き継がないと、コメントの多い行で再帰が止まらずスタックが尽きる)
         r.blocks(root, false);
         self.out.push_str(&r.out);
     }

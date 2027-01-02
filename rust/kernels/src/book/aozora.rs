@@ -562,7 +562,7 @@ impl Book {
                 if self.block(&v[2..e].iter().collect::<String>(), &mut st) { end = Some((st, v[e + 1..].iter().collect())); body.truncate(i); }
             }
         }
-        while let Some(i) = body.rfind("［＃ここで") { if !body.ends_with("終わり］") { break; } tail.push(body[i + "［＃".len()..body.len() - "］".len()].to_string()); body.truncate(i); }
+        while let Some(i) = body.rfind("［＃ここで") { if !body.ends_with("終わり］") || body[i..].find('］') != Some(body.len() - i - "］".len()) { break; } tail.push(body[i + "［＃".len()..body.len() - "］".len()].to_string()); body.truncate(i); }
         let only = end.is_some() && body.is_empty();   // 行の頭から地付き (前半は無い)
         for x in (!only).then_some((style, body)).into_iter().chain(end) {
             let t = self.line(&x.1, false);

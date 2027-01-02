@@ -136,18 +136,6 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     if (F[0] === 2) throw new RangeError('Invalid typed array length: ' + F[F.length - 1]);
     if (F[0]) throw new RangeError('Offset is outside the bounds of the DataView');
     this.r7 = null;   // 【追加 0.11411】ファイルを置いた部品を放す (区画はすべて読んだ)
-    // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
-    // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
-    // スキャン自体が実行されなかった(実データ: building.dwgでentities=0になる
-    // 原因だった)。ヘッダー本体の解析(未使用のセンチネル検索)とは無関係な
-    // ので、スキャンは常に実行する。
-    if (headerData) {
-      const hd = headerData;
-      const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
-      let sPos = DwgHelpers.findSentinel(hd, sentinel);
-      if (sPos < 0) sPos = 0;
-      else sPos += 16;
-    }
     this.maintRelease = this.data[0x0B];
     this.headerVars = DwgHelpers.readHeaderVars(headerData, this.ver, this.maintRelease || 0, null);   // 【追加 0.970】
     this.readClasses(classData);

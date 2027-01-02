@@ -336,7 +336,7 @@ fn escape(r: &mut R, p: &[u8]) {
             r.dw_image = pic.and_then(|d| crate::emf::external_picture(d));
         }
         3 => {
-            let (x, y, count, w) = (s(0), s(1), s(2).max(0.0) as usize, s(7));
+            let (x, y, count, w) = (s(0), s(1), (s(2).max(0.0) as usize).min(extra.len().saturating_sub(16) / 4), s(7));   // 帯の数はデータの分まで
             let mut segs = Vec::new();
             for k in 0..count {
                 let (dy, h) = (s(8 + 2 * k), s(9 + 2 * k));

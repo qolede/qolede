@@ -154,7 +154,7 @@ fn colors(c: &[u8]) -> R<Colors> {   // FGbz: 色の表と、形ごとの番号
 fn mmr(c: &[u8]) -> R<Jb2> {
     if c.len() < 8 || &c[..3] != b"MMR" || c[3] & 0xfc != 0 { return bad("MMR の絵の見出しが壊れています"); }
     let (invert, strips, w, h) = (c[3] & 1, c[3] & 2 != 0, be(c, 4, 2), be(c, 6, 2));
-    if w == 0 || h == 0 { return bad("MMR の絵の大きさが正しくありません"); }
+    if w == 0 || h == 0 || w * h > MMR_PIXELS { return bad("MMR の絵の大きさが正しくありません"); }
     let mut px = vec![0u8; w * h];
     let per = if strips { be(c, 8, 2).max(1) } else { h };
     let (mut at, mut y0) = (if strips { 10 } else { 8 }, 0);
@@ -178,6 +178,7 @@ fn mmr(c: &[u8]) -> R<Jb2> {
     }
     Ok(Jb2 { w, h, dict: Dict::one(Shape { w, h, px }), blits: vec![Blit { shape: 0, left: 0, bottom: 0 }] })
 }
+const MMR_PIXELS: usize = 200_000_000;   // 白黒の面の画素の上限 (壊れたファイルでメモリーを使い切らない)
 fn jpeg(d: &[u8]) -> R<Pixmap> {   // BGjp・FGjp: JPEG の絵
     let st = unsafe { crate::image::jpeg::jpeg_rgba(d.as_ptr(), d.len(), 1e8, 0, 0) };
     let out = unsafe { std::mem::take(&mut *(&raw mut crate::RESULT)) };
