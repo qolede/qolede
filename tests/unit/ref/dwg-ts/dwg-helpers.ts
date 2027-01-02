@@ -1132,7 +1132,7 @@ export class DwgHelpers {
           psEnts.push(e);
         }
       }
-      if (psEnts.length === 0 && viewports.length === 0) continue;
+      if (viewports.length === 0 && psEnts.every(e => (e as CadPolyline).vpBorder)) continue;   // 枠線だけの用紙は作らない (モデルを出す)
       DocumentPostProcessor.viewportClips(viewports, psEnts);   // 【追加 0.1179】多角形のビューポート
       let frameBounds = null;
       for (const e of psEnts) {

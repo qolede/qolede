@@ -771,8 +771,9 @@ export class CadRenderer {
   // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
   // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
   _hasVisibleContent() {
+    // ビューポートの枠線は数えない。枠線だけが残る用紙 (特に印刷しないレイヤの枠は描かれない) は、モデル空間を出す
     for (const ln in this._byLayerCache)
-      if (this._byLayerCache[ln].length > 0) return true;
+      if (this._byLayerCache[ln].some((e: CadEntity) => !(e instanceof CadPolyline && e.vpBorder))) return true;
     for (const vpc of this._viewportClips || []) {
       const r = vpc.rect;
       if (!r) continue;

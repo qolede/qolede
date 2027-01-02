@@ -828,6 +828,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
   // 【追加 0.2841】線種の模様を頂点ごとに始め直す (DXF・DWG の 2D ポリラインで「線種の生成」PLINEGEN が無いとき。AutoCAD と同じ)。
   //   無い (undefined) ときは今までどおり全体を通して続ける (ほかの形式・3D ポリライン)。ふだんは持ち物を作らない (受け渡しの形を変えない)
   declare segDash?: boolean;
+  declare vpBorder?: boolean;   // ビューポートの枠線。枠線だけの用紙は中身の無い用紙と扱う
   declare jwwImage?: boolean;   // 【追加】JWW の画像の枠 (左下・左上・右上・右下)。部分図の中では裏返さず、縦横に同じ倍率を掛ける (仕様書 8A.1)
   static Vertex = class {
     // 【追加 0.294】TypeScript のための値の宣言
