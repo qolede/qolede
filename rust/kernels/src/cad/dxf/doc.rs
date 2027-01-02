@@ -722,7 +722,7 @@ pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usiz
                 c_blk = -1.0; is_ps = false; in_hdr = true; c_vp = false; e0 = i + 1; seen_vp = false;
             } else if in_hdr && c == 2 {
                 c_blk = i as f64;
-                is_ps = d.tval(i).starts_with(b"*Paper_Space");
+                is_ps = d.tval(i).get(..12).is_some_and(|h| h.eq_ignore_ascii_case(b"*Paper_Space"));
             } else if in_hdr && c == 0 {
                 in_hdr = false;
                 if is_ps {
