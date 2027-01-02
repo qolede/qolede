@@ -2285,7 +2285,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const clip = codes.find(c => c.code === 340)?.value.trim();
     if ((n(90) & 0x10000) && clip && clip !== '0') return null;
     const v = (px: number, py: number) => new CadPolyline.Vertex(new Point2D(px, py), 0);
-    return new CadPolyline([v(x - w / 2, y - h / 2), v(x + w / 2, y - h / 2), v(x + w / 2, y + h / 2), v(x - w / 2, y + h / 2)], true, this.extractProps(codes));
+    const border = new CadPolyline([v(x - w / 2, y - h / 2), v(x + w / 2, y - h / 2), v(x + w / 2, y + h / 2), v(x - w / 2, y + h / 2)], true, this.extractProps(codes));
+    border.vpBorder = true;
+    return border;
   }
   static parsePaperSpaceViewports(codes: DxfCode[]) {
     const res: Record<string, CadViewport[]> = {};
@@ -2581,7 +2583,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const res: { tab: number; lay: PaperLayout }[] = [];
     const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {
       const validVps = vps.filter(v => v.modelHeight() > 0);
-      if (validVps.length === 0 && ents.length === 0) return null;
+      if (validVps.length === 0 && ents.every(e => (e as CadPolyline).vpBorder)) return null;   // 枠線だけの用紙は作らない (モデルを出す)
       DocumentPostProcessor.viewportClips(validVps, ents);   // 【追加 0.1179】多角形のビューポート
       let fb = null;
       for (const e of ents) {

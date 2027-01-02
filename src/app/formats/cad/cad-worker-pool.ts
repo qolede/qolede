@@ -237,6 +237,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (e.verticesArr) {
     const pl = new CadPolyline(e.verticesArr.map((v: any) => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
     if (e.segDash === true) pl.segDash = true;   // 【追加 0.2841】
+    if (e.vpBorder === true) pl.vpBorder = true;
     return pl;
   }
   if (e.p1 && e.p2 && e.p3) return new CadSolid(new Point2D(e.p1.x, e.p1.y), new Point2D(e.p2.x, e.p2.y), new Point2D(e.p3.x, e.p3.y), e.p4 ? new Point2D(e.p4.x, e.p4.y) : null, props);

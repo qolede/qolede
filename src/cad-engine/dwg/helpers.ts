@@ -635,7 +635,9 @@ export class DwgHelpers {
     const props = (vp as unknown as { _props?: EntityProperties })._props, b = vp.paperBounds();
     if (!props || vp.clipHandle || !(b.width() > 0) || !(b.height() > 0)) return;
     const v = (x: number, y: number) => new CadPolyline.Vertex(new Point2D(x, y), 0);
-    out.push(new CadPolyline([v(b.minX, b.minY), v(b.maxX, b.minY), v(b.maxX, b.maxY), v(b.minX, b.maxY)], true, props));
+    const border = new CadPolyline([v(b.minX, b.minY), v(b.maxX, b.minY), v(b.maxX, b.maxY), v(b.minX, b.maxY)], true, props);
+    border.vpBorder = true;
+    out.push(border);
   }
   // -------------------------------------------------------------------------------------------------
   static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
@@ -694,7 +696,7 @@ export class DwgHelpers {
           psEnts.push(e);
         }
       }
-      if (psEnts.length === 0 && viewports.length === 0) continue;
+      if (viewports.length === 0 && psEnts.every(e => (e as CadPolyline).vpBorder)) continue;   // 枠線だけの用紙は作らない (モデルを出す)
       DocumentPostProcessor.viewportClips(viewports, psEnts);   // 【追加 0.1179】多角形のビューポート
       let frameBounds = null;
       for (const e of psEnts) {
