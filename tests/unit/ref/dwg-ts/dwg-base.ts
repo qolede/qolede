@@ -1005,7 +1005,13 @@ export class BaseDwgParser {
     try {
       o = this._openEntity(this.objectMap.get(h));
       // 【追加 0.1086】描き方を知らない図形 (Civil 3D の AECC_*・Architecture の AEC_*・ACAD_PROXY_ENTITY など) は、代理図形があればそれで描く
-      if (!BaseDwgParser.DRAWN.has(o.type) && o.gfx) return this._proxyEntity(o);
+      if (!BaseDwgParser.DRAWN.has(o.type) && o.gfx) {
+        // 代理図形が空の立体・面 (PLANESURFACE など) は、下で形 (ACIS) の辺を描く (DXF と同じ)
+        const solidClass = o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames?.get(o.type)) || '');
+        const prox = this._proxyEntity(o);
+        if (prox || !solidClass) return prox;
+        o = this._openEntity(this.objectMap.get(h));   // 代理図形の読みで位置が進むので開き直す
+      }
       if (!BaseDwgParser.DRAWN.has(o.type)) {
         // 【追加 0.647】3D のソリッド・サーフェス・メッシュは描かないので、件数だけ控えて「図形がありません」の理由に使う
         if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames?.get(o.type)) || ''))) {
