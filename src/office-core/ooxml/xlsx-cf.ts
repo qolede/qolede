@@ -150,6 +150,8 @@ export function makeCondFormat(sh: XlSheet, date1904: boolean): ((r: number, c: 
   if (!sh.condFmt?.length) return null;
   const cellAt = (r: number, c: number): XlCell | undefined => sh.rows.get(r)?.cells.get(c);
   const get = (r: number, c: number): Val | typeof ERR => { const x = cellAt(r, c); return !x || x.v === null ? null : x.t === 'e' ? ERR : x.v; };
+  const formulas = new Map<string, Node | null>();   // しきい値の式はセルごとに読み直さない
+  const compiled = (src: string) => { let f = formulas.get(src); if (f === undefined) formulas.set(src, f = compile(src, get, date1904)); return f; };
   const rules = sh.condFmt.flatMap(cf => {
     const ranges = cf.sqref.split(/\s+/).map(parseRange).filter((x): x is Range => !!x);
     if (!ranges.length) return [];
@@ -188,7 +190,7 @@ export function makeCondFormat(sh: XlSheet, date1904: boolean): ((r: number, c: 
         const min = st.sorted[0]!, max = st.sorted.at(-1)!;
         if (o.type === 'min') return min;
         if (o.type === 'max') return max;
-        const f = o.val === undefined ? null : compile(o.val, get, date1904);
+        const f = o.val === undefined ? null : compiled(o.val);
         const n = f ? num(f(r - top.r, c - top.c, r, c)) : ERR;
         if (n === ERR) return null;
         return o.type === 'percent' ? min + (max - min) * n / 100 : o.type === 'percentile' ? percentile(st.sorted, n) : n;
