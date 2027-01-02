@@ -427,7 +427,26 @@ export const XLSX_HEADER_FONT = {
   onMismatch: '実行時に例外 (表を描く部品を読まない)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加】グラフの描き手 (CHART_ENGINE の 0.91.2) に、0.92.2 の安全性の直しと同じ上限を入れる。細工したファイルで画面が長く固まらないようにする。
+// 札の前後の改行は 1 回の走査で取り、1,024 文字を超える表示形式は General とする (ふつうのファイルの表示は変わらない)
+export const CHART_LABEL_BREAKS = {
+  id: 'ooxml-chart-label-breaks', lib: OOXML, part: 'plot-area-frame-6PNvOArX.js',
+  find: String.raw`/^(?:\r\n|\r|\n)+|(?:\r\n|\r|\n)+$/g`,
+  replace: String.raw`/^[\r\n]+|(?<![\r\n])[\r\n]+$/g`,
+  expected: 1,
+  onMismatch: '実行時に例外 (グラフを描く部品を読まない)。埋め込みは試験が先に確かめる',
+};
+export const CHART_FORMAT_LENGTH = {
+  id: 'ooxml-chart-format-length', lib: OOXML, part: 'chart-number-format-DYP7RY6L.js',
+  find: 'function D(e){let t=[],n="",r=0;',
+  replace: 'function D(e){if(e.length>1024)return["General"];let t=[],n="",r=0;',
+  expected: 1,
+  onMismatch: '実行時に例外 (グラフを描く部品を読まない)。埋め込みは試験が先に確かめる',
+};
+
 export const RUNTIME_PATCHES = [
+  CHART_LABEL_BREAKS,
+  CHART_FORMAT_LENGTH,
   XLSX_HEADER_FONT,
   EMF_TEXT_EXT,
   PPTX_EA_FONT,
@@ -830,4 +849,20 @@ export function applyXlsxHeaderFont(src, name) {
   const n = src.split(XLSX_HEADER_FONT.find).length - 1;
   if (n !== XLSX_HEADER_FONT.expected) throw new Error('行番号の書体を決める所が ' + n + ' か所あります (部品 ' + name + ')。');
   return src.replace(XLSX_HEADER_FONT.find, () => XLSX_HEADER_FONT.replace);
+}
+
+/**
+ * 【追加】グラフの描き手の札の改行と表示形式の長さの上限。対象の部品で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyChartLimits(src, name) {
+  for (const p of [CHART_LABEL_BREAKS, CHART_FORMAT_LENGTH]) {
+    if (name !== p.part) continue;
+    const n = src.split(p.find).length - 1;
+    if (n !== p.expected) throw new Error('グラフの上限を入れる所が ' + n + ' か所あります (部品 ' + name + ')。');
+    src = src.replace(p.find, () => p.replace);
+  }
+  return src;
 }

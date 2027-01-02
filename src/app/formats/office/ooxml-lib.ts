@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/wasm/base64';   // 【追加 0.1241】
-import { applyBuiltinNumFmt, applyChartClip, applyChartTitle, applyDateFormat, applyEmfTextExtent, applyFontNameClass, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyPptxNumMark, applyPptxSmallCaps, applyTimeFormat, applyXlsSmooth, applyXlsxHeaderFont, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyChartClip, applyChartLimits, applyChartTitle, applyDateFormat, applyEmfTextExtent, applyFontNameClass, applyLinkGuard, applyMathEngineUrl, applyPptScript, applyPptxEaFont, applyPptxNumMark, applyPptxSmallCaps, applyTimeFormat, applyXlsSmooth, applyXlsxHeaderFont, applyXlsxStrike, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { registerMsFaces } from './ms-faces';
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
@@ -146,6 +146,7 @@ export const OoxmlLib = {
       src = applyXlsxStrike(src, name);   // 【追加 0.14241】下揃えのセルの取り消し線の高さ
       src = applyChartClip(src, name);   // 【追加 0.13631】グラフの線と印をプロットの枠で切る
       src = applyChartTitle(src, name);   // 【追加 0.13791】軸の題を軸の側に置く
+      src = applyChartLimits(src, name);   // 【追加】グラフの札の改行と表示形式の長さの上限
       code = bundled(src);
     }
     const u = bundledBlobUrl(code);
