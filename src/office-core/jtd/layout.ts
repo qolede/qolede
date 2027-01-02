@@ -35,6 +35,8 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
 const SIDE_ROOM_BAND = 98;   // 【追加 0.12571】語 25 に 4 のある絵は、横がこれ (mm) 以上空いていれば文字が横に並ぶ (一太郎の PDF のある 140 文書で、45・98・並ばせない の 3 通りを測って決めた)
+// 【追加 0.18331】書体の指定が無い字を表示する書体 (30-viewers.css の .ofd-page と同じ)。字の幅はこの書体で測る
+const PAGE_FONT = '"Yu Mincho", "游明朝", "MS Mincho", serif';
 const LOGO_MAX_MM = 15, LOGO_GAP_MM = 2;   // 【追加 0.18231】重なる字だけを送る絵の幅と高さの上限 (【変更 0.18271】45 → 15。小さい写真や図まで送っていた) と、絵の左右のあき (語 20 = 200)
 const SIDE_ROOM = 45;   // 【追加 0.12421】絵の横がこれ (mm) 以上空いていれば、文字は絵をよけて横に並ぶ (一太郎の PDF 503 件で数えた)
 /* 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
@@ -310,7 +312,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   // 【追加 0.12111】字の幅の丸めを字間で戻す (横書きだけ。縦の送りは書体の別の値で決まる)。baseFont・basePt: 今組んでいる所の標準の書体と大きさ
   const adv = ps && !vert ? new JtdAdvance(host) : null;
-  const baseFontOf = () => docFont || (ps ? getComputedStyle(host).fontFamily : '');   // 標準の書体 (font-family)
+  const baseFontOf = () => docFont || (ps ? PAGE_FONT : '');   // 標準の書体 (font-family)。【変更 0.18331】指定が無ければ画面の側 (host) の書体でなく頁の表示の書体
   let baseFont = baseFontOf();
   let boxPt = 0;   // 文字枠の中を組んでいる間の、枠の字の大きさ
   let boxTable: { cell: number; line: number; pitch: number } | null = null;   // 【追加 0.12421】文字枠の中の表を組んでいる間の、枠の 1 字の送り・1 行の長さ (px) と行送り (mm)
@@ -913,7 +915,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       varied = VARIED.test(face || docFont);
       // 【変更 0.18321】書体の指定が無い字は、頁の表示の書体 (30-viewers.css の .jtd-page) で測る。host (画面の側) の書体で測ると、
       // 表示と違う書体の幅になり、固定幅で描く半角がゴシックになった
-      narrow = face ? fontStack([face, ...docFaces()]) : docFont || '"Yu Mincho", "游明朝", "MS Mincho", serif';
+      narrow = face ? fontStack([face, ...docFaces()]) : docFont || PAGE_FONT;
       const own = isWest(face) && !vert ? face : '';   // 【追加 0.12221】
       const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';   // 名前 n の書体を先にした font-family (n が空なら空)
       west = stack(face ? own : docWest); westD = stack(face ? own : docDigit); runMm = (r.style?.sizePt || basePt || boxPt || ps?.fontPt || 10) * 25.4 / 72;
