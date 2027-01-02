@@ -155,7 +155,9 @@ struct Rec { off: usize, s: usize, e: usize, level: u32, typ: u32, deleted: bool
 struct Xf { ox: f64, oy: f64, a: f64, b: f64, c: f64, d: f64 }   // 平面の変換 (原点と 2×2 の行列)
 struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 }   // 楕円弧 (中心・2 つの軸のベクトル・始まりの角・回る角)
 
-struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape, targets: HashMap<u32, Option<Vec<Xy>>> }   // DGN V7 を読む作業の状態 (ファイル・3 次元か・1 点のバイト数・尺度と原点・記録・出力・寸法の点が結び付く図形の番号 → 頂点。None は同じ番号で座標が違う)
+/// 共有セルの配置で展開する部品の数の上限 (src/common/limits.ts の CAD_EXPAND_DOC_ENTITIES と同じ)
+const SC_PARTS_MAX: u32 = 2_000_000;
+struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape, targets: HashMap<u32, Option<Vec<Xy>>>, sc_parts: u32 }   // DGN V7 を読む作業の状態 (ファイル・3 次元か・1 点のバイト数・尺度と原点・記録・出力・寸法の点が結び付く図形の番号 → 頂点。None は同じ番号で座標が違う)
 impl<'a> V7<'a> {
     fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }   // 記録 r のバイト列 (b[s..e]) を返す
     fn scan(&mut self) {   // ファイルを記録の連なりとして先頭から区切り、recs に集める
@@ -581,7 +583,8 @@ impl<'a> V7<'a> {
         while e < b.len().min(180) && b[e] != 0 { e += 1; }
         if e <= 164 { &[] } else { &b[164..e] }
     }
-    fn shared_cell_instance(&mut self, r: &Rec, defs: &HashMap<Vec<u8>, Vec<usize>>) -> R<()> {   // 型 35 (共有セルの配置) を、名前で見つけた定義の部品を行列と原点で変換しながら手順にする。定義が無い・行列が不正なら例外
+    fn shared_cell_instance(&mut self, r: &Rec, defs: &HashMap<Vec<u8>, Vec<usize>>) -> R<()> {
+        if self.sc_parts >= SC_PARTS_MAX { return Ok(()); }   // V8 と同じく、配置で展開する部品の数に上限を置く (手順の置き場が際限なく増えない)   // 型 35 (共有セルの配置) を、名前で見つけた定義の部品を行列と原点で変換しながら手順にする。定義が無い・行列が不正なら例外
         if self.three { return er(E_SC3D); }
         let b = self.rb(r);
         if b.len() < 164 { return er(E_SHORT); }
@@ -595,6 +598,8 @@ impl<'a> V7<'a> {
         let mut i = 0;
         while i < parts.len() {
             let p = parts[i];
+            self.sc_parts += 1;
+            if self.sc_parts > SC_PARTS_MAX { break; }
             if !p.deleted {
                 if p.typ == COMPLEX_SHAPE { self.fill_complex_shape(i, &parts, Some(&xf))?; }
                 else if p.typ == BS_CURVE { i = self.bspline_curve(i, &parts, Some(&xf))?; }
@@ -733,7 +738,7 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 { unsafe {   // V7 の DGN (記録の連なり) を読む入口。結果の手順は OUT_F64 と RESULT に出す
     let b = bytes(data, len);
-    let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() }, targets: HashMap::new() };
+    let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() }, targets: HashMap::new(), sc_parts: 0 };
     let st = r.run(0.0);
     crate::OUT_F64 = std::mem::take(&mut r.t.t);
     crate::set_result(std::mem::take(&mut r.t.pool));
