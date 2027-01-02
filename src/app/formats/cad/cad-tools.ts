@@ -16,6 +16,8 @@
 //   ・【追加 0.1351】交点に吸い付く (dxf-viewer (MIT) の案 1)。線・折れ線・円・円弧・楕円・スプラインなどの交点を、押した所の近く (12 画素) の
 //     形だけでその場で求める (cad-engine/common/pick)。端点などと同じ所なら端点などを出す。
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/common/measure)。
+import type { CadBlock } from '../../../cad-engine/common/model';
+import { ownEntry } from '../../../cad-engine/common/model';
 import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/common/measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/common/measure';
 import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet, withTextBoxes } from '../../../cad-engine/common/pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
@@ -234,7 +236,7 @@ export const CadTools = {
     // 【追加 0.1351】線の形と格子の索引 (交点に吸い付くため。dxf-viewer に倣う。交点は押した所の近くでその場で求める)
     const ps = new PieceSet(CAD_PICK_PIECES);
     const blocks = doc.blocks ? doc.blocks() : {};
-    const blockEnts = (name: string) => { const b = name ? blocks[name] : null; return b ? b.entities() : null; };   // ブロックの中の図形 (無ければ null)
+    const blockEnts = (name: string) => { const b = name ? ownEntry<CadBlock>(blocks, name) : null; return b ? b.entities() : null; };   // ブロックの中の図形 (無ければ null)
     // 【変更 0.12243】文字の枠は先にまとめて求める (withTextBoxes)。0.12242 までは文字ごとに部品を呼び、文字 10 万個で約 0.5 秒かかった
     const seen = { *[Symbol.iterator]() { for (const g of groups) for (const e of g.ents) if (!(g.hidden && g.hidden(e))) yield e; } };
     try {

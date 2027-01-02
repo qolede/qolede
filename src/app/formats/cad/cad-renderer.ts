@@ -1,3 +1,4 @@
+import { ownEntry } from '../../../cad-engine/common/model';
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/common/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { lineTexts, lineTextBudget } from '../../../cad-engine/common/linetype-text';
@@ -535,7 +536,7 @@ export class CadRenderer {
     const expand = DocumentPostProcessor.expandBudget(() => { this.expandCut = true; });   // 【変更 0.439】展開する図形の数は図面全体で数える
     const expandAndPush = (cache: LayerCache, ent: CadEntity) => {   // ブロックの挿入なら展開した図形を、ほかはそのまま入れる
       if (ent instanceof CadInsert) {
-        const block = doc.blocks()[ent.blockName()];
+        const block = ownEntry(doc.blocks(), ent.blockName());
         if (block) {
           const own = this._sxfOwners;
           DocumentPostProcessor.owners = own;
@@ -3052,7 +3053,7 @@ export class CadRenderer {
     if (!family) return CadRenderer.DEFAULT_FACE;
     const css = `'${family.replaceAll('\'', '')}', 'MS Gothic', sans-serif`;
     let k = CadRenderer._faceK.get(css);
-    if (k === undefined && CadRenderer.CAP_HEIGHT[family]) k = 1 / CadRenderer.CAP_HEIGHT[family];   // よく使う書体は書体の値 (無い PC で代わりの書体になっても大きさは同じ)
+    if (k === undefined && Object.hasOwn(CadRenderer.CAP_HEIGHT, family)) k = 1 / CadRenderer.CAP_HEIGHT[family];   // よく使う書体は書体の値 (無い PC で代わりの書体になっても大きさは同じ)
     // 【修正 0.4381】測って覚える書体は 256 まで。0.4361 までは図面の文字スタイルの書体名ごとに canvas を作って測り、いくらでも覚えた
     //   (書体名の違うスタイルが何万もある図面で、覚えが増え続ける)。超えた書体は測らず Arial の値にする
     if (k === undefined && CadRenderer._faceK.size >= 256) return { css, k: 1 / 0.716 };
@@ -3084,7 +3085,7 @@ export class CadRenderer {
     // CSS の書体名を ' で囲む (名前の中の ' は除く)
     const q = (f: string) => `'${f.replaceAll('\'', '')}'`;
     const serif = /明朝|Mincho|Serif|セリフ/i.test(n);
-    const list = [...new Set([known[n], n, serif ? 'MS Mincho' : 'MS Gothic'].filter((f): f is string => !!f))].map(q);
+    const list = [...new Set([Object.hasOwn(known, n) ? known[n] : undefined, n, serif ? 'MS Mincho' : 'MS Gothic'].filter((f): f is string => !!f))].map(q);
     const css = list.join(', ') + (serif ? ', serif' : ', sans-serif');
     const face = { css, k: 1 };
     if (CadRenderer._jwwFaces.size < 64) CadRenderer._jwwFaces.set(n, face);
@@ -3617,7 +3618,7 @@ export class CadRenderer {
     // 正規の *D ブロックの中に DIMENSION は無い。0.802 までは上限なしにたどったので、「寸法 2 個が次のブロックを指す」を
     // N 段つないだ数 KB の DXF で描く回数が 2^N になり (22 段で 629 万回)、縮小画像を作るだけで画面が固まった。
     // 自分を指す寸法では呼び出しが深くなりすぎて RangeError になり、図面が空になった (0.802 のレビューの A1)
-    const block = this._inDimBlock ? undefined : this.doc.blocks()[ent.blockName()];
+    const block = this._inDimBlock ? undefined : ownEntry<CadBlock>(this.doc.blocks(), ent.blockName());
     if (block) {
       this._inDimBlock = true;
       try {
@@ -3632,7 +3633,7 @@ export class CadRenderer {
       // transformInsertEntitiesで再帰的に展開してから描画する。
       for (const bEnt of block.entities()) {
         if (bEnt instanceof CadInsert) {
-          const nestedBlock = this.doc.blocks()[bEnt.blockName()];
+          const nestedBlock = ownEntry<CadBlock>(this.doc.blocks(), bEnt.blockName());
           if (nestedBlock) {
             const expanded = DocumentPostProcessor.transformInsertEntities(bEnt, nestedBlock, this.doc.blocks(), 0);
             for (const ex of expanded) this.renderEntity(ex, layerColor, compositionScale);

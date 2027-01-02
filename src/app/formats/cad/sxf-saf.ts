@@ -4,6 +4,7 @@
 //   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押すと、その図形の属性を出す (0.1100、describe)。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
+import { ownEntry } from '../../../cad-engine/common/model';
 import { CadInsert, CadText, DocumentPostProcessor, markRasterBlue, SxfAttrPick, SxfCheck, SxfFeatureParser } from '../../../cad-engine/index';
 import type { SxfAttrGroup } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
@@ -210,7 +211,7 @@ export const SxfSaf = {
       for (const e of es) {
         if (out.length >= SXF_CHECK_ENTITIES) return;
         if (e instanceof CadInsert) {
-          const b = blocks[e.blockName()];
+          const b = ownEntry(blocks, e.blockName());
           if (b && d < 8) walk(DocumentPostProcessor.transformInsertEntities(e, b, blocks, d), d + 1);
         } else out.push(e);
       }

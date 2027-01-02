@@ -28,7 +28,7 @@ export function ttfFamily(name: string | null | undefined, isFamily = false): st
   const stem = m ? m[1] : base;
   if (ext === 'shx' || ext === 'shp') return null;
   if (JAPANESE.test(stem) || /[^\x20-\x7e]/.test(stem)) return null;
-  const known = FILE_FAMILY[stem.toLowerCase()];
+  const key = stem.toLowerCase(), known = Object.hasOwn(FILE_FAMILY, key) ? FILE_FAMILY[key] : undefined;
   if (known) return known;
   // 拡張子の付いた知らないファイル (ttf・ttc・otf) はファイル名からは書体名が分からないので使わない。拡張子の無い名前は書体名とみなす
   if (ext || !isFamily) return null;

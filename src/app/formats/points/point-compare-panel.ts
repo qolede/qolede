@@ -157,12 +157,13 @@ export class ComparePanel {
       if (f.xmlRoot && f.xmlRoot !== '#large') { if (f.xmlRoot === 'LandXML') xmls.push(f); continue; }
       if (sniffed++ > 400) continue;   // 根が分からない XML は頭だけ読む (多すぎるときは打ち切る)
       try { if (/<LandXML[\s>]/.test(await f.slice(0, 4096).text())) xmls.push(f); } catch { /* 読めないものは除く */ }
-      if (my !== this.gen) return;
+      if (!this.el.parentNode) return;   // 欄を閉じた
     }
     for (const f of xmls) this.addCand(f, 'landxml', false);
     for (const f of clouds) this.addCand(f, 'points', false);
     if (!this.cands.length) { this.status.textContent = '成果品の中に LandXML もほかの点群も見つかりません。「ファイルを選ぶ…」で選んでください'; this.syncSrc(); return; }
     this.syncSrc();
+    if (my !== this.gen) return;   // 調べている間に相手を選んだ (一覧だけ足す)
     if (xmls.length === 1 && !this.diff) { this.src.value = '0'; void this.load(this.cands[0]); }
     else if (!this.diff) this.status.textContent = '比べる相手を選んでください';
   }

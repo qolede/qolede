@@ -1,3 +1,4 @@
+import { ownEntry } from '../common/model';
 import type { JwwGlyph } from './special';   // 【追加 0.3401】
 import { FormatError, UserError } from '../../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../common/model';
@@ -266,7 +267,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     try {
       for (const e of entities) {
         if (e instanceof CadInsert) {
-          const b = blocks[e.blockName()];
+          const b = ownEntry(blocks, e.blockName());
           if (b) {
             for (const x of expand(e, b, blocks)) { x._props.jwwInBlock = true; placed.push(x); }   // 【修正 0.185】
             continue;

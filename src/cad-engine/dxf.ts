@@ -1,3 +1,4 @@
+import { ownEntry } from './common/model';
 import { SortEnts } from './common/sortents';   // 【追加 0.1184】
 import { lineTypeOf } from './common/linetype-text';
 import type { LineTypeTexts } from './common/linetype-text';
@@ -357,7 +358,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       for (const t of this.sortTablesOf(objects)) {
         const name = (this._blockRecHandles || {})[t.owner] || '';
         const list = /^\*model_space$/i.test(name) ? modelEntities : /^\*paper_space$/i.test(name) ? entResult.paperEntities
-          : name ? (blocks[name] || blocks[Object.keys(blocks).find(k => k.toUpperCase() === name.toUpperCase()) || ''])?.entities() : null;
+          : name ? (ownEntry(blocks, name) || blocks[Object.keys(blocks).find(k => k.toUpperCase() === name.toUpperCase()) || ''])?.entities() : null;
         if (list && SortEnts.apply(list, t)) drawOrder = true;
       }
     } catch (e) { ParseWarn.skip('DxfReader.sortEnts', e); }

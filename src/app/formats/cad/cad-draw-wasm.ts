@@ -7,6 +7,8 @@
 //   ・canvas への命令の並びは 0.10731 の _renderGen と同じ (tests/unit/cad-draw-10741.test.ts)。
 //   ・0.10741 では SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種の絞り込み・Jw_cad・印刷を外していたが、後の版で扱うようにした。
 //     今 _renderGen の JS で描くのは、部品が使えないときと、ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。
+import type { CadBlock } from '../../../cad-engine/common/model';
+import { ownEntry } from '../../../cad-engine/common/model';
 import { diffColor } from './cad-diff';   // 【追加 0.11191】
 import { openKernels } from '../../../common/wasm/kernels';
 import type { KernelsExports } from '../../../common/wasm/kernels';
@@ -170,7 +172,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadXline) k = K_XLINE;
         else if (ent instanceof CadText && textByKernel(r, ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
         else if (ent instanceof CadHatch && hatchByKernel(ent) && !(r._printing && ent.printTint !== undefined)) k = K_HATCH;   // 【追加 0.13051】印刷の薄い塗りは JS
-        else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】ブロックの無い寸法
+        else if (ent instanceof CadDimension && q === 0 && !ownEntry(r.doc.blocks(), ent.blockName())) k = K_DIMPT;   // 【追加 0.11022】ブロックの無い寸法
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
         // 【追加 0.11173】Jw_cad・JWC: ランダム線は K_RANDOM (部品が波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
@@ -404,12 +406,12 @@ function textByKernel(r: any, e: CadText): boolean {
  */
 function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
   if (!(ent instanceof CadDimension)) return null;
-  const blocks = r.doc.blocks(), block = blocks[ent.blockName()];
+  const blocks = r.doc.blocks(), block = ownEntry<CadBlock>(blocks, ent.blockName());
   if (!block) return null;
   const out: CadEntity[] = [];
   for (const bEnt of block.entities()) {
     if (bEnt instanceof CadInsert) {
-      const nested = blocks[bEnt.blockName()];
+      const nested = ownEntry<CadBlock>(blocks, bEnt.blockName());
       if (nested) { for (const ex of DocumentPostProcessor.transformInsertEntities(bEnt, nested, blocks, 0)) out.push(ex); continue; }
     }
     out.push(bEnt);

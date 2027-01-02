@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { ownEntry } from '../common/model';
 import { SortEnts } from '../common/sortents';   // 【追加 0.1184】
 import { XClip, xclipPoints } from '../common/xclip';   // 【追加 0.1185】
 import type { SortTable } from '../common/sortents';
@@ -1602,7 +1603,7 @@ export class BaseDwgParser {
         for (let i = 0; i < n; i++) t.sort.set(DwgHelpers.resolveHandle(DwgWasm.ref(F, 5 * n + 5 + 5 * i)!, h).toString(16).toUpperCase(), sorts[i]);
         const name = this.readBlockHeaderName(owner) || '';
         const list = /^\*model_space$/i.test(name) ? modelEnts
-          : (/^\*paper_space/i.test(name) ? blocks[this.psBlockKeyByHandle?.get(owner) || '']   /* 【変更 0.1561】宣言済み (0.1512) なので any を外した */ : blocks[name])?.entities();
+          : (/^\*paper_space/i.test(name) ? blocks[this.psBlockKeyByHandle?.get(owner) || '']   /* 【変更 0.1561】宣言済み (0.1512) なので any を外した */ : ownEntry(blocks, name))?.entities();
         if (list && SortEnts.apply(list, t)) changed = true;
       } catch (e) { ParseWarn.skip('BaseDwgParser.sortents', e); }
     }

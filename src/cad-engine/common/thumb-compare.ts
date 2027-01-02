@@ -3,6 +3,7 @@
 //   図形を線分にして縮小画像の大きさに描き (押して調べる所と同じ形。文字は枠、塗りは境界)、縮小画像の線の画素と重ねる。
 //   recall = 縮小画像の線 (塗りの内側を除く) のうち Qolede の線の近くにある割合 (低いと Qolede が描いていない図形がある見込み)、
 //   precision = Qolede の線のうち縮小画像の線の近くにある割合 (低いと余計な線か、範囲の違い)
+import { ownEntry } from './model';
 import { Bounds2D, CadDocument, CadEntity, CadInsert, CadPoint, CadXline, PaperLayout, type CadActiveView, type CadBlock } from './model';
 import { type ThumbSeg, dilate, rasterize, thumbMask } from '../dcz/paper';
 import { DocumentPostProcessor } from './post-process';
@@ -35,10 +36,10 @@ function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 
   const extra: ThumbSeg[] = [];
   const blocks = doc.blocks() as Record<string, CadBlock>, ps = new PieceSet(max);
   const expand = DocumentPostProcessor.expandBudget();
-  const blockEnts = (name: string) => blocks[name]?.entities() || null;   // ブロックの中の図形 (無ければ null)
+  const blockEnts = (name: string) => ownEntry(blocks, name)?.entities() || null;   // ブロックの中の図形 (無ければ null)
   for (const e of ents) {
     let list: CadEntity[] = [e];
-    if (e instanceof CadInsert && blocks[e.blockName()]) { try { list = expand(e, blocks[e.blockName()], blocks); } catch { list = []; } }
+    if (e instanceof CadInsert && ownEntry(blocks, e.blockName())) { try { list = expand(e, blocks[e.blockName()], blocks); } catch { list = []; } }
     for (const x of list) {
       // 構築線・放射線は範囲の対角の 2 倍 reach まで、点は 1 画素 (押して調べる所の形には無い)
       if (x instanceof CadXline) { const L = Math.hypot(x.dir.x, x.dir.y) || 1, ux = x.dir.x / L * reach, uy = x.dir.y / L * reach; extra.push([x.ray ? x.base.x : x.base.x - ux, x.ray ? x.base.y : x.base.y - uy, x.base.x + ux, x.base.y + uy]); continue; }

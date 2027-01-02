@@ -7,6 +7,7 @@
 //     (図面の北は座標系の格子の北なので、子午線収差のぶん回る。現場の大きさなら数 m〜十数 m)。
 //   ・図面の点 P → 北と東の m: d = (P − design) × hScale、北 = d・north、東 = d・east (east は north を時計回りに 90°)。
 // =================================================================================================
+import { ownEntry } from '../../../cad-engine/common/model';
 import { CadArc, CadCircle, CadEllipse, CadInsert, CadLine, CadPoint, CadPolyline, CadSpline, DocumentPostProcessor } from '../../../cad-engine/index';
 import type { CadDocument, CadEntity, CadGeoData } from '../../../cad-engine/index';
 import { PlaneCoords } from './plane-coords';
@@ -112,7 +113,7 @@ export const CadGeo = {
         if (full || cut) break;
         if (e instanceof CadInsert) {
           if (hidden(e)) continue;
-          const bl = doc.blocks()[e.blockName()];
+          const bl = ownEntry(doc.blocks(), e.blockName());
           if (bl) { for (const t of expand(e, bl, doc.blocks())) { if (full || cut) break; one(t); } continue; }
         }
         one(e);
