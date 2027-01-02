@@ -228,6 +228,9 @@ pub fn remove_covered(d: &mut Display, objects: Option<&[usize]>) -> usize {
     let mut drop_items = Vec::new();
     for t in 0..d.items.len() {
         let Item::Text { x, y, angle, size, sx, text, xs, .. } = &d.items[t] else { continue };
+        if checks > MAX_CHECKS {
+            break; // 【追加】上限を超えた後はどの字も隠れたと判定しないので、残りの字の下調べもしない (結果は同じ)
+        }
         let later = &covers[covers.partition_point(|c| c.at <= t)..];
         let own = object_of(t);
         let later: Vec<&Cover> = later.iter().filter(|c| !(c.picture && object_of(c.at) == own)).collect();

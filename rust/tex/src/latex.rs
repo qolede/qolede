@@ -549,7 +549,7 @@ impl<'a> Tex<'a> {
         let (mut o, mut i) = (Vec::with_capacity(m.body.len()), 0);
         while i < m.body.len() {
             if m.body[i] == '#' && let Some(d) = m.body.get(i + 1) {
-                if let Some(k) = d.to_digit(10) { if let Some(v) = a.get((k as usize).wrapping_sub(1)) { o.extend(v.chars()); } i += 2; continue; }
+                if let Some(k) = d.to_digit(10) { if let Some(v) = a.get((k as usize).wrapping_sub(1)) { if o.len() < 20_000_000 { o.extend(v.chars()); } }   /* 【追加】#1 を並べた定義に長い引数を渡すと際限なく膨らみ、メモリが尽きて止まった (超えた分はもともと展開の上限で打ち切る) */ i += 2; continue; }
                 if *d == '#' { o.push('#'); i += 2; continue; }
             }
             o.push(m.body[i]);
