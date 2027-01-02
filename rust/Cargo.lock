@@ -356,9 +356,9 @@ dependencies = [
 
 [[package]]
 name = "draco-core"
-version = "2.8.0"
+version = "2.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57f956d00cde478ed3d9c47375a265cbdd00205eb431f29ec9fa9ec0cdf51a4d"
+checksum = "6a0f6895738befce58ece9e3df7645010709bff24d74efe4504976e3578fa15c"
 dependencies = [
  "bytemuck",
 ]
