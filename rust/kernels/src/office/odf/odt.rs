@@ -295,7 +295,9 @@ pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
         if x.is_empty() || y.is_empty() || z.is_empty() { return None; }
         Some(x.to_vec())
     })();
-    let alpha = |up: bool| -> S { let mut s: Vec<u16> = Vec::new(); let mut x = n; while x > 0.0 { let r = (x - 1.0) % 26.0; s.insert(0, fcc((if up { 65.0 } else { 97.0 }) + r)); x = ((x - 1.0) / 26.0).floor(); } s };
+    let alpha = |up: bool| -> S {
+        if !n.is_finite() { return jsn(n); }   // 無限大は引いても減らない
+        let mut s: Vec<u16> = Vec::new(); let mut x = n; while x > 0.0 { let r = (x - 1.0) % 26.0; s.insert(0, fcc((if up { 65.0 } else { 97.0 }) + r)); x = ((x - 1.0) / 26.0).floor(); } s };
     let roman = || -> S { if !(1.0..=3999.0).contains(&n) { return jsn(n); } let mut s = String::new(); let mut x = n; for (v, r) in ROMAN { while x >= v { s.push_str(r); x -= v; } } us(&s) };
     let cyc = |t: &str| -> Option<S> { let a: Vec<char> = t.chars().collect(); if n >= 1.0 { let k = (n - 1.0) % a.len() as f64; if k.fract() == 0.0 { Some(us(&a[k as usize].to_string())) } else { None } } else { Some(jsn(n)) } };
     let upto = |t: &str| -> Option<S> { let a: Vec<char> = t.chars().collect(); if n >= 1.0 && n <= a.len() as f64 { if n.fract() == 0.0 { Some(us(&a[n as usize - 1].to_string())) } else { None } } else { Some(jsn(n)) } };
