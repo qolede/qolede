@@ -1200,6 +1200,10 @@ export class BaseDwgParser {
         } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
       }
       // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
+      const hv = this.headerVars;
+      // 引っかけ線の長さは寸法スタイルの値 (上書きの前)。AutoCAD の書いた DXF の頂点がこの長さだった
+      const hookLen = (L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5)
+        * (ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1);
       // 図形の上書き (拡張データ ACAD の DSTYLE: 40 DIMSCALE・41 DIMASZ・176 DIMCLRD・341 DIMLDRBLK) を寸法スタイルより先に使う (DXF と同じ)
       const ov = dstyleOverrides(o.info?.eed);
       if (ov.size) {
@@ -1210,14 +1214,13 @@ export class BaseDwgParser {
         if (ov.has(341)) { const h = BigInt('0x' + (ov.get(341) || '0')); d.ldrBlk = h ? this.readBlockHeaderName(h) || null : null; }
         ds = d;
       }
-      const hv = this.headerVars;
       const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
       const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
       // 【追加 0.8204】引っかけ線: 最後の頂点の手前に、引っかけ線の向きへ矢印の大きさ (DIMASZ × DIMSCALE) だけ戻った頂点を足す
       //   (AutoCAD の DXF と同じ頂点の並び。omd-test-drawings の ldrhook・ldrdim で確かめた)
       let lineEnt = ent as CadEntity;
-      if (L.hook && asz * scale > 0) {
-        const b = L.pts[L.pts.length - 1], d = asz * scale;
+      if (L.hook && hookLen > 0) {
+        const b = L.pts[L.pts.length - 1], d = hookLen;
         L.pts = [...L.pts.slice(0, -1), new Point2D(b.x - L.hook.x * d, b.y - L.hook.y * d), b];
         lineEnt = new CadPolyline(L.pts.map(q => new CadPolyline.Vertex(q, 0)), false, (ent as CadPolyline).properties());
       }
