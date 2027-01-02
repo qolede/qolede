@@ -1733,7 +1733,8 @@ function dczEmitter(c: {
       const q = h0 + k;
       if (U32(q, 0) === 0 && U32(q, 4) === 5) { ch = Y(q); break; }
     }
-    if (!(ch > 0 && ch < 1000)) ch = Y(h0 + 11);
+    const found = ch > 0 && ch < 1000;
+    if (!found) ch = Y(h0 + 11);
     // 本文: 0〜3 バイト目が種類、4 バイト目の u32 が行の数、8 バイト目から字 (空でない最初のもの)
     for (let k = 11; k < n; k++) {
       const q = h0 + k, m = U32(q, 4);
@@ -1758,6 +1759,7 @@ function dczEmitter(c: {
     if (body < 0) throw new Error('文字の本文が見つからない');
     const text = str(body, 8, bodyRows).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     if (!text) return true;
+    if (meta.version === '7' && !found && tl && bl) { const l = text.split('\n').length, hb = Math.hypot(tl.x - bl.x, tl.y - bl.y); if (!(ch > 0.1 && ch <= hb / l * 1.5)) ch = l > 1 ? hb / (l + (l - 1) / 8) : 0; }
     if (tl && tr && bl) placeText(text, tl, tr, bl, ch, pr, xf, sx, rotDeg);
     else {
       // 枠が未設定 (DBL_MAX) の文字は、2 行目 = 左下の点、4 行目 = 角度 (度)
@@ -1854,7 +1856,9 @@ function dczEmitter(c: {
     if (vs.length >= 2) {
       push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
       // 先の矢印: 4 行目 = 矢の長さと開きの角度 (度)
-      const len = X(h0 + 4), ang = Y(h0 + 4), tip = vs[0], nx = vs[1];
+      let len = X(h0 + 4), ang = Y(h0 + 4);
+      const tip = vs[0], nx = vs[1];
+      if (meta.version === '7' && len === 0 && ang === 0) { len = 3; ang = 20; }
       const dl = Math.hypot(nx.x - tip.x, nx.y - tip.y);
       if (len > 0 && len < 100 && ang > 0 && ang < 90 && dl > 0) {
         const ux = (nx.x - tip.x) / dl, uy = (nx.y - tip.y) / dl, half = (ang / 2) * Math.PI / 180;   // 0x95 の矢印と同じく、角度は開き全体
