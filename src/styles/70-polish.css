@@ -337,6 +337,7 @@
         --qd-soft-bg: rgb(255 255 255 / 0.06);
         --qd-veil-rgb: 15 14 23;
         --qd-emoji-filter: brightness(0) invert(1);
+        --qd-warn: #ff8a80;
         color: var(--qd-text);
         .qd-btn, .qd-card .qd-fmt, kbd, .qd-footer a, .qd-footer-brand, .qd-legal h2 { color: var(--qd-text); }
         a:focus-visible, .qd-btn:focus-visible, summary:focus-visible { outline-color: var(--qd-text); }
@@ -363,6 +364,7 @@
           --qd-soft-bg: rgb(15 14 23 / 0.04);
           --qd-veil-rgb: 245 246 250;
           --qd-emoji-filter: brightness(0);
+          --qd-warn: #b3261e;
           color-scheme: light;
         }
       }

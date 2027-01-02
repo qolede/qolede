@@ -580,7 +580,8 @@ const TextView_ = {
       // 【追加 0.12371】LaTeX・MathML は HTML に直してから (formats/tex/tex-page)
       const make = async () => {
         if (kind === 'html') return text;
-        const p = kind === 'tex' ? await latexPage(text, id, () => !live()) : mathmlPage(text);
+        // MathML もひと区切り置く。すぐ続けると、この下で足す知らせが render() の終わりの書き込みで消える
+        const p = kind === 'tex' ? await latexPage(text, id, () => !live()) : await Promise.resolve(mathmlPage(text));
         if (!p || !live()) return null;
         if (p.notes.length) {
           TextView.note.textContent = [TextView.note.textContent, ...p.notes].filter(Boolean).join('。');

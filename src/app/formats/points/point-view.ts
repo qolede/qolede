@@ -1446,18 +1446,18 @@ export const PointView = {
     hl.append(hc, document.createTextNode('隠した分類・範囲の外の点は書き出さない'));
     // 書き出す点を選ぶ関数。「隠した点は書き出さない」なら表示中の点、そうでなければ切り出した点 (無ければ全部)
     const use = () => (hc.checked ? P.shownMask() : null) || P.keep;   // 【変更 0.9811】印の並び (null は全部)
-    const base = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, '') + (P.keep ? '_切り出し' : '');
+    const stem = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, ''), tail = () => (P.keep ? '_切り出し' : '_書き出し');
     const r3 = htmlEl('div', 'pv-row');
     r3.append(
       b('LAS', '残した点を LAS 1.2 で保存する (座標は 1 mm 刻み。色・強度・分類も)', () => {
         const u = use(), n = P.countKept(u);
         if (!n) { stat.textContent = '書き出す点がありません'; return; }
-        P.download(new Blob([lasBytes(ps, u, epsgOf(ps.cs, wktRootEpsg))], { type: 'application/octet-stream' }), base + (P.keep ? '' : '_書き出し') + '.las');
+        P.download(new Blob([lasBytes(ps, u, epsgOf(ps.cs, wktRootEpsg))], { type: 'application/octet-stream' }), stem + tail() + '.las');
       }),
       b('CSV', '残した点を CSV で保存する (座標・強度・分類・色、比べているときは差も)', () => {
         const u = use();
         if (!P.countKept(u)) { stat.textContent = '書き出す点がありません'; return; }
-        P.download(new Blob(['\ufeff', ...pointsCsv(ps, u, P.unit, P.diff)], { type: 'text/csv' }), base + (P.keep ? '' : '_書き出し') + '.csv');
+        P.download(new Blob(['\ufeff', ...pointsCsv(ps, u, P.unit, P.diff)], { type: 'text/csv' }), stem + tail() + '.csv');
       }));
     s2.append(hl, r3);
     box.append(s1, s2);

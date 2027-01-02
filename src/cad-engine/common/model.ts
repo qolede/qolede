@@ -1354,7 +1354,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
       if (c && c.key === key) n = c.n;
       else { n = Math.max(1, layoutMtext(this.paragraphs(), { h: this.h, width: this.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines); mtextLineCache.set(this, { key, n }); }
     }
-    const w = this.refW > 0 ? this.refW : this.h * Math.max(1, ...lines.map(l => l.length)) * 0.6;
+    const w = this.refW > 0 ? this.refW : this.h * lines.reduce((m, l) => Math.max(m, l.length), 1) * 0.6;
     const hh = this.h * (n > 1 ? 1 + (n - 1) * this.lineSpacing() : 1);
     const ap = this.ap >= 1 && this.ap <= 9 ? this.ap : 1;
     const x0 = -w * (((ap - 1) % 3) / 2), y1 = hh * (Math.floor((ap - 1) / 3) / 2);

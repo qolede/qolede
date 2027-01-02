@@ -155,7 +155,8 @@ export function makeCondFormat(sh: XlSheet, date1904: boolean): ((r: number, c: 
   const rules = sh.condFmt.flatMap(cf => {
     const ranges = cf.sqref.split(/\s+/).map(parseRange).filter((x): x is Range => !!x);
     if (!ranges.length) return [];
-    const top = { r: Math.min(...ranges.map(g => g.r1)), c: Math.min(...ranges.map(g => g.c1)) };
+    // 範囲がとても多いと Math.min(...) は例外になるので、畳んで求める
+    const top = ranges.reduce((m, g) => ({ r: Math.min(m.r, g.r1), c: Math.min(m.c, g.c1) }), { r: Infinity, c: Infinity });
     let stats: Stats | null = null;
     // 範囲の中の値の数・平均・同じ値の個数 (使う条件のときに 1 度だけ作る)
     const statsOf = (): Stats => {
