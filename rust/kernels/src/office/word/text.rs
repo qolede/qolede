@@ -140,6 +140,7 @@ fn fkp(wd: &[u8], tbl: &[u8], fc: u32, lcb: u32, w6: bool, is_pap: bool) -> R<Ve
                 let b = byte(base + (crun + 1.0) * 4.0 + k) * 2.0;
                 if b != 0.0 && !b.is_nan() { let cb = byte(base + b); s = base + b + 1.0; e = s + cb; }
             }
+            if runs.len() > wd.len() { return Err(Oob); }   // 【追加】同じページを何度も指す細工でメモリーが足りなくならないように
             runs.push(Run { f0, f1, s, e, istd });
             k += 1.0;
         }
