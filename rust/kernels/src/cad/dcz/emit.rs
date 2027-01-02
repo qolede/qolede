@@ -447,10 +447,11 @@ impl Em<'_> {
         let text = crlf(&self.str(body, 8, body_rows as f64));
         let text = text.trim_end_matches(js_ws).to_string();
         if text.is_empty() { return Ok(true); }
-        // 版 7 は高さの行が無い。2 行以上は 枠の高さ = 行の高さ × 行数 + 行の間 (高さの 1/8) × (行数 − 1)。1 行は下の pitch × 0.8
+        // 版 7 は高さの行が無い。11 行目の値が高さとして読めないときは、2 行以上は 枠の高さ = 行の高さ × 行数 + 行の間 (高さの 1/8) × (行数 − 1)、
+        // 1 行は下の pitch × 0.8
         if self.st.v7 && !found && let (Some(tl), Some(bl)) = (tl, bl) {
-            let l = text.split('\n').count() as f64;
-            ch = if l > 1.0 { hypot(tl.x - bl.x, tl.y - bl.y) / (l + (l - 1.0) / 8.0) } else { 0.0 };
+            let (l, hb) = (text.split('\n').count() as f64, hypot(tl.x - bl.x, tl.y - bl.y));
+            if !(ch > 0.1 && ch <= hb / l * 1.5) { ch = if l > 1.0 { hb / (l + (l - 1.0) / 8.0) } else { 0.0 }; }
         }
         if let (Some(tl), Some(tr), Some(bl)) = (tl, tr, bl) { self.place_text(&text, tl, tr, bl, ch, xf, sx, rot_deg); } else {
             let (at, ang) = (self.pt(h0 + 2)?, self.x(h0 + 4)?);

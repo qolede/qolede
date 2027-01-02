@@ -1759,7 +1759,7 @@ function dczEmitter(c: {
     if (body < 0) throw new Error('文字の本文が見つからない');
     const text = str(body, 8, bodyRows).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     if (!text) return true;
-    if (meta.version === '7' && !found && tl && bl) { const l = text.split('\n').length; ch = l > 1 ? Math.hypot(tl.x - bl.x, tl.y - bl.y) / (l + (l - 1) / 8) : 0; }
+    if (meta.version === '7' && !found && tl && bl) { const l = text.split('\n').length, hb = Math.hypot(tl.x - bl.x, tl.y - bl.y); if (!(ch > 0.1 && ch <= hb / l * 1.5)) ch = l > 1 ? hb / (l + (l - 1) / 8) : 0; }
     if (tl && tr && bl) placeText(text, tl, tr, bl, ch, pr, xf, sx, rotDeg);
     else {
       // 枠が未設定 (DBL_MAX) の文字は、2 行目 = 左下の点、4 行目 = 角度 (度)
