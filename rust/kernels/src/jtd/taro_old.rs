@@ -890,10 +890,13 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
         }
     }
     j.k("pics").raw("[");
+    let mut svg_total = 0usize;   // 【追加】同じ図を指す置き場所が多くても、SVG の写しは合わせて 64 MiB まで
     let mut put = |at: f64, side: usize, w: usize, h: usize, x: usize, f: &taro_fig::Figure| {
+        svg_total = svg_total.saturating_add(f.svg.len());
+        let svg = if svg_total > 64 << 20 { "" } else { &f.svg[..] };
         j.sep().raw("[").num(at).sep().num(side as f64);
         for v in [w, h, f.w, f.h] { j.sep().num(v as f64 / 40.0); }
-        j.sep().str(&f.svg).sep().str(&f.text).sep().num(x as f64 / 40.0).raw("]");
+        j.sep().str(svg).sep().str(&f.text).sep().num(x as f64 / 40.0).raw("]");
     };
     for (i, p) in spots.iter().enumerate() { put(i as f64, p.side, p.w, p.h, p.x, &pics[p.fig]); }
     for (i, f) in pics.iter().enumerate() { if !spots.iter().any(|p| p.fig == i) { put(-1.0, 0, f.w, f.h, 0, f); } }   // 置き場所の分からない図

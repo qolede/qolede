@@ -379,13 +379,16 @@ impl<'s> R<'s> {
 
     fn html_block(&mut self, lit: &str) {   // HTML の塊を書く
         let lead = lit.len() - lit.trim_start_matches(' ').len();
-        let body = &lit[lead..];
-        if let Some(rest) = body.strip_prefix("<!--") {
-            if let Some(c) = rest.find("-->") {
+        let mut body = &lit[lead..];
+        if let Some(mut rest) = body.strip_prefix("<!--") {
+            while let Some(c) = rest.find("-->") {
                 let after = &rest[c + 3..];
                 if after.trim_matches(|ch: char| ch == ' ' || ch == '\t' || ch == '\n').is_empty() { return; }
                 // --> の後ろに文が続く: 段落として読む (コメントは消える)
-                self.sub(after.trim_start_matches([' ', '\t']));
+                let next = after.trim_start_matches([' ', '\t']);
+                // 【変更】同じ行に続くコメントは、ここで続けて外す (1 つごとに解析し直すと再帰が深くなった)
+                if let Some(r) = next.strip_prefix("<!--") && r.contains("-->") && !next.trim_end_matches('\n').contains('\n') { body = next; rest = r; continue; }
+                self.sub(next);
                 return;
             }
             // 閉じの無い <!-- は文字のまま

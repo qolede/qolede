@@ -983,9 +983,9 @@ impl<'a> R<'a> {
                 let mut segs = Vec::new();
                 let mut k = 0;
                 for c in counts {
-                    let part = &all[k.min(all.len())..(k + c).min(all.len())];
+                    let part = &all[k.min(all.len())..k.saturating_add(c).min(all.len())];
                     segs.extend(self.poly_path(part, polygon).0);
-                    k += c;
+                    k = k.saturating_add(c);
                 }
                 self.shape(segs, polygon);
             }
@@ -1165,12 +1165,13 @@ impl<'a> R<'a> {
                 let types_at = 28 + n * if small { 4 } else { 8 };
                 let mut segs = Vec::new();
                 let mut k = 0;
-                while k < n {
+                // qolede: `pts` is empty when the record is too short for `n`
+                while k < pts.len() {
                     let ty = rec.get(types_at + k).copied().unwrap_or(2);
                     let (x, y) = self.pt(pts[k].0, pts[k].1);
                     match ty & 6 {
                         6 => segs.push(Seg::M(x, y)),
-                        4 if k + 2 < n => {
+                        4 if k + 2 < pts.len() => {
                             let (c, d) = self.pt(pts[k + 1].0, pts[k + 1].1);
                             let (e, f) = self.pt(pts[k + 2].0, pts[k + 2].1);
                             segs.push(Seg::C(x, y, c, d, e, f));

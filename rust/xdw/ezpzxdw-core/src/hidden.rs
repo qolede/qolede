@@ -283,9 +283,14 @@ pub fn remove_covered(d: &mut Display, objects: Option<&[usize]>) -> usize {
             *xs = new_xs;
         }
     }
-    for t in drop_items.into_iter().rev() {
-        d.items.remove(t);
-    }
+    // qolede: one pass (removing one by one was quadratic); `drop_items` is in ascending order
+    let (mut at, mut next) = (0usize, 0usize);
+    d.items.retain(|_| {
+        let gone = drop_items.get(next) == Some(&at);
+        next += gone as usize;
+        at += 1;
+        !gone
+    });
     d.hidden_chars += removed;
     removed
 }

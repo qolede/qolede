@@ -361,8 +361,9 @@ type Range = ([(i64, i64); 3], u8);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sect { Default, ColW, RowH, Cells, Lines, Other }
 enum Item<'a> { Leaf(&'a [u8]), Sub(Rc<Node<'a>>) }
+const NEST: u32 = 64;   // 【追加】使い回しで入れ子を深くできるので、段の高さの上限 (捨てるときの再帰でスタックがあふれないように。普通は 3 段まで)
 type Node<'a> = Vec<((i64, i64), Item<'a>)>;   // ((始め, 終わりの次), 項目)
-struct Frame<'a> { span: (i64, i64), items: Node<'a>, def: Option<u16> }
+struct Frame<'a> { span: (i64, i64), items: Node<'a>, def: Option<u16>, height: u32 }
 /// 区画の項目 1 つ: シート・列・行の範囲 (終わりを含む) と中身
 struct Entry<'a> { sect: Sect, at: [(i64, i64); 3], data: &'a [u8] }
 const FULL: [i64; 3] = [255, 255, 8191];   // シート・列・行の終わり
@@ -508,7 +509,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     let mut same: HashMap<(usize, usize), (usize, usize)> = HashMap::new();   // 前の行と同じ形式の行
     let mut stack: Vec<Frame> = Vec::new();   // 97 以降の入れ子の範囲の段
     let (mut sect, mut base) = (Sect::Cells, 1usize);   // いまの区画と、その区画の外側の段の数
-    let mut defs: HashMap<u16, Rc<Node>> = HashMap::new();
+    let mut defs: HashMap<u16, (Rc<Node>, u32)> = HashMap::new();
     let mut pending: Option<u16> = None;
     let mut entries: Vec<Entry> = Vec::new();
     let mut styles2: HashMap<u8, Style> = HashMap::new();   // 【追加 0.12931】.123 のセルの書式の番号 → 書式
@@ -605,13 +606,14 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 };
             }
             0x0802 if len >= 2 => pending = Some(row as u16),
-            0x0803 if len >= 2 => if let (Some(f), Some(n)) = (stack.last_mut(), defs.get(&(row as u16))) && f.items.len() < RANGES { let span = f.span; f.items.push((span, Item::Sub(n.clone()))); },
-            0x0106 => if stack.len() < LEVELS { stack.push(Frame { span: (0, 0), items: Vec::new(), def: pending.take() }); },
+            0x0803 if len >= 2 => if let (Some(f), Some(n)) = (stack.last_mut(), defs.get(&(row as u16))) && f.items.len() < RANGES && n.1 < NEST { let span = f.span; f.height = f.height.max(n.1 + 1); f.items.push((span, Item::Sub(n.0.clone()))); },
+            0x0106 => if stack.len() < LEVELS { stack.push(Frame { span: (0, 0), items: Vec::new(), def: pending.take(), height: 1 }); },
             0x0107 => if let Some(f) = stack.pop() {
                 let node = Rc::new(f.items);
-                if let Some(id) = f.def { defs.insert(id, node.clone()); }
+                let height = f.height;
+                if let Some(id) = f.def { defs.insert(id, (node.clone(), height)); }
                 if stack.len() == base { if sect != Sect::Other { expand(sect, &node, 0, &mut [(0, 0); 3], &mut entries, &mut walk_room); } }
-                else if stack.len() > base && let Some(up) = stack.last_mut() && up.items.len() < RANGES { let span = up.span; up.items.push((span, Item::Sub(node))); }
+                else if stack.len() > base && let Some(up) = stack.last_mut() && up.items.len() < RANGES && height < NEST { let span = up.span; up.height = up.height.max(height + 1); up.items.push((span, Item::Sub(node))); }
             },
             0x0800 if len == 2 || len == 4 => if let Some(f) = stack.last_mut() {
                 let n = if len == 4 { u32_at(b, p) as i32 as i64 } else { row as i64 };

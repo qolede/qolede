@@ -439,6 +439,7 @@ fn read_icb(io: &mut Io, u: &Udf, part: f64, lbn: f64) -> R<Icb> {
 fn file_extents(u: &Udf, ads: &[Ad], size: f64) -> R<Vec<Ext>> {
     let mut out: Vec<Ext> = Vec::new();
     let mut left = size;
+    let mut steps = 0u64;   // 【追加】直線でないパーティションで数えるブロックの数 (細工した長さで終わらなくならないように)
     let push = |out: &mut Vec<Ext>, off: f64, len: f64, zero: bool| {
         if let Some(last) = out.last_mut() {
             if !zero && !last.zero && last.off + last.len == off { last.len += len; return; }
@@ -454,6 +455,8 @@ fn file_extents(u: &Udf, ads: &[Ad], size: f64) -> R<Vec<Ext>> {
         if u.linear(a.part) { let b = u.block(a.part, a.lbn)?; push(&mut out, b * u.bs, len, false); continue; }
         let mut k = 0.0;
         while k * u.bs < len {
+            steps += 1;
+            if steps > 1 << 26 { return Err(E::Fail(Fail { class: 1, read: 0, msg: "ディスクのファイルの区画の並びが長すぎます (壊れています)。".into() })); }
             let b = u.block(a.part, a.lbn + k)?;
             push(&mut out, b * u.bs, u.bs.min(len - k * u.bs), false);
             k += 1.0;

@@ -110,6 +110,7 @@ export class JetReader {
 }
 
 /* テーブル 1 つ */
+const flatByKey = new WeakMap<object, Map<JetValue, Record<string, JetValue>[]>>();
 export class JetTable {
   readonly name: string;
   readonly db: JetReader;
@@ -194,7 +195,14 @@ export class JetTable {
       }
       if (f instanceof Error) throw f;
       const fkName = f.fk;
-      return f.rows.filter(r => r[fkName] === fk).map(r => {
+      // 【変更】添付のある行ごとに平らな表を全部なめていたので、外部キー → 行の表を 1 回作る
+      let byKey = flatByKey.get(f);
+      if (!byKey) {
+        byKey = new Map();
+        for (const r of f.rows) { const list = byKey.get(r[fkName]); if (list) list.push(r); else byKey.set(r[fkName], [r]); }
+        flatByKey.set(f, byKey);
+      }
+      return (byKey.get(fk) ?? []).map(r => {
         const at: JetAttachment = { name: r.FileName as string, type: r.FileType as string, data: readAttachmentData(r.FileData as Uint8Array) };
         if (r.FileURL) at.url = r.FileURL as string;
         if (r.FileTimeStamp) at.timestamp = r.FileTimeStamp as Date;

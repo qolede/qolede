@@ -123,7 +123,9 @@ fn j_cells(o: &mut String, c: &OMap<S>) {   // セルの表を JSON で足す
 /// <Text> の中身を、Character (cp)・Paragraph (pp) の印ごとに分ける。fld は表示の値がそのまま入っている
 fn read_text(d: &Doc, el: usize, o: &mut String) {
     fn walk(d: &Doc, e: usize, cp: &mut S, pp: &mut S, o: &mut String, first: &mut bool) {   // 文字の要素の並び e をたどり、書式の指定 (cp・pp) が変わるごとに区切って文字の断片を JSON に出す
-        for c in &d.els[e].kids {
+        let mut st = vec![d.els[e].kids.iter()];   // 【変更】深い入れ子でも繰り返しで
+        while let Some(top) = st.last_mut() {
+            let Some(c) = top.next() else { st.pop(); continue };
             let push = |o: &mut String, first: &mut bool, t: &[u16], cp: &S, pp: &S| {
                 if !*first { o.push(','); }
                 *first = false;
@@ -136,7 +138,7 @@ fn read_text(d: &Doc, el: usize, o: &mut String) {
                     if eq(ln, "cp") { *cp = oa(d, Some(*x), "IX").unwrap_or(&[0x30]).to_vec(); }
                     else if eq(ln, "pp") { *pp = oa(d, Some(*x), "IX").unwrap_or(&[0x30]).to_vec(); }
                     else if eq(ln, "fld") { let t = d.text(*x); if !t.is_empty() { push(o, first, &t, cp, pp); } }
-                    else { walk(d, *x, cp, pp, o, first); }
+                    else { st.push(d.els[*x].kids.iter()); }
                 }
             }
         }
@@ -223,7 +225,14 @@ fn read_shape(d: &Doc, el: usize, cx: &mut Ctx, depth: u32, o: &mut String) -> b
 fn desc(d: &Doc, e: Option<usize>, name: &str, self_too: bool, out: &mut Vec<usize>) {
     let Some(e) = e else { return };
     if self_too && eq(&d.els[e].local, name) { out.push(e); }
-    for c in &d.els[e].kids { if let Child::E(k) = c { desc(d, Some(*k), name, true, out); } }
+    let mut st = vec![d.els[e].kids.iter()];   // 【変更】深い入れ子でスタックがあふれないように繰り返しで (順は同じ)
+    while let Some(top) = st.last_mut() {
+        let Some(c) = top.next() else { st.pop(); continue };
+        if let Child::E(k) = c {
+            if eq(&d.els[*k].local, name) { out.push(*k); }
+            st.push(d.els[*k].kids.iter());
+        }
+    }
 }
 fn all_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Vec<usize> { let mut v = Vec::new(); desc(d, e, name, self_too, &mut v); v }   // e の子孫 (self_too なら e も) のうち名前 name のものすべて
 fn first_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Option<usize> { all_of(d, e, name, self_too).first().copied() }   // e の子孫のうち名前 name の最初のもの

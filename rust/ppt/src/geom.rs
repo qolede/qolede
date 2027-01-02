@@ -211,9 +211,10 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
     for &sg in &segs {
         let kind = sg >> 13;
         let cnt = (sg & 0x1FFF) as usize;
+        let left = verts.len().saturating_sub(vi) + 1;   // 【追加】頂点を使い切った後は何も描かないので、そこで打ち切る (出力は同じ)
         match kind {
-            0 => for _ in 0..cnt.max(1) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },   // 線
-            1 => for _ in 0..cnt.max(1) {   // 曲線 (3 点ずつ)
+            0 => for _ in 0..cnt.max(1).min(left) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },   // 線
+            1 => for _ in 0..cnt.max(1).min(left) {   // 曲線 (3 点ずつ)
                 if let (Some(a), Some(b), Some(c)) = (p(vi), p(vi + 1), p(vi + 2)) { o.push('C'); for q in [a, b, c] { f(&mut o, q.0); o.push(','); f(&mut o, q.1); o.push(' '); } }
                 vi += 3;
             },
@@ -230,18 +231,18 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
                     0xA => fill = false,
                     0xB => stroke = false,
                     // 頂点の種類の印 (数 0 なら次の区切りへの注記だけ)
-                    0xC | 0xE | 0x10 | 0x12 => for _ in 0..n { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },
-                    0xD | 0xF | 0x11 | 0x13 => for _ in 0..n {
+                    0xC | 0xE | 0x10 | 0x12 => for _ in 0..n.min(left) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },
+                    0xD | 0xF | 0x11 | 0x13 => for _ in 0..n.min(left) {
                         if let (Some(a), Some(b), Some(c)) = (p(vi), p(vi + 1), p(vi + 2)) { o.push('C'); for q in [a, b, c] { f(&mut o, q.0); o.push(','); f(&mut o, q.1); o.push(' '); } }
                         vi += 3;
                     },
-                    0x9 => for _ in 0..n.max(1) {
+                    0x9 => for _ in 0..n.max(1).min(left) {
                         if let (Some(a), Some(b)) = (p(vi), p(vi + 1)) { o.push('Q'); for q in [a, b] { f(&mut o, q.0); o.push(','); f(&mut o, q.1); o.push(' '); } }
                         vi += 2;
                     },
-                    0x7 | 0x8 => for _ in 0..n.max(1) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },   // 楕円の 4 分の 1 (線で近く)
+                    0x7 | 0x8 => for _ in 0..n.max(1).min(left) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },   // 楕円の 4 分の 1 (線で近く)
                     0x1 | 0x2 => { vi += 3 * n.max(1); }
-                    0x3..=0x6 => for _ in 0..(n / 4).max(1) {
+                    0x3..=0x6 => for _ in 0..(n / 4).max(1).min(left) {
                         // 弧: 外の四角 (2 点)・始めの向きの点・終わりの向きの点。3・4 は反時計回り、5・6 は時計回り。4・6 は始めへ移る
                         if let (Some(a), Some(b), Some(st), Some(en)) = (p(vi), p(vi + 1), p(vi + 2), p(vi + 3)) {
                             let (cx, cy, rx, ry) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, ((b.0 - a.0) / 2.0).abs(), ((b.1 - a.1) / 2.0).abs());

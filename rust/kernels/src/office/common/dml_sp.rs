@@ -193,7 +193,12 @@ fn line_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme
 
 /// el の中 (el は入れない) の局所名の合う子孫 (文書の順。ooxmlAll(el, name))
 fn desc(d: &Doc, el: usize, name: &str, out: &mut Vec<usize>) {
-    for c in kids(d, Some(el), None) { if eq(&d.els[c].local, name) { out.push(c); } desc(d, c, name, out); }
+    let mut st = vec![kids(d, Some(el), None).into_iter()];   // 【変更】深い入れ子でスタックがあふれないように繰り返しで (順は同じ)
+    while let Some(top) = st.last_mut() {
+        let Some(c) = top.next() else { st.pop(); continue };
+        if eq(&d.els[c].local, name) { out.push(c); }
+        st.push(kids(d, Some(c), None).into_iter());
+    }
 }
 fn opt_json(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字か null を JSON に足す
 /// 空でない (JS の || で残る) もの

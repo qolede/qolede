@@ -77,7 +77,7 @@ pub fn repair(file: &[u8], rescue: bool) -> Option<Vec<u8>> {
     }
     let mut streams = vec![("Current User", user.unwrap_or_default()), ("PowerPoint Document", out)];
     if let Some(pic) = pic { streams.insert(0, ("Pictures", pic)); }
-    let f = write_cfb(streams);
+    let f = write_cfb(streams)?;
     Some(match marks { Some(m) => trail(f, &m), None => f })
 }
 
@@ -433,7 +433,7 @@ fn relocate(d: &mut [u8], moved: &HashMap<usize, usize>) {   // 保存の記録�
 
 // 複合文書 ([MS-CFB]、版 4・区画 4096 バイト) を書く。流れは小さな流れの置き場を使わないように 4096 バイト以上にする。
 // streams は名前の短い順 (目次の木の並び)
-fn write_cfb(streams: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
+fn write_cfb(streams: Vec<(&str, Vec<u8>)>) -> Option<Vec<u8>> {
     const SS: usize = 4096;
     const END: u32 = 0xFFFF_FFFE;
     const FAT: u32 = 0xFFFF_FFFD;
@@ -442,6 +442,7 @@ fn write_cfb(streams: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
     let data: usize = sizes.iter().map(|n| n.div_ceil(SS)).sum::<usize>() + 1;   // 流れと目次の区画
     let mut nfat = 1;
     while nfat * (SS / 4) < data + nfat { nfat += 1; }
+    if nfat > 109 { return None; }   // 【追加】DIFAT は書かないので、それが要る大きさ (約 450 MB 超) は直さない
     let mut fat: Vec<u32> = vec![FAT; nfat];
     let mut starts = Vec::new();
     for n in std::iter::once(SS).chain(sizes.iter().copied()) {
@@ -479,5 +480,5 @@ fn write_cfb(streams: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
         o.extend_from_slice(d);
         o.resize(o.len() + (n.div_ceil(SS) * SS - d.len()), 0);
     }
-    o
+    Some(o)
 }

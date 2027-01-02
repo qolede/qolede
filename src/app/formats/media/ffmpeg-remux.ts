@@ -265,6 +265,7 @@ export async function ffRemux(mod: WebAssembly.Module, job: FfRemuxJob): Promise
     } else st = x.qd_rx_start(mode, 0, 0, 0);
     if (st < 0) throw new FfRemuxError('この動画は再生できる形に直せません (' + why() + ')。', 'format');
     let encErr: unknown = null, audioErr = '';
+    let wake: (() => void) | null = null;   // 【追加】符号化がエラーになったら、'dequeue' を待つ所も起こす (起きないことがある)
     if (target) {
       enc = new AudioEncoder({
         output: c => {
@@ -274,7 +275,7 @@ export async function ffRemux(mod: WebAssembly.Module, job: FfRemuxJob): Promise
           if (x.qd_rx_audio(p, c.byteLength, c.timestamp, c.duration ?? 0) < 0) audioErr = why();
           x.qd_free(p);
         },
-        error: e => { encErr = e; },
+        error: e => { encErr = e; wake?.(); },
       });
       enc.configure(target.config);
     }
@@ -293,7 +294,7 @@ export async function ffRemux(mod: WebAssembly.Module, job: FfRemuxJob): Promise
         enc.encode(ad);
         ad.close();
         // 符号化が溜まったら、出てくるのを待つ (出力は MP4 に書く)
-        if (enc.encodeQueueSize > 16) await new Promise(res => (enc as AudioEncoder).addEventListener('dequeue', res, { once: true }));
+        if (enc.encodeQueueSize > 16 && !encErr) await new Promise<void>(res => { wake = res; (enc as AudioEncoder).addEventListener('dequeue', () => res(), { once: true }); });
       }
       if (r === 2) {
         if (job.progress?.(x.qd_rx_pos())) throw new FfRemuxError('中止しました', 'abort');

@@ -212,7 +212,7 @@ fn display_json(d: &Display) -> String {   // 描いた絵を JSON にする: �
                     n(*y),
                     n(*angle),
                     n(*size),
-                    sx,
+                    if sx.is_finite() { *sx } else { 1.0 },
                     serde_json::to_string(face).unwrap_or_default(),
                     *italic as u8,
                     *underline as u8,
@@ -223,7 +223,7 @@ fn display_json(d: &Display) -> String {   // 描いた絵を JSON にする: �
                 );
             }
             Item::Image { image, m, clip, alpha, mul } => {
-                let m: Vec<String> = m.iter().map(|v| format!("{v:.2}")).collect();
+                let m: Vec<String> = m.iter().map(|v| if v.is_finite() { format!("{v:.2}") } else { "0".into() }).collect();
                 let _ = write!(o, "[\"i\",{image},[{}],{clip},{alpha},{}]", m.join(","), *mul as u8);
             }
         }

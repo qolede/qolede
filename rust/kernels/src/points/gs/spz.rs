@@ -58,7 +58,7 @@ fn ngsp_to_legacy(d: &[u8]) -> Result<Vec<u8>, u32> {
     if toc < 32 || toc_end > d.len() { return Err(3); }
     let total: usize = want.iter().sum();
     if total > (1usize << 30) { return Err(4); }
-    let mut out = Vec::with_capacity(16 + total);
+    let mut out = Vec::with_capacity(16 + total.min(d.len().saturating_mul(16)));   // 【変更】先に取る量は入力の大きさまで (足りなければ伸びる)
     out.extend_from_slice(&MAGIC.to_le_bytes());
     out.extend_from_slice(&3u32.to_le_bytes());
     out.extend_from_slice(&(n as u32).to_le_bytes());

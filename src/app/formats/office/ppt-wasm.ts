@@ -193,7 +193,11 @@ export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<
   if (!trapped(() => { m.ppt_today(td.length); return m.ppt_svg(kind, i); })) return null;
   const svg = outText(m);
   const cache = new Map<string, string>();
-  for (const [, n] of svg.matchAll(/qd-blip:(\d+)/g)) if (!cache.has(n)) cache.set(n, await blipUrl(m, Number(n)));
+  // 【変更】図のバイトは待ちを挟まずに全部取り出す (blipUrl は最初の await の前に取り出し終える)。1 件ずつ待つと、途中で別の .ppt が
+  //   開かれて、別の文書の図が混ざることがあった
+  const nums = [...new Set(Array.from(svg.matchAll(/qd-blip:(\d+)/g), x => x[1]))];
+  const urls = await Promise.all(nums.map(n => blipUrl(m, Number(n))));
+  nums.forEach((n, k) => cache.set(n, urls[k]));
   return svg.replace(/qd-blip:(\d+)/g, (_, n: string) => cache.get(n) ?? '');
 }
 /* 【追加 0.10755】試験用: PICT のバイト列 (先頭 512 バイトの頭があってもよい) を SVG に。描けなければ null */

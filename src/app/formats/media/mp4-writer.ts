@@ -147,6 +147,7 @@ export class VideoTrackEncoder {
   private enc: VideoEncoder;
   private track: number;
   private err: unknown = null;
+  private wake: (() => void) | null = null;   // 【追加】符号化がエラーになったら、'dequeue' を待つ所も起こす
   private lastKey = -1;
   private canvas: OffscreenCanvas | null = null;
   private mp4: Mp4Writer;
@@ -165,7 +166,7 @@ export class VideoTrackEncoder {
           this.mp4.packet(this.track, b, c.timestamp, c.duration ?? 0, c.type === 'key');
         } catch (e) { this.err = e; }
       },
-      error: e => { this.err = e; },
+      error: e => { this.err = e; this.wake?.(); },
     });
     this.enc.configure(config);
   }
@@ -194,7 +195,7 @@ export class VideoTrackEncoder {
     const keyFrame = k !== this.lastKey;
     this.lastKey = k;
     try { this.enc.encode(vf, { keyFrame }); } finally { vf.close(); }
-    while (this.enc.encodeQueueSize > 8 && !this.err) await new Promise(r => this.enc.addEventListener('dequeue', r, { once: true }));
+    while (this.enc.encodeQueueSize > 8 && !this.err) await new Promise<void>(r => { this.wake = r; this.enc.addEventListener('dequeue', () => r(), { once: true }); });
     this.check();
   }
   async close() {   // 残りを符号化して終える
@@ -211,6 +212,7 @@ export class AudioTrackEncoder {
   private enc: AudioEncoder;
   private track: number;
   private err: unknown = null;
+  private wake: (() => void) | null = null;   // 【追加】符号化がエラーになったら、'dequeue' を待つ所も起こす
   private inRate = 0;
   private inCh = 0;
   private inFmt = -1;
@@ -233,7 +235,7 @@ export class AudioTrackEncoder {
           this.mp4.packet(this.track, b, c.timestamp, c.duration ?? 0, true);
         } catch (e) { this.err = e; }
       },
-      error: e => { this.err = e; },
+      error: e => { this.err = e; this.wake?.(); },
     });
     this.enc.configure(config);
   }
@@ -269,7 +271,7 @@ export class AudioTrackEncoder {
     if (this.mp4.ffi.withBytes(bytes, p => x.qd_swr_run(p, frames)) < 0) throw new Error(this.mp4.ffi.why());
     this.emit();
     this.expect = ts + frames / rate;
-    while (this.enc.encodeQueueSize > 16 && !this.err) await new Promise(r => this.enc.addEventListener('dequeue', r, { once: true }));
+    while (this.enc.encodeQueueSize > 16 && !this.err) await new Promise<void>(r => { this.wake = r; this.enc.addEventListener('dequeue', () => r(), { once: true }); });
     this.check();
   }
   async close() {   // 残りを変換・符号化して終える
