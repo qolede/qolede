@@ -67,15 +67,19 @@ export const StepView = {
   // STEP・IGES など (OCCT で形状にするもの) を開いて木と 3D を出す
   async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null, back?: () => void) {
     StepView.dispose();
+    const seq = StepView.seq;
     // 【追加 0.11202】KHR_gaussian_splatting を使う GLB は、メッシュではなく 3D Gaussian Splatting の画面 (点群の画面の入口) で開く
-    if (format === 'glb' && file instanceof File && await GsView.sniff(file)) {
-      if (alive() && StepView.openGaussian) { host.textContent = ''; StepView.openGaussian(host, file, alive); }
-      return;
+    if (format === 'glb' && file instanceof File) {
+      const gaussian = await GsView.sniff(file);
+      if (!alive() || seq !== StepView.seq) return;   // 調べている間に次のファイルが開かれた
+      if (gaussian) {
+        if (StepView.openGaussian) { host.textContent = ''; StepView.openGaussian(host, file, alive); }
+        return;
+      }
     }
     StepView.back = back || null;   // 【追加 0.6073】点群の画面から開いたとき (面のある PLY) の「点群」に戻る
     StepView.extras = extras || null;
     StepView.textureFile = textureFile || null;
-    const seq = StepView.seq;
     const ok = () => alive() && seq === StepView.seq;   // この表示がまだ続いているか
     host.textContent = '';
     host.classList.add('md-map');
@@ -169,7 +173,7 @@ export const StepView = {
         try { ex = StepView.extras ? await StepView.extras() : null; } catch (e) { console.warn('関係ファイルの読み取り:', e); }
         if (!ok()) { clearInterval(tick); return; }
         const r = await readMeshGeometry(file, ok, ex, StepView.format);   // 【変更 0.8461】形式の手がかり
-        if (r) { geom = r.geom; meshNotes.push(...r.notes); StepView.meshInfo = r.info; }
+        if (r && ok()) { geom = r.geom; meshNotes.push(...r.notes); StepView.meshInfo = r.info; }
       } else geom = await readStepGeometry(file, StepView.format, ok);
     } catch (e) {
       clearInterval(tick);
