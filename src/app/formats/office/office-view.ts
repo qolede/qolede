@@ -127,6 +127,7 @@ const OfficeView_ = {
     OfficeView.sheetTarget = -1;   // 【追加 0.463】
     OfficeView.doc = null;
     OfficeView.lib = null;
+    OfficeView.libSource = null;   // 印刷用の写しは文書と一緒に手放す
     OfficeView.file = null;
     OfficeView.content = null;
     OfficeView.zoom = 1;
