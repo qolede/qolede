@@ -6,11 +6,11 @@
 // tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
 // ほかの分野を import しない (Worker のバンドルからも読む)。
 //
-// 【注記】OoxmlLib.DIR (qolede-ooxml-0.92.0.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
+// 【注記】OoxmlLib.DIR (qolede-ooxml-0.92.1.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
 // (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
-// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に、0.1166 で 0.91.2 に、0.14241 で 0.92.0 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
+// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に、0.1166 で 0.91.2 に、0.14241 で 0.92.0 に、その後 0.92.1 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.92.0' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.92.1' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
 // 【追加 0.14241】グラフを描く部品だけは 0.91.2 のものを使う (tools/ooxml-pack.mjs の --charts)。グラフを Excel に合わせた直し (CHART_CLIP・CHART_TITLE) は
 // この版の描き手に当てるもので、0.92.0 は描き手を作り替えたため当たらない。entry は描き手の入口 (名前の頭)、roots は本体が名前で読む部品、
 // replaced は今の版のうち使わなくなれば入れない部品 (名前の頭)
@@ -54,9 +54,9 @@ export const MATH_ENGINE_URL = {
 
 // 【追加 0.13091】描き手の表に無い内蔵の表示形式の番号 (日本語の時刻と日付 32〜36。分数 12・13 は 0.92.0 の表にある) に書式記号を渡す。文書が自分の書式記号を持つ番号はそのまま
 export const BUILTIN_NUMFMT = {
-  id: 'ooxml-builtin-numfmt', lib: OOXML, part: 'number-format-Ciuat1lt.js',
-  find: 'function ge(e,t,n,r,i,a,o){',
-  replace: 'function ge(e,t,n,r,i,a,o){n||(n={32:\'h"時"mm"分"\',33:\'h"時"mm"分"ss"秒"\',34:\'yyyy"年"m"月"\',35:\'m"月"d"日"\',36:"[$-411]ge.m.d"}[t]||n);',
+  id: 'ooxml-builtin-numfmt', lib: OOXML, part: 'number-format-Dcfo0EP4.js',
+  find: 'function _e(e,t,n,r,i,o,s){',
+  replace: 'function _e(e,t,n,r,i,o,s){n||(n={32:\'h"時"mm"分"\',33:\'h"時"mm"分"ss"秒"\',34:\'yyyy"年"m"月"\',35:\'m"月"d"日"\',36:"[$-411]ge.m.d"}[t]||n);',
   expected: 1,
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
 };
@@ -64,7 +64,7 @@ export const BUILTIN_NUMFMT = {
 // 【追加 0.14241】下揃えのセルの取り消し線は、下の端から字の大きさの半分の所 (字の中ほど) に引く (元は 0.35 で、下線の高さに見えた)。
 // セルの全体の書式と、書式の混ざった字の 2 か所
 export const XLSX_STRIKE = {
-  id: 'ooxml-xlsx-strike', lib: OOXML, part: 'renderer-DTMCjw7z.js',
+  id: 'ooxml-xlsx-strike', lib: OOXML, part: 'renderer-B8e6Q2On.js',
   find: '(下の edits の 2 か所)', replace: '(下の edits)',
   edits: [
     { find: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.35)}', replace: 'e==="bottom"?{underline:t+1,strike:t-Math.round(n*.5)}' },
@@ -77,10 +77,10 @@ export const XLSX_STRIKE = {
 // 【追加 0.13191】時刻の「分」と秒の丸めを Excel に合わせる。m・mm は、前の日時の記号が h か、後の日時の記号が s なら分 (間の字は数えない)。
 // 元は h"時"mm"分" の mm が月になる (13:36 が「13時03分」)。秒の小数を出さない書式は秒に四捨五入する (元は切り捨て)
 export const TIME_FORMAT = {
-  id: 'ooxml-time-format', lib: OOXML, part: 'chart-number-format-CvU_zRHy.js',
+  id: 'ooxml-time-format', lib: OOXML, part: 'chart-number-format-CoVcB-HR.js',
   find: '(下の edits の 3 か所)', replace: '(下の edits)',
   edits: [
-    { find: String.raw`let t=n.slice(M).replace(/\[[^\]]*\]/g,"");if(P||/^:s/i.test(t))`,
+    { find: String.raw`let t=n.slice(M).replace(/\[[^\]]*\]/g,"");if(N||/^:s/i.test(t))`,
       replace: String.raw`let t=n.slice(M),qd=q=>q.replace(/"[^"]*"?|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]|am\/pm|a\/p/gi,"");if(e<3&&(/h[^ymdhsgera]*$/i.test(qd(n.slice(0,M-e)))||/^[^ymdhsgera]*s/i.test(qd(t))))` },
     { find: 'f=10**(3-(u||3)),', replace: 'f=10**(3-u),' },
     { find: 'h=c(u&&(!d||o(m,r))?m:e,r)', replace: 'h=c(!d||o(m,r)?m:e,r)' },
@@ -92,7 +92,7 @@ export const TIME_FORMAT = {
 // 【追加 0.13231】日付の表示を Excel に合わせる。1900 年起点の 1 未満の値は 1900/1/0 (元は 1899/12/31)。
 // 地域の指定の無い書式の mmm・mmmm は Excel と同じ英語の月名 (元は画面の言語で「3月」)。TIME_FORMAT の後に当てる
 export const DATE_FORMAT = {
-  id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-CvU_zRHy.js',
+  id: 'ooxml-date-format', lib: OOXML, part: 'chart-number-format-CoVcB-HR.js',
   find: '(下の edits の 8 か所)', replace: '(下の edits)',
   edits: [
     { find: '_=h.getUTCFullYear(),v=h.getUTCMonth()+1,y=h.getUTCDate(),b=h.getUTCDay(),',
@@ -100,15 +100,15 @@ export const DATE_FORMAT = {
     { find: 'e===3?j+=O().shortMonths[v-1]:', replace: 'e===3?j+=T?O().shortMonths[v-1]:"JanFebMarAprMayJunJulAugSepOctNovDec".substr(3*v-3,3):' },
     { find: 'e===4?j+=O().longMonths[v-1]:', replace: 'e===4?j+=T?O().longMonths[v-1]:["January","February","March","April","May","June","July","August","September","October","November","December"][v-1]:' },
     // 【追加 0.13251】地域の指定の無い ddd・dddd は英語の曜日 (aaa・aaaa は変えない)。【変更 0.13261】日本語の地域の指定 (411・ja-…) があれば日本語
-    { find: 'e===3?j+=O().shortWeekdays[b]:j+=O().longWeekdays[b]', replace: 'e===3?j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?N[b]:T?O().shortWeekdays[b]:"SunMonTueWedThuFriSat".substr(3*b,3):j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?ee[b]:T?O().longWeekdays[b]:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][b]' },
+    { find: 'e===3?j+=O().shortWeekdays[b]:j+=O().longWeekdays[b]', replace: 'e===3?j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?ee[b]:T?O().shortWeekdays[b]:"SunMonTueWedThuFriSat".substr(3*b,3):j+=/\\[\\$[^\\]-]*-(ja(-[\\w-]+)?|[0-9a-f]*411)\\]/i.test(n)?te[b]:T?O().longWeekdays[b]:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][b]' },
     // 【追加 0.13251】和暦の 1900/1/0 は明治 33 年 (1899 年の日付として数えない)
-    { find: 'A=()=>k??=te(h),', replace: 'A=()=>k??=te(z0?new Date(Date.UTC(1900,0,1)):h),' },
+    { find: 'A=()=>k??=ne(h),', replace: 'A=()=>k??=ne(z0?new Date(Date.UTC(1900,0,1)):h),' },
     // 【追加 0.13251】[$-F800] の長い日付の 1900/1/0 (1900/1/6 は土曜。日の数だけを 0 にする)
-    { find: 'return d?z(T.system,i).format(h):"#"', replace: 'return d?z1>=0&&z1<61&&T.system==="longDate"?z(T.system,i).formatToParts(z0?Date.UTC(1900,0,6):h).map(x=>z0&&x.type==="day"?"0":x.type==="weekday"?z(T.system,i).formatToParts(Date.UTC(2000,0,2+b)).find(y=>y.type==="weekday").value:x.value).join(""):z(T.system,i).format(h):"#"' },
+    { find: 'return d?B(T.system,i).format(h):"#"', replace: 'return d?z1>=0&&z1<61&&T.system==="longDate"?B(T.system,i).formatToParts(z0?Date.UTC(1900,0,6):h).map(x=>z0&&x.type==="day"?"0":x.type==="weekday"?B(T.system,i).formatToParts(Date.UTC(2000,0,2+b)).find(y=>y.type==="weekday").value:x.value).join(""):B(T.system,i).format(h):"#"' },
     // 【追加 0.13261】r は和暦の年 (2 桁)、rr は元号と年。日本語か地域の指定の無い書式
     { find: 'if(E){let t=A();j+=(e>=2?t.long:"")', replace: 'if(E||!T||/^ja/i.test(T.tag??"")){let t=A();j+=(e>=2?t.long:"")' },
     // 【追加 0.13251】内蔵の番号 14・22 の 1900/1/0
-    { find: 'W.set(i,a)),a.format(c(e,n))}', replace: 'W.set(i,a)),!n&&Math.floor(e)===0?a.formatToParts(Date.UTC(1900,0,1)).map(x=>x.type==="day"?"0":x.value).join(""):a.format(c(e,n))}' },
+    { find: 'K.set(i,a)),a.format(c(e,n))}', replace: 'K.set(i,a)),!n&&Math.floor(e)===0?a.formatToParts(Date.UTC(1900,0,1)).map(x=>x.type==="day"?"0":x.value).join(""):a.format(c(e,n))}' },
   ],
   expected: 1,
   onMismatch: '実行時に例外 (Excel の部品を読まない)。埋め込みは試験が先に確かめる',
@@ -344,7 +344,7 @@ export const GEOKERNEL_EXPORT = {
 // 【追加 0.14361】PowerPoint で東アジアの書体の指定が無い日本語の字は、0.91.2 と同じく MS ゴシック (明朝系の字なら MS 明朝) で描く。
 // 0.92.0 はこの指定を外して Noto などに回すので、太字だった日本語の題が細く見えることがあった。日本語の書体の指定 (latin) はそのまま使う
 export const PPTX_EA_FONT = {
-  id: 'ooxml-pptx-ea-font', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  id: 'ooxml-pptx-ea-font', lib: OOXML, part: 'slide-pull-client-ChAsB9e6.js',
   find: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):O,P=',
   replace: 'N=u.fontFamilyEa?Vi(u.fontFamilyEa,d):qdEaFont(O,M,u.lang),P=',
   helpers: `function qdEaFont(f,t,lang){if(/^(ko|zh)/i.test(lang||""))return f;if(!/[\\u3000-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef]/.test(t)||/[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]/.test(t))return f;if(/[^ -~]|gothic|mincho|meiryo|^ms |^ud |^biz |^hg/i.test(f))return f;return/times|century|georgia|cambria|garamond|book|roman|^serif$/i.test(f)?"MS Mincho":"MS Gothic"}
@@ -356,7 +356,7 @@ export const PPTX_EA_FONT = {
 // 【追加 0.14641】ODP の番号の形 (①・ア・一 など)。office-core/odf/lib-slide が番号の前に付けた印 (U+E000 と形の 1 字) を見て、
 // 描くときに数字をその形の字に直す。印の無い箇条書き (PPTX と、ほかの ODP) は変えない
 export const PPTX_NUM_MARK = {
-  id: 'ooxml-pptx-odf-numbers', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  id: 'ooxml-pptx-odf-numbers', lib: OOXML, part: 'slide-pull-client-ChAsB9e6.js',
   find: 'd=Io(t,o);let v=Lr(t.bullet);',
   replace: 'd=qdNumMark(Io(t,o));let v=Lr(t.bullet);',
   helpers: `function qdNumMark(l){if(typeof l!=="string"||l.charCodeAt(0)!==57344)return l;const k=l.charAt(1),s={a:"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",h:"ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ",i:"イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス",j:"ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ",s:"甲乙丙丁戊己庚辛壬癸",e:"子丑寅卯辰巳午未申酉戌亥"},kanji=(n,d,t)=>n>99||n<1?String(n):(n>=20?d[Math.floor(n/10)]:"")+(n>=10?t:"")+(n%10?d[n%10]:""),f=n=>k==="c"?n>=1&&n<=20?String.fromCharCode(9311+n):n>=21&&n<=35?String.fromCharCode(12860+n):n>=36&&n<=50?String.fromCharCode(12941+n):String(n):k==="f"?String(n).replace(/[0-9]/g,c=>String.fromCharCode(c.charCodeAt(0)+65248)):k==="k"?kanji(n,"〇一二三四五六七八九","十"):k==="d"?kanji(n,"零壹貳參肆伍陸柒捌玖","拾"):s[k]&&n>=1?s[k][(n-1)%s[k].length]:String(n);return l.slice(2).replace(/[0-9]+/,d=>f(Number(d)))}
@@ -368,7 +368,7 @@ export const PPTX_NUM_MARK = {
 // 【追加 0.18401】PowerPoint の小型英大文字 (ECMA-376 の ST_TextCapsType の small)。描き手は all と同じに全部を大文字にするので、
 // 小文字の並びを分けて、大文字にした上で字を 0.8 倍にする (元から大文字の字はそのまま)。数式の代わりの絵がある段落は、並びの番号がずれるので直さない
 export const PPTX_SMALL_CAPS = {
-  id: 'ooxml-pptx-small-caps', lib: OOXML, part: 'slide-pull-client-TjPe82Ai.js',
+  id: 'ooxml-pptx-small-caps', lib: OOXML, part: 'slide-pull-client-ChAsB9e6.js',
   find: 'function Ka(e,t,n,a,o,c,l,u,d,f=!1,p){let m=[],',
   replace: 'function Ka(e,t,n,a,o,c,l,u,d,f=!1,p){e=qdSmallCaps(e);let m=[],',
   find2: 'let b=u.fontSize==null?t:u.fontSize*Y*a*l,x=Pa(',
@@ -383,7 +383,7 @@ export const PPTX_SMALL_CAPS = {
 // 無ければ全部ゴシック系にするので、端末に無い明朝系の書体 (ODF はいつも) がゴシック系で出た。ファイルの情報があればそちらを使う。
 // ODF の書体の種類の指定 (office-core/odf/lib-fonts が作る QdOdfFontClass) は、名前より先に使う
 export const FONT_NAME_CLASS = {
-  id: 'ooxml-font-name-class', lib: OOXML, part: 'font-plan--jbu5Ru_.js',
+  id: 'ooxml-font-name-class', lib: OOXML, part: 'font-plan-YCvnLcNx.js',
   find: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})',
   replace: 'f=S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(a,e)})??qdNameClass(e)',
   find2: 'b(S({familyClass:xd(t,e),pitch:xd(n,e),panose:xd(r,e)}))',   // 縦書きなどのもう 1 つの所
@@ -396,12 +396,12 @@ export const FONT_NAME_CLASS = {
 
 // 同じ直しの Excel の所 (ODS・XLSX)
 export const FONT_NAME_CLASS_XLSX = { ...FONT_NAME_CLASS,
-  id: 'ooxml-font-name-class-xlsx', part: 'renderer-DTMCjw7z.js',
+  id: 'ooxml-font-name-class-xlsx', part: 'renderer-B8e6Q2On.js',
   find: 'c=o?m(i?.family):null', replace: 'c=o?m(i?.family)??qdNameClass(o):null', find2: undefined, replace2: undefined,
 };
 // 同じ直しの PowerPoint の所 (ODP・PPTX)
 export const FONT_NAME_CLASS_PPTX = { ...FONT_NAME_CLASS,
-  id: 'ooxml-font-name-class-pptx', part: 'slide-pull-client-TjPe82Ai.js',
+  id: 'ooxml-font-name-class-pptx', part: 'slide-pull-client-ChAsB9e6.js',
   find: 'function Wi(e){return u(f(e?{pitchFamily:Bn(e.pitchFamily),panose:e.panose}:void 0))}',
   replace: 'function Wi(e,n){return u(f(e?{pitchFamily:Bn(e.pitchFamily),panose:e.panose}:void 0)??qdNameClass(n))}',
   find2: 'let l=Wi(a),u=_(r)', replace2: 'let l=Wi(a,e),u=_(r)',
@@ -421,9 +421,9 @@ export const EMF_TEXT_EXT = {
 // 【追加】表計算の行番号・列の記号の書体。0.92.0 は「Noto Sans」を先に指定する (0.91.2 は Calibri・Arial)。「Noto Sans」の
 // 斜体だけが入っている PC では斜体になるので、0.91.2 と同じく Calibri・Arial を先にする
 export const XLSX_HEADER_FONT = {
-  id: 'ooxml-xlsx-header-font', lib: OOXML, part: 'renderer-DTMCjw7z.js',
-  find: '11*x))}px ${zs(e,vs)}',
-  replace: '11*x))}px Calibri, Arial, ${zs(e,vs)}',
+  id: 'ooxml-xlsx-header-font', lib: OOXML, part: 'renderer-B8e6Q2On.js',
+  find: '11*x))}px ${Vs(e,bs)}',
+  replace: '11*x))}px Calibri, Arial, ${Vs(e,bs)}',
   expected: 1,
   onMismatch: '実行時に例外 (表を描く部品を読まない)。埋め込みは試験が先に確かめる',
 };
@@ -591,7 +591,7 @@ export const BUILD_GROUPS = {
 export const BUILD_PATCHES = [
   { id: 'ooxml-legacy-prev-version', lib: OOXML, expected: 1, onMismatch: 'pack を止める',   // 【追加 0.14291】LEGACY_PREV の読みが名乗る版を本体の版にする (窓口の形はどちらも ooxml-model-source-module/v2)
     find: /var b = "0\.91\.2";/g,
-    after: /var b = "0\.92\.0";/g,
+    after: /var b = "0\.92\.1";/g,
     replacer: () => () => `var b = "${OOXML.version}";` },
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"\.\/([^"\/]+)"/g,

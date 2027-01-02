@@ -46,6 +46,8 @@ const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /* 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
 const STEP_ENTS = 256;
+/** 【追加 0.14701】SXF で、本来の大きさがこれ (px) に満たない字は、読めるように大きくする下限を掛けない */
+export const SXF_TRUE_TEXT_PX = 2;
 
 export type Cache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
 export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[];   // 部品に渡した図面 1 枚 (部品の中の番号と、番号で引く色・文字・レイヤの表)
@@ -193,7 +195,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             let i = pats.get(dp);
             if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
             pat = i;
-            lts = pr.ltScale || 1;
+            lts = (pr.ltScale || 1) * r._ltMul;
             if (jw && jw.dashStretch && R.JWW_STRETCH.test(pr.lineTypeName)) lts = -lts * (r._printing && !pr.lineTypeName.startsWith('JWW_SXF') ? jw.dashPrint || 1 : 1);   // 【追加 0.12991】負は Jw_cad の点線・鎖線 (直線は伸び縮みさせる)。印刷はドット単位の図面の長さにする
             if (screenPx) lts = k === K_LINE ? R.JWW_SCREEN_FIT : 0;   // 【追加 0.14061】直線は模様を整数個に伸ばす
           }
@@ -470,7 +472,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   const vs = r._vsize(), vc = r._screenToWorld(vs.w / 2, vs.h / 2);
   const params = new Float64Array([r.view.scale, r.view.tx, r.view.ty, compositionScale, r.isThumbnail ? 1 : 0, pxPerMm, pol.pxBaseMm || 0,
     pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0,
-    r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h), r._minFontPx(4), r.doc._dcz && !r._printing ? 1 : 0]);
+    r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h), r._minFontPx(4), r.doc._dcz && !r._printing ? 1 : 0, r.doc._sxfCheck ? SXF_TRUE_TEXT_PX : 0]);
   const layers = sc.layers.map(ln => r.doc.layer(ln));
   const vis = new Uint8Array(segVisible(r, sc, layers).map(v => v ? 1 : 0));
   const k = kern();

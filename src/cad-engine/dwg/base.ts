@@ -109,6 +109,9 @@ export class BaseDwgParser {
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
   declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
   declare rasterVarsHandle: bigint | undefined;   // 【追加 0.13901】画像の枠の表示 (RASTERVARIABLES) のハンドル
+  declare dictVarHandles: bigint[];   // DICTIONARYVAR のハンドル (MSLTSCALE・CANNOSCALE を探す)
+  declare scaleHandles: bigint[];     // 尺度 (SCALE) のハンドル
+  declare styleHandles: bigint[];     // 文字スタイル (STYLE) のハンドル
   declare wipeoutVarsHandle: bigint | undefined;   // 【追加 0.1341】WIPEOUT の枠の表示 (WIPEOUTVARIABLES) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
@@ -173,7 +176,14 @@ export class BaseDwgParser {
     const doc = DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
       this.parseLayers(), this._lineTypesDrawn(), this.headerVars);   // 【変更 0.1212】ヘッダーの変数も渡す
-    if (this._lineTextsOut) doc._lineTexts = this._lineTextsOut;
+    if (this._lineTextsOut) {
+      doc._lineTexts = this._lineTextsOut;
+      // 線の中の字はスタイル名を持たず STANDARD の書体で描くので、図形が使っていないスタイルの書体も覚える
+      for (const h of this.styleHandles) this.resolveTextStyle(h);
+      if (this._textFonts) (doc as { _textFonts?: Record<string, string> })._textFonts = this._textFonts;
+    }
+    const msLt = this.modelLtScale();
+    if (msLt !== 1) doc._msLtScale = msLt;
     return this.withFileInfo(this.attachGeoData(doc, drawOrder));   // 【変更 0.1215】図面のプロパティを付ける
   }
   // -------------------------------------------------------------------------------------------------
@@ -1508,6 +1518,41 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
     for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
   }
+  /* モデルの線種に掛ける注釈の尺度 (MSLTSCALE が 0 でないとき。既定の 1 は書かれない。CANNOSCALE の 図面の単位 ÷ 用紙の単位)。無い・読めなければ 1。
+   *  2 つの値は DICTIONARYVAR の持ち主の辞書の名前で見分ける */
+  modelLtScale(): number {
+    const first = this.dictVarHandles?.[0];
+    if (!first) return 1;
+    try {
+      const dict = this._ownerOf(first);
+      if (!dict || !this.objectMap.has(dict)) return 1;
+      const read = (kind: number, h: bigint) => {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        const K = this._kernOf(info.reader), { R, st, b } = K.tbl(kind, info, this.ver);
+        if (st) throw DwgWasm.error(st);
+        return { K, R, b, r: info.reader };
+      };
+      const d = read(2013, dict), n = d.R[8];
+      const F = kernelsF64(d.K.k).slice(0, 8 * n);
+      const vars = new Map<string, string>();
+      for (let i = 0; i < n; i++) {
+        const name = DwgWasm.text(F, 3 * i, d.b, d.r).toUpperCase();
+        if (name !== 'MSLTSCALE' && name !== 'CANNOSCALE') continue;
+        const h = DwgHelpers.resolveHandle(DwgWasm.ref(F, 3 * n + 5 * i)!, dict);
+        if (!this.objectMap.has(h)) continue;
+        const v = read(2014, h);
+        vars.set(name, DwgWasm.text(v.R, 5, v.b, v.r));
+      }
+      if (vars.get('MSLTSCALE')?.trim() === '0') return 1;   // 書かれていなければ既定の 1
+      for (const h of this.scaleHandles) {
+        const s = read(2015, h);
+        if (DwgWasm.text(s.R, 5, s.b, s.r) !== vars.get('CANNOSCALE')) continue;
+        const k = s.R[9] / s.R[8];
+        return k > 0 && Number.isFinite(k) ? k : 1;
+      }
+    } catch (e) { ParseWarn.skip('BaseDwgParser.modelLtScale', e); }
+    return 1;
+  }
   /* 【追加 0.13901】RASTERVARIABLES の画像の枠の表示 (ODA 20.4.91。DXF の 70 と同じ) */
   applyRasterFrame(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): void {
     const h = this.rasterVarsHandle;
@@ -1596,6 +1641,9 @@ export class BaseDwgParser {
     this.xrecordHandles = [];
     this.sortHandles = [];
     this.xclipHandles = [];
+    this.dictVarHandles = [];
+    this.scaleHandles = [];
+    this.styleHandles = [];
     this.wipeoutVarsHandle = undefined;
     this.rasterVarsHandle = undefined;
     for (const [h, off] of this.objectMap.entries()) {
@@ -1604,6 +1652,7 @@ export class BaseDwgParser {
       try { t = this.getObjectReaderAndType(off).type; } catch { continue; }
       if (t === 48) this.blockCtrl = h;
       else if (t === 50) this.layerCtrl = h;
+      else if (t === 53) this.styleHandles.push(h);
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
       else if (t === 65) this.vportHandles.push(h);   // 【追加 0.4402】
@@ -1612,6 +1661,8 @@ export class BaseDwgParser {
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
       else if (t >= 500 && !this.wipeoutVarsHandle && this.classNames && this.classNames.get(t) === 'WIPEOUTVARIABLES') this.wipeoutVarsHandle = h;   // 【追加 0.1341】
+      else if (t >= 500 && this.classNames && this.classNames.get(t) === 'DICTIONARYVAR') this.dictVarHandles.push(h);
+      else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SCALE') this.scaleHandles.push(h);
       else if (t >= 500 && !this.rasterVarsHandle && this.classNames && this.classNames.get(t) === 'RASTERVARIABLES') this.rasterVarsHandle = h;   // 【追加 0.13901】
     }
   }
@@ -1892,6 +1943,8 @@ export class BaseDwgParser {
       const twDeg = twistRad * 180 / Math.PI;
       if (Math.abs(twDeg % 360) > 1e-9) { (ent as CadViewport).twist = twDeg; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     }
+    const tilt = CadViewport.tiltOf(R[17], R[18], R[19], viewTarget[2]);   // 見る向きの傾き (DXF の 16・26・36)
+    if (tilt) { (ent as CadViewport).tilt = tilt; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     return ent;
   }
   _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg/ent.rs

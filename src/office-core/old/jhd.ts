@@ -59,20 +59,29 @@ function stroke(u: number, from: number, to: number, at: number, kind: number, c
   const p = (a: number, c: number) => (u ? c.toFixed(1) + ' ' + a.toFixed(1) : a.toFixed(1) + ' ' + c.toFixed(1));
   const straight = (d: number) => 'M' + p(from, at + d) + (u ? 'V' : 'H') + to.toFixed(1);
   let d = kind === 7 ? straight(0) + straight(12) : straight(0);
-  if (kind === 13 && to - from <= JHD_MESH_SPAN) {   // 波線 (【変更 0.14411】壊れた大きさの長い線は波にしないで直線にする)
-    d = 'M' + p(from, at);
-    for (let a = from, side = 1; a < to; a += 16, side = -side) d += 'Q' + p(a + 8, at + 8 * side) + ' ' + p(Math.min(a + 16, to), at);
+  // 波線。【追加 0.14751】0x0C は浅く細かい波 1 本、0x0E はその 2 本
+  const wave = (off: number, step: number, amp: number) => {
+    let w = 'M' + p(from, at + off);
+    for (let a = from, side = 1; a < to; a += step, side = -side) w += 'Q' + p(a + step / 2, at + off + amp * side) + ' ' + p(Math.min(a + step, to), at + off);
+    return w;
+  };
+  if ((kind === 12 || kind === 13 || kind === 14) && to - from <= JHD_MESH_SPAN) {   // 【変更 0.14411】壊れた大きさの長い線は波にしないで直線にする
+    d = kind === 13 ? wave(0, 16, 8) : kind === 12 ? wave(0, 12, 5) : wave(0, 12, 5) + wave(12, 12, 5);
   }
   return svgEl('path', {
     d, fill: 'none', stroke: color, 'stroke-width': kind === 2 || kind === 3 ? 12 : kind === 5 || kind === 6 ? 8 : 5,
     'stroke-dasharray': kind === 4 ? '20 12' : kind === 5 || kind === 6 ? '40 16' : kind === 8 ? '5 8' : kind === 9 ? '48 12 8 12' : null,
   });
 }
-/* 囲み線。1 細い枠、2 太い枠、7 二重の枠、8 一点鎖線の枠 */
+/* 囲み線。1 細い枠、2 太い枠、7 二重の枠、8 一点鎖線の枠。【追加 0.14751】3 非常に太い枠、12 波線の枠、14 二重の波線の枠 */
 function frame(x: number, y: number, w: number, h: number, kind: number, color: string): SVGElement[] {
+  if (kind === 12 || kind === 14) {
+    return [stroke(0, x, x + w, y, 12, color), stroke(0, x, x + w, y + h, 12, color), stroke(1, y, y + h, x, 12, color), stroke(1, y, y + h, x + w, 12, color),
+      ...(kind === 14 ? frame(x + 12, y + 12, Math.max(w - 24, 0), Math.max(h - 24, 0), 12, color) : [])];
+  }
   return (kind === 7 ? [0, 10] : [0]).map(d => svgEl('rect', {
     x: (x + d).toFixed(1), y: (y + d).toFixed(1), width: Math.max(w - d * 2, 0).toFixed(1), height: Math.max(h - d * 2, 0).toFixed(1),
-    fill: 'none', stroke: color, 'stroke-width': kind === 2 ? 12 : 4, 'stroke-dasharray': kind === 8 ? '48 12 8 12' : null,
+    fill: 'none', stroke: color, 'stroke-width': kind === 3 ? 24 : kind === 2 ? 12 : 4, 'stroke-dasharray': kind === 8 ? '48 12 8 12' : null,
   }));
 }
 /* 網掛け: 字の後ろの斜めの細かい点の地 */
@@ -136,7 +145,12 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
       if (k.rv) back.push(svgEl('rect', { x: box[0].toFixed(1), y: box[1].toFixed(1), width: box[2].toFixed(1), height: box[3].toFixed(1), fill: color || '#000000' }));
       if (k.ms) back.push(mesh(...box));
       // 下線は、横組みでは字の下、縦組みでは字の右
-      if (k.u) front.push(stroke(b.v, a, z, b.v ? b.x + b.w - y + 6 : low(wide) - size * 0.03, k.u, k.uc || '#000000'));
+      if (k.u) {
+        const under = b.v ? b.x + b.w - y + 6 : low(wide) - size * 0.03, ink = k.uc || '#000000';
+        // 【追加 0.14751】0x33 は字の上と下の太い実線 (縦組みでは左と右)
+        if (k.u === 0x33) front.push(stroke(b.v, a, z, under, 2, ink), stroke(b.v, a, z, b.v ? mid - wide / 2 - 6 : low(wide) - wide - 6, 2, ink));
+        else front.push(stroke(b.v, a, z, under, k.u, ink));
+      }
       if (k.bx) front.push(...frame(...box, k.bx, k.uc || '#000000'));
       if (k.st) front.push(stroke(b.v, a, z, b.v ? mid : low(wide) - wide / 2, 1, color || '#000000'));
       if (t) {
@@ -353,6 +367,19 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
   }));
 }
 
+/* 【追加 0.14691】割り付けの幅より自然な幅が広い横書きの行は、字の間だけを詰めると字が重なる (太字の欧文の数字で「50」が「8」に見えた) ので、
+   字の幅も合わせて縮める。自然な幅は置いた後でないと分からないので、ここで測る */
+export function squeezeGlyphs(svg: SVGElement) {
+  for (const t of svg.querySelectorAll<SVGTextElement>('text[textLength]:not([lengthAdjust])')) {
+    const len = t.getAttribute('textLength')!;
+    if (typeof t.getComputedTextLength !== 'function' || !/[!-~]/.test(t.textContent || '')) continue;
+    t.removeAttribute('textLength');
+    const natural = t.getComputedTextLength();
+    t.setAttribute('textLength', len);
+    if (natural > Number(len) * 1.02) t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  }
+}
+
 /* 読んだ図面を、頁を縦に並べる文書の表示にする。picture: 貼り付けた物の番号から絵の URL */
 function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], destroy: () => void, picture: (n: number) => string | null, bitmap: (at: number, len: number) => string | null = () => null) {
   return {
@@ -370,6 +397,7 @@ function pagesDoc(r: RawJhd, format: string, props: DocProps, notes: string[], d
         drawItems(svg, items, r.fonts, picture, bitmap);
         pg.appendChild(svg);
         host.appendChild(pg);
+        squeezeGlyphs(svg);
         out.push({ el: pg });
         await yieldToMain();
       }

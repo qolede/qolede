@@ -2153,7 +2153,7 @@ export class BaseDwgParser {
       h = r.readBD();
     if (pre) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
     const viewTarget = r.read3BD();
-    r.read3BD(); // 視線の向き (view direction)
+    const viewDir = r.read3BD(); // 視線の向き (view direction)
     const twistRad = r.readBD(); // twist (ラジアン)
     const viewHeight = r.readBD();
     r.readBD(); r.readBD(); r.readBD(); r.readBD(); // レンズの長さ・前と後ろのクリップ・スナップの角度
@@ -2178,6 +2178,8 @@ export class BaseDwgParser {
       const twDeg = twistRad * 180 / Math.PI;
       if (Math.abs(twDeg % 360) > 1e-9) { (ent as CadViewport).twist = twDeg; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     }
+    const tilt = CadViewport.tiltOf(viewDir[0], viewDir[1], viewDir[2], viewTarget[2]);   // 本体の直しに合わせた
+    if (tilt) { (ent as CadViewport).tilt = tilt; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
     return ent;
   }
   _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)

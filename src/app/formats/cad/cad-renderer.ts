@@ -1,5 +1,5 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/common/model';   // 【追加 0.706】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { lineTexts, lineTextBudget } from '../../../cad-engine/common/linetype-text';
 import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.3343】
 import { diffColor, diffEntities } from './cad-diff';   // 【追加 0.3345】
@@ -21,7 +21,7 @@ import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../ba
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
-import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-wasm';   // 【追加 0.10741】
+import { canDraw as canDrawByKernel, drawGen as drawByKernel, SXF_TRUE_TEXT_PX } from './cad-draw-wasm';   // 【追加 0.10741】
 import { glDraw } from './cad-gl';   // 【追加 0.10742】
 /* 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
 const POLY_SKIP_PX = 0.4;
@@ -120,6 +120,7 @@ export class CadRenderer {
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
   declare _fromBlock: BlockRuns | null;   // 【追加 0.1352】【変更 0.12243】展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)。0.12242 までは WeakMap
   declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)
+  declare _ltMul: number;   // 線種の模様に掛ける倍率 (モデルの表示の注釈の尺度)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
@@ -513,6 +514,7 @@ export class CadRenderer {
     this._insertPts = [];   // 【追加 0.1354】
     // 線の中に字のある線種は、線に沿って字を置く。textScale = 用紙に置くときの倍率 (線の模様と同じに縮める)
     let textScale = 1;
+    this._ltMul = 1;   // 注釈の尺度はモデルの表示にだけ掛ける
     const textBudget = lineTextBudget();
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {   // 図形をレイヤごとの並びに入れる
       pushOne(cache, ent);
@@ -521,7 +523,7 @@ export class CadRenderer {
       const p = ent.properties();
       let name = p.lineTypeName || '';
       if (name === '' || name.toLowerCase() === 'bylayer') name = doc.layer(p.layerName)?.lineTypeName || '';
-      if (Object.hasOwn(lts, name)) for (const t of lineTexts(ent, lts[name], (p.ltScale || 1) * textScale, textBudget)) pushOne(cache, t);
+      if (Object.hasOwn(lts, name)) for (const t of lineTexts(ent, lts[name], (p.ltScale || 1) * textScale * this._ltMul, textBudget)) pushOne(cache, t);
     };
     const pushOne = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
@@ -580,7 +582,7 @@ export class CadRenderer {
         const vpCache = Object.create(null);
         // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51): モデルを目標点のまわりに反時計回りに回してから用紙へ置く
         // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
-        const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
+        const twisted = vp.twist || vp.tilt ? CadRenderer.viewEntities(doc, vp) : doc.entities();
         // 【追加 0.971】このビューポートで凍結した画層の図形は出さない (VIEWPORT の 331)。名前は大文字小文字を区別しない
         const frz = vp.frozen?.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
         // 【追加 0.977】凍結した画層に挿入したブロックは、中身 (別の画層の図形) ごと出さない。展開した後の図形の画層だけを見ていた
@@ -678,6 +680,7 @@ export class CadRenderer {
       this._viewBounds = CadRenderer.sheetViewBounds(layout, this._sheetRect);
     } else {
       // renderModelSpace() 相当(従来の挙動)
+      this._ltMul = doc._msLtScale || 1;   // MSLTSCALE: モデルの線種に注釈の尺度を掛ける (AutoCAD の表示と見比べた)
       for (const e of doc.entities()) expandAndPush(this._byLayerCache, e);
     }
     // レイヤーパネルから表示/非表示を切り替えられるよう、
@@ -1213,6 +1216,10 @@ export class CadRenderer {
     // 【変更 0.209】印刷では画面の最小の大きさ (画素) を使わない (紙では 0.8〜1.6 mm の下限になっていた)
     return (this.isThumbnail || (this as any)._printing) ? 0.05 : base;
   }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.14701】文字の画面での最小の大きさ (画素)。読めるように 4 画素まで大きくするが、SXF で本来の大きさが 2 画素に満たない
+   *  字は大きくしない (縮小した部分図の 0.4 mm の字が 10 倍ほどに膨らみ、重なって図を隠す) */
+  _textMinPx(truePx: number) { return this.doc?._sxfCheck && truePx < SXF_TRUE_TEXT_PX ? 0.05 : this._minFontPx(4); }
   // -------------------------------------------------------------------------------------------------
   _resizeCanvas() {
     if (this.isThumbnail) return;
@@ -2391,8 +2398,19 @@ export class CadRenderer {
   }
   // 【追加 0.706】モデルの図形を点 c のまわりに deg 度回す (部分図の展開と同じ変換を使う。文字・円弧の向きも合う)
   static twistEntities(doc: CadDocument, deg: number, c: Point2D) {
-    const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
-    return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
+    return CadRenderer.moveEntities(doc, doc.entities(), c, c, 1, deg);
+  }
+  static moveEntities(doc: CadDocument, ents: CadEntity[], from: Point2D, to: Point2D, sy: number, deg: number) {
+    const blk = new CadBlock('*VIEWTWIST', from, ents);
+    return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', to, 1, sy, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
+  }
+  /* ビューポートの見る向き (tilt) と傾き (twist) をモデルの図形に当てる。順は 向きの回転 → 縦を縮める → ビューの傾き (どれも目標点が中心) */
+  static viewEntities(doc: CadDocument, vp: CadViewport) {
+    const c = vp.target || new Point2D(0, 0), t = vp.tilt;
+    if (!t) return CadRenderer.twistEntities(doc, vp.twist || 0, c);
+    let ents: CadEntity[] = t.rot ? CadRenderer.moveEntities(doc, doc.entities(), c, c, 1, t.rot) : doc.entities();
+    ents = CadRenderer.moveEntities(doc, ents, c, new Point2D(c.x, c.y + t.dy), t.k, 0);
+    return vp.twist ? CadRenderer.moveEntities(doc, ents, c, c, 1, vp.twist) : ents;
   }
   /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ)。
      【変更 0.12991】振幅とピッチは用紙の mm (印刷の値。mm が true)。分からない図面だけ画面の値 (画素) */
@@ -2644,7 +2662,7 @@ export class CadRenderer {
     let dashKey = '';
     // 【追加 0.2161】線種ごとに、最後に換算した尺度と結果を覚えておく。0.2141 までは破線の図形ごとに配列を 2 つ作り、
     //   比べるための文字 (join) も毎回作っていた。尺度 (表示の倍率 × 用紙の縮め × 図形の線種の尺度) が同じなら結果も同じ
-    let lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
+    let lts0 = dashPattern ? (ent.properties().ltScale || 1) * this._ltMul : 1;
     // 【追加 0.12991】Jw_cad の点線・鎖線の直線は、整数個の模様が入るように伸び縮みさせる
     const stretched = !!(dashPattern && jw && jw.dashStretch && ent instanceof CadLine && CadRenderer.JWW_STRETCH.test(ent.properties().lineTypeName));
     // 【追加 0.12991】Jw_cad の点線・鎖線: 印刷はドット単位の図面の長さに直し、画面は 1 ドットを 1 画素より小さくしない
@@ -3121,7 +3139,7 @@ export class CadRenderer {
   /* 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
   _styleFamily(style: string | null | undefined): string | null {
     const tf = this.doc && this.doc._textFonts;
-    return tf && style ? tf[String(style).toUpperCase()] || null : null;
+    return tf ? tf[String(style || 'STANDARD').toUpperCase()] || null : null;   // 名前の無い文字は STANDARD (DXF の 7 の既定)
   }
   /* 【追加】JWW の文字の枠を背景色で塗る (文字と同じ向き・裏返し)。pad は四方に広げる長さ (mm、負なら縮める) */
   _paintJwwTextFrame(ent: CadText, pad: number) {
@@ -3189,7 +3207,7 @@ export class CadRenderer {
       const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (t1 && dist > 0.01) {
         const face = this._textFace(ent);   // 【追加 0.4062】【変更 0.4101】JWW は書体名
-        const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+        const px = Math.abs(ent.height() * this.view.scale) * face.k, fs = Math.max(this._textMinPx(px), px);
         ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px ${face.css}`;
         const mw = ctx.measureText(t1).width;
         ctx.save();
@@ -3210,7 +3228,7 @@ export class CadRenderer {
     const [sx, sy] = this.toScreen(pos.x, pos.y);
     // 【変更 0.4062】TrueType の文字スタイルは、その書体で大文字の高さを文字の高さに (cadFace)
     const face = this._textFace(ent);   // 【変更 0.4101】JWW・JWC は図面の書体名
-    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+    const truePx = Math.abs(ent.height() * this.view.scale) * face.k, fontSize = Math.max(this._textMinPx(truePx), truePx);
     ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px ${face.css}`;
     // SvgRendererに準拠したテキストのアライメント処理
     const ha = ent.ha || 0;

@@ -420,6 +420,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
       if (Array.isArray(vp.frozen) && vp.frozen.length) v.frozen = vp.frozen.map(String);   // 【追加 0.971】
       if (Array.isArray(vp.clip) && vp.clip.length >= 3) v.clip = vp.clip.map((q: any) => new Point2D(+q.x, +q.y));   // 【追加 0.1179】多角形のビューポート
       if (vp.twist) { v.twist = vp.twist; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 【追加 0.706】
+      if (vp.tilt) { v.tilt = { ...vp.tilt }; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 見る向きの傾き
       return v;
     });
     const frameBounds = pl.frameBds ? new Bounds2D(pl.frameBds.minX, pl.frameBds.minY, pl.frameBds.maxX, pl.frameBds.maxY) : null;
@@ -455,6 +456,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfGeo) rdoc._sxfGeo = plain._sxfGeo;   // 【追加 0.7901】SXF の測地座標系の部分図
   if (plain._drawOrder) rdoc._drawOrder = true;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた
   if (plain._lineTexts) rdoc._lineTexts = plain._lineTexts;
+  if (plain._msLtScale) rdoc._msLtScale = plain._msLtScale;
   if (plain._textFonts) rdoc._textFonts = plain._textFonts;   // 【追加 0.4062】文字スタイルの TrueType の書体名
   return rdoc;
 }

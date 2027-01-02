@@ -472,6 +472,17 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare off?: boolean;   // DWG: 表示を切ったビューポート (中身は描かないが、枠線は描く)
   declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
   declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
+  declare tilt?: { rot: number; k: number; dy: number };   // 見る向きが真上でないビュー (tiltOf)。目標点のまわりに rot 度回し、y を k 倍して dy ずらす
+  /* 見る向き (DXF の VIEWPORT の 16・26・36) が真上でないとき、高さ 0 の図形を画面の座標 (DCS) へ写す形を返す。
+   *  DCS の横軸は Z 軸 × 向き (任意の軸の決め方)。真上から 1° ほどまで、真横に近い向き (高さを持たない読みでは線につぶれる)、
+   *  下からの向きはそのまま (真上から) 描く */
+  static tiltOf(x: number, y: number, z: number, tz: number): { rot: number; k: number; dy: number } | undefined {
+    const len = Math.hypot(x, y, z);
+    if (!(len > 0) || !Number.isFinite(len)) return undefined;
+    const nx = x / len, ny = y / len, nz = z / len;
+    if ((Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) || !(nz >= 0.1)) return undefined;
+    return { rot: -Math.atan2(nx, -ny) * 180 / Math.PI, k: nz, dy: -Math.hypot(nx, ny) * (Number.isFinite(tz) ? tz : 0) };
+  }
   declare frozen?: string[];   // 【追加 0.971】このビューポートだけで凍結した画層の名前 (DXF の VIEWPORT の 331・R12 の 1003)
   declare clipHandle?: string;   // 【追加 0.1179】多角形のビューポートの切り抜きの境界にした用紙空間の図形のハンドル (大文字の 16 進。DXF の 340・90 の 0x10000)
   declare clip?: Point2D[];   // 【追加 0.1179】その境界の多角形 (用紙の座標)。無ければ四角 (paperBounds) で切る
@@ -1557,6 +1568,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _activeView?: CadActiveView;   // 【追加 0.4402】保存したときのモデルの画面 (DWG のビューポートの表の *ACTIVE。縮小画像との見比べに使う)
   declare _textFonts?: Record<string, string>;   // 【追加 0.4062】DXF・DWG の文字スタイルの名前 (大文字) → TrueType の書体名 (SHX・日本語の書体は無し)
   declare _fillsUnder?: boolean;   // 【追加 0.14371】SXF: 塗りを線と字より先に描く
+  declare _msLtScale?: number;   // モデルの線種に掛ける注釈の尺度 (MSLTSCALE・CANNOSCALE。無ければ 1)
   declare _lineTexts?: Record<string, import('./linetype-text').LineTypeTexts>;   // 線種の名前 → 線の中の字
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする

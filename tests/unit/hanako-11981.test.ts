@@ -492,3 +492,12 @@ test('形式の見分けと案内', () => {
   expect(FileTypeConfig.office.exts).toEqual(expect.arrayContaining(['jhdc', 'jhtc']));
   expect(FormatId.sniff(ole, 'jhdc')).toEqual({ key: 'jhd' });
 });
+
+// 【追加 0.14751】組の子の、先頭 0xFF で +1 の 0x10 が立つ円弧は基準の図形なので描かない
+test('組の中の基準の図形は描かない', () => {
+  const mark = (i: Item): Item => ({ ...i, bytes: [0xFF, 0x10, ...i.bytes.slice(2)] });
+  const kids = [line(0xFF, 0, 0, 100, 0), arc(0, 0, 50, 0, 90)];
+  const count = (items: Item[]) => (svgOf(read([[group(items)]])).match(/<(path|line|circle|ellipse|polyline)/g) || []).length;
+  expect(count([kids[0]!, mark(kids[1]!)])).toBe(count([kids[0]!]));
+  expect(count(kids)).toBeGreaterThan(count([kids[0]!]));
+});

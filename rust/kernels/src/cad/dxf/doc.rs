@@ -634,6 +634,7 @@ fn viewport(d: &Doc, toks: &[usize], out: &mut Vec<f64>) {
     let mut x1040: Vec<f64> = Vec::new();
     let mut frozen: Vec<f64> = Vec::new();
     let mut clip = -1f64;
+    let (mut vx, mut vy, mut vz, mut tz) = (0f64, 0f64, 1f64, 0f64);   // 見る向き (16・26・36) と目標点の高さ (37)
     let or0 = |v: f64| if v.is_nan() || v == 0.0 { 0.0 } else { v };
     for (j, &k) in toks.iter().enumerate() {
         let c = d.toks[k].code;
@@ -664,6 +665,10 @@ fn viewport(d: &Doc, toks: &[usize], out: &mut Vec<f64>) {
             22 => dcy = parse_float(val),
             17 => tx = parse_float(val),
             27 => ty = parse_float(val),
+            37 => tz = or0(parse_float(val)),
+            16 => vx = or0(parse_float(val)),
+            26 => vy = or0(parse_float(val)),
+            36 => vz = or0(parse_float(val)),
             45 => mh = parse_float(val),
             51 => tw = parse_float(val),
             _ => {}
@@ -673,7 +678,7 @@ fn viewport(d: &Doc, toks: &[usize], out: &mut Vec<f64>) {
     if mh <= 0.0 && x_mview && x1040.len() >= 4 && x1040.iter().all(|v| v.is_finite()) {
         tw = x1040[0]; mh = x1040[1]; dcx = x1040[2]; dcy = x1040[3]; tx = x1010; ty = x1020;
     }
-    out.extend_from_slice(&[id, cx, cy, w, h, dcx + tx, dcy + ty, tx, ty, mh, tw, st, sf, clip, (frozen.len() / 2) as f64]);
+    out.extend_from_slice(&[id, cx, cy, w, h, dcx + tx, dcy + ty, tx, ty, mh, tw, st, sf, clip, (frozen.len() / 2) as f64, vx, vy, vz, tz]);
     out.extend_from_slice(&frozen);
 }
 /// JS の s.toUpperCase() === word (word は ASCII の大文字)。ASCII でない字で ASCII の 1 字になるのは ı (U+0131) → I と ſ (U+017F) → S だけ
