@@ -563,14 +563,18 @@ const EpubView_ = {
   },
 
   /* CSS を @import の先から順に集める (それぞれの起点のパスを持つ) */
-  async collectCss(b: EpubBook, path: string, out: { text: string; base: string }[], depth: number) {
+  async collectCss(b: EpubBook, path: string, out: { text: string; base: string }[], depth: number, above = new Set<string>()) {
     if (depth > EPUB_CSS_IMPORT_DEPTH || !b.has(path) || out.some(c => c.base === path && depth > 0)) return;
+    const name = b.entryName(path);
+    if (above.has(name)) return;   // 【追加】自分 (や先祖) を @import する輪は読まない (何度も書くと呼び出しが深さの乗になった)
     let text: string;
     try { text = decodeXmlBytes(await b.bytes(path, EPUB_PART_BYTES)).replace(/^\s*@charset\s+"[^"]*"\s*;/i, ''); }
     catch (e) { ignored('読めない CSS は使わない', e); return; }
     const sp = splitImports(text);
-    for (const u of sp.imports) { const r = resolvePath(path, u); if (r) await EpubView.collectCss(b, r.path, out, depth + 1); }
-    out.push({ text: sp.css, base: b.entryName(path) });
+    above.add(name);
+    for (const u of sp.imports) { const r = resolvePath(path, u); if (r) await EpubView.collectCss(b, r.path, out, depth + 1, above); }
+    above.delete(name);
+    out.push({ text: sp.css, base: name });
   },
   /* CSS の文字から、影の木に入れる CSSStyleSheet を作る。url( は書庫の blob: に替え、替えられない宣言は捨てる */
   async makeSheet(css: string, base: string, res: (p: string) => Promise<Res>): Promise<CSSStyleSheet | null> {

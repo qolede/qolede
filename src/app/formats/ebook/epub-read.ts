@@ -254,10 +254,19 @@ export class EpubBook {   // 開いた EPUB 1 冊 (書庫の中身と、OPF・�
   }
   /* spine の何番目か (無ければ -1) */
   spineIndexOf(path: string): number {
-    const n = this.entryName(path);
-    return this.pkg.spine.findIndex(s => s.path === path || this.entryName(s.path) === n);
+    const n = this.entryName(path), spine = this.pkg.spine;
+    // 【変更】目次の項目ごとに spine をなめると項目数×章数になるので、パス → 番号の表を 1 回作る
+    let m = spineMaps.get(spine);
+    if (!m) {
+      m = { path: new Map(), entry: new Map() };
+      for (let i = spine.length - 1; i >= 0; i--) { m.path.set(spine[i].path, i); m.entry.set(this.entryName(spine[i].path), i); }   // 後ろから入れて、同じ名前は先の番号が残る
+      spineMaps.set(spine, m);
+    }
+    const i = Math.min(m.path.get(path) ?? Infinity, m.entry.get(n) ?? Infinity);
+    return i === Infinity ? -1 : i;
   }
 }
+const spineMaps = new WeakMap<object, { path: Map<string, number>; entry: Map<string, number> }>();
 function typeByExt(path: string): string {   // 拡張子から MIME の種類を決める (知らない拡張子は application/octet-stream)
   const ext = (/\.([a-z0-9]+)$/i.exec(path) || [])[1] || '';
   const t: Record<string, string> = {
