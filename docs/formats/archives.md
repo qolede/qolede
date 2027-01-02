@@ -10,7 +10,7 @@
 | LZH | 公式の仕様書なし。LHa for UNIX の資料と lhasa (ISC) の説明 | src/common/archive/archive.ts・lh5.ts (展開は rust/kernels) |
 | tar | POSIX.1-2001 の ustar・pax、GNU tar の資料 | src/common/archive/archive.ts |
 | gzip | RFC 1952 | src/common/archive/archive.ts |
-| 7z | 7-Zip の 7zFormat.txt | rust/sevenz (zesven の WebAssembly) |
+| 7z | 7-Zip の 7zFormat.txt | rust/sevenz (sevenz-rust2 の WebAssembly) |
 | RAR | 公開の資料 (RAR 5.0 archive format) | libarchive (BSD-2-Clause) の WebAssembly |
 | ISO 9660・UDF | ECMA-119、ECMA-167、OSTA UDF 2.60 | src/common/archive/disc-image.ts (目次を読む所は 0.9752 から rust/kernels/src/archive/disc.rs。0.9381〜0.9751 はバイトをなめる所だけ) |
 

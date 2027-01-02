@@ -313,7 +313,7 @@ Qolédé（電子成果品ビューア）が FileTypeConfig で対応する全�
 | tar | tar | 複数のファイルとフォルダを圧縮せずに 1 つにまとめる書庫の形式。UNIX 系の環境で使われる。 | POSIX.1（ustar・pax） | https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット) https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html |
 | gz | gzip | 1 つのファイルを圧縮する形式。中のファイルを 1 つ取り出す。 | RFC 1952（IETF） | https://ja.wikipedia.org/wiki/Gzip https://www.rfc-editor.org/rfc/rfc1952 |
 | tgz | tar.gz | tar の書庫を gzip で圧縮したもの（拡張子 .tar.gz・.tgz）。 | POSIX.1（tar）＋RFC 1952（gzip） | https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット) https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html https://www.rfc-editor.org/rfc/rfc1952 |
-| 7z | 7z（7-Zip） | 7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate・Zstandard と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。 | 7-Zip の 7zFormat.txt（Igor Pavlov、公開） | https://ja.wikipedia.org/wiki/7z https://www.7-zip.org/sdk.html https://github.com/AndreyAkinshin/zesven |
+| 7z | 7z（7-Zip） | 7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate・Zstandard と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。 | 7-Zip の 7zFormat.txt（Igor Pavlov、公開） | https://ja.wikipedia.org/wiki/7z https://www.7-zip.org/sdk.html https://github.com/hasenbanck/sevenz-rust2 |
 | rar | RAR | RARLAB の WinRAR の書庫の形式。RAR 1.5〜4.x と RAR 5.0 を展開する（ソリッド書庫も。暗号化したもの・分割した書庫の 2 つ目以降は取り出せない）。展開は libarchive（BSD-2-Clause）の読み取りで、RARLAB の unrar は使わない。 | RARLAB の RAR 5.0 archive format（公開）、RAR 4.x は公開の technote | https://ja.wikipedia.org/wiki/RAR https://www.rarlab.com/technote.htm https://github.com/libarchive/libarchive |
 
 ### ディスクイメージ

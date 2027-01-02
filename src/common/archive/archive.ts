@@ -12,7 +12,7 @@
 // 取り出した中身は ZIP と同じ形 (ZipFile。customPath は「base/中のパス」) にし、パスの掃除・深さ・重複・合計の上限の扱いも
 // zip-delivery と同じにする。【変更 0.4842】RAR (.rar) は libarchive (BSD-2-Clause) の読み取りを WebAssembly にしたもの
 //     (common/archive/rar) で読む (RAR の作者の unrar は使用許諾が GPL と両立しないので使わない)。0.4841 までは読まなかった。
-//   ・【追加 0.1193】7z (.7z): rust/sevenz (zesven) の WebAssembly で読む (common/sevenz)。書庫は丸ごと読み、中身はまとめて取り出す。
+//   ・【追加 0.1193】7z (.7z): rust/sevenz (sevenz-rust2) の WebAssembly で読む (common/sevenz)。書庫は丸ごと読み、中身はまとめて取り出す。
 //     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // 【変更 0.9963】LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーをバイトから読む所は rust/kernels (archive/toc.rs)。

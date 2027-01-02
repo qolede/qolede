@@ -97,17 +97,17 @@ if (NAME === 'sevenz') {
   const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('sevenz '));
   if (!rec) { console.error('docs/wasm.txt に sevenz の行がありません (npm run wasm -- --only sevenz を先に)'); process.exit(1); }
   const [, bytes, , sha] = rec.split(' ');
-  const zv = pkgs.find(p => p.name === 'zesven');
+  const zv = pkgs.find(p => p.name === 'sevenz-rust2');
   const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-sevenz-note.html'), `    <!-- =================================================================================================
      【追加 0.1193】7z 書庫 (.7z) の展開部品。フォルダの中の 7z の目次を出すとき (src/common/archive/sevenz.ts) に初めて展開する。起動時には読まない。
      作り方は npm run wasm -- --only sevenz、使用許諾の文は node tools/jxl-licenses.mjs sevenz (このファイルもそれが書く)。
 
-     ・zesven ${zv.version} (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
+     ・sevenz-rust2 ${zv.version} (Apache-2.0。https://github.com/hasenbanck/sevenz-rust2。rust/patches/sevenz-rust2 に写し、wasm-bindgen などの依存を外した) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
        WebAssembly にしたもの (sevenz.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
-       並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。
+       AES (暗号化)・書き込み・wasm-bindgen の部分は使っていない。
      ・【追加 0.12102】ZIP の BZip2・LZMA・XZ・PPMd・Zstandard の項目も、この部品で展開する (rust/sevenz/src/zipm.rs。src/common/archive/sevenz.ts)。
        Zstandard は ruzstd (MIT、https://github.com/KillingSpark/zstd-rs)、ほかは 7z と同じ展開器。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
 

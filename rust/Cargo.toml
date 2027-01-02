@@ -31,10 +31,12 @@ opt-level = "s"
 [profile.release.package.tex]
 opt-level = "z"
 
-# 【追加 0.5001】lzma-rust2 0.15.8 (Apache-2.0、zesven の依存) に、展開が進まないとき止める直しを入れたもの (patches/lzma-rust2/README_qolede.txt)。
+# 【追加 0.5001】lzma-rust2 0.15.8 (Apache-2.0、rust/kernels の依存。【追加】rust/sevenz は sevenz-rust2 の依存の 0.27 を使い、この写しは使わない) に、展開が進まないとき止める直しを入れたもの (patches/lzma-rust2/README_qolede.txt)。
 # 壊れた 7z で展開が同じ所を回り続け、ページが固まった (誤り・安定性のレビュー 8 巡目 2 回目)。0.26.1 (最新) も同じ作り
 [patch.crates-io]
 lzma-rust2 = { path = "patches/lzma-rust2" }
 # 【追加 0.10001】comrak 1.4.0 (BSD-2-Clause、rust/md の依存) に、文書の中の HTML を文字のまま読む設定 (qd_text_html) を足したもの
 # (patches/comrak/README_qolede.txt)。markdown-it の html: false と同じ読み方にするため
 comrak = { path = "patches/comrak" }
+# 【追加】sevenz-rust2 0.30.0 (Apache-2.0、rust/sevenz の依存) から、wasm32 向けの wasm-bindgen の依存を外したもの (patches/sevenz-rust2/README_qolede.txt)
+sevenz-rust2 = { path = "patches/sevenz-rust2" }

@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.1193】7z 書庫 (.7z) の目次と取り出し。改良計画 format-research-1206 のお勧め 3。
-// 展開は rust/sevenz (zesven 3.2.0、MIT OR Apache-2.0、純 Rust) を WebAssembly にしたもの (npm run wasm -- --only sevenz)。
+// 展開は rust/sevenz (sevenz-rust2 0.30.0、Apache-2.0、純 Rust。【変更】zesven 3.2.0 はファイルの CRC を確かめず、壊れた中身が取れたことになった) を WebAssembly にしたもの (npm run wasm -- --only sevenz)。
 // 方式は LZMA・LZMA2・PPMd・BZip2・Deflate と BCJ・ARM などの前処理 (7-Zip の既定の作りはほぼすべて)。
 // 暗号化 (AES-256) した書庫は開かない (合言葉の入力は ZIP だけ)。目次まで暗号化したものは目次も読めない。
 // 書庫は丸ごと読む (上限 ARCHIVE_READ_BYTES)。ソリッド書庫は塊を前から順に 1 度だけ展開するので、中身は extract でまとめて取り出す。

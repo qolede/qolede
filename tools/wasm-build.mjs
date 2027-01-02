@@ -20,7 +20,7 @@ import { encodeGzipPack, encodePack } from './pack-codec.mjs';
 const MODULES = [
   // 【削除 0.1491】inflate (TypeScript の common/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
   { name: 'jxl', pack: 'jxl/jxl.wasm.br.b64.txt', simd: true },
-  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.br.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.br.b64.txt' },   // 【追加 0.1193】7z 書庫 (sevenz-rust2)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.br.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'md', pack: 'md/md.wasm.br.b64.txt' },   // 【追加 0.10001】Markdown の整形 (comrak 1.5.0 を rust/patches/comrak で手直し)。formats/text/md-render.ts が ?pack で読む
   { name: 'xdw', pack: 'xdw/xdw.wasm.br.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)

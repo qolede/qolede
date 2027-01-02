@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.1193】7z 書庫 (rust/sevenz = zesven の WebAssembly、common/sevenz・common/archive)
+// 【追加 0.1193】7z 書庫 (rust/sevenz = sevenz-rust2 の WebAssembly、common/sevenz・common/archive)
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
